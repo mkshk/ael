@@ -1,0 +1,36 @@
+id: 1.0
+data: {"execution": 1, "seq": 0, "t_ms": 0.4, "event": "run_started", "ir": "ael-ir/1", "mode": "run", "run_id": "bf71e123a900", "workflow": "triage_invoices"}
+
+id: 1.1
+data: {"execution": 1, "seq": 1, "t_ms": 0.7, "event": "permissions", "granted": {"filesystem.read": ["/demo/examples/data/invoices/acme-2026-11.txt"], "filesystem.write": ["/demo/examples/out/filed", "/demo/examples/out/reviewed"]}, "prefix": "", "workflow": "triage_invoices"}
+
+id: 1.2
+data: {"execution": 1, "seq": 2, "t_ms": 1.0, "event": "node_started", "call": "document.extract_text@1.0.0", "kind": "step", "node": "text"}
+
+id: 1.3
+data: {"execution": 1, "seq": 3, "t_ms": 2.6, "event": "node_succeeded", "attempts": 1, "duration_ms": 1.8, "node": "text"}
+
+id: 1.4
+data: {"execution": 1, "seq": 4, "t_ms": 2.9, "event": "node_started", "call": "data.extract@1.0.0", "kind": "step", "node": "data"}
+
+id: 1.5
+data: {"execution": 1, "seq": 5, "t_ms": 3.2, "event": "node_succeeded", "attempts": 1, "duration_ms": 0.3, "node": "data"}
+
+id: 1.6
+data: {"execution": 1, "seq": 6, "t_ms": 4.1, "event": "node_started", "kind": "if", "node": "if#1"}
+
+id: 1.7
+data: {"execution": 1, "seq": 7, "t_ms": 4.2, "event": "node_skipped", "node": "filed"}
+
+id: 1.8
+data: {"execution": 1, "seq": 8, "t_ms": 4.4, "event": "node_started", "call": "filesystem.copy@1.0.0", "kind": "step", "node": "flagged"}
+
+id: 1.9
+data: {"execution": 1, "seq": 9, "t_ms": 4.5, "event": "approval_requested", "args": {"from": "data/invoices/acme-2026-11.txt", "overwrite": "false", "to": "out/reviewed/ACME-acme-2026-11.txt"}, "args_hash": "c78293ab5be45c6822be9786fbff70565ac4c020e62d68edcc105733d63f5701", "capability": "filesystem.copy@1.0.0", "effect": "write", "node": "flagged", "run_id": "bf71e123a900"}
+
+id: 1.10
+data: {"execution": 1, "seq": 10, "t_ms": 4.7, "event": "approval_pending", "node": "flagged"}
+
+id: 1.11
+data: {"execution": 1, "seq": 11, "t_ms": 4.9, "event": "run_finished", "error": {"attempt": 0, "message": "waiting for approval of flagged", "step": "flagged", "type": "WaitingForApproval"}, "status": "waiting"}
+

@@ -8,12 +8,15 @@ import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session, shell, type Session } from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
+import { engineHandlers, RunWatches } from './engine/api';
+import { EngineClient } from './engine/client';
 import { resolveEngineCommand } from './engine/command';
 import { EngineSupervisor } from './engine/supervisor';
 import { registerInvokeHandlers, trustedSender } from './ipc';
 import { RotatingLog } from './log';
 import { buildMenuTemplate } from './menu';
 import { resolvePaths } from './paths';
+import { PresenceGate } from './presence';
 import { APP_ENTRY_URL, APP_ORIGIN, APP_SCHEME, createAppProtocolHandler } from './protocol';
 import { contentSecurityPolicy, hardenSession, hardenWebContents } from './security';
 
@@ -84,6 +87,11 @@ async function main(): Promise<void> {
     engineLog,
   });
 
+  const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
+  const presence = new PresenceGate();
+  const watches = new RunWatches(client, log);
+  const engine = engineHandlers(client, presence, watches, log);
+
   let mainWindow: BrowserWindow | null = null;
 
   const hardened = new WeakSet<Session>();
@@ -138,11 +146,27 @@ async function main(): Promise<void> {
         const problem = await shell.openPath(paths.logsDir);
         if (problem) log.warn('app', `could not open the log folder: ${problem}`);
       },
+      [Invoke.openDataFolder]: async () => {
+        const problem = await shell.openPath(paths.dataDir);
+        if (problem) log.warn('app', `could not open the data folder: ${problem}`);
+      },
       [Invoke.engineStatus]: () => supervisor.status(),
       [Invoke.engineRestart]: () => {
         log.info('app', 'engine restart requested in the app');
         return supervisor.restart();
       },
+      [Invoke.runsList]: engine.runsList,
+      [Invoke.runsGet]: engine.runsGet,
+      [Invoke.runsCancel]: engine.runsCancel,
+      [Invoke.runsResume]: engine.runsResume,
+      [Invoke.runsReplay]: engine.runsReplay,
+      [Invoke.runsWatch]: engine.runsWatch,
+      [Invoke.runsUnwatch]: engine.runsUnwatch,
+      [Invoke.approvalsList]: engine.approvalsList,
+      [Invoke.approvalsDecide]: engine.approvalsDecide,
+      [Invoke.capabilitiesList]: engine.capabilitiesList,
+      [Invoke.modelsList]: engine.modelsList,
+      [Invoke.policyGet]: engine.policyGet,
     },
     trustedSender(appOrigins),
     log,
@@ -179,6 +203,10 @@ async function main(): Promise<void> {
         devTools: !app.isPackaged,
       },
     });
+    // Real clicks and key presses in this window, for approval decisions (./presence.ts).
+    const contentsId = win.webContents.id;
+    win.webContents.on('input-event', (_event, input) => presence.noteInput(contentsId, input));
+    win.webContents.once('destroyed', () => presence.forget(contentsId));
     win.once('ready-to-show', () => win.show());
     win.on('closed', () => {
       if (mainWindow === win) mainWindow = null;
@@ -206,6 +234,7 @@ async function main(): Promise<void> {
     if (quitting) return;
     quitting = true;
     log.info('app', 'quitting; stopping the engine');
+    watches.stopAll();
     void supervisor.stop().finally(() => {
       engineStopped = true;
       log.info('app', 'quit');

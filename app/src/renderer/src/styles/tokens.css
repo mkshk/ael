@@ -1,0 +1,123 @@
+/*
+ * AEL design tokens (plan section 7.2): colour, type, spacing, radius, elevation, motion.
+ * The only place these values are defined. Plain CSS custom properties with no build step,
+ * so the website (M4) can import the same file. app.css maps them to Tailwind utilities.
+ *
+ * Calm and precise: neutral greys, one accent (indigo), thin borders, little shadow.
+ * Semantic colours (info, success, warning, danger, violet) are for states and effect
+ * badges, and always come with an icon and a label, never alone.
+ * Text colours meet WCAG 2.2 AA (4.5:1) on the backgrounds they are used on.
+ */
+:root {
+  /* type */
+  --ael-font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ael-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ael-text-xs: 11px;
+  --ael-text-sm: 12px;
+  --ael-text-base: 14px;
+  --ael-text-md: 15px;
+  --ael-text-lg: 18px;
+  --ael-text-xl: 22px;
+  --ael-text-2xl: 28px;
+  --ael-leading-tight: 1.25;
+  --ael-leading-normal: 1.5;
+
+  /* spacing: an 8 px grid, in 4 px steps */
+  --ael-space-unit: 4px;
+  --ael-rail-width: 216px;
+  --ael-row-height: 36px;
+  --ael-control-height: 32px;
+
+  /* radius */
+  --ael-radius-sm: 4px;
+  --ael-radius-md: 6px;
+  --ael-radius-lg: 8px;
+  --ael-radius-xl: 12px;
+
+  /* motion: 150-200 ms ease-out, none for large layout changes */
+  --ael-duration-fast: 150ms;
+  --ael-duration-normal: 200ms;
+  --ael-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* light theme */
+  color-scheme: light;
+  --ael-canvas: #ffffff;
+  --ael-panel: #f7f7f8;
+  --ael-hover: #f0f0f2;
+  --ael-active: #e7e7ea;
+  --ael-line: #e4e4e7;
+  --ael-line-strong: #d4d4d8;
+  /* borders that identify a control (inputs): 3:1 against the canvas (WCAG 1.4.11) */
+  --ael-control-line: #8a8a94;
+  --ael-fg: #18181b;
+  --ael-fg-muted: #52525b;
+  --ael-fg-subtle: #6b6b74;
+  --ael-accent: #4f46e5;
+  --ael-accent-hover: #4338ca;
+  --ael-accent-fg: #ffffff;
+  --ael-accent-subtle: #eef0ff;
+  --ael-accent-text: #4338ca;
+  --ael-focus: #4f46e5;
+  --ael-info: #1d4ed8;
+  --ael-info-subtle: #eff5ff;
+  --ael-success: #15803d;
+  --ael-success-subtle: #ecfdf3;
+  --ael-warning: #a14a06;
+  --ael-warning-subtle: #fff8eb;
+  --ael-danger: #b91c1c;
+  --ael-danger-subtle: #fef2f2;
+  --ael-violet: #6d28d9;
+  --ael-violet-subtle: #f5f3ff;
+  --ael-shadow-sm: 0 1px 2px rgb(16 16 20 / 0.05);
+  --ael-shadow-md: 0 4px 16px rgb(16 16 20 / 0.08), 0 1px 3px rgb(16 16 20 / 0.06);
+  --ael-shadow-lg: 0 16px 48px rgb(16 16 20 / 0.16), 0 2px 6px rgb(16 16 20 / 0.08);
+  --ael-overlay: rgb(16 16 20 / 0.32);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ael-canvas: #16161a;
+  --ael-panel: #1b1b20;
+  --ael-hover: #24242a;
+  --ael-active: #2e2e35;
+  --ael-line: #2b2b32;
+  --ael-line-strong: #3b3b44;
+  --ael-control-line: #6c6c78;
+  --ael-fg: #ececf1;
+  --ael-fg-muted: #b0b0ba;
+  --ael-fg-subtle: #8e8e99;
+  --ael-accent: #5b5bd6;
+  --ael-accent-hover: #4c4cc4;
+  --ael-accent-fg: #ffffff;
+  --ael-accent-subtle: #25254a;
+  --ael-accent-text: #a8a9ff;
+  --ael-focus: #8b8cf8;
+  --ael-info: #7cb2ff;
+  --ael-info-subtle: #172338;
+  --ael-success: #5fd68a;
+  --ael-success-subtle: #132a1c;
+  --ael-warning: #f2b84b;
+  --ael-warning-subtle: #2c2112;
+  --ael-danger: #ff8a8a;
+  --ael-danger-subtle: #321717;
+  --ael-violet: #bba4ff;
+  --ael-violet-subtle: #241c3b;
+  --ael-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --ael-shadow-md: 0 4px 16px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.3);
+  --ael-shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.4);
+  --ael-overlay: rgb(0 0 0 / 0.55);
+}
+
+[data-density='compact'] {
+  --ael-text-base: 13px;
+  --ael-row-height: 30px;
+  --ael-control-height: 28px;
+  --ael-rail-width: 196px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ael-duration-fast: 0ms;
+    --ael-duration-normal: 0ms;
+  }
+}

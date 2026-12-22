@@ -8,8 +8,21 @@ import { invokeContract, type InvokeArgs, type InvokeResult } from '../shared/ip
 import type { RotatingLog } from './log';
 import { originOf } from './protocol';
 
+/** What handlers may use of the sending WebContents. */
+export interface SenderLike {
+  readonly id: number;
+  send(channel: string, ...args: unknown[]): void;
+  isDestroyed(): boolean;
+  once(event: 'destroyed', listener: () => void): unknown;
+}
+
+/** Passed to every handler, before the channel's own arguments. */
+export interface InvokeContext {
+  sender: SenderLike;
+}
+
 export type InvokeHandlers = {
-  [C in InvokeChannel]: (...args: InvokeArgs<C>) => InvokeResult<C> | Promise<InvokeResult<C>>;
+  [C in InvokeChannel]: (context: InvokeContext, ...args: InvokeArgs<C>) => InvokeResult<C> | Promise<InvokeResult<C>>;
 };
 
 /** What the sender check needs from Electron's WebFrameMain. */
@@ -29,7 +42,7 @@ export class IpcRefused extends Error {
   override name = 'IpcRefused';
 }
 
-type EventLike = { senderFrame: FrameLike | null | undefined };
+type EventLike = { senderFrame: FrameLike | null | undefined; sender: SenderLike };
 
 export function wrapInvokeHandler<C extends InvokeChannel>(
   channel: C,
@@ -48,8 +61,8 @@ export function wrapInvokeHandler<C extends InvokeChannel>(
       log.warn('ipc', `refused ${channel}: invalid arguments`);
       throw new IpcRefused(`${channel}: invalid arguments`);
     }
-    const call = handler as (...args: unknown[]) => unknown;
-    const result = await call(...(parsed.data as unknown[]));
+    const call = handler as (context: InvokeContext, ...args: unknown[]) => unknown;
+    const result = await call({ sender: event.sender }, ...(parsed.data as unknown[]));
     return contract.result.parse(result) as InvokeResult<C>;
   };
 }
@@ -62,6 +75,8 @@ export function registerInvokeHandlers(
 ): void {
   for (const channel of Object.keys(invokeContract) as InvokeChannel[]) {
     const wrapped = wrapInvokeHandler(channel, handlers[channel], isTrusted, log);
-    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => wrapped(event, ...args));
+    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) =>
+      wrapped({ senderFrame: event.senderFrame, sender: event.sender }, ...args),
+    );
   }
 }

@@ -1,0 +1,54 @@
+// Capability icons. The engine names a lucide icon in each contract's `ui.icon`; only the
+// names in this map are drawn (an explicit list keeps the bundle small and lets no contract
+// pull in arbitrary code). Others get a generic icon.
+import {
+  AppWindow,
+  Binary,
+  Braces,
+  Copy,
+  File,
+  FilePen,
+  FileQuestion,
+  FileText,
+  FolderSearch,
+  Globe,
+  Hash,
+  Info,
+  ListOrdered,
+  Puzzle,
+  Sparkles,
+  Table,
+  Tags,
+  Terminal,
+  Trash2,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react';
+import { cn } from '../lib/cn';
+
+const ICONS: Record<string, LucideIcon> = {
+  'app-window': AppWindow,
+  binary: Binary,
+  braces: Braces,
+  copy: Copy,
+  file: File,
+  'file-pen': FilePen,
+  'file-question': FileQuestion,
+  'file-text': FileText,
+  'folder-search': FolderSearch,
+  globe: Globe,
+  hash: Hash,
+  info: Info,
+  'list-ordered': ListOrdered,
+  sparkles: Sparkles,
+  table: Table,
+  tags: Tags,
+  terminal: Terminal,
+  'trash-2': Trash2,
+  workflow: Workflow,
+};
+
+export function ToolIcon({ name, className }: { name?: string | undefined; className?: string }): React.JSX.Element {
+  const Icon = (name && ICONS[name]) || Puzzle;
+  return <Icon aria-hidden="true" className={cn('size-4', className)} />;
+}

@@ -1,0 +1,115 @@
+// Shared by the end-to-end specs: launching the built app with its own data folder, light
+// and dark screenshots, and the demo profile (fixtures/demo.cjs).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { prepareDemo, tappedEngineCommand, waitForTap, type Tap } from './fixtures/demo.cjs';
+
+export const appDir = path.resolve(__dirname, '..', '..');
+const screenshotDir = path.join(appDir, 'test-results', 'screenshots');
+
+export interface Launched {
+  app: ElectronApplication;
+  page: Page;
+  dataDir: string;
+}
+
+const cleanups: (() => Promise<void>)[] = [];
+
+test.afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+function removeLater(dir: string): void {
+  cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+}
+
+export async function launch(env: Record<string, string> = {}, dataDir?: string): Promise<Launched> {
+  if (dataDir === undefined) {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-'));
+    removeLater(dataDir);
+  }
+  const app = await electron.launch({
+    args: [appDir],
+    env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, ...env },
+  });
+  cleanups.push(async () => {
+    await app.close().catch(() => {});
+  });
+  const page = await app.firstWindow();
+  return { app, page, dataDir };
+}
+
+export interface LaunchedDemo extends Launched {
+  tap: Tap;
+  workDir: string;
+}
+
+/** The app on the demo profile, with the engine's address and app token for seeding runs. */
+export async function launchDemo(): Promise<LaunchedDemo> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-demo-'));
+  removeLater(dir);
+  const { dataDir, workDir } = prepareDemo(dir);
+  const tapFile = path.join(dir, 'engine.json');
+  const launched = await launch({ AEL_ENGINE_COMMAND: tappedEngineCommand(tapFile) }, dataDir);
+  const tap = await waitForTap(tapFile);
+  return { ...launched, tap, workDir };
+}
+
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Light and dark screenshots for the PR. Waits until the window is shown and retries briefly:
+ * under xvfb the first capture of a fresh launch can fail before the first frame is composited.
+ */
+export async function screenshots(app: ElectronApplication, page: Page, name: string): Promise<void> {
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false))
+    .toBe(true);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+    await sleep(150);
+    const file = path.join(screenshotDir, `${name}-${scheme}.png`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await page.screenshot({ path: file });
+        break;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        await sleep(500);
+      }
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+}
+
+/**
+ * A plain pause on the test's clock. Not `page.waitForTimeout`: it has been seen to return
+ * after a fraction of the time asked (2 s became 0.3 s right after an in-app navigation).
+ */
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The main process's clock, which the presence gate reads. */
+export const mainNow = (app: ElectronApplication) => app.evaluate(() => Date.now());
+
+/** Waits until at least `ms` have passed on the main process's clock since `since`. */
+export async function waitOnMainClock(app: ElectronApplication, since: number, ms: number): Promise<void> {
+  for (;;) {
+    const elapsed = (await mainNow(app)) - since;
+    if (elapsed >= ms) return;
+    await sleep(Math.min(250, ms - elapsed));
+  }
+}
+
+export const engineState = (page: Page) => page.getByTestId('engine-state');
+export const engineStatus = (page: Page) => page.evaluate(() => window.ael.engine.status());
+export const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });

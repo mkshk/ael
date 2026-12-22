@@ -1,0 +1,6 @@
+{
+ "path": "/demo/data/profiles/default/ael.toml",
+ "text": "[permissions]\n\"filesystem.read\" = [\"/demo/examples/data\", \"/demo/examples/out\"]\n\"filesystem.write\" = [\"/demo/examples/out\"]\n\n[approvals]\ncapabilities = [\"filesystem.write\", \"filesystem.copy\"]\n",
+ "describe": "policy: /demo/data/profiles/default/ael.toml\n  filesystem.read: /demo/examples/data, /demo/examples/out\n  filesystem.write: /demo/examples/out\n  approval required for effects: external, irreversible\n  approval required for: filesystem.copy, filesystem.write\n  models: none configured (llm.* and data.extract cannot run)",
+ "problem": null
+}

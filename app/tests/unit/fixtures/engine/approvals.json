@@ -1,0 +1,21 @@
+{
+ "approvals": [
+  {
+   "run_id": "bf71e123a900",
+   "path": "flagged",
+   "capability": "filesystem.copy@1.0.0",
+   "effect": "write",
+   "args": {
+    "from": "data/invoices/acme-2026-11.txt",
+    "overwrite": "false",
+    "to": "out/reviewed/ACME-acme-2026-11.txt"
+   },
+   "args_hash": "c78293ab5be45c6822be9786fbff70565ac4c020e62d68edcc105733d63f5701",
+   "reason": null,
+   "status": "pending",
+   "requested_at": "2026-12-22T21:35:00.893+00:00",
+   "decided_at": null,
+   "decided_by": null
+  }
+ ]
+}

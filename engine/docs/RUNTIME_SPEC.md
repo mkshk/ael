@@ -21,9 +21,11 @@ a typed error record.
 >
 > **Not yet:** agent memory.
 
+The first run reads real files, under the policy in `./ael.toml`:
+
 ```bash
 cd examples
-ael run summarize_documents.ael -i directory=data/docs     # real files, under ./ael.toml
+ael run summarize_documents.ael -i directory=data/docs
 ael run flow.ael --inputs inputs.json --json --policy my.toml
 ```
 
@@ -310,11 +312,16 @@ When a step needs approval, the runtime uses, in order:
    ends with status `waiting` (exit code 3).
 
 ```bash
-ael run cleanup.ael -i target=trash/x.txt     # exit 3: waiting for approval of removed
-ael inspect 117e5e                             # nodes, the pending request and its arguments
-ael approve 117e5e removed                     # or --deny, or --all
-ael resume 117e5e                              # `before` comes from its checkpoint; `removed` runs
+ael run cleanup.ael -i target=trash/x.txt
+ael inspect 117e5e
+ael approve 117e5e removed
+ael resume 117e5e
 ```
+
+The run exits with code 3, waiting for approval of `removed`. `ael inspect` shows the nodes, the
+pending request and its arguments. `ael approve` approves it (`--deny` refuses it instead, and `--all`
+decides every pending request of the run). `ael resume` continues: `before` comes from its checkpoint, and
+`removed` runs.
 
 Without a store, an approval nobody answers is denied, as in v0.1.
 

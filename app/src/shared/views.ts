@@ -1,0 +1,258 @@
+// View models: what the renderer gets from the engine, after the main process has checked
+// and reshaped the engine's JSON (src/main/engine/views.ts). Strict schemas: the main process
+// validates every answer against them before it crosses the IPC bridge.
+//
+// Values that come from workflows and capabilities (arguments, results, inputs) stay
+// `unknown` JSON: the renderer only ever shows them as text, never interprets them.
+import { z } from 'zod';
+
+export const effects = ['read', 'write', 'external', 'irreversible'] as const;
+export const EffectSchema = z.enum(effects);
+export type Effect = z.infer<typeof EffectSchema>;
+
+export const runStatuses = ['running', 'waiting', 'succeeded', 'failed', 'cancelled'] as const;
+export const RunStatusSchema = z.enum(runStatuses);
+export type RunStatus = z.infer<typeof RunStatusSchema>;
+
+export const nodeStates = ['pending', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled'] as const;
+export const NodeStateSchema = z.enum(nodeStates);
+export type NodeState = z.infer<typeof NodeStateSchema>;
+
+/** Engine run ids and node paths: what may appear in an IPC request. */
+export const RunIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+export const NodePathSchema = z.string().min(1).max(512);
+export const ArgsHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const JsonSchema = z.unknown();
+
+export const RunErrorSchema = z
+  .object({
+    type: z.string(),
+    message: z.string(),
+    step: z.string().optional(),
+  })
+  .strict();
+export type RunError = z.infer<typeof RunErrorSchema>;
+
+export const RunSummarySchema = z
+  .object({
+    id: RunIdSchema,
+    workflow: z.string(),
+    status: RunStatusSchema,
+    /** How it was launched: run, mock, dry_run or replay. */
+    mode: z.string(),
+    creator: z.string().optional(),
+    parentRunId: z.string().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    /** The engine is executing it right now. */
+    active: z.boolean(),
+    pendingApprovals: z.number().int().nonnegative(),
+    error: RunErrorSchema.optional(),
+  })
+  .strict();
+export type RunSummary = z.infer<typeof RunSummarySchema>;
+
+export const NodeRowSchema = z
+  .object({
+    path: NodePathSchema,
+    kind: z.string(),
+    state: NodeStateSchema,
+    call: z.string().optional(),
+    effect: EffectSchema.optional(),
+    attempts: z.number().int().nonnegative(),
+    startedMs: z.number().optional(),
+    finishedMs: z.number().optional(),
+    error: RunErrorSchema.optional(),
+    result: JsonSchema.optional(),
+    argsHash: z.string().optional(),
+  })
+  .strict();
+export type NodeRow = z.infer<typeof NodeRowSchema>;
+
+export const ApprovalSchema = z
+  .object({
+    runId: RunIdSchema,
+    node: NodePathSchema,
+    capability: z.string(),
+    effect: EffectSchema,
+    args: z.record(z.string(), JsonSchema),
+    argsHash: ArgsHashSchema,
+    reason: z.string().optional(),
+    status: z.string(),
+    requestedAt: z.string(),
+  })
+  .strict();
+export type Approval = z.infer<typeof ApprovalSchema>;
+
+export const GraphDepSchema = z.object({ node: z.string(), kind: z.string() }).strict();
+
+export interface GraphNode {
+  id: string;
+  kind: string;
+  call?: { type: string; name: string; version?: string };
+  effect?: Effect;
+  deps: { node: string; kind: string }[];
+  /** Step arguments, printed as AEL expressions. */
+  args?: Record<string, string>;
+  verify?: { expect: string; message?: string }[];
+  description?: string;
+  /** if: the condition; foreach: the list it iterates; let: the value. */
+  expr?: string;
+  /** foreach: the loop variable. */
+  var?: string;
+  timeoutMs?: number;
+  retryAttempts?: number;
+  /** if: then and else; foreach and parallel: body. */
+  branches?: { label: string; nodes: GraphNode[] }[];
+}
+
+export const GraphNodeSchema: z.ZodType<GraphNode> = z.lazy(() =>
+  z
+    .object({
+      id: z.string(),
+      kind: z.string(),
+      call: z.object({ type: z.string(), name: z.string(), version: z.string().optional() }).strict().optional(),
+      effect: EffectSchema.optional(),
+      deps: z.array(GraphDepSchema),
+      args: z.record(z.string(), z.string()).optional(),
+      verify: z.array(z.object({ expect: z.string(), message: z.string().optional() }).strict()).optional(),
+      description: z.string().optional(),
+      expr: z.string().optional(),
+      var: z.string().optional(),
+      timeoutMs: z.number().optional(),
+      retryAttempts: z.number().int().optional(),
+      branches: z.array(z.object({ label: z.string(), nodes: z.array(GraphNodeSchema) }).strict()).optional(),
+    })
+    .strict(),
+);
+
+export const WorkflowGraphSchema = z
+  .object({
+    workflow: z.string(),
+    description: z.string().optional(),
+    effect: EffectSchema.optional(),
+    inputs: z.array(
+      z.object({ name: z.string(), type: z.string(), required: z.boolean(), default: z.string().optional() }).strict(),
+    ),
+    outputs: z.array(z.object({ name: z.string(), type: z.string(), expr: z.string() }).strict()),
+    nodes: z.array(GraphNodeSchema),
+  })
+  .strict();
+export type WorkflowGraph = z.infer<typeof WorkflowGraphSchema>;
+
+export const RunDetailSchema = z
+  .object({
+    run: RunSummarySchema,
+    inputs: JsonSchema,
+    outputs: JsonSchema.optional(),
+    workdir: z.string().optional(),
+    nodes: z.array(NodeRowSchema),
+    approvals: z.array(ApprovalSchema),
+    /** From the run's IR; absent if the IR is missing or not understood. */
+    graph: WorkflowGraphSchema.optional(),
+  })
+  .strict();
+export type RunDetail = z.infer<typeof RunDetailSchema>;
+
+export const ReplayReportSchema = z
+  .object({
+    runId: z.string(),
+    replayRunId: z.string().optional(),
+    matches: z.boolean(),
+    differences: z.array(z.string()),
+    status: z.string(),
+  })
+  .strict();
+export type ReplayReport = z.infer<typeof ReplayReportSchema>;
+
+export const CapabilitySchema = z
+  .object({
+    name: z.string(),
+    version: z.string(),
+    displayName: z.string(),
+    category: z.string(),
+    icon: z.string().optional(),
+    summary: z.string().optional(),
+    description: z.string(),
+    effect: EffectSchema,
+    idempotent: z.boolean(),
+    /** Permission scopes it needs, like filesystem.read. */
+    scopes: z.array(z.string()),
+    resources: z.array(z.string()),
+    /** Optional modules it needs (models, browser, docker, ...). */
+    modules: z.array(z.string()),
+    inputs: z.array(
+      z
+        .object({ name: z.string(), type: z.string(), required: z.boolean(), description: z.string().optional() })
+        .strict(),
+    ),
+    output: z.string(),
+    /** A saved tool (a workflow used as a capability) rather than a built-in. */
+    tool: z.boolean(),
+  })
+  .strict();
+export type Capability = z.infer<typeof CapabilitySchema>;
+
+export const ModelRoleSchema = z
+  .object({
+    name: z.string(),
+    model: z.string(),
+    provider: z.string(),
+    url: z.string().optional(),
+    describe: z.string().optional(),
+    /** Only when checked: whether the server lists the model. */
+    available: z.boolean().optional(),
+    problem: z.string().optional(),
+  })
+  .strict();
+export type ModelRole = z.infer<typeof ModelRoleSchema>;
+
+export const ModelsSchema = z.object({ roles: z.array(ModelRoleSchema), allowRemote: z.boolean() }).strict();
+export type Models = z.infer<typeof ModelsSchema>;
+
+export const PolicySchema = z
+  .object({
+    path: z.string(),
+    text: z.string(),
+    describe: z.string(),
+    problem: z.string().optional(),
+  })
+  .strict();
+export type Policy = z.infer<typeof PolicySchema>;
+
+/** One stored or live run event (engine/docs/EVENTS.md), as the engine sent it. */
+export const RunEventSchema = z
+  .object({
+    /** The SSE id: `execution.seq`. */
+    id: z.string(),
+    event: z.string(),
+    data: z.record(z.string(), JsonSchema),
+  })
+  .strict();
+export type RunEvent = z.infer<typeof RunEventSchema>;
+
+/** Pushed to the renderer for each watched run. */
+export const RunStreamMessageSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('event'), watchId: z.string(), event: RunEventSchema }).strict(),
+  /** The run is no longer executing: the stream ended with this status. */
+  z.object({ kind: z.literal('end'), watchId: z.string(), status: z.string() }).strict(),
+  /** The stream broke; the main process reconnects and resumes after the last event. */
+  z.object({ kind: z.literal('reconnecting'), watchId: z.string() }).strict(),
+]);
+export type RunStreamMessage = z.infer<typeof RunStreamMessageSchema>;
+
+export const DecisionSchema = z
+  .object({
+    runId: RunIdSchema,
+    node: NodePathSchema,
+    decision: z.enum(['approve', 'deny']),
+    argsHash: ArgsHashSchema,
+  })
+  .strict();
+export type Decision = z.infer<typeof DecisionSchema>;
+
+export const DecisionResultSchema = z
+  .object({ decision: z.enum(['approved', 'denied']), resumed: z.boolean() })
+  .strict();
+export type DecisionResult = z.infer<typeof DecisionResultSchema>;

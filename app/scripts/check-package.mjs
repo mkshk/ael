@@ -12,8 +12,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 import { FuseState, FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
+import { parseCliArgs } from './cli-args.mjs';
 
 const appDir = path.resolve(import.meta.dirname, '..');
 const release = path.join(appDir, 'release');
@@ -100,10 +100,15 @@ async function launch(exe, layout) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { target: { type: 'string' }, launch: { type: 'boolean', default: false } } });
+  const usage = `node scripts/check-package.mjs --target <${Object.keys(LAYOUT).join('|')}> [--launch]`;
+  const values = parseCliArgs('check-package', usage, {
+    target: { type: 'string' },
+    launch: { type: 'boolean', default: false },
+  });
   const layout = LAYOUT[values.target];
   if (!layout) {
-    console.error(`--target must be one of ${Object.keys(LAYOUT).join(', ')}`);
+    console.error(`check-package: --target must be one of ${Object.keys(LAYOUT).join(', ')}`);
+    console.error(`usage: ${usage}`);
     process.exit(2);
   }
   const root = path.join(release, layout.dir);

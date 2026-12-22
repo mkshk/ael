@@ -1,0 +1,401 @@
+// Turns the engine's JSON (engine/docs/SERVE.md, IR.md) into the view models in
+// ../../shared/views.ts. Input schemas are loose (the engine may add fields); the output is
+// strict and validated again at the IPC boundary. Anything malformed becomes a
+// `bad_response` error instead of reaching the renderer half-formed.
+import { z } from 'zod';
+import { printExpr, printType } from '../../shared/expr';
+import {
+  effects,
+  type Approval,
+  type Capability,
+  type Effect,
+  type GraphNode,
+  type Models,
+  type NodeRow,
+  type NodeState,
+  type Policy,
+  type ReplayReport,
+  type RunDetail,
+  type RunError,
+  type RunStatus,
+  type RunSummary,
+  type WorkflowGraph,
+  runStatuses,
+} from '../../shared/views';
+import { EngineRequestError } from './client';
+
+function parse<T extends z.ZodType>(schema: T, value: unknown, what: string): z.infer<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const where = issue?.path.length ? ` at ${issue.path.join('.')}` : '';
+    throw new EngineRequestError('bad_response', `The engine sent ${what} the app does not understand${where}.`);
+  }
+  return result.data;
+}
+
+const str = z.string();
+const optStr = z.string().nullish();
+
+const RawError = z.looseObject({ type: z.string().nullish(), message: z.string().nullish(), step: z.string().nullish() }).nullish();
+
+function runError(raw: z.infer<typeof RawError>): RunError | undefined {
+  if (!raw || (!raw.type && !raw.message)) return undefined;
+  const error: RunError = { type: raw.type ?? 'Error', message: raw.message ?? '' };
+  if (raw.step) error.step = raw.step;
+  return error;
+}
+
+function effect(value: unknown): Effect | undefined {
+  return typeof value === 'string' && (effects as readonly string[]).includes(value) ? (value as Effect) : undefined;
+}
+
+function runStatus(value: string): RunStatus {
+  return (runStatuses as readonly string[]).includes(value) ? (value as RunStatus) : 'failed';
+}
+
+const NODE_STATES: Record<string, NodeState> = {
+  PENDING: 'pending',
+  RUNNING: 'running',
+  WAITING_FOR_APPROVAL: 'waiting',
+  SUCCEEDED: 'succeeded',
+  FAILED: 'failed',
+  SKIPPED: 'skipped',
+  CANCELLED: 'cancelled',
+};
+
+// ---------------------------------------------------------------- runs
+
+const RawRun = z.looseObject({
+  run_id: str,
+  workflow: str,
+  status: str,
+  mode: optStr,
+  parent_run_id: optStr,
+  created_at: str,
+  updated_at: str,
+  error: RawError,
+  launch_mode: optStr,
+  creator: optStr,
+  active: z.boolean().nullish(),
+  pending_approvals: z.number().int().nullish(),
+});
+
+function runSummary(raw: z.infer<typeof RawRun>, extra: { mode?: string | null; creator?: string | null; active?: boolean; pending?: number } = {}): RunSummary {
+  const summary: RunSummary = {
+    id: raw.run_id,
+    workflow: raw.workflow,
+    status: runStatus(raw.status),
+    mode: raw.launch_mode ?? extra.mode ?? raw.mode ?? 'run',
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+    active: raw.active ?? extra.active ?? false,
+    pendingApprovals: raw.pending_approvals ?? extra.pending ?? 0,
+  };
+  const creator = raw.creator ?? extra.creator;
+  if (creator) summary.creator = creator;
+  if (raw.parent_run_id) summary.parentRunId = raw.parent_run_id;
+  const error = runError(raw.error);
+  if (error) summary.error = error;
+  return summary;
+}
+
+export function toRunList(body: unknown): RunSummary[] {
+  const parsed = parse(z.looseObject({ runs: z.array(RawRun) }), body, 'a run list');
+  return parsed.runs.map((run) => runSummary(run));
+}
+
+const RawApproval = z.looseObject({
+  run_id: str,
+  path: str,
+  capability: str,
+  effect: str,
+  args: z.record(z.string(), z.unknown()).nullish(),
+  args_hash: str,
+  reason: optStr,
+  status: str,
+  requested_at: str,
+});
+
+function approval(raw: z.infer<typeof RawApproval>): Approval {
+  const out: Approval = {
+    runId: raw.run_id,
+    node: raw.path,
+    capability: raw.capability,
+    // An effect the app does not know is shown as the most guarded one.
+    effect: effect(raw.effect) ?? 'irreversible',
+    args: raw.args ?? {},
+    argsHash: raw.args_hash,
+    status: raw.status,
+    requestedAt: raw.requested_at,
+  };
+  if (raw.reason) out.reason = raw.reason;
+  return out;
+}
+
+export function toApprovals(body: unknown): Approval[] {
+  const parsed = parse(z.looseObject({ approvals: z.array(RawApproval) }), body, 'an approval list');
+  return parsed.approvals.map(approval);
+}
+
+const RawNode = z.looseObject({
+  path: str,
+  kind: str,
+  state: str,
+  call: optStr,
+  effect: optStr,
+  attempts: z.number().int().nullish(),
+  started_ms: z.number().nullish(),
+  finished_ms: z.number().nullish(),
+  error: RawError,
+  result: z.unknown().optional(),
+  args_hash: optStr,
+});
+
+function nodeRow(raw: z.infer<typeof RawNode>): NodeRow {
+  const row: NodeRow = { path: raw.path, kind: raw.kind, state: NODE_STATES[raw.state] ?? 'pending', attempts: raw.attempts ?? 0 };
+  if (raw.call) row.call = raw.call;
+  const e = effect(raw.effect);
+  if (e) row.effect = e;
+  if (raw.started_ms != null) row.startedMs = raw.started_ms;
+  if (raw.finished_ms != null) row.finishedMs = raw.finished_ms;
+  const error = runError(raw.error);
+  if (error) row.error = error;
+  if (raw.result !== undefined && raw.result !== null) row.result = raw.result;
+  if (raw.args_hash) row.argsHash = raw.args_hash;
+  return row;
+}
+
+const RawRunDetail = z.looseObject({
+  run: RawRun.extend({
+    inputs: z.unknown().optional(),
+    outputs: z.unknown().optional(),
+    workdir: optStr,
+    ir: z.unknown().optional(),
+  }),
+  launch: z.looseObject({ mode: optStr, creator: optStr, workdir: optStr }).nullish(),
+  active: z.boolean().nullish(),
+  nodes: z.array(RawNode),
+  approvals: z.array(RawApproval),
+});
+
+export function toRunDetail(body: unknown): RunDetail {
+  const raw = parse(RawRunDetail, body, 'a run');
+  const approvals = raw.approvals.map(approval);
+  const detail: RunDetail = {
+    run: runSummary(raw.run, {
+      mode: raw.launch?.mode,
+      creator: raw.launch?.creator,
+      active: raw.active ?? false,
+      pending: approvals.filter((a) => a.status === 'pending').length,
+    }),
+    inputs: raw.run.inputs ?? {},
+    nodes: raw.nodes.map(nodeRow),
+    approvals,
+  };
+  if (raw.run.outputs !== undefined && raw.run.outputs !== null) detail.outputs = raw.run.outputs;
+  const workdir = raw.run.workdir ?? raw.launch?.workdir;
+  if (workdir) detail.workdir = workdir;
+  const graph = toGraph(raw.run.ir, raw.run.workflow);
+  if (graph) detail.graph = graph;
+  return detail;
+}
+
+// ---------------------------------------------------------------- the graph, from the IR
+
+type RawIrNode = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function irNodes(graph: unknown): RawIrNode[] {
+  return isRecord(graph) && Array.isArray(graph.nodes) ? graph.nodes.filter(isRecord) : [];
+}
+
+const MAX_DEPTH = 32;
+
+function graphNode(raw: RawIrNode, depth: number): GraphNode | null {
+  if (typeof raw.id !== 'string' || typeof raw.kind !== 'string') return null;
+  const node: GraphNode = {
+    id: raw.id,
+    kind: raw.kind,
+    deps: Array.isArray(raw.deps)
+      ? raw.deps.filter(isRecord).flatMap((d) => (typeof d.node === 'string' ? [{ node: d.node, kind: typeof d.kind === 'string' ? d.kind : 'data' }] : []))
+      : [],
+  };
+  if (isRecord(raw.call) && typeof raw.call.name === 'string') {
+    node.call = { type: typeof raw.call.type === 'string' ? raw.call.type : 'capability', name: raw.call.name };
+    if (typeof raw.call.version === 'string') node.call.version = raw.call.version;
+  }
+  const e = effect(raw.effect);
+  if (e) node.effect = e;
+  if (isRecord(raw.args)) node.args = Object.fromEntries(Object.entries(raw.args).map(([k, v]) => [k, printExpr(v)]));
+  if (Array.isArray(raw.verify) && raw.verify.length) {
+    node.verify = raw.verify.filter(isRecord).map((clause) => {
+      const out: { expect: string; message?: string } = { expect: printExpr(clause.expect) };
+      const message = isRecord(clause.message) && typeof clause.message.lit === 'string' ? clause.message.lit : undefined;
+      if (message) out.message = message;
+      return out;
+    });
+  }
+  if (typeof raw.description === 'string' && raw.description) node.description = raw.description;
+  if (raw.kind === 'if' && raw.condition !== undefined) node.expr = printExpr(raw.condition);
+  if (raw.kind === 'foreach' && raw.iterable !== undefined) node.expr = printExpr(raw.iterable);
+  if (raw.kind === 'let' && raw.expr !== undefined) node.expr = printExpr(raw.expr);
+  if (typeof raw.var === 'string') node.var = raw.var;
+  if (typeof raw.timeout_ms === 'number') node.timeoutMs = raw.timeout_ms;
+  if (isRecord(raw.retry) && typeof raw.retry.attempts === 'number') node.retryAttempts = raw.retry.attempts;
+  if (depth < MAX_DEPTH) {
+    const branches: { label: string; nodes: GraphNode[] }[] = [];
+    for (const label of ['then', 'else', 'body']) {
+      if (raw[label] === undefined) continue;
+      const children = irNodes(raw[label]).flatMap((child) => graphNode(child, depth + 1) ?? []);
+      branches.push({ label, nodes: children });
+    }
+    if (branches.length) node.branches = branches;
+  }
+  return node;
+}
+
+/** The workflow's graph from a run's IR document, or undefined if it is not there. */
+export function toGraph(ir: unknown, workflow: string): WorkflowGraph | undefined {
+  if (!isRecord(ir) || !isRecord(ir.workflows)) return undefined;
+  const wf = ir.workflows[workflow];
+  if (!isRecord(wf)) return undefined;
+  const graph: WorkflowGraph = {
+    workflow,
+    inputs: isRecord(wf.inputs)
+      ? Object.entries(wf.inputs).filter(([, v]) => isRecord(v)).map(([name, v]) => {
+          const input = v as Record<string, unknown>;
+          const out: WorkflowGraph['inputs'][number] = { name, type: printType(input.type), required: input.required === true };
+          if (input.default !== undefined && input.default !== null) out.default = printExpr(input.default);
+          return out;
+        })
+      : [],
+    outputs: isRecord(wf.outputs)
+      ? Object.entries(wf.outputs).filter(([, v]) => isRecord(v)).map(([name, v]) => {
+          const output = v as Record<string, unknown>;
+          return { name, type: printType(output.type), expr: printExpr(output.expr) };
+        })
+      : [],
+    nodes: irNodes(wf.graph).flatMap((node) => graphNode(node, 0) ?? []),
+  };
+  if (typeof wf.description === 'string' && wf.description) graph.description = wf.description;
+  const e = effect(wf.effect);
+  if (e) graph.effect = e;
+  return graph;
+}
+
+// ---------------------------------------------------------------- the rest
+
+export function toReplayReport(body: unknown): ReplayReport {
+  const raw = parse(
+    z.looseObject({ run_id: str, replay_run_id: optStr, matches: z.boolean(), differences: z.array(z.string()), status: str }),
+    body,
+    'a replay report',
+  );
+  const report: ReplayReport = { runId: raw.run_id, matches: raw.matches, differences: raw.differences, status: raw.status };
+  if (raw.replay_run_id) report.replayRunId = raw.replay_run_id;
+  return report;
+}
+
+const RawCapability = z.looseObject({
+  name: str,
+  version: str,
+  description: z.string().nullish(),
+  input: z.record(z.string(), z.looseObject({ type: z.unknown(), required: z.boolean().nullish(), description: optStr })).nullish(),
+  output: z.unknown().optional(),
+  effect: str,
+  idempotent: z.boolean().nullish(),
+  permissions: z.array(z.looseObject({ scope: str })).nullish(),
+  resources: z.array(z.string()).nullish(),
+  ui: z.looseObject({ display_name: optStr, category: optStr, icon: optStr, summary: optStr }).nullish(),
+  requirements: z.looseObject({ modules: z.array(z.string()).nullish() }).nullish(),
+  tool: z.boolean().nullish(),
+});
+
+export function toCapabilities(body: unknown): Capability[] {
+  const parsed = parse(z.looseObject({ capabilities: z.array(RawCapability) }), body, 'a capability list');
+  return parsed.capabilities.map((raw) => {
+    const cap: Capability = {
+      name: raw.name,
+      version: raw.version,
+      displayName: raw.ui?.display_name || raw.name,
+      category: raw.ui?.category || raw.name.split('.')[0] || 'other',
+      description: raw.description ?? '',
+      effect: effect(raw.effect) ?? 'irreversible',
+      idempotent: raw.idempotent ?? false,
+      scopes: [...new Set((raw.permissions ?? []).map((p) => p.scope))],
+      resources: raw.resources ?? [],
+      modules: raw.requirements?.modules ?? [],
+      inputs: Object.entries(raw.input ?? {}).map(([name, p]) => {
+        const input: Capability['inputs'][number] = { name, type: printType(p.type), required: p.required ?? false };
+        if (p.description) input.description = p.description;
+        return input;
+      }),
+      output: raw.output === undefined || raw.output === null ? 'None' : printType(raw.output),
+      tool: raw.tool === true,
+    };
+    if (raw.ui?.icon) cap.icon = raw.ui.icon;
+    if (raw.ui?.summary) cap.summary = raw.ui.summary;
+    return cap;
+  });
+}
+
+function problemText(problem: unknown): string | undefined {
+  if (problem === null || problem === undefined) return undefined;
+  if (typeof problem === 'string') return problem;
+  if (isRecord(problem) && typeof problem.message === 'string') {
+    return typeof problem.type === 'string' ? `${problem.type}: ${problem.message}` : problem.message;
+  }
+  return JSON.stringify(problem);
+}
+
+export function toModels(body: unknown): Models {
+  const parsed = parse(
+    z.looseObject({
+      roles: z.array(
+        z.looseObject({ name: str, model: str, provider: str, url: optStr, describe: optStr, available: z.boolean().nullish(), problem: z.unknown().optional() }),
+      ),
+      allow_remote: z.boolean().nullish(),
+    }),
+    body,
+    'a model list',
+  );
+  return {
+    allowRemote: parsed.allow_remote ?? false,
+    roles: parsed.roles.map((raw) => {
+      const role: Models['roles'][number] = { name: raw.name, model: raw.model, provider: raw.provider };
+      if (raw.url) role.url = raw.url;
+      if (raw.describe) role.describe = raw.describe;
+      if (raw.available !== null && raw.available !== undefined) role.available = raw.available;
+      const problem = problemText(raw.problem);
+      if (problem) role.problem = problem;
+      return role;
+    }),
+  };
+}
+
+export function toPolicy(body: unknown): Policy {
+  const raw = parse(z.looseObject({ path: str, text: z.string().nullish(), describe: z.string().nullish(), problem: z.unknown().optional() }), body, 'a policy');
+  const policy: Policy = { path: raw.path, text: raw.text ?? '', describe: raw.describe ?? '' };
+  const problem = problemText(raw.problem);
+  if (problem) policy.problem = problem;
+  return policy;
+}
+
+export function toCancelled(body: unknown): { status: RunStatus } {
+  const raw = parse(z.looseObject({ status: str }), body, 'a cancel answer');
+  return { status: runStatus(raw.status) };
+}
+
+export function toResumed(body: unknown, runId: string): { runId: string } {
+  const raw = parse(z.looseObject({ run_id: str.nullish() }), body, 'a resume answer');
+  return { runId: raw.run_id ?? runId };
+}
+
+export function toDecision(body: unknown): { decision: 'approved' | 'denied'; resumed: boolean } {
+  const raw = parse(z.looseObject({ decision: z.enum(['approved', 'denied']), resumed: z.boolean().nullish() }), body, 'a decision answer');
+  return { decision: raw.decision, resumed: raw.resumed ?? false };
+}

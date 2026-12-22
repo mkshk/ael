@@ -14,7 +14,7 @@ workflows:
 | Part | State |
 |---|---|
 | **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge, and `ael serve`, a local HTTP API for the desktop app (optional extra) with saved tools (workflows offered as capabilities). See [engine/README.md](engine/README.md). |
-| **Desktop app** (`app/`) | **Skeleton only (M2a).** An Electron shell that starts and supervises the engine and shows its state; see [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: a downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
+| **Desktop app** (`app/`) | **Early (M2b, in review).** An Electron shell that starts and supervises the engine, with screens for runs (graph, steps, live timeline), approvals decided in the app, tools, and settings; see [docs/desktop-app.md](docs/desktop-app.md). It cannot edit or start workflows yet (M2c). Planned, not built: a downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
 | **Website** | **Planned, not built.** |
 
 The plan and its milestone status table are in
@@ -49,14 +49,24 @@ Requirements: Linux or macOS (on Windows, use WSL2), `bash`, `curl`, `tar`, and
 Python 3.12 (if it is missing, uv downloads a standalone build into `.tools/`).
 
 ```bash
-scripts/bootstrap-dev.sh        # Node.js LTS, uv, ripgrep, pnpm (all pinned and
-                                # checksum-verified) and .venv with the engine
-. scripts/dev-env.sh            # in every new shell: PATH, caches, data dirs
+scripts/bootstrap-dev.sh
+. scripts/dev-env.sh
 cd engine && python -m pytest -q
-cd .. && pnpm install           # the app's JavaScript dependencies
-pnpm app build && pnpm app test:e2e   # build the desktop app, run its Electron tests
-pnpm app dev                    # run it with hot reload
+cd .. && pnpm install
+pnpm app build && pnpm app test:e2e
+pnpm app dev
 ```
+
+In order, these:
+1. install Node.js LTS, uv, ripgrep and pnpm (all pinned and checksum-verified), plus `.venv` with the engine;
+2. set PATH, caches and data folders (do this in every new shell);
+3. run the engine tests;
+4. install the app's JavaScript dependencies;
+5. build the desktop app and run its Electron tests;
+6. run the app with hot reload.
+
+The code blocks in these docs hold commands only, so they paste cleanly into zsh. zsh passes a
+trailing `# comment` to the command unless `setopt interactivecomments` is on.
 
 Notes:
 

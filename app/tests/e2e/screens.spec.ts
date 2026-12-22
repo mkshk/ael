@@ -1,0 +1,193 @@
+// End-to-end tests of the M2b screens on the demo profile (fixtures/demo.cjs): a real engine,
+// real runs of engine/examples, and approvals decided by clicking in the app.
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { settle, startDryRun, startTriageRun, type Tap } from './fixtures/demo.cjs';
+import { engineState, launchDemo, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
+
+const approvalsLink = (page: Page) => nav(page).getByRole('link', { name: /^Approvals/ });
+
+async function engineGet(tap: Tap, route: string): Promise<any> {
+  const response = await fetch(`${tap.url}${route}`, { headers: { Authorization: `Bearer ${tap.app}` } });
+  return response.json();
+}
+
+test('a run waits for approval, and Approve in the app lets it finish', async () => {
+  const { app, page, tap, workDir } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await settle(tap, await startDryRun(tap));
+  const runId = await startTriageRun(tap, workDir);
+  expect(await settle(tap, runId)).toBe('waiting');
+
+  // Home shows the pending approval and the runs; the rail shows the count.
+  await expect(page.getByTestId('approvals-badge')).toHaveText('1', { timeout: 15_000 });
+  await expect(page.getByRole('region', { name: 'Waiting for you' })).toContainText('Copy file');
+  await expect(page.getByRole('region', { name: 'Recent runs' })).toContainText('triage_invoices');
+  await expect(page.getByRole('region', { name: 'Recent runs' })).toContainText('summarize_documents');
+  await screenshots(app, page, 'home');
+
+  // Runs: the list, filtered by status.
+  await nav(page).getByRole('link', { name: 'Runs' }).click();
+  await expect(page.getByTestId('runs-table')).toContainText('triage_invoices');
+  await page.getByRole('radio', { name: 'Waiting for approval' }).click();
+  await expect(page.getByTestId('runs-table').locator('tbody tr')).toHaveCount(1);
+  await page.getByRole('radio', { name: 'All' }).click();
+  await screenshots(app, page, 'runs');
+
+  // The waiting run: graph, the waiting node, and a link to review it.
+  await page.getByRole('link', { name: 'triage_invoices' }).click();
+  await expect(page.getByTestId('graph-node-flagged')).toHaveAttribute('data-state', 'waiting', { timeout: 15_000 });
+  await expect(page.getByTestId('graph-node-text')).toHaveAttribute('data-state', 'succeeded');
+  await expect(page.getByTestId('graph-node-filed')).toHaveAttribute('data-state', 'skipped');
+  await page.getByTestId('graph-node-flagged').click();
+  await expect(page.getByTestId('inspector')).toHaveAttribute('data-node', 'flagged');
+  await expect(page.getByTestId('inspector')).toContainText('filesystem.copy@1.0.0');
+  await expect(page.getByTestId('inspector')).toContainText('input.invoice');
+  await screenshots(app, page, 'run-waiting');
+
+  // Approvals: the focused request with its exact arguments.
+  await page.getByTestId('run-waiting').getByRole('link', { name: 'Review' }).click();
+  const approval = page.getByTestId('approval');
+  await expect(approval).toHaveAttribute('data-node', 'flagged');
+  await expect(approval).toContainText('Allow Copy file?');
+  await expect(approval).toContainText('out/reviewed/ACME-acme-2026-11.txt');
+  await expect(approval.locator('[data-effect="write"]')).toContainText('Write');
+  await screenshots(app, page, 'approval');
+
+  await approval.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByTestId('approval-outcome')).toHaveText('Approved. The run continues.');
+  await expect(page.getByText('Nothing to approve')).toBeVisible();
+  expect(await settle(tap, runId)).toBe('succeeded');
+  expect(fs.existsSync(path.join(workDir, 'out', 'reviewed', 'ACME-acme-2026-11.txt'))).toBe(true);
+  const decided = await engineGet(tap, `/v1/runs/${runId}`);
+  expect(decided.approvals[0]).toMatchObject({ status: 'approved', decided_by: 'app-user' });
+
+  // The run detail updates from its event stream: graph, timeline, outputs.
+  await page.goto(`app://ael/index.html#/runs/${runId}`);
+  await expect(page.getByTestId('graph-node-flagged')).toHaveAttribute('data-state', 'succeeded', { timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Succeeded');
+  await screenshots(app, page, 'run-succeeded');
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await expect(page.getByTestId('timeline')).toContainText('Approved flagged');
+  await expect(page.getByTestId('timeline')).toContainText('Run finished: succeeded');
+  await expect(page.getByTestId('timeline')).toContainText('Execution 2');
+  await screenshots(app, page, 'run-timeline');
+  await page.getByRole('tab', { name: 'Inputs and outputs' }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('needs_review');
+});
+
+test('a decision without a click or key press in the app is refused', async () => {
+  const { app, page, tap, workDir } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const runId = await startTriageRun(tap, workDir);
+  expect(await settle(tap, runId)).toBe('waiting');
+  const [request] = (await engineGet(tap, '/v1/approvals')).approvals;
+
+  // Script in the page (like a compromised renderer) calls the bridge directly. No input
+  // event reached the window, so the main process does not attach the presence token.
+  const decide = () =>
+    page.evaluate(
+      (r) => window.ael.approvals.decide({ runId: r.run_id, node: r.path, decision: 'approve', argsHash: r.args_hash }),
+      request,
+    );
+  const refused = await decide();
+  expect(refused).toMatchObject({ ok: false, error: { code: 'presence_required' } });
+
+  // A click elsewhere does not count once it is older than the window (1.5 s), measured on
+  // the clock the gate reads.
+  await nav(page).getByRole('link', { name: 'Tools' }).click();
+  await waitOnMainClock(app, await mainNow(app), 1_800);
+  expect(await decide()).toMatchObject({ ok: false, error: { code: 'presence_required' } });
+
+  // Synthetic clicks from script never reach the main process either.
+  await approvalsLink(page).click();
+  await waitOnMainClock(app, await mainNow(app), 1_800);
+  const synthetic = await page.evaluate(async () => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Approve'));
+    button?.click();
+    button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return Boolean(button);
+  });
+  expect(synthetic).toBe(true);
+  await expect(page.getByTestId('approval-outcome')).toHaveText('Click Approve or Deny (or press Enter on it) to decide.');
+
+  const still = await engineGet(tap, '/v1/approvals');
+  expect(still.approvals).toHaveLength(1);
+  expect(still.approvals[0].status).toBe('pending');
+});
+
+test('Deny from the keyboard stops the run at that step', async () => {
+  const { page, tap, workDir } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const runId = await startTriageRun(tap, workDir);
+  expect(await settle(tap, runId)).toBe('waiting');
+  await approvalsLink(page).click();
+  const deny = page.getByTestId('approval').getByRole('button', { name: 'Deny' });
+  await deny.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('approval-outcome')).toHaveText('Denied. The run stops at this step.');
+  expect(await settle(tap, runId)).toBe('failed');
+  const detail = await engineGet(tap, `/v1/runs/${runId}`);
+  expect(detail.run.error.type).toBe('ApprovalDenied');
+  expect(fs.existsSync(path.join(workDir, 'out', 'reviewed'))).toBe(false);
+});
+
+test('Tools lists the capabilities by category, with search', async () => {
+  const { app, page } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await nav(page).getByRole('link', { name: 'Tools' }).click();
+  await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible();
+  await expect(page.locator('[data-tool="filesystem.delete"] [data-effect="irreversible"]')).toContainText('Irreversible');
+  await expect(page.locator('[data-tool="llm.generate"]')).toContainText('Needs: models');
+  await screenshots(app, page, 'tools');
+  await page.getByRole('searchbox', { name: 'Search tools' }).fill('copy');
+  await expect(page.getByTestId('tool-card')).toHaveCount(1);
+  await page.getByRole('searchbox', { name: 'Search tools' }).fill('');
+  await page.getByRole('button', { name: /^Web/ }).click();
+  await expect(page.getByTestId('tool-card')).toHaveCount(1);
+  await page.getByTestId('tool-card').getByRole('button', { name: 'Show details' }).click();
+  await expect(page.getByTestId('tool-card')).toContainText('Returns');
+});
+
+test('Settings shows models, policy and data folder; theme and density apply', async () => {
+  const { app, page, dataDir } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await nav(page).getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('No model roles are configured in this profile')).toBeVisible();
+  await expect(page.getByTestId('policy-describe')).toContainText('approval required for: filesystem.copy, filesystem.write');
+  await expect(page.getByTestId('data-folder')).toHaveText(dataDir);
+  await screenshots(app, page, 'settings');
+
+  await page.getByRole('radio', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('radio', { name: 'Compact' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+
+  await page.getByRole('button', { name: 'Third-party licences' }).click();
+  await expect(page.getByRole('dialog', { name: 'Third-party licences' })).toContainText('@xyflow/react');
+  await page.keyboard.press('Escape');
+  await page.getByRole('radio', { name: 'System' }).click();
+  await page.getByRole('radio', { name: 'Comfortable' }).click();
+});
+
+test('the command palette opens with Ctrl+K and reaches every screen', async () => {
+  const { app, page } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+  const palette = page.getByRole('dialog');
+  await expect(palette.getByPlaceholder('Type a command or search…')).toBeFocused();
+  await page.keyboard.type('tools');
+  await screenshots(app, page, 'palette');
+  await page.keyboard.press('Enter');
+  await expect(palette).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+  await page.keyboard.type('theme: dark');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});

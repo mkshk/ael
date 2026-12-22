@@ -1,9 +1,12 @@
 # The desktop app (`app/`)
 
-Status: **M2a, the app skeleton.** It has a locked-down Electron shell, a typed IPC bridge, an
-engine supervisor, a single-instance lock, and one screen that shows the engine's state. It also has
-an unpacked packaged build with the engine inside and the Electron fuses set. The screens of the
-plan (section 7) are not built yet: see [Not built yet](#not-built-yet).
+Status: **M2b, the design system and the core screens.** M2a built a locked-down Electron shell,
+a typed IPC bridge, an engine supervisor, a single-instance lock, and an unpacked packaged build
+with the engine inside and the Electron fuses set. M2b adds the design tokens and components, the
+left rail, the command palette, and five screens: Home, Runs (list, and detail with the graph),
+Approvals, Tools and Settings. Approvals are decided in the app with the user-presence token. The
+AEL editor (M2c) and the rest of the plan's section 7 are not built yet: see
+[Not built yet](#not-built-yet).
 
 ## Processes
 
@@ -35,6 +38,7 @@ From the repository root, after `. scripts/dev-env.sh` and `pnpm install`:
 | `pnpm app typecheck` | TypeScript, for the Node side and the browser side |
 | `pnpm app test` | Unit tests (vitest) |
 | `pnpm app test:e2e` | End-to-end tests (Playwright driving Electron; run `build` first) |
+| `pnpm app demo` | Opens the built app on a throwaway demo profile with a finished dry run and a run waiting for approval (below). `--keep` keeps the profile |
 | `node app/scripts/package.mjs --target linux-x64 --engine-dir app/build/engine` | Unpacked packaged app in `app/release/` |
 | `node app/scripts/check-package.mjs --target linux-x64 --launch` | Checks the packaged layout and fuses, then launches it |
 
@@ -47,11 +51,61 @@ array such as `["python", "-m", "ael"]`) overrides that. A packaged app ignores 
 runs only the engine bundle inside it. `AEL_DATA_DIR` moves the whole data folder; `dev-env.sh`
 sets it to `.data/`.
 
+`pnpm app demo` (`app/scripts/demo.mjs`) is for trying the screens by hand. It makes a temporary
+folder with a data folder, a policy that asks before `filesystem.write` and `filesystem.copy`,
+and a work folder holding `examples/data`. It opens the built app on that data folder, then
+starts two runs the way another client would: `summarize_documents` as a dry run, and
+`triage_invoices`, which stops at its `flagged` step for approval. Approve or deny it in the app.
+Closing the app deletes the folder.
+
 On Linux, Electron needs `libnss3`, `libnspr4` and `libasound2` (Ubuntu 24.04:
 `sudo apt-get install libnss3 libasound2t64`). Ubuntu 24.04 also restricts unprivileged user
 namespaces, which Chromium's sandbox uses. CI lifts the restriction on its runner with
 `sysctl kernel.apparmor_restrict_unprivileged_userns=0`. On WSL2 (WSLg) the restriction is off
 by default.
+
+## Screens
+
+The plan's section 7 lists them; M2b builds these. Every screen says what to do when it is empty,
+loading, offline (the engine is not running) or failed.
+
+| Screen | Route | What it shows |
+|---|---|---|
+| Home | `#/` | Requests waiting for a decision, recent runs, and setup health (engine, models, policy) |
+| Runs | `#/runs` | Every run, newest first, filtered by status or searched by workflow or run id |
+| Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it. Tabs: **Graph** (React Flow, read-only, one box per step, `if` and `foreach` as containers with their branches), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
+| Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
+| Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs |
+| Settings | `#/settings` | Appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences) |
+
+The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
+shows icons only. The command palette (Ctrl+K, or Cmd+K on macOS) goes to any screen, pending
+approval or recent run, and switches theme or density, restarts the engine, or opens the log or
+data folder. A banner across the top says when the engine is restarting or has failed, gives the
+reason and the next attempt, and offers Restart and Open log folder. Views that need the engine
+say so and come back by themselves when it is ready again.
+
+## Design system
+
+- **Tokens** (`renderer/src/styles/tokens.css`) are CSS variables prefixed `--ael-`: colours for
+  light and dark, type sizes (14 px base), a 4 px spacing unit, radii, shadows and motion (150 ms
+  and 200 ms, none when the system asks for reduced motion). `data-density="compact"` on `<html>`
+  makes text, rows and controls smaller. Every text colour pair meets WCAG AA contrast (4.5:1) in
+  both themes; control borders reach 3:1.
+- **Tailwind CSS 4** maps the tokens to utility classes (`styles/app.css`, `@theme inline`), so
+  components use `bg-panel` or `text-fg-muted` and never raw colours.
+- **Components** (`renderer/src/components/ui/`) are small wrappers around Radix primitives:
+  button, badge, card, input, keyboard key, tooltip, segmented control, tabs and skeleton. Domain
+  components (`components/`) show effects, run and step states, capability icons, values, and the
+  empty, loading, offline and error states.
+- **Theme and density** follow the system by default; a choice in Settings is kept in local
+  storage and applied before the UI first renders.
+- **Fonts** are Inter and JetBrains Mono, bundled (OFL-1.1), so the app loads nothing from the
+  network.
+- **Strings** all go through `renderer/src/i18n.ts`, with plural forms from `Intl.PluralRules`.
+- **Accessibility:** controls are reachable by keyboard and show a focus ring; regions and lists
+  are labelled; the engine banner and the outcome of a decision or an action are live regions, so
+  screen readers announce them.
 
 ## Security settings
 
@@ -72,9 +126,10 @@ These protections are in place now. The "Tested by" column names the test.
 | Developer tools and reload exist only in unpackaged builds | `main/menu.ts`, `main/index.ts` | |
 | Single-instance lock per data folder: a second launch focuses the first window and exits | `main/index.ts` | e2e: "a second instance hands over to the first and exits" |
 | Electron fuses (below) | `scripts/package.mjs` | `scripts/check-package.mjs`, in CI for every target |
-
-The presence token is held by the supervisor and not used yet. M2b sends it with approval decisions
-that the person clicks in the app's own UI (plan section 4, item 5).
+| Approval decisions carry the presence token only right after a real click or key press in the app's window ([below](#approvals-and-user-presence)) | `main/presence.ts`, `main/engine/api.ts` | unit: `presence.test.ts`, `api.test.ts`; e2e: "a decision without a click or key press in the app is refused" |
+| The engine client calls only `/v1/` paths on the engine's own address, follows no redirects, and sends the presence token only when it holds a grant from the gate | `main/engine/client.ts` | unit: `client.test.ts` |
+| Engine answers are parsed with schemas before they become view models; anything unexpected is an error, and unknown effects count as `irreversible` | `main/engine/views.ts` | unit: `views.test.ts` |
+| Run event streams belong to the window that opened them: at most 8 each, stopped when that window goes away, and only it can stop them | `main/engine/api.ts` | unit: `api.test.ts` |
 
 ## IPC contract
 
@@ -85,13 +140,62 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 |---|---|---|---|
 | `app:info` | renderer → main | none | app, Electron and Chrome versions, platform, arch, packaged or not, data and log folders |
 | `app:open-logs` | renderer → main | none | opens the log folder in the system file manager |
+| `app:open-data-folder` | renderer → main | none | opens the data folder in the system file manager |
 | `engine:status` | renderer → main | none | the engine status (below) |
 | `engine:restart` | renderer → main | none | stops the engine, clears a "failed" state, starts it again |
+| `runs:list` | renderer → main | none | the latest 200 runs |
+| `runs:get` | renderer → main | run id | the run, its step states, approvals, inputs and outputs, and its graph |
+| `runs:cancel`, `runs:resume`, `runs:replay` | renderer → main | run id | the engine's answer (replay: whether it matched, and the differences) |
+| `runs:watch` | renderer → main | run id | a watch id; the run's events then arrive on `runs:stream` |
+| `runs:unwatch` | renderer → main | watch id | stops that stream |
+| `approvals:list` | renderer → main | none | every approval request, pending or decided |
+| `approvals:decide` | renderer → main | run id, step path, `approve` or `deny`, the arguments' hash | the decision and whether the run resumed; `presence_required` without a real click ([below](#approvals-and-user-presence)) |
+| `capabilities:list` | renderer → main | none | the engine's capabilities with their display names, categories, effects, permissions, inputs and outputs |
+| `models:list` | renderer → main | none | the model roles, each checked against its model server |
+| `policy:get` | renderer → main | none | the policy file, the engine's summary of it, and any problem with it |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
+| `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
+
+Engine-backed channels answer `{ok: true, value}` or `{ok: false, error: {code, message}}`. The
+codes are the engine's own (`not_found`, `args_changed`, `already_decided`, ...) or the app's:
+`engine_unavailable`, `timeout`, `network`, `bad_response`, `presence_required`. The renderer
+retries only the transient ones.
 
 Engine status: `state` (`stopped`, `starting`, `ready`, `restarting`, `failed`, `stopping`),
 `version`, `irVersion` and `pid` while it runs, `restarts` (automatic restarts so far), `lastError`
 (a sentence a person can act on) and `retryAt` while a restart is pending.
+
+## Talking to the engine
+
+`main/engine/client.ts` is the only code that calls the engine. It takes the address and tokens
+from the supervisor, and only while the engine is ready. `main/engine/views.ts` turns the
+engine's JSON into the view models of `shared/views.ts`: lower-case step states, effects and
+statuses the UI knows, and each workflow graph with its expressions printed back as AEL
+(`shared/expr.ts`). The renderer never sees the engine's raw answers.
+
+**Run events.** `runs:watch` opens the engine's server-sent event stream for one run
+(`main/engine/sse.ts`). If the stream breaks or goes silent for 45 s (the engine sends a
+keep-alive every 15 s), it reconnects with `Last-Event-ID`, with backoff from 1 s to 10 s, so no
+event is lost or repeated. It ends when the engine sends `end`, or when the run does not exist.
+The renderer keeps up to 5,000 events per run and refreshes the run's data at most every 150 ms
+while events arrive.
+
+## Approvals and user presence
+
+The engine decides an approval only with the user-presence token (plan section 4, item 5). The
+main process holds that token and attaches it to `approvals:decide` only when the request follows
+a real activation in the app's window:
+
+- a left mouse button release, Enter pressed, or Space released (what activates a button),
+  reported by Electron's `input-event` on that window's `WebContents`;
+- within 1.5 s;
+- one decision per activation, so one click cannot approve two requests; key repeat does not count.
+
+Script in the page cannot make such an event: `element.click()` and `dispatchEvent()` never
+reach the main process. A request without one is refused with `presence_required`, logged, and
+never sent to the engine. The decision also carries the hash of the arguments the person saw: if
+they changed, the engine refuses it (`args_changed`) and the screen shows the new ones. See
+[decision 0004](decisions/0004-user-presence-for-approvals.md) for the limits of this design.
 
 ## Engine supervisor
 
@@ -178,9 +282,9 @@ Sizes, linux-x64 (local build):
 |---|---|
 | Electron and Chromium | 266 MB (the `ael` executable is 225 MB of it) |
 | Engine bundle (`resources/engine`) | 79 MB |
-| App code (`app.asar`) | 0.8 MB |
-| Total, unpacked | 346 MB |
-| `.tar.gz` | 149 MB |
+| App code (`app.asar`) | 1.6 MB (the renderer bundle is 0.9 MB minified, plus fonts and the licence texts) |
+| Total, unpacked | 342 MB |
+| `.tar.gz` | 143 MB |
 
 Only the `en-US` Chromium locale is kept (`electronLanguages`). The UI is English-only for now,
 and all its strings go through `app/src/renderer/src/i18n.ts`.
@@ -215,19 +319,57 @@ hashes.
 | TypeScript | 7.1.2 | Apache-2.0 |
 | vitest | 5.1.2 | MIT |
 | @playwright/test | 1.66.1 | Apache-2.0 |
+| tailwindcss, @tailwindcss/vite | 4.3.5 | MIT |
+| radix-ui | 1.9.1 | MIT |
+| lucide-react | 1.94.0 | ISC |
+| cmdk | 1.1.1 | MIT |
+| @tanstack/react-query | 5.108.9 | MIT |
+| @tanstack/react-router | 1.171.0 | MIT |
+| zustand | 5.1.0 | MIT |
+| @xyflow/react (React Flow) | 13.1.0 | MIT |
+| clsx | 2.1.1 | MIT |
+| tailwind-merge | 3.7.3 | MIT |
+| @fontsource-variable/inter | 5.3.2 | OFL-1.1 |
+| @fontsource-variable/jetbrains-mono | 5.3.1 | OFL-1.1 |
+
+Everything the app bundles is listed with its licence text in `third-party-licenses.md`, written
+next to each bundle by the build and shown in Settings > About. React Flow's attribution link is
+hidden in the graph, because links out of the app cannot open; it is credited in About instead.
 
 Node.js for development is 26.15.1 LTS (`.node-version`, the same pin as `scripts/bootstrap-dev.sh`),
 and pnpm is 12.30.1 (`packageManager` in `package.json`). pnpm runs no dependency install scripts
 except those allowed in `pnpm-workspace.yaml` (none are; electron-winstaller's is denied). Its
 release-age check flags versions published very recently by adding them to
 `minimumReleaseAgeExclude`; that list is empty here. @vitejs/plugin-react is pinned to 6.3.1
-because 6.4.0 came out on the day this was written.
+because 6.4.0 came out on the day this was written, and for the same reason lucide-react is at
+1.94.0 and zustand at 5.1.0.
+
+`@tanstack/react-router` ships instructions for AI coding agents ("skills"). The
+`permissions` entry in `pnpm-workspace.yaml` turns them off: third-party packages do not get to
+instruct the agents working on this repository.
+
+## Tests
+
+- **Unit tests** (`app/tests/unit/`, vitest) cover the IPC contract, the presence gate, the engine
+  client, the event stream parser and reconnects, the view mappers, expression printing, the graph
+  layout, formatting, event descriptions and the packaging scripts' arguments. The engine answers
+  they read (`tests/unit/fixtures/engine/`) were recorded from a real `ael serve`.
+- **End-to-end tests** (`app/tests/e2e/`, Playwright driving Electron) run the built app against
+  the real engine. `app.spec.ts` covers the shell and the supervisor. `screens.spec.ts` runs
+  `triage_invoices` on a demo profile, waits for its approval, clicks Approve and checks that the
+  run finishes; it also checks that decisions without a real click are refused, denies one from
+  the keyboard, and goes through Tools, Settings and the command palette.
+- The end-to-end tests wrap the engine in `tests/e2e/fixtures/engine_tap.py`, which tells the
+  test the engine's address and app token so it can start runs like another client. It never
+  passes on the presence token, so the tests can decide an approval only by clicking in the app.
+- Each screen is captured in light and dark (`app/test-results/screenshots/`, uploaded by CI).
 
 ## Not built yet
 
-- The design system, the left rail, the command palette and the core screens (M2b).
-- The AEL editor with live diagnostics, and Run and Dry run (M2c).
-- Approval decisions from the UI with the presence token (M2b), and policy edits (M2b, M5c).
+- The AEL editor with live diagnostics, and Run and Dry run (M2c). Until then runs start from
+  `ael run`, `ael serve` clients or `pnpm app demo`.
+- Policy edits (M5c); Settings shows the policy read-only.
+- "Approve similar requests": the engine has no such rule yet, so each request is decided on its own.
 - A main-process egress allowlist and the Network activity panel (plan section 4, item 1). Today
   only renderer requests are restricted; the main process itself calls only the engine on loopback.
 - Settings persistence, window state, tray, deep links (`ael://`), accounts (M4).

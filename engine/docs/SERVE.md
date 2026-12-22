@@ -7,9 +7,11 @@ the run store and the policy.
 
 It is an optional extra. The standard-library core does not import it:
 
+```bash
+pip install 'ael[serve]'
 ```
-pip install 'ael[serve]'      # Starlette and uvicorn
-```
+
+The extra adds Starlette and uvicorn.
 
 Events streamed by runs are described in [EVENTS.md](EVENTS.md).
 

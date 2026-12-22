@@ -51,9 +51,12 @@ python -m pytest -q
 ```bash
 . scripts/dev-env.sh
 pnpm install
-pnpm app typecheck && pnpm app test          # TypeScript and unit tests (vitest)
-pnpm app build && pnpm app test:e2e          # Electron end-to-end tests with the real engine
+pnpm app typecheck && pnpm app test
+pnpm app build && pnpm app test:e2e
 ```
+
+The third line runs the TypeScript checks and the unit tests (vitest). The fourth builds the app and
+runs the Electron end-to-end tests with the real engine.
 
 The end-to-end tests run the engine from `.venv`, or from `AEL_ENGINE_COMMAND` (a
 JSON array). Every UI change adds screenshots of the light and dark themes to its

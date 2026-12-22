@@ -6,6 +6,19 @@
 // No schema here carries an engine token, and none ever should.
 import { z } from 'zod';
 import { Invoke, type InvokeChannel } from './channels';
+import {
+  ApprovalSchema,
+  CapabilitySchema,
+  DecisionResultSchema,
+  DecisionSchema,
+  ModelsSchema,
+  PolicySchema,
+  ReplayReportSchema,
+  RunDetailSchema,
+  RunIdSchema,
+  RunStatusSchema,
+  RunSummarySchema,
+} from './views';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -42,14 +55,55 @@ export const AppInfoSchema = z
   .strict();
 export type AppInfo = z.infer<typeof AppInfoSchema>;
 
+/**
+ * Why an engine request did not succeed. `code` is stable: the engine's own error code
+ * (engine/docs/SERVE.md, for example `args_changed`), or one of the app's:
+ * - `engine_unavailable`: the engine is not running (yet);
+ * - `presence_required`: a decision did not follow a click or key press in the app;
+ * - `timeout`, `network`: the request did not complete;
+ * - `bad_response`: the engine answered something the app does not understand.
+ */
+export const IpcErrorSchema = z
+  .object({ code: z.string(), message: z.string(), status: z.number().int().optional() })
+  .strict();
+export type IpcError = z.infer<typeof IpcErrorSchema>;
+
+/**
+ * Engine-backed channels answer a result rather than throwing: Electron reduces an error
+ * thrown in the main process to a message string, and the renderer needs the code.
+ */
+export function resultOf<T extends z.ZodType>(value: T) {
+  return z.discriminatedUnion('ok', [
+    z.object({ ok: z.literal(true), value }).strict(),
+    z.object({ ok: z.literal(false), error: IpcErrorSchema }).strict(),
+  ]);
+}
+export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: IpcError };
+
 const noArgs = z.tuple([]);
+const runArgs = z.tuple([RunIdSchema]);
+
+export const WatchIdSchema = z.string().regex(/^w[0-9]{1,12}$/);
 
 /** Every invoke channel: its argument tuple and its result. */
 export const invokeContract = {
   [Invoke.appInfo]: { args: noArgs, result: AppInfoSchema },
   [Invoke.openLogs]: { args: noArgs, result: z.void() },
+  [Invoke.openDataFolder]: { args: noArgs, result: z.void() },
   [Invoke.engineStatus]: { args: noArgs, result: EngineStatusSchema },
   [Invoke.engineRestart]: { args: noArgs, result: EngineStatusSchema },
+  [Invoke.runsList]: { args: noArgs, result: resultOf(z.array(RunSummarySchema)) },
+  [Invoke.runsGet]: { args: runArgs, result: resultOf(RunDetailSchema) },
+  [Invoke.runsCancel]: { args: runArgs, result: resultOf(z.object({ status: RunStatusSchema }).strict()) },
+  [Invoke.runsResume]: { args: runArgs, result: resultOf(z.object({ runId: RunIdSchema }).strict()) },
+  [Invoke.runsReplay]: { args: runArgs, result: resultOf(ReplayReportSchema) },
+  [Invoke.runsWatch]: { args: runArgs, result: resultOf(z.object({ watchId: WatchIdSchema }).strict()) },
+  [Invoke.runsUnwatch]: { args: z.tuple([WatchIdSchema]), result: z.void() },
+  [Invoke.approvalsList]: { args: noArgs, result: resultOf(z.array(ApprovalSchema)) },
+  [Invoke.approvalsDecide]: { args: z.tuple([DecisionSchema]), result: resultOf(DecisionResultSchema) },
+  [Invoke.capabilitiesList]: { args: noArgs, result: resultOf(z.array(CapabilitySchema)) },
+  [Invoke.modelsList]: { args: noArgs, result: resultOf(ModelsSchema) },
+  [Invoke.policyGet]: { args: noArgs, result: resultOf(PolicySchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

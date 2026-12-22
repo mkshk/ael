@@ -1,0 +1,717 @@
+{
+ "capabilities": [
+  {
+   "name": "browser.fetch",
+   "version": "1.0.0",
+   "description": "Render one http(s) page in headless Chromium and return its visible text. Every request the page makes must be a GET to a granted URL; others are blocked and counted. Prefer web.fetch when the page works without JavaScript.",
+   "input": {
+    "url": {
+     "type": "String",
+     "required": true,
+     "description": "an http or https URL covered by a web.browse grant"
+    }
+   },
+   "output": "BrowserPage",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "web.browse",
+     "target": "url"
+    }
+   ],
+   "timeout": "120000ms",
+   "resources": [
+    "browser"
+   ],
+   "implementation": "ael.capabilities.impl.browser:fetch",
+   "ui": {
+    "display_name": "Open page in browser",
+    "category": "browser",
+    "icon": "app-window",
+    "summary": "Render a page that needs JavaScript and return its visible text"
+   },
+   "requirements": {
+    "modules": [
+     "browser"
+    ]
+   }
+  },
+  {
+   "name": "code.python",
+   "version": "1.0.0",
+   "description": "Run Python code in the sandbox. The code reads INPUT and sets RESULT (both JSON values); what it prints is stdout. A non-zero exit fails the step (CodeFailed).",
+   "input": {
+    "code": {
+     "type": "String",
+     "required": true,
+     "description": "Python source; INPUT is bound, assign RESULT"
+    },
+    "input": {
+     "type": "Any?",
+     "required": false,
+     "description": "a JSON value passed to the code as INPUT"
+    }
+   },
+   "output": "CodeResult",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "code.python"
+    }
+   ],
+   "timeout": "600000ms",
+   "resources": [
+    "sandbox"
+   ],
+   "implementation": "ael.capabilities.impl.code:python",
+   "ui": {
+    "display_name": "Run Python",
+    "category": "code",
+    "icon": "terminal",
+    "summary": "Run Python code in an isolated container with no network"
+   },
+   "requirements": {
+    "modules": [
+     "docker"
+    ]
+   }
+  },
+  {
+   "name": "data.extract",
+   "version": "1.0.0",
+   "description": "Extract a record matching a schema from text, using a local model (role from the policy).",
+   "input": {
+    "text": {
+     "type": "String",
+     "required": true
+    },
+    "schema": {
+     "type": "Schema",
+     "required": true
+    },
+    "instructions": {
+     "type": "String?",
+     "required": false,
+     "description": "Extra guidance for the model"
+    },
+    "role": {
+     "type": "String",
+     "required": false,
+     "default": "default",
+     "description": "model role from the policy's [models.roles] (default \"default\")"
+    },
+    "max_tokens": {
+     "type": "Int",
+     "required": false,
+     "default": 2048
+    }
+   },
+   "output": {
+    "from_arg": "schema"
+   },
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "120000ms",
+   "resources": [
+    "gpu"
+   ],
+   "implementation": "ael.capabilities.impl.llm:extract",
+   "ui": {
+    "display_name": "Extract fields",
+    "category": "data",
+    "icon": "table",
+    "summary": "Pull a structured record out of text with a local model"
+   },
+   "requirements": {
+    "modules": [
+     "models"
+    ]
+   }
+  },
+  {
+   "name": "data.hash",
+   "version": "1.0.0",
+   "description": "Hash each string.",
+   "input": {
+    "values": {
+     "type": "List<String>",
+     "required": true
+    },
+    "algorithm": {
+     "type": "String",
+     "required": false,
+     "default": "sha256"
+    }
+   },
+   "output": "List<String>",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "10000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.data:hash",
+   "ui": {
+    "display_name": "Hash text",
+    "category": "data",
+    "icon": "hash",
+    "summary": "Fingerprint strings with SHA-256 or another hash"
+   }
+  },
+  {
+   "name": "data.parse_json",
+   "version": "1.0.0",
+   "description": "Parse JSON text.",
+   "input": {
+    "text": {
+     "type": "String",
+     "required": true
+    }
+   },
+   "output": "Any",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "10000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.data:parse_json",
+   "ui": {
+    "display_name": "Parse JSON",
+    "category": "data",
+    "icon": "braces",
+    "summary": "Turn JSON text into a value"
+   }
+  },
+  {
+   "name": "data.to_json",
+   "version": "1.0.0",
+   "description": "Serialise a value as JSON text.",
+   "input": {
+    "value": {
+     "type": "Any",
+     "required": true
+    },
+    "indent": {
+     "type": "Int",
+     "required": false,
+     "default": 2
+    }
+   },
+   "output": "String",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "10000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.data:to_json",
+   "ui": {
+    "display_name": "Write JSON",
+    "category": "data",
+    "icon": "braces",
+    "summary": "Turn a value into JSON text"
+   }
+  },
+  {
+   "name": "document.extract_text",
+   "version": "1.0.0",
+   "description": "Extract the text of a document.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true
+    },
+    "max_pages": {
+     "type": "Int",
+     "required": false,
+     "default": 200
+    }
+   },
+   "output": "Document",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.read",
+     "target": "path"
+    }
+   ],
+   "timeout": "60000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.document:extract_text",
+   "ui": {
+    "display_name": "Extract document text",
+    "category": "documents",
+    "icon": "file-text",
+    "summary": "Get the text of a PDF, Markdown, HTML or plain-text file"
+   }
+  },
+  {
+   "name": "filesystem.copy",
+   "version": "1.0.0",
+   "description": "Copy a file. Refuses to replace an existing file unless overwrite is true.",
+   "input": {
+    "from": {
+     "type": "Path",
+     "required": true
+    },
+    "to": {
+     "type": "Path",
+     "required": true
+    },
+    "overwrite": {
+     "type": "Bool",
+     "required": false,
+     "default": false
+    }
+   },
+   "output": "WriteResult",
+   "effect": "write",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.read",
+     "target": "from"
+    },
+    {
+     "scope": "filesystem.write",
+     "target": "to"
+    }
+   ],
+   "timeout": "60000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:copy",
+   "ui": {
+    "display_name": "Copy file",
+    "category": "files",
+    "icon": "copy",
+    "summary": "Copy a file to a new place"
+   }
+  },
+  {
+   "name": "filesystem.delete",
+   "version": "1.0.0",
+   "description": "Delete a file. Cannot be undone.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true
+    }
+   },
+   "output": "Bool",
+   "effect": "irreversible",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.delete",
+     "target": "path"
+    }
+   ],
+   "timeout": "10000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:delete",
+   "ui": {
+    "display_name": "Delete file",
+    "category": "files",
+    "icon": "trash-2",
+    "summary": "Delete a file; this cannot be undone"
+   }
+  },
+  {
+   "name": "filesystem.exists",
+   "version": "1.0.0",
+   "description": "Whether a file or directory exists.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true
+    }
+   },
+   "output": "Bool",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.read",
+     "target": "path"
+    }
+   ],
+   "timeout": "5000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:exists",
+   "ui": {
+    "display_name": "Check file exists",
+    "category": "files",
+    "icon": "file-question",
+    "summary": "Whether a file or folder exists"
+   }
+  },
+  {
+   "name": "filesystem.read",
+   "version": "1.0.0",
+   "description": "Read a text file.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true
+    },
+    "encoding": {
+     "type": "String",
+     "required": false,
+     "default": "utf-8"
+    },
+    "max_bytes": {
+     "type": "Int",
+     "required": false,
+     "default": 10485760
+    }
+   },
+   "output": "FileContent",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.read",
+     "target": "path"
+    }
+   ],
+   "timeout": "30000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:read",
+   "ui": {
+    "display_name": "Read file",
+    "category": "files",
+    "icon": "file",
+    "summary": "Read a text file"
+   }
+  },
+  {
+   "name": "filesystem.scan",
+   "version": "1.0.0",
+   "description": "List files under a directory that match a glob pattern.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true,
+     "description": "Directory to scan"
+    },
+    "pattern": {
+     "type": "String",
+     "required": false,
+     "default": "*",
+     "description": "Glob matched against file names"
+    },
+    "recursive": {
+     "type": "Bool",
+     "required": false,
+     "default": false
+    },
+    "limit": {
+     "type": "Int",
+     "required": false,
+     "default": 1000,
+     "description": "Stop after this many files"
+    }
+   },
+   "output": "List<File>",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.read",
+     "target": "path"
+    }
+   ],
+   "timeout": "30000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:scan",
+   "ui": {
+    "display_name": "Find files",
+    "category": "files",
+    "icon": "folder-search",
+    "summary": "List the files in a folder that match a pattern"
+   }
+  },
+  {
+   "name": "filesystem.stat",
+   "version": "1.0.0",
+   "description": "Metadata of one file.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true
+    }
+   },
+   "output": "File",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.read",
+     "target": "path"
+    }
+   ],
+   "timeout": "5000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:stat",
+   "ui": {
+    "display_name": "File details",
+    "category": "files",
+    "icon": "info",
+    "summary": "Name, size and modification time of one file"
+   }
+  },
+  {
+   "name": "filesystem.write",
+   "version": "1.0.0",
+   "description": "Write text to a file. Refuses to replace an existing file unless overwrite is true.",
+   "input": {
+    "path": {
+     "type": "Path",
+     "required": true
+    },
+    "content": {
+     "type": "String",
+     "required": true
+    },
+    "overwrite": {
+     "type": "Bool",
+     "required": false,
+     "default": false
+    }
+   },
+   "output": "WriteResult",
+   "effect": "write",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "filesystem.write",
+     "target": "path"
+    }
+   ],
+   "timeout": "30000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.filesystem:write",
+   "ui": {
+    "display_name": "Write file",
+    "category": "files",
+    "icon": "file-pen",
+    "summary": "Write text to a file"
+   }
+  },
+  {
+   "name": "llm.classify",
+   "version": "1.0.0",
+   "description": "Pick one label for a text. The model is constrained to the labels.",
+   "input": {
+    "text": {
+     "type": "String",
+     "required": true
+    },
+    "labels": {
+     "type": "List<String>",
+     "required": true
+    },
+    "instructions": {
+     "type": "String?",
+     "required": false,
+     "description": "what the labels mean"
+    },
+    "role": {
+     "type": "String",
+     "required": false,
+     "default": "default",
+     "description": "model role from the policy's [models.roles] (default \"default\")"
+    }
+   },
+   "output": "Classification",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "120000ms",
+   "resources": [
+    "gpu"
+   ],
+   "implementation": "ael.capabilities.impl.llm:classify",
+   "ui": {
+    "display_name": "Classify text",
+    "category": "models",
+    "icon": "tags",
+    "summary": "Pick one label for a text with a local model"
+   },
+   "requirements": {
+    "modules": [
+     "models"
+    ]
+   }
+  },
+  {
+   "name": "llm.embed",
+   "version": "1.0.0",
+   "description": "Embedding vectors for texts, in order.",
+   "input": {
+    "texts": {
+     "type": "List<String>",
+     "required": true
+    },
+    "role": {
+     "type": "String",
+     "required": false,
+     "default": "embed",
+     "description": "model role from the policy's [models.roles] (default \"embed\")"
+    }
+   },
+   "output": "Embeddings",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "120000ms",
+   "resources": [
+    "gpu"
+   ],
+   "implementation": "ael.capabilities.impl.llm:embed",
+   "ui": {
+    "display_name": "Embed text",
+    "category": "models",
+    "icon": "binary",
+    "summary": "Turn texts into vectors for search, with a local model"
+   },
+   "requirements": {
+    "modules": [
+     "models"
+    ]
+   }
+  },
+  {
+   "name": "llm.generate",
+   "version": "1.0.0",
+   "description": "Generate text from a prompt with a local model. Greedy decoding with a fixed seed by default.",
+   "input": {
+    "prompt": {
+     "type": "String",
+     "required": true
+    },
+    "system": {
+     "type": "String?",
+     "required": false,
+     "description": "system prompt"
+    },
+    "role": {
+     "type": "String",
+     "required": false,
+     "default": "default",
+     "description": "model role from the policy's [models.roles] (default \"default\")"
+    },
+    "max_tokens": {
+     "type": "Int",
+     "required": false,
+     "default": 1024
+    },
+    "temperature": {
+     "type": "Float",
+     "required": false,
+     "default": 0.0
+    },
+    "think": {
+     "type": "Bool?",
+     "required": false,
+     "description": "reasoning mode, for models that have one; null uses the role's `think`, which defaults to off"
+    }
+   },
+   "output": "Generation",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "300000ms",
+   "resources": [
+    "gpu"
+   ],
+   "implementation": "ael.capabilities.impl.llm:generate",
+   "ui": {
+    "display_name": "Generate text",
+    "category": "models",
+    "icon": "sparkles",
+    "summary": "Write text from a prompt with a local model"
+   },
+   "requirements": {
+    "modules": [
+     "models"
+    ]
+   }
+  },
+  {
+   "name": "vector.rank",
+   "version": "1.0.0",
+   "description": "Rank vectors by cosine similarity to a query; returns indexes into `vectors`, best first.",
+   "input": {
+    "query": {
+     "type": "List<Float>",
+     "required": true
+    },
+    "vectors": {
+     "type": "List<List<Float>>",
+     "required": true
+    },
+    "top_k": {
+     "type": "Int",
+     "required": false,
+     "default": 5
+    },
+    "min_score": {
+     "type": "Float?",
+     "required": false,
+     "description": "drop matches below this similarity"
+    }
+   },
+   "output": "List<Match>",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [],
+   "timeout": "30000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.vector:rank",
+   "ui": {
+    "display_name": "Rank by similarity",
+    "category": "memory",
+    "icon": "list-ordered",
+    "summary": "Order vectors by how close they are to a query"
+   }
+  },
+  {
+   "name": "web.fetch",
+   "version": "1.0.0",
+   "description": "GET one http(s) URL and return its text (HTML converted to text). Redirects are followed only to granted URLs.",
+   "input": {
+    "url": {
+     "type": "String",
+     "required": true,
+     "description": "an http or https URL covered by a web.fetch grant"
+    },
+    "max_bytes": {
+     "type": "Int?",
+     "required": false,
+     "description": "read at most this much (never more than web.max_bytes)"
+    }
+   },
+   "output": "WebPage",
+   "effect": "read",
+   "idempotent": true,
+   "permissions": [
+    {
+     "scope": "web.fetch",
+     "target": "url"
+    }
+   ],
+   "timeout": "120000ms",
+   "resources": [],
+   "implementation": "ael.capabilities.impl.web:fetch",
+   "ui": {
+    "display_name": "Fetch web page",
+    "category": "web",
+    "icon": "globe",
+    "summary": "Download one web page as text, respecting robots.txt"
+   }
+  }
+ ]
+}

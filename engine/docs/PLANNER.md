@@ -10,10 +10,13 @@ planner.
 
 ```bash
 ael draft "Summarize every text document in a folder and write one markdown report" -o summarize.ael
-ael plan summarize.ael                      # what it would do: stages, effects, permissions
-ael run summarize.ael --dry-run             # on synthesized results: touches nothing
+ael plan summarize.ael
+ael run summarize.ael --dry-run
 ael run summarize.ael -i directory=data/docs
 ```
+
+`ael plan` shows what the draft would do: its stages, effects and permissions. `--dry-run` runs it
+on synthesized results and touches nothing.
 
 A draft needs a `[models]` section in `ael.toml` (see MODELS.md). It uses the
 role `planner` if there is one, otherwise `default`, or `--role`.
