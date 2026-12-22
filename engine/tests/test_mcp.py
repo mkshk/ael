@@ -203,7 +203,7 @@ def test_untrusted_tools_need_approval_and_can_wait(tmp_path):
 
 def test_cli_sync_list_and_check(tmp_path, monkeypatch, capsys):
     (tmp_path / "ael.toml").write_text(
-        f'[permissions]\n"mcp.notes" = ["*"]\n\n[mcp.servers.notes]\ncommand = ["{sys.executable}", "{SERVER}"]\n'
+        f'[permissions]\n"mcp.notes" = ["*"]\n\n[mcp.servers.notes]\ncommand = [{json.dumps(sys.executable)}, {json.dumps(str(SERVER))}]\n'
         'effects = { searchNotes = "read" }\n')
     (tmp_path / "find.ael").write_text(SRC)
     monkeypatch.chdir(tmp_path)

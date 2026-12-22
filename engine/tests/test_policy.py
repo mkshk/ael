@@ -61,7 +61,10 @@ def test_default_policy_denies_everything():
 
 
 def test_within_and_normalize(tmp_path):
-    assert within("/a/b", "/a") and within("/a", "/a") and not within("/ab", "/a") and within("/x", "/")
+    # within() compares normalised absolute paths (on Windows: drive letter and backslashes)
+    p = os.path.abspath
+    assert within(p("/a/b"), p("/a")) and within(p("/a"), p("/a")) and not within(p("/ab"), p("/a"))
+    assert within(p("/x"), os.sep) and within(p("/x"), p("/"))
     assert normalize("x/../y", "/base") == os.path.realpath("/base/y")
 
 
@@ -82,8 +85,9 @@ def test_permission_set_allows_and_resolves_symlinks(tmp_path):
 
 
 def test_intersection_only_narrows():
-    a = PermissionSet({"filesystem.read": ["/data"], "filesystem.write": ["/out"], "x.y": ["*"]})
-    b = PermissionSet({"filesystem.read": ["/data/docs", "/etc"], "filesystem.write": ["/"], "x.y": ["k"]})
+    p = os.path.abspath  # grants hold normalised absolute paths
+    a = PermissionSet({"filesystem.read": [p("/data")], "filesystem.write": [p("/out")], "x.y": ["*"]})
+    b = PermissionSet({"filesystem.read": [p("/data/docs"), p("/etc")], "filesystem.write": [p("/")], "x.y": ["k"]})
     both = a.intersect(b)
-    assert both.grants == {"filesystem.read": ["/data/docs"], "filesystem.write": ["/out"], "x.y": ["k"]}
+    assert both.grants == {"filesystem.read": [p("/data/docs")], "filesystem.write": [p("/out")], "x.y": ["k"]}
     assert a.intersect(PermissionSet()).grants == {}

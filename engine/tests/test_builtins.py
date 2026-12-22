@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from ael import types as ty
@@ -20,7 +22,23 @@ def test_implementations():
     assert call("flatten", [[1], [2, 3]]) == [1, 2, 3]
     assert call("first", []) is None and call("last", [1, 2]) == 2
     assert call("extension", "/a/b.TXT") == "txt" and call("extension", "/a/.bashrc") == ""
+    assert call("join_path", "/a", "b", "c.txt") == os.path.join("/a", "b", "c.txt")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX path rules")
+def test_path_builtins_posix():
     assert call("join_path", "/a", "b", "c.txt") == "/a/b/c.txt"
+    assert call("basename", "a\\b.txt") == "a\\b.txt"  # a backslash is part of a file name here
+    assert call("dirname", "/a/b/c.txt") == "/a/b"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path rules")
+def test_path_builtins_windows():
+    assert call("basename", "C:\\Users\\me\\inv.txt") == "inv.txt"
+    assert call("basename", "C:/Users/me/inv.txt") == "inv.txt"
+    assert call("dirname", "C:\\Users\\me\\inv.txt") == "C:\\Users\\me"
+    assert call("extension", "C:\\Users\\me.d\\inv.TXT") == "txt"
+    assert call("join_path", "C:\\data", "x.txt") == "C:\\data\\x.txt"
     assert call("round", 2.567, 1) == 2.6 and call("round", 2.5) == 2
     assert call("str", None) == "null" and call("str", False) == "false"
 

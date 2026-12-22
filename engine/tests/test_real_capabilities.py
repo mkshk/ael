@@ -61,7 +61,8 @@ def test_scan(tmp_path):
     logs = []
     ctx.emit = lambda event, data: logs.append(data["message"])
     files = filesystem.scan({"path": "d", "pattern": "*.txt", "recursive": False, "limit": 10}, ctx)
-    assert [f["path"] for f in files] == ["d/a.txt", "d/b.txt"]  # sorted; the symlink leading outside is skipped
+    # sorted; the symlink leading outside is skipped. Paths use the OS separator (d\\a.txt on Windows).
+    assert [f["path"] for f in files] == [os.path.join("d", "a.txt"), os.path.join("d", "b.txt")]
     assert files[0]["extension"] == "txt" and files[0]["size"] == 5
     assert any("outside the granted paths" in m for m in logs)
     deep = filesystem.scan({"path": "d", "pattern": "*.txt", "recursive": True, "limit": 10}, ctx)
@@ -74,7 +75,7 @@ def test_scan(tmp_path):
 
 def test_read_limits_and_encoding(tmp_path):
     ctx = ctx_for(tmp_path)
-    (tmp_path / "ok.txt").write_text("héllo")
+    (tmp_path / "ok.txt").write_text("héllo", encoding="utf-8")
     assert filesystem.read({"path": "ok.txt"}, ctx)["content"] == "héllo"
     (tmp_path / "big.txt").write_text("x" * 2000)
     with pytest.raises(CapabilityError) as exc:

@@ -213,7 +213,9 @@ The store (`.ael/runs.sqlite3` by default, or `$AEL_STORE`) holds every run's
 IR, inputs, step results, events and approval decisions. Treat it like the
 data it contains: a step result can include the content of a file that was
 read. When AEL creates a SQLite store, the file is readable by its owner only
-(0600, in a 0700 directory if AEL creates that too). A
+(0600, in a 0700 directory if AEL creates that too). On Windows these POSIX
+modes do not apply: the file gets the access rules (ACL) of its folder, so keep
+the store under your user profile. A
 Postgres URL in `--store` or `$AEL_STORE` carries its password: prefer a
 `~/.pgpass` file or the `PGPASSWORD` variable to a password in shell history.
 
