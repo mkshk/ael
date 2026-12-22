@@ -212,7 +212,7 @@ make_venv() {
   if [ ! -x "$ROOT/.venv/bin/python" ] || ! "$ROOT/.venv/bin/python" -c "import sys; sys.exit(sys.version_info[:2] != (3, 12))"; then
     uv venv --quiet --python "$PYTHON_VERSION" "$ROOT/.venv"
   fi
-  uv pip install --quiet --python "$ROOT/.venv/bin/python" -e "$ROOT/engine[test,pdf,postgres]"
+  uv pip install --quiet --python "$ROOT/.venv/bin/python" -e "$ROOT/engine[test,pdf,postgres,serve]"
 }
 
 install_node

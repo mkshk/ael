@@ -199,7 +199,9 @@ def test_real_sandbox_limits():
         run(SandboxConfig(memory="64m", timeout_ms=20_000), "x = bytearray(400 * 1024 * 1024)", None)
     assert e.value.type == "CodeFailed"
     with pytest.raises(CapabilityError) as e:
-        run(CONFIG, "import os\nfor _ in range(200): os.fork()", None)
+        # more processes than the pids limit allows: the children only wait, so the main process reaches
+        # the limit at once (a fork bomb that keeps forking can churn past the timeout on a slow machine)
+        run(CONFIG, "import os, time\nfor _ in range(200):\n    if os.fork() == 0:\n        time.sleep(60)", None)
     assert e.value.type == "CodeFailed"
     r = run(SandboxConfig(max_output_bytes=1000), "print('z' * 100000)\nRESULT = 1", None)
     assert len(r["stdout"]) == 1000 and r["truncated"] and r["result"] == 1

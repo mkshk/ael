@@ -14,9 +14,9 @@ Updated with every PR. Status values: `not started`, `in progress`, `in review (
 | Milestone | Scope | Status |
 |---|---|---|
 | M0a | Initial commit, xeno-bot backup bundle, engine imported into `engine/` with history, tag `engine-v0.7.0`, engine tests green, `main` pushed | done (2026-12-22; direct push, no PR) |
-| M0b | Plan into `docs/plan/`, README, CONTRIBUTING, LICENSE files (D10), `scripts/dev-env.sh` + `scripts/bootstrap-dev.sh`, IDE excludes, engine metadata, engine CI on three OSes, engine fixes for Windows | in review (#1) |
+| M0b | Plan into `docs/plan/`, README, CONTRIBUTING, LICENSE files (D10), `scripts/dev-env.sh` + `scripts/bootstrap-dev.sh`, IDE excludes, engine metadata, engine CI on three OSes, engine fixes for Windows | done (#1) |
 | M0c | Stop the Xeno stack; dev Ollama on port 11435 with models copied from Xeno; xeno-bot rollback to `d369fef` | done (2026-12-22; housekeeping, no PR): Xeno stack stopped; xeno-bot `main` at `d369fef`, `ael/*` branches deleted, PR #15 closed; dev Ollama v0.40.25 on 127.0.0.1:11435 (`scripts/dev-ollama.sh`) serving the 7 copied models (28.99 GB); `ael models --check` and `examples/research_agent.ael` pass live |
-| M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | not started |
+| M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | in progress: M1a (`ael serve`, see `engine/docs/SERVE.md`) in review (#2); M1b, M1c not started |
 | M2 | Desktop shell and design system | not started |
 | M3 | First-run setup: hardware probe and provisioning | not started |
 | M4 | Accounts and website | not started |
@@ -112,7 +112,7 @@ Confirmed by the user on 2026-12-22, unless the Status column says otherwise. As
 | D2 | Repo visibility and installers | The repo is **public**, so installers go on **this repo's GitHub Releases**. No separate releases repo | Follows from the user's choice | The website links to GitHub Releases, never to binaries hosted on Vercel. Public repos run standard GitHub Actions runners free, macOS included (**verify** current terms). Because the code is public, settle D10 in M0. |
 | D3 | Editor inside the Workspace | **Eclipse Theia** (EPL-2.0), embedded in the app's Workspace | Confirmed ("Theia is fine") | Extensions come from Open VSX. M5a is now a Theia *integration* spike, no longer a three-way comparison. |
 | D4 | Desktop shell | **Electron** + React + TypeScript | Default; not asked separately | Fits Theia, which is itself Electron and Node based. |
-| D5 | Platforms and test hardware | CI builds all three OSes from M1. Hand-testing on Linux (WSLg), Windows (the host) and **macOS on the user's Apple Silicon Mac** | Confirmed: the user has a Mac | The agent cannot reach the Mac. Any PR that touches macOS behaviour includes a short manual test checklist; the user runs the CI artifact and reports back. mac-arm64 has priority over mac-x64. |
+| D5 | Platforms and test hardware | CI builds all three OSes from M1. Hand-testing on Linux (WSLg), Windows (the host) and **macOS on the user's Apple Silicon Mac** | Confirmed: the user has a Mac | The agent cannot reach the Mac. Any PR that touches macOS behaviour includes a short manual test checklist; the user runs the CI artifact and reports back. mac-arm64 has priority over mac-x64. Since M1a, CI runs macOS on Intel runners only, and Apple Silicon is verified on the user's Mac: [decision 0001](../decisions/0001-apple-silicon-verification.md). |
 | D6 | Code signing | **Sign before public launch**: Apple Developer Program (about USD 99/yr per Apple staff on the forums, **verify**) with Developer ID and notarisation; Windows through Azure Artifact Signing, or an OV certificate if Azure does not accept the user (**verify** price and eligibility for individuals) | Confirmed | Enrolment takes the user's identity and can take days, so remind the user to start it by M2. The user stores the signing secrets in GitHub Actions secrets. The agent never asks for certificate passwords in chat. Unsigned beta builds are fine before launch. |
 | D7 | Sign-in policy | Sign in once online. The app then works offline and revalidates when online. After 30 days without a successful refresh it asks to sign in again | Default; **ask at M4** | Alternatives: never expire offline; sign-in optional. |
 | D8 | Cloud AI | **Local by default.** Bring-your-own key (BYOK) is optional, opt-in per model role and per workspace. When a remote provider is active, a visible "data leaves this machine" banner shows | Confirmed ("BYOK too, but defaults to local") | Providers: OpenAI-compatible (already in the engine, with `api_key_env` and `allow_remote`) and Anthropic (new client). Keys live in the OS keychain and reach the engine as environment variables at spawn time, never in `policy.toml`. Built in M5c, with the Settings UI. |
@@ -484,7 +484,7 @@ Acceptance:
     - The design note goes in `docs/engine/IR.md`.
 - **M1c: packaging spike** for the engine.
   - Build a relocatable folder: python-build-standalone 3.12 + `ael[serve]` + extras.
-  - Build it for linux-x64, win-x64, mac-arm64 and mac-x64 in CI.
+  - Build it in CI for linux-x64, win-x64 and mac-x64 (native), and for mac-arm64 cross-built on the Intel runner; the user runs the mac-arm64 bundle on their Mac ([decision 0001](../decisions/0001-apple-silicon-verification.md)).
   - Prove it runs after being moved to another path.
   - Record the size.
 
@@ -580,7 +580,7 @@ Acceptance:
     - VS Code extension compatibility through Open VSX, and offline `.vsix` installs;
     - theming through Theia colour tokens to match the app, and keybinding conflicts with the shell;
     - bundle size and licence notices.
-  - Write the decision in `docs/decisions/0001-editor-integration.md`.
+  - Write the decision in `docs/decisions/0002-editor-integration.md`.
   - **Then build it:**
     - its own session partition;
     - bound to 127.0.0.1 with a token;
@@ -755,7 +755,7 @@ Acceptance:
   - the editor server;
   - ripgrep.
   Models and modules download later. Set a size budget and track it in CI.
-- **CI builds on native runners per OS.** Cross-building is unreliable; Theia's docs say the same. Also produce:
+- **CI builds on native runners per OS.** Cross-building is unreliable; Theia's docs say the same. mac-arm64 is open: CI has no Apple Silicon runners ([decision 0001](../decisions/0001-apple-silicon-verification.md)); decide in M5a/M9. Also produce:
   - SHA-256 checksums;
   - an SBOM;
   - `THIRD_PARTY_NOTICES` covering every bundled or downloaded component.
@@ -836,7 +836,7 @@ Rules:
 |---|---|
 | The scope is large enough for months of work | Milestones with a beta line (section 8); every PR useful by itself; report after each |
 | Theia integration problems on one OS (native modules, utilityProcess) | The M5a spike tests Windows first; option (ii), Theia's own Electron window, is the fallback |
-| The agent cannot reach the user's Mac | CI smoke tests on macOS runners; a manual checklist in each macOS-affecting PR, run by the user; macOS-specific code kept small and behind interfaces |
+| The agent cannot reach the user's Mac | CI smoke tests on Intel macOS runners; a manual checklist in each macOS-affecting PR, run by the user; macOS-specific code kept small and behind interfaces |
 | Python bundle not relocatable or not notarisable | M1c spike in CI; sign every binary; test from a moved path |
 | Embedded Postgres packaging on Windows and macOS | M3 spike with three candidates; SQLite fallback keeps Minimal working |
 | Wayland blocks input or screen capture | Portal path, graceful degradation, accessibility-tree mode, a clear message |

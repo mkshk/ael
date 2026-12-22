@@ -25,16 +25,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS runs on GitHub's Intel pool only. Apple Silicon is verified on the
+        # owner's Mac before each merge (docs/decisions/0001-apple-silicon-verification.md).
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
         python: ["3.12"]
         include:
           # The oldest Python that engine/pyproject.toml declares.
           - os: ubuntu-latest
             python: "3.11"
-          # A second macOS signal from GitHub's Intel pool: the Apple Silicon
-          # pool (macos-latest) has had capacity shortages that cancel jobs.
-          - os: macos-26-intel
-            python: "3.12"
     defaults:
       run:
         working-directory: engine
@@ -48,7 +46,7 @@ jobs:
           cache: pip
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine
-        run: python -m pip install -e ".[test,pdf]"
+        run: python -m pip install -e ".[test,pdf,serve]"
       # The code.python sandbox tests run only when the image is already
       # present (the engine never pulls). Linux runners have Docker, so pull
       # it there; elsewhere those tests skip themselves.
@@ -101,8 +99,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is Apple Silicon, like the project's Mac test machine.
-        os: [ubuntu-latest, macos-latest]
+        # Intel macOS here; Apple Silicon on the owner's Mac (see the engine job).
+        os: [ubuntu-latest, macos-26-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

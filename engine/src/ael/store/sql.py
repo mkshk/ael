@@ -102,6 +102,10 @@ class _SQLStore(Store):
     def _columns(self, sql: str, params: tuple = ()) -> list[dict]:
         raise NotImplementedError
 
+    def _update(self, sql: str, params: tuple = ()) -> int:
+        """Run an UPDATE; the number of rows it changed."""
+        raise NotImplementedError
+
     def _sql(self, sql: str) -> str:
         sql = sql.replace("{p}", self.prefix).replace("{i}", self.index_prefix)
         return sql.replace("?", self.placeholder) if self.placeholder != "?" else sql
@@ -206,6 +210,15 @@ class _SQLStore(Store):
         return [{"execution": r["execution"], "t_ms": r["t_ms"], "event": r["event"], **_load(r["data"])}
                 for r in rows]
 
+    def events_after(self, run_id: str, execution: int = 0, seq: int = -1) -> list[dict]:
+        with self.lock:
+            rows = self._columns(self._sql(
+                "SELECT execution, seq, t_ms, event, data FROM {p}events WHERE run_id = ? "
+                "AND (execution > ? OR (execution = ? AND seq > ?)) ORDER BY execution, seq"),
+                (run_id, execution, execution, seq))
+        return [{"execution": r["execution"], "seq": r["seq"], "t_ms": r["t_ms"], "event": r["event"],
+                 **_load(r["data"])} for r in rows]
+
     # approvals ------------------------------------------------------
     def request_approval(self, run_id: str, path: str, request: dict) -> None:
         with self.lock:
@@ -219,16 +232,14 @@ class _SQLStore(Store):
                 (run_id, path, request["capability"], request["effect"], canonical(request.get("args", {})),
                  request["args_hash"], request.get("reason"), _now()))
 
-    def decide(self, run_id: str, path: str, approved: bool, by: str) -> bool:
+    def decide(self, run_id: str, path: str, approved: bool, by: str, args_hash: str | None = None) -> bool:
+        sql = "UPDATE {p}approvals SET status = ?, decided_at = ?, decided_by = ? WHERE run_id = ? AND path = ?"
+        params: tuple = ("approved" if approved else "denied", _now(), by, run_id, path)
+        if args_hash is not None:
+            sql += " AND status = 'pending' AND args_hash = ?"
+            params += (args_hash,)
         with self.lock:
-            rows = self._columns(self._sql("SELECT status FROM {p}approvals WHERE run_id = ? AND path = ?"),
-                                 (run_id, path))
-            if not rows:
-                return False
-            self._execute(self._sql("UPDATE {p}approvals SET status = ?, decided_at = ?, decided_by = ? "
-                                    "WHERE run_id = ? AND path = ?"),
-                          ("approved" if approved else "denied", _now(), by, run_id, path))
-            return True
+            return self._update(self._sql(sql), params) > 0
 
     def approval(self, run_id: str, path: str) -> dict | None:
         with self.lock:
@@ -277,6 +288,9 @@ class SQLiteStore(_SQLStore):
         names = [d[0] for d in cur.description]
         return [dict(zip(names, row)) for row in cur.fetchall()]
 
+    def _update(self, sql: str, params: tuple = ()) -> int:
+        return self.conn.execute(sql, params).rowcount
+
     def close(self) -> None:
         self.conn.close()
 
@@ -313,6 +327,11 @@ class PostgresStore(_SQLStore):
             cur.execute(sql, params)
             names = [d.name for d in cur.description]
             return [dict(zip(names, row)) for row in cur.fetchall()]
+
+    def _update(self, sql: str, params: tuple = ()) -> int:
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.rowcount
 
     def close(self) -> None:
         self.conn.close()

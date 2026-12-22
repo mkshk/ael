@@ -1,0 +1,431 @@
+"""The HTTP API of `ael serve` (Starlette). See docs/SERVE.md for every endpoint, and docs/EVENTS.md
+for the events a run streams."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import tomllib
+from typing import Any, Callable
+
+from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import JSONResponse, StreamingResponse
+from starlette.routing import Route
+
+from .. import __version__
+from ..checker import Checker
+from ..ir import IR_VERSION, lower, validate
+from ..parser import parse
+from ..plan import render_plan
+from ..policy import Policy, PolicyError
+from .profile import RUN_ID, Profile, write_private
+from .runs import MODES, RunManager, ServeError
+from .security import Guard, Tokens, error_body
+
+MAX_LIST = 500
+SOURCE_NAME = "<serve>"
+
+
+# ---------------------------------------------------------------- helpers
+
+def role(request: Request) -> str:
+    return request.scope["ael.role"]
+
+
+def require(request: Request, *, app_only: bool = False, presence: bool = False) -> str:
+    who = role(request)
+    if (app_only or presence) and who != "app":
+        raise ServeError(403, "forbidden", "this endpoint needs the app token")
+    if presence and not request.scope.get("ael.presence"):
+        raise ServeError(403, "presence_required", "this action needs the user-presence token (X-AEL-Presence)")
+    return who
+
+
+async def body(request: Request, allowed: set[str], required: set[str] = frozenset()) -> dict:
+    raw = await request.body()
+    try:
+        data = json.loads(raw) if raw else {}
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ServeError(400, "bad_json", "the body is not valid JSON") from None
+    if not isinstance(data, dict):
+        raise ServeError(400, "bad_json", "the body must be a JSON object")
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise ServeError(400, "unknown_fields", f"unknown fields: {', '.join(unknown)}")
+    missing = sorted(required - set(data))
+    if missing:
+        raise ServeError(400, "missing_fields", f"missing fields: {', '.join(missing)}")
+    return data
+
+
+def field(data: dict, name: str, kind: type | tuple, default: Any = None) -> Any:
+    """A body field of the given JSON type; `default` when absent. An explicit null is refused."""
+    value = data.get(name, default)
+    if (name in data and value is None) or (
+            value is not None and (not isinstance(value, kind) or (kind is int and isinstance(value, bool)))):
+        names = kind.__name__ if isinstance(kind, type) else " or ".join(k.__name__ for k in kind)
+        raise ServeError(400, "bad_field", f"{name} must be {names}")
+    return value
+
+
+def compile_source(source: str, registry) -> tuple[dict | None, list[dict]]:
+    """Like `ael compile`: the IR document, or None, and the diagnostics (errors, or the warnings)."""
+    module, diags = parse(source)
+    result = None
+    if diags.ok:
+        result = Checker(module, registry, diags).check()
+    items = [d.to_dict() for d in diags.sorted()]
+    if not diags.ok:
+        return None, items
+    return lower(result, source, SOURCE_NAME), items
+
+
+def pick_workflow(doc: dict, wanted: str | None) -> str:
+    names = list(doc["workflows"])
+    if wanted:
+        if wanted not in names:
+            raise ServeError(422, "no_workflow", f"no workflow named {wanted!r}; available: {', '.join(names)}")
+        return wanted
+    if len(names) != 1:
+        raise ServeError(422, "which_workflow", f"several workflows ({', '.join(names)}): name one in `workflow`")
+    return names[0]
+
+
+def run_id_of(request: Request) -> str:
+    run_id = request.path_params["run_id"]
+    if not RUN_ID.fullmatch(run_id):
+        raise ServeError(404, "no_run", f"no run {run_id!r}")
+    return run_id
+
+
+def sse(data: dict, *, event: str | None = None, ident: str | None = None) -> str:
+    lines = []
+    if ident is not None:
+        lines.append(f"id: {ident}")
+    if event is not None:
+        lines.append(f"event: {event}")
+    lines.append("data: " + json.dumps(data, ensure_ascii=False, default=str))
+    return "\n".join(lines) + "\n\n"
+
+
+def stream(gen) -> StreamingResponse:
+    return StreamingResponse(gen, media_type="text/event-stream", headers={"x-accel-buffering": "no"})
+
+
+# ---------------------------------------------------------------- the app
+
+def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] | None = None,
+              allow_origins: tuple[str, ...] = (), on_ready: Callable[[], None] | None = None) -> Guard:
+    manager = RunManager(profile, store, manifests)
+
+    async def health(request: Request):
+        return JSONResponse({"ok": True, "version": __version__, "ir_version": IR_VERSION, "pid": os.getpid(),
+                             "profile": profile.name, "role": role(request)})
+
+    async def capabilities(request: Request):
+        return JSONResponse({"capabilities": [s.to_dict() for s in manager.registry().all()]})
+
+    async def capability(request: Request):
+        name, _, pin = request.path_params["name"].partition("@")
+        spec = manager.registry().resolve(name, pin or None)
+        if spec is None:
+            raise ServeError(404, "no_capability", f"unknown capability {request.path_params['name']}")
+        return JSONResponse(spec.to_dict())
+
+    async def check(request: Request):
+        data = await body(request, {"source", "syntax_only"}, {"source"})
+        source = field(data, "source", str)
+        module, diags = parse(source)
+        if diags.ok and not field(data, "syntax_only", bool, False):
+            Checker(module, manager.registry(), diags).check()
+        return JSONResponse({"ok": diags.ok, "diagnostics": [d.to_dict() for d in diags.sorted()]})
+
+    async def compile_(request: Request):
+        data = await body(request, {"source"}, {"source"})
+        doc, diagnostics = compile_source(field(data, "source", str), manager.registry())
+        if doc is None:
+            raise ServeError(422, "invalid_source", "the source has errors", ok=False, diagnostics=diagnostics)
+        plans = {name: render_plan(doc, name) for name in doc["workflows"]}
+        return JSONResponse({"ok": True, "ir": doc, "plan": plans, "diagnostics": diagnostics})
+
+    async def draft(request: Request):
+        data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint"},
+                          {"objective"})
+        objective = field(data, "objective", str).strip()
+        context = (field(data, "context", str) or "").strip()
+        repairs = field(data, "repairs", int, 2)
+        if not objective:
+            raise ServeError(400, "bad_field", "the objective is empty")
+        if not 0 <= repairs <= 5:
+            raise ServeError(400, "bad_field", "repairs must be between 0 and 5")
+        policy = manager.policy()
+        if policy.models is None:
+            raise ServeError(409, "no_models", "the profile's policy has no [models] section")
+        role_name = field(data, "role", str) or ("planner" if "planner" in policy.models.roles else "default")
+        if role_name not in policy.models.roles:
+            raise ServeError(409, "no_role", f"no model role {role_name!r}; configured: "
+                             f"{', '.join(policy.models.roles)}")
+        hint = None
+        if field(data, "policy_hint", bool, False) and policy.permissions.to_dict():
+            hint = "; ".join(f"{k}: {', '.join(v)}" for k, v in policy.permissions.to_dict().items())
+        task = objective + (f"\n\nContext:\n{context}" if context else "")
+        registry = manager.registry()
+        think = True if field(data, "think", bool, False) else None
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue()
+
+        def work() -> None:
+            from ..planner import draft as run_draft
+            from ..runtime.errors import CapabilityError
+
+            def on_attempt(a) -> None:
+                loop.call_soon_threadsafe(queue.put_nowait, ("attempt", a.to_dict()))
+
+            try:
+                result = run_draft(task, registry, policy.models, role=role_name, max_repairs=repairs,
+                                   policy_hint=hint, think=think, on_attempt=on_attempt)
+                item = ("result", result.to_dict())
+            except CapabilityError as exc:
+                item = ("error", {"type": exc.type, "message": exc.message})
+            except Exception as exc:  # report, do not crash the stream
+                item = ("error", {"type": type(exc).__name__, "message": str(exc)})
+            loop.call_soon_threadsafe(queue.put_nowait, item)
+
+        async def events():
+            future = loop.run_in_executor(None, work)
+            yield sse({"model": policy.models.roles[role_name].model, "role": role_name}, event="started")
+            while True:
+                kind, payload = await queue.get()
+                yield sse(payload, event=kind)
+                if kind != "attempt":
+                    break
+            await future
+
+        return stream(events())
+
+    async def create_run(request: Request):
+        who = role(request)
+        data = await body(request, {"source", "ir", "workflow", "inputs", "mode", "mocks", "workdir"})
+        mode = field(data, "mode", str, "run")
+        if mode not in MODES:
+            raise ServeError(400, "bad_field", f"mode must be one of {', '.join(MODES)}")
+        if who != "app" and mode == "run":
+            raise ServeError(403, "forbidden", "the editor token may start mock and dry runs only")
+        if ("source" in data) == ("ir" in data):
+            raise ServeError(400, "bad_request", "give exactly one of source and ir")
+        if "ir" in data and mode == "run":
+            raise ServeError(422, "source_required", "a real run takes source, which the server compiles against "
+                             "its own capability contracts; IR is accepted for mock and dry runs")
+        if "source" in data:
+            doc, diagnostics = compile_source(field(data, "source", str), manager.registry())
+            if doc is None:
+                raise ServeError(422, "invalid_source", "the source has errors", ok=False, diagnostics=diagnostics)
+        else:
+            doc = field(data, "ir", dict)
+            problems = validate(doc)
+            if problems:
+                raise ServeError(422, "bad_ir", "not a valid IR document", problems=problems[:20])
+        workflow = pick_workflow(doc, field(data, "workflow", str))
+        inputs = field(data, "inputs", dict, {})
+        mocks = field(data, "mocks", dict)
+        if mode == "mock" and not mocks:
+            raise ServeError(400, "missing_fields", "a mock run needs mocks")
+        if mode == "dry_run" and mocks:
+            raise ServeError(400, "bad_request", "a dry run synthesizes every result; it takes no mocks")
+        workdir = field(data, "workdir", str)
+        if workdir is not None:
+            if who != "app" or mode != "run":
+                raise ServeError(400, "bad_request", "workdir is for real runs started by the app")
+            if not os.path.isabs(workdir) or not os.path.isdir(workdir):
+                raise ServeError(422, "bad_workdir", "workdir must be an existing directory, as an absolute path")
+        run_id = await manager.start(doc, workflow, inputs, mode, who, mocks, workdir)
+        return JSONResponse({"run_id": run_id, "mode": mode, "workflow": workflow}, status_code=202)
+
+    async def list_runs(request: Request):
+        who = role(request)
+        try:
+            limit = int(request.query_params.get("limit", "50"))
+        except ValueError:
+            raise ServeError(400, "bad_query", "limit must be a whole number") from None
+        if not 1 <= limit <= MAX_LIST:
+            raise ServeError(400, "bad_query", f"limit must be between 1 and {MAX_LIST}")
+        pending: dict[str, int] = {}
+        for a in store.approvals():
+            pending[a["run_id"]] = pending.get(a["run_id"], 0) + 1
+        out = []
+        for r in store.list_runs(limit):
+            spec = manager.launch_spec(r["run_id"])
+            if who != "app" and spec.get("creator") != who:
+                continue
+            out.append({**r, "launch_mode": spec.get("mode"), "creator": spec.get("creator"),
+                        "active": r["run_id"] in manager.tasks, "pending_approvals": pending.get(r["run_id"], 0)})
+        return JSONResponse({"runs": out})
+
+    def readable(request: Request) -> tuple[str, dict]:
+        run_id = run_id_of(request)
+        run = manager.get_run(run_id)
+        if not manager.visible_to(role(request), run_id):
+            raise ServeError(404, "no_run", f"no run {run_id!r}")
+        return run_id, run
+
+    async def get_run(request: Request):
+        run_id, run = readable(request)
+        if request.query_params.get("ir") not in ("1", "true"):
+            run = {k: v for k, v in run.items() if k != "ir"}
+        spec = manager.launch_spec(run_id)
+        return JSONResponse({"run": run, "launch": {k: v for k, v in spec.items() if k != "mocks"},
+                             "active": run_id in manager.tasks, "nodes": store.nodes(run_id),
+                             "approvals": store.approvals(run_id, status=None)})
+
+    async def run_events(request: Request):
+        run_id, _ = readable(request)
+        cursor = request.headers.get("last-event-id") or request.query_params.get("after") or ""
+        after = (0, -1)
+        if cursor:
+            execution, dot, seq = cursor.partition(".")
+            if not (dot and execution.isdigit() and seq.isdigit()):
+                raise ServeError(400, "bad_cursor", "Last-Event-ID (or after) must look like 2.17")
+            after = (int(execution), int(seq))
+
+        async def events():
+            async for kind, payload in manager.events(run_id, after):
+                if kind == "event":
+                    yield sse(payload, ident=f"{payload['execution']}.{payload['seq']}")
+                elif kind == "heartbeat":
+                    yield ": keep-alive\n\n"
+                else:
+                    yield sse(payload, event="end")
+
+        return stream(events())
+
+    async def decide(request: Request):
+        require(request, presence=True)
+        run_id = run_id_of(request)
+        data = await body(request, {"decision", "args_hash", "resume"}, {"decision", "args_hash"})
+        decision = field(data, "decision", str)
+        if decision not in ("approve", "deny"):
+            raise ServeError(400, "bad_field", "decision must be approve or deny")
+        result = await manager.decide(run_id, request.path_params["node"], decision == "approve",
+                                      field(data, "args_hash", str), "app-user",
+                                      resume_after=field(data, "resume", bool, True))
+        return JSONResponse(result)
+
+    async def resume_run(request: Request):
+        require(request, app_only=True)
+        run_id = run_id_of(request)
+        data = await body(request, {"force"})
+        await manager.resume(run_id, force=field(data, "force", bool, False))
+        return JSONResponse({"run_id": run_id}, status_code=202)
+
+    async def cancel_run(request: Request):
+        run_id, _ = readable(request)
+        status = await manager.cancel(run_id)
+        return JSONResponse({"run_id": run_id, "status": status})
+
+    async def replay_run(request: Request):
+        require(request, app_only=True)
+        return JSONResponse(await manager.replay(run_id_of(request)))
+
+    async def approvals(request: Request):
+        require(request, app_only=True)
+        return JSONResponse({"approvals": store.approvals()})
+
+    async def get_policy(request: Request):
+        require(request, app_only=True)
+        text = profile.policy_path.read_text(encoding="utf-8")
+        try:
+            described = profile.policy().describe()
+            problem = None
+        except PolicyError as exc:
+            described, problem = None, str(exc)
+        return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
+                             "problem": problem})
+
+    async def put_policy(request: Request):
+        require(request, presence=True)
+        data = await body(request, {"text"}, {"text"})
+        text = field(data, "text", str)
+        try:
+            parsed = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as exc:
+            raise ServeError(422, "bad_policy", f"invalid TOML: {exc}") from None
+        try:
+            policy = Policy.from_dict(parsed, base=str(profile.root), source=str(profile.policy_path))
+        except (PolicyError, ValueError) as exc:
+            raise ServeError(422, "bad_policy", str(exc)) from None
+        write_private(profile.policy_path, text)
+        return JSONResponse({"path": str(profile.policy_path), "describe": policy.describe()})
+
+    async def models(request: Request):
+        require(request, app_only=True)
+        policy = manager.policy()
+        if policy.models is None:
+            return JSONResponse({"roles": [], "allow_remote": False})
+        roles = [{"name": r.name, "model": r.model, "provider": r.provider, "url": r.url, "describe": r.describe()}
+                 for r in policy.models.roles.values()]
+        if request.query_params.get("check") in ("1", "true"):
+            from ..models.client import list_models
+            from ..runtime.errors import CapabilityError
+
+            servers: dict[tuple, Any] = {}
+            for entry, r in zip(roles, policy.models.roles.values()):
+                key = (r.provider, r.url)
+                if key not in servers:
+                    try:
+                        servers[key] = await asyncio.to_thread(list_models, r, policy.models.allow_remote)
+                    except CapabilityError as exc:
+                        servers[key] = {"type": exc.type, "message": exc.message}
+                found = servers[key]
+                if isinstance(found, dict):
+                    entry["available"], entry["problem"] = False, found
+                else:
+                    entry["available"] = r.model in found or (":" not in r.model and f"{r.model}:latest" in found)
+        return JSONResponse({"roles": roles, "allow_remote": policy.models.allow_remote})
+
+    async def on_serve_error(request: Request, exc: ServeError):
+        payload = {"error": {"status": exc.status, "code": exc.code, "message": exc.message}, **exc.extra}
+        return JSONResponse(payload, status_code=exc.status)
+
+    async def on_http_error(request: Request, exc: HTTPException):
+        code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
+        return JSONResponse(json.loads(error_body(exc.status_code, code, str(exc.detail))),
+                            status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app):
+        manager.loop = asyncio.get_running_loop()
+        if on_ready is not None:
+            on_ready()
+        try:
+            yield
+        finally:
+            await manager.shutdown()
+
+    routes = [
+        Route("/v1/health", health),
+        Route("/v1/capabilities", capabilities),
+        Route("/v1/capabilities/{name}", capability),
+        Route("/v1/check", check, methods=["POST"]),
+        Route("/v1/compile", compile_, methods=["POST"]),
+        Route("/v1/draft", draft, methods=["POST"]),
+        Route("/v1/runs", create_run, methods=["POST"]),
+        Route("/v1/runs", list_runs, methods=["GET"]),
+        Route("/v1/runs/{run_id}", get_run),
+        Route("/v1/runs/{run_id}/events", run_events),
+        Route("/v1/runs/{run_id}/approvals/{node:path}", decide, methods=["POST"]),
+        Route("/v1/runs/{run_id}/resume", resume_run, methods=["POST"]),
+        Route("/v1/runs/{run_id}/cancel", cancel_run, methods=["POST"]),
+        Route("/v1/runs/{run_id}/replay", replay_run, methods=["POST"]),
+        Route("/v1/approvals", approvals),
+        Route("/v1/policy", get_policy, methods=["GET"]),
+        Route("/v1/policy", put_policy, methods=["PUT"]),
+        Route("/v1/models", models),
+    ]
+    app = Starlette(routes=routes, lifespan=lifespan,
+                    exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
+    guarded = Guard(app, tokens, allow_origins)
+    guarded.manager = manager  # for tests and the CLI
+    return guarded

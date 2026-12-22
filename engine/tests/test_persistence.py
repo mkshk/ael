@@ -117,6 +117,30 @@ def test_store_approvals_follow_arguments(store):
     assert [a["path"] for a in store.approvals("r")] == ["n"]
 
 
+def check_events_after_and_conditional_decide(store):
+    rid = "0123456789ab"
+    store.begin_run({"run_id": rid, "workflow": "w", "ir": {}, "inputs": {}, "workdir": "/"})
+    for execution, seq in [(1, 0), (1, 1), (2, 0)]:
+        store.add_event(rid, execution, seq, {"t_ms": 0.0, "event": f"e{execution}{seq}"})
+    positions = lambda events: [(e["execution"], e["seq"]) for e in events]  # noqa: E731
+    assert positions(store.events_after(rid)) == [(1, 0), (1, 1), (2, 0)]
+    assert positions(store.events_after(rid, 1, 0)) == [(1, 1), (2, 0)]
+    assert positions(store.events_after(rid, 1, 1)) == [(2, 0)]
+    assert store.events_after(rid, 2, 0) == [] and store.events_after("ffffffffffff") == []
+    assert store.events_after(rid, 1, 0)[0] == {"execution": 1, "seq": 1, "t_ms": 0.0, "event": "e11"}
+    store.request_approval(rid, "n", {"capability": "c@1", "effect": "external", "args": {}, "args_hash": "h1"})
+    assert not store.decide(rid, "n", True, "me", args_hash="h2")  # not the arguments that were shown
+    assert store.approval(rid, "n")["status"] == "pending"
+    assert store.decide(rid, "n", False, "me", args_hash="h1")
+    assert not store.decide(rid, "n", True, "me", args_hash="h1")  # no longer pending
+    assert store.approval(rid, "n")["status"] == "denied"
+    assert not store.decide(rid, "missing", True, "me", args_hash="h1")
+
+
+def test_store_events_after_and_conditional_decide(store):
+    check_events_after_and_conditional_decide(store)
+
+
 def test_open_store_urls(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert isinstance(open_store("a.sqlite3"), SQLiteStore)
@@ -432,6 +456,7 @@ def test_postgres_store_end_to_end():
         store.decide(paused.run_id, "gone", True, "t")
         assert asyncio.run(resume(store, paused.run_id, fake.bindings(), opts(store, approvals=True))).ok
         assert store.approvals(paused.run_id, status=None)[0]["status"] == "approved"
+        check_events_after_and_conditional_decide(store)
     finally:
         store._execute(f"DROP SCHEMA {schema} CASCADE")
         store.close()
