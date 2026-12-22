@@ -4,8 +4,8 @@ AEL treats every workflow as untrusted input, whether a person wrote it or a
 model generated it. A workflow can describe what it wants. Only the person
 running AEL decides what it gets.
 
-> Implemented as of v0.7 (PR 11): everything in this document except the
-> sections marked *planned*.
+> Implemented as of v0.7 (PR 11), plus `ael serve` (desktop milestone M1a):
+> everything in this document except the sections marked *planned*.
 
 ## Trust boundaries
 
@@ -19,6 +19,7 @@ running AEL decides what it gets.
 | MCP servers listed in the policy | trusted to run, like implementations | no. Their tool annotations are **not** trusted unless `trust_annotations` |
 | Web pages, and what a page's scripts request | **no** | no: every request is checked against the grants |
 | Capability results | no: validated against the contract | no |
+| Requests to `ael serve` | only with a valid token, from loopback, with a loopback Host header | no. Approvals and policy changes also need the user-presence token |
 
 ## Layers of defence
 
@@ -225,6 +226,27 @@ local user name as the decider.
 Replay calls no capability, so it needs no permissions. Resume runs under the
 policy in force *now* (the run's `ael.toml`, or `--policy`), not the one the
 run started with: revoking a grant takes effect on resume.
+
+## The local service
+
+`ael serve` ([SERVE.md](SERVE.md)) puts the engine behind an HTTP API on the
+loopback interface. It adds no way around the policy: runs go through the same
+runtime, under the profile's `ael.toml`.
+
+- Every request needs a bearer token: the app token, or the editor token, which is
+  limited to checking, compiling, drafting, mock and dry runs. Tokens arrive on
+  stdin or in an owner-only file, never in the environment, the command line or a
+  URL, and are never logged.
+- The Host header must name the server on the loopback interface (DNS-rebinding
+  defence). Requests with an Origin header are refused unless it is on an
+  allowlist, which is empty by default. No CORS headers are sent.
+- Deciding an approval and changing the policy need a third token, the
+  user-presence token, which the desktop app sends only when the person acts. A
+  decision must name the `args_hash` of the request that was shown, and is written
+  only if the request is still pending for exactly those arguments.
+- A real run takes source, which the server compiles against its installed
+  contracts. Client-supplied IR, whose contracts and step effects the runtime
+  would trust, is accepted only for mock and dry runs.
 
 ## Known limits
 

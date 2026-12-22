@@ -20,6 +20,7 @@ Implemented now:  ael check FILE                 names, types, capabilities, per
                   ael approve RUN [NODE]         approve (or --deny) a pending approval
                   ael resume RUN                 continue a failed, cancelled or waiting run
                   ael replay RUN                 re-run from checkpoints only, calling nothing
+                  ael serve --data-dir DIR       the local HTTP API for the desktop app (needs ael[serve])
 
 Runs are stored in $AEL_STORE or --store (default sqlite:///.ael/runs.sqlite3).
 """
@@ -900,6 +901,40 @@ def cmd_replay(args: argparse.Namespace) -> int:
     return EXIT_OK if report.matches else EXIT_INVALID
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        from .serve import ProfileError, TokenError
+        from .serve.security import read_token_file, read_token_line
+        from .serve.server import run_server
+    except ImportError as exc:
+        print(f"ael: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    from .store import StoreError
+
+    data_dir = args.data_dir or os.environ.get("AEL_DATA_DIR")
+    if not data_dir:
+        print("ael: serve needs --data-dir (or AEL_DATA_DIR)", file=sys.stderr)
+        return EXIT_USAGE
+    if bool(args.tokens_stdin) == bool(args.token_file):
+        print("ael: give exactly one of --tokens-stdin and --token-file", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        if args.tokens_stdin:
+            tokens = read_token_line(sys.stdin.buffer.readline(8192))
+        else:
+            tokens = read_token_file(args.token_file)
+        run_server(data_dir=data_dir, tokens=tokens, profile_name=args.profile, host=args.host, port=args.port,
+                   store_url=args.store, manifests=args.manifest, allow_origins=tuple(args.allow_origin or ()),
+                   stdin=sys.stdin.buffer if args.tokens_stdin else None)
+    except (TokenError, ProfileError, StoreError, ValueError) as exc:
+        print(f"ael: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except OSError as exc:
+        print(f"ael: cannot serve: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    return EXIT_OK
+
+
 def cmd_capabilities(args: argparse.Namespace) -> int:
     registry = _registry(args)
     if registry is None:
@@ -1127,6 +1162,22 @@ def build_parser() -> argparse.ArgumentParser:
     policy_p = sub.add_parser("policy", help="show the policy `ael run` would use")
     policy_p.add_argument("--policy", metavar="FILE")
     policy_p.set_defaults(func=cmd_policy)
+
+    serve_p = sub.add_parser("serve", help="the local HTTP API for the desktop app (see docs/SERVE.md)")
+    serve_p.add_argument("--data-dir", metavar="DIR", help="the data root (default: $AEL_DATA_DIR)")
+    serve_p.add_argument("--profile", default="default", help="profile folder under DIR/profiles (default: default)")
+    serve_p.add_argument("--host", default="127.0.0.1", choices=["127.0.0.1", "::1"],
+                         help="loopback address to listen on (default 127.0.0.1)")
+    serve_p.add_argument("--port", type=int, default=0, help="port (default 0: a free one, printed when ready)")
+    serve_p.add_argument("--store", metavar="URL", help="run store (default: the profile's runs.sqlite3)")
+    serve_p.add_argument("--tokens-stdin", action="store_true",
+                         help="read the tokens as one JSON line on stdin; stop when stdin closes")
+    serve_p.add_argument("--token-file", metavar="PATH",
+                         help="an owner-only JSON file of tokens, created with new tokens if missing")
+    serve_p.add_argument("--manifest", action="append", metavar="PATH", help="extra capability manifests")
+    serve_p.add_argument("--allow-origin", action="append", metavar="ORIGIN",
+                         help="an Origin header to accept (default: none)")
+    serve_p.set_defaults(func=cmd_serve)
 
     ast = sub.add_parser("ast", help="print the parsed AST as JSON")
     ast.add_argument("file", help="path to a .ael file, or - for stdin")

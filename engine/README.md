@@ -42,12 +42,17 @@ This is v0.7, an early release. What exists:
   [MCP.md](docs/MCP.md);
 - `ael watch DIR FILE`, which runs a workflow for each new or changed file, and
   an optional headless browser (`browser.fetch`) that applies the web rules to
-  every request a page makes.
+  every request a page makes;
+- `ael serve`, an optional local HTTP and SSE API over all of the above, for the
+  desktop app. It listens on loopback only, needs a token for every request,
+  checks the Host and Origin headers, and decides approvals only with a separate
+  user-presence token. Install it with `pip install 'ael[serve]'`. See
+  [SERVE.md](docs/SERVE.md) and [EVENTS.md](docs/EVENTS.md).
 
 The commands are `ael check`, `ael ast`, `ael capabilities list|describe`,
 `ael builtins`, `ael compile`, `ael ir`, `ael plan`, `ael visualize`, `ael run`,
 `ael policy`, `ael models`, `ael draft`, `ael eval`, `ael runs`, `ael inspect`, `ael approve`, `ael resume`,
-`ael replay`, `ael mcp` and `ael watch`.
+`ael replay`, `ael mcp`, `ael watch` and `ael serve`.
 
 Real filesystem and document capabilities run under a trusted policy file
 (`ael.toml`), which permissions can only narrow. Actual paths are checked before
@@ -135,3 +140,5 @@ workflow summarize_documents {
 - [SECURITY.md](docs/SECURITY.md): trust boundaries, policy, permissions and approvals.
 - [MODELS.md](docs/MODELS.md): model roles, what is sent to the server, structured output, errors.
 - [PLANNER.md](docs/PLANNER.md): drafting workflows with a local model, the repair loop, the fallback, the eval set.
+- [SERVE.md](docs/SERVE.md): `ael serve`, the local HTTP API: tokens, request checks, endpoints, run modes, approvals.
+- [EVENTS.md](docs/EVENTS.md): the schema of run events, and how they stream over SSE.

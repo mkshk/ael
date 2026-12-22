@@ -51,6 +51,10 @@ class Store(ABC):
     @abstractmethod
     def events(self, run_id: str) -> list[dict]: ...
 
+    def events_after(self, run_id: str, execution: int = 0, seq: int = -1) -> list[dict]:
+        """Events after position (execution, seq), oldest first, each with its `execution` and `seq`."""
+        raise NotImplementedError
+
     # ------------------------------------------------------------ approvals
     @abstractmethod
     def request_approval(self, run_id: str, path: str, request: dict) -> None:
@@ -58,8 +62,9 @@ class Store(ABC):
         different arguments resets it to pending (an approval covers exactly the arguments that were shown)."""
 
     @abstractmethod
-    def decide(self, run_id: str, path: str, approved: bool, by: str) -> bool:
-        """Approve or deny a request. False if there is no such request."""
+    def decide(self, run_id: str, path: str, approved: bool, by: str, args_hash: str | None = None) -> bool:
+        """Approve or deny a request. False if there is no such request. With `args_hash`, only a request that
+        is still pending and is for exactly those arguments is decided (checked and written in one statement)."""
 
     @abstractmethod
     def approval(self, run_id: str, path: str) -> dict | None:

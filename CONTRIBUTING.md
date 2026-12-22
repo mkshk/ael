@@ -28,7 +28,8 @@ toolchains in `.tools/`, caches in `.cache/`, data in `.data/`.
   of truth.
 - Record a change of direction against the plan in `docs/decisions/` (one short
   file per decision: context, options, choice, consequences).
-- CI must be green on Linux, Windows and macOS.
+- CI must be green on Linux, Windows and macOS (Intel). Apple Silicon is checked on the
+  owner's Mac before merging ([decision 0001](docs/decisions/0001-apple-silicon-verification.md)).
 - Cite sources (versions, licences, download URLs, checksums) in the PR body when
   a PR adds or updates a dependency or a downloaded component.
 

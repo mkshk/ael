@@ -27,6 +27,7 @@
 | Running | `ael.runtime` | IR + inputs + bindings + policy → run record | implemented |
 | Persisting | `ael.store` | runs, checkpoints, events, approvals ↔ SQLite / Postgres | implemented |
 | Planning | `ael.planner` | natural language → source (repaired until it checks) | implemented |
+| Serving | `ael.serve` | HTTP + SSE on loopback ↔ checker, compiler, planner, runtime, store, policy | implemented; optional extra `ael[serve]` ([SERVE.md](SERVE.md)) |
 
 Each stage only consumes the output of the stage before it. The runtime never sees
 source, and the planner never sees the runtime: it gets the capability manifest

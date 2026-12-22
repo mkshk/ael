@@ -152,7 +152,8 @@ There are three ways to bind an implementation:
 `approval_requested`, `approval_granted`, `approval_denied`,
 `approval_pending`, `capability_log`, `agent_started`, `agent_turn`,
 `agent_finished` and `run_finished`. Each event carries
-`t_ms`, the time since the start of that execution.
+`t_ms`, the time since the start of that execution. [EVENTS.md](EVENTS.md) lists
+every event's fields.
 
 **Node paths.** Loop iterations are written `for#1[2]/text`, and nodes inside a
 sub-workflow call `call/inner_step`. The turns and tool calls of an agent called by

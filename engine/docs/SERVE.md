@@ -1,0 +1,224 @@
+# `ael serve`: the engine as a local service
+
+`ael serve` runs the engine as an HTTP API on the loopback interface. The desktop app starts it
+as a child process and talks to it over HTTP and Server-Sent Events (SSE). Every engine feature the
+CLI offers goes through the same code paths: the checker, the compiler, the planner, the runtime,
+the run store and the policy.
+
+It is an optional extra. The standard-library core does not import it:
+
+```
+pip install 'ael[serve]'      # Starlette and uvicorn
+```
+
+Events streamed by runs are described in [EVENTS.md](EVENTS.md).
+
+## Starting it
+
+```
+ael serve --data-dir DIR --tokens-stdin
+ael serve --data-dir DIR --token-file DIR/tokens.json
+```
+
+| Option | Meaning |
+|---|---|
+| `--data-dir DIR` | the data root; default `$AEL_DATA_DIR`. Required |
+| `--profile NAME` | the profile folder `DIR/profiles/NAME` (default `default`) |
+| `--host` | `127.0.0.1` (default) or `::1`. Nothing else: the server never listens beyond loopback |
+| `--port` | default `0`: a free port, reported in the ready line |
+| `--store URL` | run store; default the profile's `runs.sqlite3` |
+| `--tokens-stdin` | read the tokens as one JSON line on stdin, and stop when stdin closes |
+| `--token-file PATH` | read the tokens from an owner-only JSON file; a missing file is created with new tokens |
+| `--manifest PATH` | extra capability manifests (repeatable) |
+| `--allow-origin ORIGIN` | accept requests that carry this `Origin` header (repeatable). Default: none |
+
+When the socket is listening, the server writes one line to stdout and nothing else:
+
+```json
+{"event": "ready", "url": "http://127.0.0.1:52817", "port": 52817, "pid": 4242,
+ "version": "0.7.0", "ir_version": "ael-ir/1", "profile": "default", "profile_dir": "/…/profiles/default"}
+```
+
+It stops on SIGINT or SIGTERM. With `--tokens-stdin` it also stops when stdin reaches end of file:
+the desktop app keeps the pipe open, so the engine exits with the app even if the app is killed.
+On shutdown, runs that are executing are cancelled. They end `cancelled` and can be resumed later.
+
+## Tokens
+
+There are three tokens. Each is a random string of at least 32 printable ASCII characters, and
+all three differ.
+
+| Token | Held by | Grants |
+|---|---|---|
+| `app` | the desktop app's main process | every endpoint |
+| `editor` | the editor extension | health, capabilities, check, compile, draft; mock and dry runs; reading and cancelling the runs it started |
+| `presence` | the desktop app's main process, used only when the person acts | sent as `X-AEL-Presence` next to the app token. Required to decide approvals and to change the policy |
+
+A request authenticates with `Authorization: Bearer <app or editor token>`. The presence token is
+never a bearer token.
+
+With `--tokens-stdin`, the first line on stdin is `{"app": "…", "editor": "…", "presence": "…"}`.
+
+Tokens never come from the environment, the command line or the URL:
+
+- Capabilities start child processes (the code sandbox, MCP servers), which would inherit environment variables.
+- Other local users can read process arguments.
+- URLs end up in logs.
+
+The server never prints or logs a token. The token file must be owner-only on POSIX, or the server
+refuses it. On Windows the file gets the access rules of its folder, so keep it under your user
+profile.
+
+## Request checks
+
+Every request passes these checks, in order, before any route runs:
+
+1. **Host.** It must be `127.0.0.1:PORT`, `localhost:PORT` or `[::1]:PORT`, with the server's own port.
+   Anything else gets `403 bad_host`, including a missing or repeated Host header. This defeats DNS
+   rebinding: a web page that points its own host name at 127.0.0.1 still sends its own name.
+2. **Origin.** A request with an `Origin` header that is not on the `--allow-origin` list gets
+   `403 bad_origin`. The list is empty by default, so no web page can use the API from a browser.
+   The server sends no CORS headers, so browsers block cross-origin reads in any case.
+3. **Token.** A missing or unknown bearer token gets `401 unauthorized`. A valid token that is not
+   enough for the endpoint gets `403 forbidden`, or `403 presence_required`.
+4. **Body.** A body must have a `Content-Length` (`411` otherwise) of at most 4 MiB (`413`). JSON
+   bodies must be objects. Unknown fields and explicit `null` values are refused with `400`.
+
+Every response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and a `Content-Security-Policy` that allows nothing. It carries no
+`Server` header.
+
+uvicorn runs with HTTP/1.1 (h11) only, no websockets, no access log, and no trust in
+`X-Forwarded-*` headers.
+
+## Errors
+
+Errors are JSON:
+
+```json
+{"error": {"status": 409, "code": "args_changed", "message": "…"}}
+```
+
+`code` is stable, so clients can match on it. `message` is meant for people. Some errors add
+fields. For example, a compile error adds `"ok": false` and `"diagnostics": […]`.
+
+## The profile
+
+```
+DIR/profiles/NAME/
+    ael.toml          the profile's policy; created deny-all if missing. Relative paths are relative to this folder
+    runs.sqlite3      the run store
+    work/             the working directory of real runs that name none
+    runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed as it began
+    .ael/mcp/         synced MCP manifests (`ael mcp sync --policy DIR/profiles/NAME/ael.toml`)
+```
+
+Folders and files are created owner-only on POSIX. The policy is the only place permissions come
+from, as for the CLI. See [SECURITY.md](SECURITY.md).
+
+## Endpoints
+
+All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-AEL-Presence`;
+"both" means the app or the editor token.
+
+### Engine and contracts
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /health` | both | | `{ok, version, ir_version, pid, profile, role}` |
+| `GET /capabilities` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files and synced MCP manifests |
+| `GET /capabilities/{name}` | both | | one contract; `name` may carry a pin, e.g. `filesystem.scan@1` |
+| `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` |
+| `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
+| `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
+
+`/draft` uses the model roles in the profile's policy: `planner` if there is one, else `default`,
+unless `role` names another. It answers `409 no_models` without a `[models]` section. The stream has
+these frames:
+
+- `event: started` with `{model, role}`;
+- one `event: attempt` per draft or repair, as in `ael draft --json`;
+- then `event: result` with the full draft result, or `event: error` with `{type, message}`.
+
+The model call runs in a worker thread. If the client disconnects, that call still finishes, and
+its result is discarded. Nothing the planner writes is run: running is a separate request.
+
+### Runs
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `POST /runs` | app; editor for `mock`, `dry_run` | `{source` or `ir, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
+| `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals` |
+| `GET /runs/{id}?ir=1` | app; editor its own | | `{run, launch, active, nodes, approvals}`; the IR only with `ir=1` |
+| `GET /runs/{id}/events` | app; editor its own | | SSE: every stored event, then live ones ([EVENTS.md](EVENTS.md)) |
+| `POST /runs/{id}/approvals/{node}` | app + presence | `{decision: approve or deny, args_hash, resume?}` | `{run_id, node, decision, resumed}` |
+| `POST /runs/{id}/resume` | app | `{force?}` | `202 {run_id}` |
+| `POST /runs/{id}/cancel` | app; editor its own | | `{run_id, status}` |
+| `POST /runs/{id}/replay` | app | | the replay report, as `ael replay --json` |
+| `GET /approvals` | app | | `{approvals: […]}`: every pending request, for an inbox |
+
+**Modes** (`mode`, default `run`):
+
+| Mode | Implementations | Policy | Working directory |
+|---|---|---|---|
+| `run` | the real ones, with `mocks` (if given) replacing some | the profile's `ael.toml`; guarded effects pause for approval | `workdir`, or the profile's `work/` |
+| `mock` | only `mocks` (required); a capability without a mock fails with `ImplementationMissing` | every scope, no approvals, no model roles | none: nothing real is touched |
+| `dry_run` | synthesized samples for every capability, as `ael run --dry-run` | every scope, no approvals | none |
+
+A `run` takes `source` only. The server compiles it against its own installed contracts. IR from a
+client is accepted for `mock` and `dry_run`, where nothing real is called. The reason: an IR
+document carries capability contracts and per-step effects and requirements that the runtime
+trusts, so client IR could relabel an effect or drop a requirement.
+
+`workdir` must be an existing directory, given as an absolute path. Only real runs started with the
+app token may set it. Relative paths in workflows resolve against it. A workdir never widens the
+policy, which resolves its own relative paths against the profile folder.
+
+The server makes the run id. `POST /runs` returns once the run has started (`run_started` is
+stored). Input errors end the run as `failed` with an `InputError`; they are not request errors.
+
+**Approvals.** When a real run reaches an effect the policy guards, the runtime stores an approval
+request and the run ends `waiting`. `GET /approvals` (or `GET /runs/{id}`) shows the request with
+its arguments and `args_hash`. Deciding needs the presence token and the `args_hash` of the
+request that was shown:
+
+| Answer | When |
+|---|---|
+| `200` | decided. With `resume` (the default) and nothing else pending, the run resumes at once and `resumed` is `true`. A denial resumes too, so the run ends `failed` with `ApprovalDenied` at that step |
+| `404 no_approval` | the run has no request for that node |
+| `409 already_decided` | the request is no longer pending |
+| `409 args_changed` | the request is now for different arguments: review it again |
+
+The decision is recorded as `decided_by: "app-user"`. The check and the write happen in one SQL
+statement, so a decision can never apply to arguments the person did not see.
+
+**Resume.** `POST /runs/{id}/resume` continues a `failed`, `cancelled` or `waiting` run from its
+checkpoints, with the implementations and mocks it was launched with. It answers `409 active` when
+the run is executing and `409 not_resumable` when it succeeded or is a replay. A run marked
+`running` that this server is not executing (its process died) answers `409 marked_running`; resume
+it with `{"force": true}` only if no other process runs it.
+
+**Cancel** stops an executing run. It ends `cancelled`, and its checkpoints stay, so it can be
+resumed.
+
+### Policy and models
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /policy` | app | | `{path, text, describe, problem}`; `problem` names an error in the file, if any |
+| `PUT /policy` | app + presence | `{text}` | `{path, describe}`; `422 bad_policy` if the TOML or the policy is invalid |
+| `GET /models?check=1` | app | | `{roles: [{name, model, provider, url, describe, available?, problem?}], allow_remote}` |
+
+`PUT /policy` validates the whole text as `ael.toml` before it writes anything. It then replaces the
+file atomically, owner-only. Runs that are executing keep the policy they started with.
+`?check=1` asks each model server for its model list. No model is loaded by asking.
+
+## Not built yet
+
+These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:
+
+- `GET /doctor` and `POST /models/pull` (M3);
+- `GET/POST /tools` and `tool_ref` in `POST /runs` (M1b);
+- `GET/POST /triggers` (M6);
+- `?category=` on `/capabilities` (M1b adds categories to manifests);
+- a free-text note on approval decisions. The run store has no column for it yet.

@@ -13,7 +13,7 @@ workflows:
 
 | Part | State |
 |---|---|
-| **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge. See [engine/README.md](engine/README.md). |
+| **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge, and `ael serve`, a local HTTP API for the desktop app (optional extra). See [engine/README.md](engine/README.md). |
 | **Desktop app** | **Planned, not built.** A downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
 | **Website** | **Planned, not built.** |
 
@@ -26,6 +26,7 @@ truth for what is built; anything it does not mark done does not exist yet.
 ```
 engine/      the AEL engine: Python package `ael`, its docs (engine/docs/) and tests
 docs/plan/   the desktop product plan and its milestone status
+docs/decisions/  changes of direction against the plan, one file each
 scripts/     development environment scripts
 .github/     CI
 ```
