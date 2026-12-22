@@ -27,7 +27,8 @@ truth for what is built; anything it does not mark done does not exist yet.
 engine/      the AEL engine: Python package `ael`, its docs (engine/docs/) and tests
 docs/plan/   the desktop product plan and its milestone status
 docs/decisions/  changes of direction against the plan, one file each
-scripts/     development environment scripts
+docs/engine-bundle.md  the relocatable engine folder the app will ship
+scripts/     development environment scripts; scripts/bundle/ builds the engine bundle
 .github/     CI
 ```
 
@@ -64,6 +65,9 @@ Notes:
   models in `.data/models`). `scripts/dev-ollama.sh install` downloads the pinned
   Ollama into `.tools/` (Linux; about 1.8 GB), and `scripts/dev-ollama.sh serve`
   runs it with its own files kept inside the checkout. Then `ollama pull <model>`.
+- `python scripts/bundle/engine_bundle.py build --target linux-x64` builds the
+  relocatable engine folder into `dist/`, and `... smoke <archive>` moves it and runs it.
+  See [docs/engine-bundle.md](docs/engine-bundle.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how work is organised.
 

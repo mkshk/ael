@@ -705,7 +705,9 @@ def test_scripted_client_runs_the_examples_through_ael_serve(tmp_path):
     examples = tmp_path / "examples"
     shutil.copytree(EXAMPLES, examples, ignore=shutil.ignore_patterns("out"))
     tokens = Tokens.generate()
-    proc = subprocess.Popen([sys.executable, "-m", "ael", "serve", "--data-dir", str(tmp_path / "data"),
+    # AEL_TEST_SERVE_COMMAND (a JSON list) runs another engine, e.g. a relocated bundle (scripts/bundle)
+    command = json.loads(os.environ.get("AEL_TEST_SERVE_COMMAND") or "null") or [sys.executable, "-m", "ael"]
+    proc = subprocess.Popen([*command, "serve", "--data-dir", str(tmp_path / "data"),
                              "--tokens-stdin"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, cwd=str(tmp_path))
     try:
