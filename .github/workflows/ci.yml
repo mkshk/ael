@@ -135,6 +135,134 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  app:
+    # The desktop app (docs/desktop-app.md): typecheck, unit tests, then Electron end-to-end
+    # tests that start the real engine. Playwright drives Electron and downloads no browser.
+    name: app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Intel macOS here; Apple Silicon on the owner's Mac (see the engine job).
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: .node-version matches the Node pin in scripts/bootstrap-dev.sh
+        run: grep -q "^NODE_VERSION=\"$(tr -d '\r\n' < .node-version)\"" scripts/bootstrap-dev.sh
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/pyproject.toml
+      - name: Install the engine, and point the app at it
+        run: |
+          python -m pip install -e "engine[serve]"
+          echo "AEL_ENGINE_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-m", "ael"]))')" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ael/app typecheck
+      - run: pnpm --filter @ael/app test
+      - run: pnpm --filter @ael/app build
+      - name: Download Electron (checked against the checksums in the locked package)
+        run: pnpm --filter @ael/app exec install-electron
+      - name: Linux display and libraries for Electron
+        if: runner.os == 'Linux'
+        run: |
+          # Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium's sandbox uses.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
+            sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
+          fi
+      - name: End-to-end tests
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a pnpm --filter @ael/app test:e2e
+          else pnpm --filter @ael/app test:e2e; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: app-test-results-${{ matrix.os }}
+          path: app/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  app-package:
+    # The unpacked app with the engine bundle inside and the Electron fuses set, for each
+    # target; launched where the runner can run it. Installers and signing come in M9.
+    name: app package (${{ matrix.target }})
+    needs: bundle
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest, launch: true, dir: linux-unpacked }
+          - { target: win-x64, os: windows-latest, launch: true, dir: win-unpacked }
+          - { target: mac-x64, os: macos-26-intel, launch: true, dir: mac }
+          # Packaged on Intel; the owner runs it on their Mac (docs/decisions/0001-apple-silicon-verification.md).
+          - { target: mac-arm64, os: macos-26-intel, launch: false, dir: mac-arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ael/app build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ael-engine-*-${{ matrix.target }}.tar.gz
+          path: engine-artifact
+          merge-multiple: true
+      - name: Unpack the engine bundle into app/build/engine
+        run: |
+          mkdir -p app/build/engine
+          tar -xzf engine-artifact/ael-engine-*-${{ matrix.target }}.tar.gz -C app/build/engine --strip-components=1
+      - name: Package
+        working-directory: app
+        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine
+      - name: Linux display and libraries for Electron
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
+            sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
+          fi
+      - name: Check the layout and fuses, and launch it
+        working-directory: app
+        run: |
+          args="--target ${{ matrix.target }}"
+          if [ "${{ matrix.launch }}" = true ]; then args="$args --launch"; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/check-package.mjs $args
+          else node scripts/check-package.mjs $args; fi
+      - name: Archive it (a tar.gz keeps symlinks and file modes)
+        id: archive
+        working-directory: app/release
+        run: |
+          name="ael-app-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
+          tar -czf "$name" "${{ matrix.dir }}"
+          ls -l "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.archive.outputs.name }}
+          path: app/release/${{ steps.archive.outputs.name }}
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   dev-env:
     name: dev environment (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
