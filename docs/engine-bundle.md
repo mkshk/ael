@@ -131,18 +131,24 @@ every build.
   build's `MACOSX_DEPLOYMENT_TARGET`, and the wheels need no more than that. Windows 8.1 or newer
   runs CPython 3.12, according to python-build-standalone's docs. M2 compares these with
   Electron's minimums.
-- **TLS certificates.** Python's `ssl` uses the bundled OpenSSL. OpenSSL reads
-  `/etc/ssl/cert.pem` and `/etc/ssl/certs`, and on Windows Python loads the system store.
-  - On Ubuntu, verification works through the hashed certificate directory. A real HTTPS request
-    from the moved bundle succeeded.
-  - Distributions that keep their CA bundle elsewhere, and macOS (the smoke test reports which
-    source each CI runner used), may need the app to set `SSL_CERT_FILE`. OpenSSL reads it even
-    under `-I`.
-  - Alternatively, the engine can use the OS trust store through the `truststore` package.
-  - This is an open question for M2/M9; nothing is changed here.
-- **Signing.** The macOS Mach-O files are as python-build-standalone and the wheels ship them,
-  presumably ad-hoc signed by the linker (the smoke test prints the interpreter's signature). For
-  M9, every Mach-O file needs a Developer ID signature and notarisation: `python3.12`, every
+- **TLS certificates.** Python's `ssl` uses the bundled OpenSSL, which reads `/etc/ssl/cert.pem`
+  and `/etc/ssl/certs`. On Windows, Python loads the system store. The CI smoke runs measured:
+
+  | OS | Trust source |
+  |---|---|
+  | Windows (CI runner) | 410 certificates loaded from the system store |
+  | macOS (Intel CI runner) | 123 certificates loaded from OpenSSL's default CA file |
+  | Ubuntu (CI runner and dev machine) | the hashed certificate directory `/etc/ssl/certs`; a real HTTPS request from the moved bundle succeeded |
+
+  Linux distributions that keep their CA bundle elsewhere may need the app to set `SSL_CERT_FILE`.
+  OpenSSL reads it even under `-I`. Alternatively, the engine can use the OS trust store through the
+  `truststore` package. This is an open question for M2/M9; nothing is changed here.
+- **Signing.** The macOS Mach-O files are as python-build-standalone and the wheels ship them.
+  - The mac-x64 interpreter carries no signature at all (`codesign` in the CI smoke run).
+  - Apple Silicon runs only signed code, so arm64 binaries carry at least an ad-hoc signature. The
+    owner's check on their Mac shows which.
+
+  For M9, every Mach-O file needs a Developer ID signature and notarisation: `python3.12`, every
   `lib-dynload/*.so`, psycopg's `.so` files and `.dylibs/`. Windows needs signing of
   `python.exe`, the DLLs and `.pyd` files.
 
