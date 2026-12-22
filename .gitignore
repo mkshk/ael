@@ -1,0 +1,62 @@
+# --- Local-only development folders (see docs/plan/DESKTOP_PLAN.md §5.5) ---
+/.tools/
+/.venv/
+/.cache/
+/.data/
+/handoff/
+node_modules/
+
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+# run store created by `ael run` (sqlite:///.ael/runs.sqlite3)
+.ael/
+
+# --- Node / JavaScript ---
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+*.tsbuildinfo
+.next/
+.vercel/
+.turbo/
+coverage/
+
+# --- Build output ---
+dist/
+build/
+out/
+release/
+
+# --- Editors and OS ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
