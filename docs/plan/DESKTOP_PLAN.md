@@ -15,7 +15,7 @@ Updated with every PR. Status values: `not started`, `in progress`, `in review (
 |---|---|---|
 | M0a | Initial commit, xeno-bot backup bundle, engine imported into `engine/` with history, tag `engine-v0.7.0`, engine tests green, `main` pushed | done (2026-12-22; direct push, no PR) |
 | M0b | Plan into `docs/plan/`, README, CONTRIBUTING, LICENSE files (D10), `scripts/dev-env.sh` + `scripts/bootstrap-dev.sh`, IDE excludes, engine metadata, engine CI on three OSes, engine fixes for Windows | in review (#1) |
-| M0c | Stop the Xeno stack; dev Ollama on port 11435 with models copied from Xeno; xeno-bot rollback to `d369fef` | in progress. Done 2026-12-22: Xeno stack stopped; xeno-bot `main` rolled back to `d369fef`, `ael/*` branches deleted, PR #15 closed; 7 dev models (28.99 GB) copied into `.data/models`. Left: dev Ollama on 11435 and the live agent run |
+| M0c | Stop the Xeno stack; dev Ollama on port 11435 with models copied from Xeno; xeno-bot rollback to `d369fef` | done (2026-12-22; housekeeping, no PR): Xeno stack stopped; xeno-bot `main` at `d369fef`, `ael/*` branches deleted, PR #15 closed; dev Ollama v0.40.25 on 127.0.0.1:11435 (`scripts/dev-ollama.sh`) serving the 7 copied models (28.99 GB); `ael models --check` and `examples/research_agent.ael` pass live |
 | M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | not started |
 | M2 | Desktop shell and design system | not started |
 | M3 | First-run setup: hardware probe and provisioning | not started |
@@ -525,6 +525,8 @@ Acceptance: on Linux (WSLg) and on Windows, the app starts the engine, runs `exa
   - **Wizard UI** with Recommended, Minimal and Custom plans.
   - **Downloader:** resumable, SHA-256 checked, pausable, with disk-space preflight.
   - **App-managed Ollama:** private port, `OLLAMA_MODELS` in the data folder, started and stopped with the app. If the user already has Ollama, offer to reuse it.
+    - Findings from the dev Ollama (M0c, v0.40.25): on first start Ollama writes an identity key to `$HOME/.ollama`, so the managed server needs `HOME` pointed into the data folder; set `OLLAMA_NO_CLOUD=1` (it disables Ollama's remote inference and web search); set `CUDA_CACHE_PATH` into the data folder. The Linux x64 build is 1.76 GB compressed (`.tar.zst`, CUDA 12 and 13 libraries) and 2.6 GB unpacked.
+    - The first load of a model on a fresh machine includes CUDA kernel compilation: on the RTX 3070 the 9B model took about 95 s to load the first time and 23 s once the kernel cache was warm. The wizard should warm each installed model once, with progress shown.
   - **App-managed Postgres + pgvector.** Spike to pick between:
     - theseus-rs PostgreSQL binaries plus pgvector built in CI;
     - Python wheels that bundle both (pgserver, pgbox);
@@ -587,6 +589,7 @@ Acceptance:
   - **Theia AI:** reuse its chat UI only if it can be driven by the AEL engine through the editor token. Don't run a second, separate agent system with its own LLM settings. Disable or remove Theia AI's own provider configuration so models are chosen in one place, the AEL roles.
 - **M5b: toolchains, servers and previews.**
   - **Managed runtimes:** Python (uv) and Node (official binaries), downloaded into `runtimes/` and added to the editor terminal's PATH only. Detect git; on Windows, link to Git for Windows.
+    - Found in M0b: the official Node.js 26 Linux x64 binary needs the system library `libatomic.so.1`, which minimal distributions (including WSL's Ubuntu) lack; Node 24 does not. Detect it and explain, or choose the Node line accordingly; never install system packages.
   - **Servers panel:** lists listening ports owned by workspace processes, with logs, stop, and Preview.
   - **Preview tabs:** a separate partition with no Node, devtools available, and the address bar limited to localhost. External links open in the system browser.
 - **M5c: coding agent.** An AEL model-backed agent with workspace-scoped tools:

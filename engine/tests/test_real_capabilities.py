@@ -66,7 +66,7 @@ def test_scan(tmp_path):
     assert files[0]["extension"] == "txt" and files[0]["size"] == 5
     assert any("outside the granted paths" in m for m in logs)
     deep = filesystem.scan({"path": "d", "pattern": "*.txt", "recursive": True, "limit": 10}, ctx)
-    assert "d/sub/z.txt" in [f["path"] for f in deep]
+    assert os.path.join("d", "sub", "z.txt") in [f["path"] for f in deep]
     assert len(filesystem.scan({"path": "d", "pattern": "*", "recursive": True, "limit": 2}, ctx)) == 2
     with pytest.raises(CapabilityError) as exc:
         filesystem.scan({"path": "nope"}, ctx)

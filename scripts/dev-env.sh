@@ -44,9 +44,14 @@ export PATH
 # Dev app data root. The desktop app's data layout (plan section 5.3) lives here.
 export AEL_DATA_DIR="$AEL_ROOT/.data"
 
-# Dev Ollama: our own instance on a private port, models stored in the checkout.
+# Dev Ollama: our own instance on a private port, models stored in the checkout
+# (start it with scripts/dev-ollama.sh serve). Its cloud features stay off.
 export OLLAMA_MODELS="$AEL_ROOT/.data/models"
 export OLLAMA_HOST="127.0.0.1:11435"
+export OLLAMA_NO_CLOUD=1
+
+# CUDA's kernel cache (filled on a model's first run) stays in the checkout.
+export CUDA_CACHE_PATH="$AEL_ROOT/.cache/nv"
 
 # Python tooling
 export UV_CACHE_DIR="$AEL_ROOT/.cache/uv"

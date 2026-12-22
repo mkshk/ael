@@ -60,7 +60,9 @@ Notes:
   image are present. The Postgres store tests run only when `AEL_TEST_POSTGRES`
   points at a throwaway database.
 - `dev-env.sh` points Ollama at a private dev instance (`OLLAMA_HOST=127.0.0.1:11435`,
-  models in `.data/models`).
+  models in `.data/models`). `scripts/dev-ollama.sh install` downloads the pinned
+  Ollama into `.tools/` (Linux; about 1.8 GB), and `scripts/dev-ollama.sh serve`
+  runs it with its own files kept inside the checkout. Then `ollama pull <model>`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how work is organised.
 
