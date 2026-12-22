@@ -61,7 +61,11 @@ def test_capabilities_commands(capsys):
     assert main(["capabilities", "list"]) == 0
     assert "filesystem.scan@1.0.0" in capsys.readouterr().out
     assert main(["capabilities", "describe", "filesystem.scan@1", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["output"] == "List<File>"
+    described = json.loads(capsys.readouterr().out)
+    assert described["output"] == "List<File>" and described["ui"]["category"] == "files"
+    assert main(["capabilities", "list", "--json"]) == 0
+    listed = {c["name"]: c for c in json.loads(capsys.readouterr().out)}
+    assert listed["code.python"]["requirements"] == {"modules": ["docker"]}
     assert main(["capabilities", "describe", "filesystem.raed"]) == 1
     assert "did you mean filesystem.read" in capsys.readouterr().err
     assert main(["builtins"]) == 0

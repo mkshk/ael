@@ -20,6 +20,7 @@ running AEL decides what it gets.
 | Web pages, and what a page's scripts request | **no** | no: every request is checked against the grants |
 | Capability results | no: validated against the contract | no |
 | Requests to `ael serve` | only with a valid token, from loopback, with a loopback Host header | no. Approvals and policy changes also need the user-presence token |
+| Saved tools (`ael serve`, the profile's `tools/`) | **no**: workflow source | no. A caller must grant every scope the tool's steps need, and the tool runs with the caller's grants narrowed by its own |
 
 ## Layers of defence
 
@@ -245,8 +246,14 @@ runtime, under the profile's `ael.toml`.
   decision must name the `args_hash` of the request that was shown, and is written
   only if the request is still pending for exactly those arguments.
 - A real run takes source, which the server compiles against its installed
-  contracts. Client-supplied IR, whose contracts and step effects the runtime
-  would trust, is accepted only for mock and dry runs.
+  contracts, or a saved tool, which the server compiled itself. Client-supplied
+  IR, whose contracts and step effects the runtime would trust, is accepted only
+  for mock and dry runs.
+- Saved tools are workflow source, saved with the app token. They get no
+  permissions of their own. A tool's contract lists every scope its steps need,
+  and a caller must grant all of them. At run time the tool is a sub-workflow,
+  narrowed to the caller's grants and its own declaration. A run carries a copy of
+  each tool it uses, so editing a tool cannot change a paused run.
 
 ## Known limits
 

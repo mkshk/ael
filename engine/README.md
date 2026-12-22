@@ -47,7 +47,12 @@ This is v0.7, an early release. What exists:
   desktop app. It listens on loopback only, needs a token for every request,
   checks the Host and Origin headers, and decides approvals only with a separate
   user-presence token. Install it with `pip install 'ael[serve]'`. See
-  [SERVE.md](docs/SERVE.md) and [EVENTS.md](docs/EVENTS.md).
+  [SERVE.md](docs/SERVE.md) and [EVENTS.md](docs/EVENTS.md);
+- saved tools: through `ael serve`, a workflow can be saved as a capability,
+  `tool.<name>`, that other workflows call like any other. Its contract is
+  derived from the workflow, and callers must grant every scope it needs.
+  Capabilities carry roster metadata (`ui`, `requirements`). See
+  [CAPABILITIES.md](docs/CAPABILITIES.md#saved-tools).
 
 The commands are `ael check`, `ael ast`, `ael capabilities list|describe`,
 `ael builtins`, `ael compile`, `ael ir`, `ael plan`, `ael visualize`, `ael run`,

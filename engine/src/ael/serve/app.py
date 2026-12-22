@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import json
 import os
 import tomllib
@@ -16,11 +17,13 @@ from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
 from .. import __version__
+from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
-from ..ir import IR_VERSION, lower, validate
+from ..ir import IR_VERSION, entry_workflows, lower, validate
 from ..parser import parse
 from ..plan import render_plan
 from ..policy import Policy, PolicyError
+from ..tools import TOOL_NAME, Tool, ToolError
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
@@ -84,7 +87,7 @@ def compile_source(source: str, registry) -> tuple[dict | None, list[dict]]:
 
 
 def pick_workflow(doc: dict, wanted: str | None) -> str:
-    names = list(doc["workflows"])
+    names = entry_workflows(doc)
     if wanted:
         if wanted not in names:
             raise ServeError(422, "no_workflow", f"no workflow named {wanted!r}; available: {', '.join(names)}")
@@ -92,6 +95,20 @@ def pick_workflow(doc: dict, wanted: str | None) -> str:
     if len(names) != 1:
         raise ServeError(422, "which_workflow", f"several workflows ({', '.join(names)}): name one in `workflow`")
     return names[0]
+
+
+def tool_name_of(request: Request) -> str:
+    name = request.path_params["name"]
+    if not TOOL_NAME.fullmatch(name):
+        raise ServeError(404, "no_tool", f"no saved tool {name!r}")
+    return name
+
+
+def tool_entry(tool: Tool, registry) -> dict:
+    spec = registry.resolve(tool.capability) if tool.ok else None
+    return {"name": tool.name, "ref": tool.ref, "version": tool.version, "ui": tool.ui, "updated": tool.updated,
+            "ok": spec is not None, "contract": spec.roster_dict() if spec is not None else None,
+            "problems": tool.problems}
 
 
 def run_id_of(request: Request) -> str:
@@ -126,14 +143,54 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                              "profile": profile.name, "role": role(request)})
 
     async def capabilities(request: Request):
-        return JSONResponse({"capabilities": [s.to_dict() for s in manager.registry().all()]})
+        category = request.query_params.get("category")
+        if category is not None and category not in CATEGORIES:
+            raise ServeError(400, "bad_query", f"category must be one of {', '.join(CATEGORIES)}")
+        specs = [s for s in manager.registry().all()
+                 if category is None or (s.ui or {}).get("category") == category]
+        return JSONResponse({"capabilities": [s.roster_dict() for s in specs]})
 
     async def capability(request: Request):
         name, _, pin = request.path_params["name"].partition("@")
         spec = manager.registry().resolve(name, pin or None)
         if spec is None:
             raise ServeError(404, "no_capability", f"unknown capability {request.path_params['name']}")
-        return JSONResponse(spec.to_dict())
+        return JSONResponse(spec.roster_dict())
+
+    async def list_tools(request: Request):
+        registry, tools = manager.registry(), manager.tools()
+        return JSONResponse({"tools": [tool_entry(t, registry) for t in tools.values()]})
+
+    async def get_tool(request: Request):
+        name = tool_name_of(request)
+        tool = manager.tools().get(name)
+        if tool is None:
+            raise ServeError(404, "no_tool", f"no saved tool {name!r}")
+        return JSONResponse({**tool_entry(tool, manager.registry()), "source": tool.source})
+
+    async def save_tool(request: Request):
+        require(request, app_only=True)
+        data = await body(request, {"name", "source", "version", "ui"}, {"name", "source"})
+        name = field(data, "name", str)
+        if not TOOL_NAME.fullmatch(name):
+            raise ServeError(400, "bad_field", "name must be 1-64 lower-case letters, digits or '_', "
+                             "starting with a letter")
+        try:
+            tool, created = manager.library.save(name, field(data, "source", str), manager.base_registry,
+                                                 field(data, "version", str), field(data, "ui", dict))
+        except ToolError as exc:
+            raise ServeError(422, "invalid_tool", exc.message, ok=False, diagnostics=exc.diagnostics) from None
+        manager.forget_registry()
+        entry = tool_entry(manager.tools().get(name, tool), manager.registry())
+        return JSONResponse({**entry, "warnings": tool.warnings}, status_code=201 if created else 200)
+
+    async def delete_tool(request: Request):
+        require(request, app_only=True)
+        name = tool_name_of(request)
+        if not manager.library.delete(name):
+            raise ServeError(404, "no_tool", f"no saved tool {name!r}")
+        manager.forget_registry()
+        return JSONResponse({"name": name, "deleted": True})
 
     async def check(request: Request):
         data = await body(request, {"source", "syntax_only"}, {"source"})
@@ -148,7 +205,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         doc, diagnostics = compile_source(field(data, "source", str), manager.registry())
         if doc is None:
             raise ServeError(422, "invalid_source", "the source has errors", ok=False, diagnostics=diagnostics)
-        plans = {name: render_plan(doc, name) for name in doc["workflows"]}
+        plans = {name: render_plan(doc, name) for name in entry_workflows(doc)}
         return JSONResponse({"ok": True, "ir": doc, "plan": plans, "diagnostics": diagnostics})
 
     async def draft(request: Request):
@@ -208,14 +265,14 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
 
     async def create_run(request: Request):
         who = role(request)
-        data = await body(request, {"source", "ir", "workflow", "inputs", "mode", "mocks", "workdir"})
+        data = await body(request, {"source", "ir", "tool_ref", "workflow", "inputs", "mode", "mocks", "workdir"})
         mode = field(data, "mode", str, "run")
         if mode not in MODES:
             raise ServeError(400, "bad_field", f"mode must be one of {', '.join(MODES)}")
         if who != "app" and mode == "run":
             raise ServeError(403, "forbidden", "the editor token may start mock and dry runs only")
-        if ("source" in data) == ("ir" in data):
-            raise ServeError(400, "bad_request", "give exactly one of source and ir")
+        if sum(k in data for k in ("source", "ir", "tool_ref")) != 1:
+            raise ServeError(400, "bad_request", "give exactly one of source, ir and tool_ref")
         if "ir" in data and mode == "run":
             raise ServeError(422, "source_required", "a real run takes source, which the server compiles against "
                              "its own capability contracts; IR is accepted for mock and dry runs")
@@ -223,6 +280,14 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             doc, diagnostics = compile_source(field(data, "source", str), manager.registry())
             if doc is None:
                 raise ServeError(422, "invalid_source", "the source has errors", ok=False, diagnostics=diagnostics)
+        elif "tool_ref" in data:  # a saved tool on its own: its IR, compiled by this server when it was loaded
+            ref = field(data, "tool_ref", str)
+            name, _, pin = ref.partition("@")
+            registry = manager.registry()
+            spec = registry.resolve(name, pin or None) if name.startswith(TOOL_PREFIX) else None
+            if spec is None or spec.name not in registry.tool_ir:
+                raise ServeError(404, "no_tool", f"no saved tool {ref!r} that compiles; see GET /v1/tools")
+            doc = copy.deepcopy(registry.tool_ir[spec.name])  # never let a run touch the cached copy
         else:
             doc = field(data, "ir", dict)
             problems = validate(doc)
@@ -408,6 +473,10 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/health", health),
         Route("/v1/capabilities", capabilities),
         Route("/v1/capabilities/{name}", capability),
+        Route("/v1/tools", list_tools, methods=["GET"]),
+        Route("/v1/tools", save_tool, methods=["POST"]),
+        Route("/v1/tools/{name}", get_tool, methods=["GET"]),
+        Route("/v1/tools/{name}", delete_tool, methods=["DELETE"]),
         Route("/v1/check", check, methods=["POST"]),
         Route("/v1/compile", compile_, methods=["POST"]),
         Route("/v1/draft", draft, methods=["POST"]),

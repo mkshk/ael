@@ -26,6 +26,7 @@
 | Views | `ael.plan` | IR → execution plan text, Mermaid flowchart | implemented |
 | Running | `ael.runtime` | IR + inputs + bindings + policy → run record | implemented |
 | Persisting | `ael.store` | runs, checkpoints, events, approvals ↔ SQLite / Postgres | implemented |
+| Saved tools | `ael.tools` | one-workflow source + registry → derived `tool.<name>` contract + IR; a folder library | implemented ([IR.md](IR.md#workflows-as-capabilities-saved-tools)) |
 | Planning | `ael.planner` | natural language → source (repaired until it checks) | implemented |
 | Serving | `ael.serve` | HTTP + SSE on loopback ↔ checker, compiler, planner, runtime, store, policy | implemented; optional extra `ael[serve]` ([SERVE.md](SERVE.md)) |
 
@@ -65,7 +66,8 @@ Effect ordering is decided at compile time:
 - `parallel { }` turns that ordering off.
 
 The document pins the exact capability contracts and argument defaults, so it
-can be audited and replayed without the source or the manifests. The full
+can be audited and replayed without the source or the manifests. A saved tool
+that a step uses is copied in as a sub-workflow for the same reason. The full
 format is in [IR.md](IR.md).
 
 ## Runtime and persistence

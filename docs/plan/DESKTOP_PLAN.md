@@ -16,7 +16,7 @@ Updated with every PR. Status values: `not started`, `in progress`, `in review (
 | M0a | Initial commit, xeno-bot backup bundle, engine imported into `engine/` with history, tag `engine-v0.7.0`, engine tests green, `main` pushed | done (2026-12-22; direct push, no PR) |
 | M0b | Plan into `docs/plan/`, README, CONTRIBUTING, LICENSE files (D10), `scripts/dev-env.sh` + `scripts/bootstrap-dev.sh`, IDE excludes, engine metadata, engine CI on three OSes, engine fixes for Windows | done (#1) |
 | M0c | Stop the Xeno stack; dev Ollama on port 11435 with models copied from Xeno; xeno-bot rollback to `d369fef` | done (2026-12-22; housekeeping, no PR): Xeno stack stopped; xeno-bot `main` at `d369fef`, `ael/*` branches deleted, PR #15 closed; dev Ollama v0.40.25 on 127.0.0.1:11435 (`scripts/dev-ollama.sh`) serving the 7 copied models (28.99 GB); `ael models --check` and `examples/research_agent.ael` pass live |
-| M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | in progress: M1a (`ael serve`, see `engine/docs/SERVE.md`) in review (#2); M1b, M1c not started |
+| M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | in progress: M1a (`ael serve`, see `engine/docs/SERVE.md`) done (#2); M1b (roster metadata, saved tools, see `engine/docs/IR.md`) in review (#3); M1c not started |
 | M2 | Desktop shell and design system | not started |
 | M3 | First-run setup: hardware probe and provisioning | not started |
 | M4 | Accounts and website | not started |
@@ -479,9 +479,9 @@ Acceptance:
   - Add an optional `ui` block to capability manifests (display name, category, icon, short description) and a `requirements` block (module, hardware).
   - **Workflow-as-capability:**
     - A saved workflow becomes a roster tool `tool.<name>`.
-    - Its contract comes from its `input` block and outputs, its effects are the union of its steps', and its scopes are its declared permissions.
+    - Its contract comes from its `input` block and outputs, its effects are the union of its steps', and its scopes are the scopes its steps need, as for `use workflow.x` ([decision 0003](../decisions/0003-tool-scopes-from-steps.md); the plan first said "its declared permissions").
     - Callers still need every scope (permissions only shrink).
-    - The design note goes in `docs/engine/IR.md`.
+    - The design note goes in `engine/docs/IR.md`.
 - **M1c: packaging spike** for the engine.
   - Build a relocatable folder: python-build-standalone 3.12 + `ael[serve]` + extras.
   - Build it in CI for linux-x64, win-x64 and mac-x64 (native), and for mac-arm64 cross-built on the Intel runner; the user runs the mac-arm64 bundle on their Mac ([decision 0001](../decisions/0001-apple-silicon-verification.md)).

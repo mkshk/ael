@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .ir import iter_nodes
+from .ir import entry_workflows, iter_nodes
 
 PRECEDENCE = {"or": 1, "and": 2, "not": 3, "==": 4, "!=": 4, "<": 4, ">": 4, "<=": 4, ">=": 4, "in": 4,
               "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "neg": 7}
@@ -97,7 +97,7 @@ def stages(graph: dict) -> list[list[dict]]:
 def select(doc: dict, workflow: str | None) -> dict:
     workflows = doc["workflows"]
     if workflow is None:
-        return next(iter(workflows.values()))
+        return workflows[entry_workflows(doc)[0]]
     if workflow not in workflows:
         raise KeyError(f"no workflow named {workflow!r}; this file has: {', '.join(workflows)}")
     return workflows[workflow]

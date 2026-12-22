@@ -197,6 +197,14 @@ agent reviewer {
 An agent is invoked with `use agent.reviewer`, and a sub-workflow with
 `use workflow.name`. The arguments are checked against their `input` blocks.
 
+A **saved tool** is invoked with `use tool.name` (optionally pinned:
+`use tool.name@1`). It is a workflow saved on its own and offered as a capability.
+It is checked against the contract derived from that workflow, and the caller must
+grant every scope the tool's steps need. See CAPABILITIES.md, "Saved tools".
+
+- Agents cannot list a tool in `tools`, and a `check` clause cannot call one (E0312).
+- A file saved as a tool must hold exactly one workflow and no module-level agents (E0313).
+
 - **The result type** is the agent's `output` (default `String`), or the workflow's outputs as a record.
 - **Effects and scopes:** an agent needs the scopes of its tools, plus those of the workflow it delegates to. A sub-workflow needs the scopes of its own steps. The caller's permissions must grant all of them (E0304, E0306).
 - **Agent checks:**
@@ -327,6 +335,8 @@ Precedence, from loosest to tightest:
 | E0309 | no version matches the pin |
 | E0310 | permission scope given twice |
 | E0311 | version pin on a workflow or agent |
+| E0312 | a saved tool used by an agent, a `check` clause or another tool |
+| E0313 | a file saved as a tool that does not hold exactly one workflow, or that has module-level agents |
 | W0201 | retrying a non-idempotent effect |
 | W0202 | unused result of a read-only step |
 | W0203 | comparison that is always false or always true |

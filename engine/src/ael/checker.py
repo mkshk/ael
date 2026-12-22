@@ -217,8 +217,11 @@ class Checker:
     def schemas(self) -> None:
         for decl in self.module.schemas:
             if decl.name in self.records or decl.name in ty.PRIMITIVES or decl.name in ty.GENERIC_ARITY:
+                origin = self.registry.record_sources.get(decl.name, "")
                 self.err("E0202", f"type '{decl.name}' is already defined", decl.span,
-                         hint="schema names must not repeat built-in or manifest types")
+                         hint=(f"the saved tool tool.{origin[5:]} defines it; rename this schema" if
+                               origin.startswith("tool:") else
+                               "schema names must not repeat built-in or manifest types"))
                 continue
             fields: list[tuple[str, Type]] = []
             seen: set[str] = set()
@@ -314,7 +317,10 @@ class Checker:
         tools: list[CapabilitySpec] = []
         for ref in decl.tools:
             spec = self.lookup_capability(ref)
-            if spec is not None:
+            if spec is not None and spec.is_tool:
+                self.err("E0312", f"agent '{decl.name}' cannot use the saved tool {spec.name}; agents use "
+                         "capabilities", ref.span, hint="give the agent the capabilities the tool uses instead")
+            elif spec is not None:
                 tools.append(spec)
         return AgentInfo(decl.name, decl, inputs, output, tools)
 
@@ -770,6 +776,10 @@ class Checker:
                          clause.capability.span)
             else:
                 spec = self.lookup_capability(clause.capability)
+                if spec is not None and spec.is_tool:
+                    self.err("E0312", f"a check cannot use the saved tool {spec.name}; only a step can call it",
+                             clause.capability.span, hint="call it in a step, then `expect` on that step's result")
+                    spec = None
             if spec is not None and spec.effect != "read":
                 self.err("E0217", f"check must use a read-only capability; {spec.name} has effect '{spec.effect}'",
                          clause.capability.span)

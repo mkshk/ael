@@ -28,6 +28,7 @@ from ..policy import Policy, PolicyError
 from ..runtime import BindingError, Bindings, MockProvider, RunOptions, Runtime, replay, resume
 from ..runtime.persist import REPLAYABLE
 from ..store import StoreError
+from ..tools import Tool, ToolLibrary
 from .profile import RUN_ID, Profile
 
 log = logging.getLogger("ael.serve")
@@ -71,7 +72,8 @@ class RunManager:
         self.watchers: dict[str, set[asyncio.Event]] = {}
         self.auto_resume: set[str] = set()  # decided while the run was still pausing: resume once it stops
         self.background: set[asyncio.Task] = set()
-        self._registry: tuple[tuple, Registry] | None = None
+        self._registry: tuple[tuple, Registry, dict[str, Tool]] | None = None
+        self.library = ToolLibrary(profile.tools_dir)
         self.loop: asyncio.AbstractEventLoop | None = None
 
     # ---------------------------------------------------------------- policy and registry
@@ -81,9 +83,8 @@ class RunManager:
         except PolicyError as exc:
             raise ServeError(409, "bad_policy", str(exc)) from None
 
-    def registry(self) -> Registry:
-        """The built-in contracts, --manifest files, and the synced manifests of the policy's MCP servers.
-        Cached until one of those files (or the policy) changes."""
+    def manifest_files(self) -> list[str]:
+        """--manifest files, and the synced manifests of the policy's MCP servers."""
         try:
             policy = self.profile.policy()
         except PolicyError:
@@ -92,16 +93,37 @@ class RunManager:
         if policy is not None:
             folder = manifest_dir(policy.base or str(self.profile.root))
             mcp = [str(folder / f"{n}.json") for n in policy.mcp.servers if (folder / f"{n}.json").is_file()]
-        files = self.manifests + mcp
-        key = tuple((f, _mtime(f)) for f in [str(self.profile.policy_path), *files])
-        if self._registry is not None and self._registry[0] == key:
-            return self._registry[1]
+        return self.manifests + mcp
+
+    def base_registry(self) -> Registry:
+        """The contracts without the saved tools: built-in, --manifest and MCP manifests."""
         try:
-            registry = Registry.default(files)
+            return Registry.default(self.manifest_files())
         except ManifestError as exc:
             raise ServeError(500, "bad_manifest", f"bad capability manifest: {exc}") from None
-        self._registry = (key, registry)
-        return registry
+
+    def registry(self) -> Registry:
+        """The base contracts plus the saved tools of the profile that compile. Cached until one of those
+        files (or the policy) changes."""
+        return self._load()[0]
+
+    def tools(self) -> dict[str, Tool]:
+        """Every saved tool, by name, with its problems when it does not compile."""
+        return self._load()[1]
+
+    def forget_registry(self) -> None:
+        self._registry = None
+
+    def _load(self) -> tuple[Registry, dict[str, Tool]]:
+        files = self.manifest_files()
+        key = tuple((f, _mtime(f)) for f in [str(self.profile.policy_path), *files,
+                                              *map(str, self.library.files())])
+        if self._registry is not None and self._registry[0] == key:
+            return self._registry[1], self._registry[2]
+        registry = self.base_registry()
+        tools = self.library.load_into(registry)
+        self._registry = (key, registry, tools)
+        return registry, tools
 
     # ---------------------------------------------------------------- store access
     def get_run(self, run_id: str) -> dict:

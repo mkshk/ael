@@ -6,6 +6,7 @@
         runs.sqlite3      the run store (unless --store names another)
         work/             the working directory of runs that name none
         runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed
+        tools/            saved tools: <name>.ael and <name>.json (see ael.tools)
         .ael/mcp/         synced MCP manifests (`ael mcp sync --policy <profile>/ael.toml`)
 
 Folders are created owner-only. The desktop app passes the platform's data folder as --data-dir
@@ -68,7 +69,7 @@ class Profile:
         if not PROFILE_NAME.fullmatch(name):
             raise ProfileError(f"invalid profile name {name!r}: use 1-64 letters, digits, '-' or '_'")
         root = Path(data_dir).expanduser().resolve() / "profiles" / name
-        for folder in (root, root / "work", root / "runs"):
+        for folder in (root, root / "work", root / "runs", root / "tools"):
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         profile = cls(name, root)
         if not profile.policy_path.exists():
@@ -86,6 +87,10 @@ class Profile:
     @property
     def workdir(self) -> Path:
         return self.root / "work"
+
+    @property
+    def tools_dir(self) -> Path:
+        return self.root / "tools"
 
     def policy(self) -> Policy:
         return Policy.load(self.policy_path)

@@ -27,6 +27,8 @@
       "permissions": [{"scope": "web.browse", "target": "url"}],
       "timeout": "2m",
       "resources": ["browser"],
+      "ui": {"display_name": "Open page in browser", "category": "browser", "icon": "app-window", "summary": "Render a page that needs JavaScript and return its visible text"},
+      "requirements": {"modules": ["browser"]},
       "implementation": "ael.capabilities.impl.browser:fetch"
     }
   ]
