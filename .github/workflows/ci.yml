@@ -205,11 +205,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, os: ubuntu-latest, launch: true }
-          - { target: win-x64, os: windows-latest, launch: true }
-          - { target: mac-x64, os: macos-26-intel, launch: true }
+          - { target: linux-x64, os: ubuntu-latest, launch: true, dir: linux-unpacked }
+          - { target: win-x64, os: windows-latest, launch: true, dir: win-unpacked }
+          - { target: mac-x64, os: macos-26-intel, launch: true, dir: mac }
           # Packaged on Intel; the owner runs it on their Mac (docs/decisions/0001-apple-silicon-verification.md).
-          - { target: mac-arm64, os: macos-26-intel, launch: false }
+          - { target: mac-arm64, os: macos-26-intel, launch: false, dir: mac-arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -252,8 +252,7 @@ jobs:
         working-directory: app/release
         run: |
           name="ael-app-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
-          dir=$(ls -d linux-unpacked win-unpacked mac mac-arm64 2>/dev/null | head -1)
-          tar -czf "$name" "$dir"
+          tar -czf "$name" "${{ matrix.dir }}"
           ls -l "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

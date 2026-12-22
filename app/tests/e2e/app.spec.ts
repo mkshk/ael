@@ -9,7 +9,7 @@ import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 const appDir = path.resolve(__dirname, '..', '..');
-const screenshots = path.join(appDir, 'test-results', 'screenshots');
+const screenshotDir = path.join(appDir, 'test-results', 'screenshots');
 const electronBinary = require('electron') as unknown as string;
 
 interface Launched {
@@ -47,11 +47,34 @@ function alive(pid: number): boolean {
   }
 }
 
+/**
+ * Light and dark screenshots for the PR. Waits until the window is shown and retries briefly:
+ * under xvfb the first capture of a fresh launch can fail before the first frame is composited.
+ */
+async function screenshots(app: ElectronApplication, page: Page, name: string): Promise<void> {
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false))
+    .toBe(true);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    const file = path.join(screenshotDir, `${name}-${scheme}.png`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await page.screenshot({ path: file });
+        break;
+      } catch (error) {
+        if (attempt >= 5) throw error;
+        await page.waitForTimeout(500);
+      }
+    }
+  }
+}
+
 const engineState = (page: Page) => page.getByTestId('engine-state');
 const status = (page: Page) => page.evaluate(() => window.ael.engine.status());
 
 test('starts the engine and shows it running', async () => {
-  const { page, dataDir } = await launch();
+  const { app, page, dataDir } = await launch();
   await expect(page).toHaveTitle('AEL');
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await expect(page.getByTestId('engine-version')).toContainText('Engine 0.7.0, ael-ir/1');
@@ -59,11 +82,7 @@ test('starts the engine and shows it running', async () => {
   expect(fs.existsSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'))).toBe(true);
   const appLog = fs.readFileSync(path.join(dataDir, 'logs', 'app.log'), 'utf8');
   expect(appLog).toMatch(/\[engine\] ready: pid \d+, version 0\.7\.0/);
-
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    await page.screenshot({ path: path.join(screenshots, `engine-running-${scheme}.png`) });
-  }
+  await screenshots(app, page, 'engine-running');
 });
 
 test('the renderer has no Node.js, only the ael bridge', async () => {
@@ -264,12 +283,9 @@ test('a second instance hands over to the first and exits', async () => {
 
 test('a missing engine is reported with the reason', async () => {
   const missing = path.join(os.tmpdir(), 'ael-no-such-engine', 'python');
-  const { page } = await launch({ AEL_ENGINE_COMMAND: JSON.stringify([missing]) });
+  const { app, page } = await launch({ AEL_ENGINE_COMMAND: JSON.stringify([missing]) });
   await expect(engineState(page)).toHaveAttribute('data-state', 'restarting', { timeout: 30_000 });
   await expect(page.getByTestId('engine-error')).toContainText('Could not start the engine');
   await expect(page.getByTestId('engine-error')).toContainText('ENOENT');
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    await page.screenshot({ path: path.join(screenshots, `engine-restarting-${scheme}.png`) });
-  }
+  await screenshots(app, page, 'engine-restarting');
 });
