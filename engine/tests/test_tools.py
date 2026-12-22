@@ -273,7 +273,8 @@ def test_the_caller_narrows_the_tool():
     src = caller('step big { use tool.find_big folder: input.dir } output { n = big.count }',
                  perms="permissions { filesystem.read: [input.dir] }", inputs="input { dir: Path }")
     policy = Policy.permissive(reg.scopes())
-    policy.permissions = PermissionSet({"filesystem.read": ["/docs"]})
+    # built as a policy file is, with paths normalised (on Windows "/docs" is a path on the current drive)
+    policy.permissions = PermissionSet.from_values({"filesystem.read": ["/docs"]}, RunOptions().workdir)
     doc = lower(check_source(src, reg), src)
     assert run(doc, "report", {"dir": "/docs"}, mocks, policy).status == "succeeded"
     r = run(doc, "report", {"dir": "/etc"}, mocks, policy)
