@@ -1,0 +1,30 @@
+{
+  // Local-only folders hold toolchains, caches and model weights (tens of GB).
+  // Keep them out of file watching and search; they stay visible in the explorer.
+  "files.watcherExclude": {
+    "**/.data/**": true,
+    "**/.tools/**": true,
+    "**/.cache/**": true,
+    "**/.venv/**": true,
+    "**/node_modules/**": true,
+    "**/handoff/**": true
+  },
+  "search.exclude": {
+    "**/.data": true,
+    "**/.tools": true,
+    "**/.cache": true,
+    "**/.venv": true,
+    "**/node_modules": true,
+    "**/handoff": true
+  },
+  "search.followSymlinks": false,
+
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.cwd": "${workspaceFolder}/engine",
+  "python.testing.pytestArgs": ["tests"],
+
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true
+}

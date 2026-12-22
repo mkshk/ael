@@ -1,0 +1,64 @@
+# Contributing
+
+AEL is at an early stage and is developed in small, stacked pull requests that
+follow the milestones in [docs/plan/DESKTOP_PLAN.md](docs/plan/DESKTOP_PLAN.md).
+
+## Outside contributions
+
+- **Issues** (bugs, questions, ideas) are welcome.
+- **Pull requests to `engine/`** are welcome. The engine is MIT licensed, and by
+  opening a pull request you agree that your contribution is licensed under the
+  same MIT terms.
+- **Pull requests to anything outside `engine/`** can't be accepted yet. Those
+  parts are all rights reserved (see [LICENSE](LICENSE)). Please open an issue
+  instead.
+
+## Setup
+
+See the [README](README.md#development-setup): `scripts/bootstrap-dev.sh` once,
+then `. scripts/dev-env.sh` in every shell. Keep everything inside the checkout:
+toolchains in `.tools/`, caches in `.cache/`, data in `.data/`.
+
+## Pull requests
+
+- One milestone sub-PR at a time. Each PR leaves the tree working and adds tests.
+- Update the docs with the code, and update the **Milestone status** table in
+  `docs/plan/DESKTOP_PLAN.md` (the product) or `engine/docs/ROADMAP.md` (the engine).
+- Never describe planned work as implemented. The status tables are the source
+  of truth.
+- Record a change of direction against the plan in `docs/decisions/` (one short
+  file per decision: context, options, choice, consequences).
+- CI must be green on Linux, Windows and macOS.
+- Cite sources (versions, licences, download URLs, checksums) in the PR body when
+  a PR adds or updates a dependency or a downloaded component.
+
+## Engine tests
+
+```bash
+. scripts/dev-env.sh
+cd engine
+python -m pytest -q
+```
+
+- Docker sandbox tests run when Docker and `python:3.12-slim` are present.
+- Postgres store tests run with `AEL_TEST_POSTGRES=postgresql://...` pointing at a
+  throwaway database, for example a disposable `pgvector/pgvector:pg16` container.
+  Never point it at a database you care about.
+
+## Security invariants
+
+These hold for every change:
+
+- Permissions only shrink. No workflow, pack, planner output or agent can grant
+  itself permissions.
+- Approvals and policy changes come only from the user.
+- All LLM output, and all content from the web, mail, files or the screen, is
+  untrusted input.
+- Generated code never runs directly on the host. `code.python` runs in a Docker
+  sandbox with no network.
+- Local first: no telemetry, and no network traffic beyond what
+  [the plan](docs/plan/DESKTOP_PLAN.md) section 4 allows.
+- Web tools respect robots.txt and site terms. No automation of linkedin.com.
+
+Please report security problems privately to the maintainer (via the GitHub
+profile of [mkshk](https://github.com/mkshk)) rather than in a public issue.

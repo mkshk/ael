@@ -1,0 +1,71 @@
+# AEL
+
+AEL (Agent Execution Language) is a local-first language and runtime for AI-agent
+workflows:
+
+1. An LLM, usually a local one, writes a workflow in AEL.
+2. The checker validates it against typed capability contracts and the policy.
+3. The runtime executes it, enforcing permissions, approvals and checkpoints.
+   Permissions can only shrink, and effectful steps pause for approval as the
+   policy says.
+
+## Status
+
+| Part | State |
+|---|---|
+| **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge. See [engine/README.md](engine/README.md). |
+| **Desktop app** | **Planned, not built.** A downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
+| **Website** | **Planned, not built.** |
+
+The plan and its milestone status table are in
+[docs/plan/DESKTOP_PLAN.md](docs/plan/DESKTOP_PLAN.md). That table is the source of
+truth for what is built; anything it does not mark done does not exist yet.
+
+## Repository layout
+
+```
+engine/      the AEL engine: Python package `ael`, its docs (engine/docs/) and tests
+docs/plan/   the desktop product plan and its milestone status
+scripts/     development environment scripts
+.github/     CI
+```
+
+Further folders (`app/`, `editor/`, `packs/`, `web/`, ...) arrive with the
+milestones that need them.
+
+## Development setup
+
+Everything for development stays inside the checkout: toolchains in `.tools/`,
+the engine virtualenv in `.venv/`, caches in `.cache/`, dev data and model weights
+in `.data/`. All four are gitignored. Nothing is installed system-wide and nothing
+needs sudo.
+
+Requirements: Linux or macOS (on Windows, use WSL2), `bash`, `curl`, `tar`, and
+Python 3.12 (if it is missing, uv downloads a standalone build into `.tools/`).
+
+```bash
+scripts/bootstrap-dev.sh        # Node.js LTS, uv, ripgrep, pnpm (all pinned and
+                                # checksum-verified) and .venv with the engine
+. scripts/dev-env.sh            # in every new shell: PATH, caches, data dirs
+cd engine && python -m pytest -q
+```
+
+Notes:
+
+- The official Node.js 26 Linux build needs the `libatomic1` system library. If
+  it is missing, the bootstrap script says so and finishes everything else.
+  Install it yourself (`sudo apt-get install libatomic1` on Debian/Ubuntu); the
+  script never uses sudo.
+- The `code.python` sandbox tests run only if Docker and the `python:3.12-slim`
+  image are present. The Postgres store tests run only when `AEL_TEST_POSTGRES`
+  points at a throwaway database.
+- `dev-env.sh` points Ollama at a private dev instance (`OLLAMA_HOST=127.0.0.1:11435`,
+  models in `.data/models`).
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how work is organised.
+
+## Licence
+
+- `engine/` is MIT licensed: [engine/LICENSE](engine/LICENSE).
+- Everything else in this repository is © 2026 mkshk, all rights reserved, for
+  now: see [LICENSE](LICENSE).

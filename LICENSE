@@ -1,0 +1,20 @@
+Copyright (c) 2026 mkshk. All rights reserved.
+
+This repository contains parts under different terms.
+
+1. engine/  (the AEL engine, Python package `ael`)
+   Licensed under the MIT License. See engine/LICENSE.
+
+2. Everything else in this repository, including app/, editor/, web/, packs/,
+   modules/, catalog/, docs/, scripts/ and any folder added later, unless a file
+   or folder carries its own licence notice:
+   All rights reserved. No licence is granted to use, copy, modify, merge,
+   publish, distribute, sublicense or sell these files, except for the rights
+   that GitHub's Terms of Service give to users of GitHub.com (viewing the
+   repository and forking it on GitHub).
+
+3. Third-party components keep their own licences. Components that AEL bundles
+   or downloads are listed, with their licences, in THIRD_PARTY_NOTICES once
+   the app ships them.
+
+For questions about licensing, open an issue on https://github.com/mkshk/ael.
