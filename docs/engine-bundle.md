@@ -130,8 +130,9 @@ every build.
 - **Minimum OS versions.** Linux needs glibc 2.17, from both the Python build and the
   `manylinux_2_17` wheels. macOS needs 11.0 on arm64 and 10.15 on x64; both values come from the
   build's `MACOSX_DEPLOYMENT_TARGET`, and the wheels need no more than that. Windows 8.1 or newer
-  runs CPython 3.12, according to python-build-standalone's docs. M2 compares these with
-  Electron's minimums.
+  runs CPython 3.12, according to python-build-standalone's docs. Electron 45 needs more on every
+  OS (macOS 13, Windows 10, glibc 2.25; see [desktop-app.md](desktop-app.md#minimum-os-versions)),
+  so the app's minimums come from Electron, not from the engine.
 - **TLS certificates.** Python's `ssl` uses the bundled OpenSSL, which reads `/etc/ssl/cert.pem`
   and `/etc/ssl/certs`. On Windows, Python loads the system store. The CI smoke runs measured:
 

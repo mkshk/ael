@@ -46,6 +46,19 @@ python -m pytest -q
   throwaway database, for example a disposable `pgvector/pgvector:pg16` container.
   Never point it at a database you care about.
 
+## App tests
+
+```bash
+. scripts/dev-env.sh
+pnpm install
+pnpm app typecheck && pnpm app test          # TypeScript and unit tests (vitest)
+pnpm app build && pnpm app test:e2e          # Electron end-to-end tests with the real engine
+```
+
+The end-to-end tests run the engine from `.venv`, or from `AEL_ENGINE_COMMAND` (a
+JSON array). Every UI change adds screenshots of the light and dark themes to its
+PR; the end-to-end tests write them to `app/test-results/screenshots/`.
+
 ## Security invariants
 
 These hold for every change:

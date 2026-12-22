@@ -1,0 +1,13 @@
+packages:
+  - app
+
+# Exact versions in package.json; the lockfile pins every transitive version and integrity hash.
+saveExact: true
+
+# Install scripts of dependencies run only where allowed here (pnpm refuses the rest).
+# electron-winstaller: pulled in by electron-builder for Squirrel.Windows installers, which AEL
+# does not build (M9 uses NSIS), so its script stays off.
+# Electron itself has no install script: it downloads its binary on first use, into
+# $ELECTRON_CACHE, checked against the checksums.json in the locked package.
+allowBuilds:
+  electron-winstaller: false

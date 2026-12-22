@@ -1,0 +1,215 @@
+// AEL desktop: the main process (trusted). See docs/desktop-app.md.
+//
+// It owns the window, the engine process and the engine's tokens. The renderer is
+// sandboxed and reaches it only through the typed IPC bridge in ../preload.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session, shell, type Session } from 'electron';
+import { Events, Invoke } from '../shared/channels';
+import type { AppInfo } from '../shared/ipc';
+import { resolveEngineCommand } from './engine/command';
+import { EngineSupervisor } from './engine/supervisor';
+import { registerInvokeHandlers, trustedSender } from './ipc';
+import { RotatingLog } from './log';
+import { buildMenuTemplate } from './menu';
+import { resolvePaths } from './paths';
+import { APP_ENTRY_URL, APP_ORIGIN, APP_SCHEME, createAppProtocolHandler } from './protocol';
+import { contentSecurityPolicy, hardenSession, hardenWebContents } from './security';
+
+// Must run before the app is ready.
+protocol.registerSchemesAsPrivileged([
+  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+app.enableSandbox();
+
+const paths = resolvePaths(process.env, process.platform, app.getPath('home'));
+// Electron's profile and the single-instance lock follow userData, so set it first.
+app.setPath('userData', paths.electronDir);
+
+/** electron-vite's dev server, accepted only in an unpackaged app and only on loopback. */
+function devServer(): { url: string; origin: string } | undefined {
+  const raw = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  if (!raw) return undefined;
+  const url = new URL(raw);
+  if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+    throw new Error('ELECTRON_RENDERER_URL must be an http://localhost URL');
+  }
+  return { url: url.href, origin: url.origin };
+}
+
+if (!app.requestSingleInstanceLock()) {
+  // Another AEL is running with this data folder: it gets focus (see 'second-instance').
+  app.quit();
+} else {
+  void main();
+}
+
+async function main(): Promise<void> {
+  const log = new RotatingLog(path.join(paths.logsDir, 'app.log'));
+  const engineLog = new RotatingLog(path.join(paths.logsDir, 'engine.log'));
+  process.on('uncaughtException', (error) => log.error('app', `uncaught exception: ${error.stack ?? error.message}`));
+  process.on('unhandledRejection', (reason) => log.error('app', `unhandled rejection: ${String(reason)}`));
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      log.info('app', `received ${signal}; quitting`);
+      app.quit();
+    });
+  }
+
+  const dev = devServer();
+  const mode = dev ? 'development' : 'production';
+  const appOrigins = new Set([APP_ORIGIN, ...(dev ? [dev.origin] : [])]);
+  const csp = contentSecurityPolicy(mode, dev?.origin);
+  log.info(
+    'app',
+    `starting AEL ${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform}-${process.arch}, ` +
+      `${app.isPackaged ? 'packaged' : mode})`,
+  );
+  log.info('app', `data folder: ${paths.dataDir}`);
+
+  const supervisor = new EngineSupervisor({
+    resolveCommand: () =>
+      resolveEngineCommand({
+        packaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+        env: process.env,
+        platform: process.platform,
+      }),
+    spawn: (command, args, options) => spawn(command, args, options),
+    fetch: (url, init) => fetch(url, init),
+    dataDir: paths.dataDir,
+    log,
+    engineLog,
+  });
+
+  let mainWindow: BrowserWindow | null = null;
+
+  const hardened = new WeakSet<Session>();
+  const harden = (s: Session): void => {
+    if (hardened.has(s)) return;
+    hardened.add(s);
+    hardenSession(s, appOrigins, log);
+  };
+  app.on('session-created', harden);
+  app.on('web-contents-created', (_event, contents) => hardenWebContents(contents, appOrigins, log));
+  app.on('second-instance', () => {
+    log.info('app', 'another instance was started; focusing this one');
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  app.on('render-process-gone', (_event, _contents, details) =>
+    log.error('app', `renderer process gone: ${details.reason} (exit code ${details.exitCode})`),
+  );
+  app.on('child-process-gone', (_event, details) => log.warn('app', `${details.type} process gone: ${details.reason}`));
+
+  await app.whenReady();
+  fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
+
+  harden(session.defaultSession);
+  if (dev) {
+    // Vite's dev server sets no CSP; add the (relaxed) development policy to its responses.
+    session.defaultSession.webRequest.onHeadersReceived({ urls: [`${dev.origin}/*`] }, (details, callback) =>
+      callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } }),
+    );
+  }
+  protocol.handle(APP_SCHEME, createAppProtocolHandler(path.join(__dirname, '../renderer'), csp));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(buildMenuTemplate(process.platform, app.isPackaged)));
+
+  const appInfo = (): AppInfo => ({
+    appVersion: app.getVersion(),
+    electronVersion: process.versions.electron,
+    chromeVersion: process.versions.chrome,
+    platform: process.platform,
+    arch: process.arch,
+    packaged: app.isPackaged,
+    dataDir: paths.dataDir,
+    logsDir: paths.logsDir,
+  });
+  registerInvokeHandlers(
+    ipcMain,
+    {
+      [Invoke.appInfo]: appInfo,
+      [Invoke.openLogs]: async () => {
+        fs.mkdirSync(paths.logsDir, { recursive: true, mode: 0o700 });
+        const problem = await shell.openPath(paths.logsDir);
+        if (problem) log.warn('app', `could not open the log folder: ${problem}`);
+      },
+      [Invoke.engineStatus]: () => supervisor.status(),
+      [Invoke.engineRestart]: () => {
+        log.info('app', 'engine restart requested in the app');
+        return supervisor.restart();
+      },
+    },
+    trustedSender(appOrigins),
+    log,
+  );
+  supervisor.onStatus((status) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(Events.engineStatus, status);
+    }
+  });
+
+  const createWindow = (): BrowserWindow => {
+    const win = new BrowserWindow({
+      title: 'AEL',
+      width: 1200,
+      height: 780,
+      minWidth: 720,
+      minHeight: 480,
+      show: false,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#16161a' : '#ffffff',
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        webviewTag: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        experimentalFeatures: false,
+        navigateOnDragDrop: false,
+        spellcheck: false,
+        safeDialogs: true,
+        devTools: !app.isPackaged,
+      },
+    });
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => {
+      if (mainWindow === win) mainWindow = null;
+    });
+    void win.loadURL(dev?.url ?? APP_ENTRY_URL);
+    return win;
+  };
+
+  mainWindow = createWindow();
+  supervisor.start();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+  });
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+
+  // Quit only once the engine has stopped (it gets a few seconds to cancel runs cleanly).
+  let quitting = false;
+  let engineStopped = false;
+  app.on('before-quit', (event) => {
+    if (engineStopped) return;
+    event.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    log.info('app', 'quitting; stopping the engine');
+    void supervisor.stop().finally(() => {
+      engineStopped = true;
+      log.info('app', 'quit');
+      app.quit();
+    });
+  });
+}

@@ -42,6 +42,9 @@ pnpm-debug.log*
 .vercel/
 .turbo/
 coverage/
+# Playwright output (screenshots, traces)
+test-results/
+playwright-report/
 
 # --- Build output ---
 dist/

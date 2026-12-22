@@ -14,7 +14,7 @@ workflows:
 | Part | State |
 |---|---|
 | **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge, and `ael serve`, a local HTTP API for the desktop app (optional extra) with saved tools (workflows offered as capabilities). See [engine/README.md](engine/README.md). |
-| **Desktop app** | **Planned, not built.** A downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
+| **Desktop app** (`app/`) | **Skeleton only (M2a).** An Electron shell that starts and supervises the engine and shows its state; see [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: a downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
 | **Website** | **Planned, not built.** |
 
 The plan and its milestone status table are in
@@ -25,15 +25,18 @@ truth for what is built; anything it does not mark done does not exist yet.
 
 ```
 engine/      the AEL engine: Python package `ael`, its docs (engine/docs/) and tests
+app/         the desktop app: Electron main process, preload, React renderer, tests
 docs/plan/   the desktop product plan and its milestone status
 docs/decisions/  changes of direction against the plan, one file each
-docs/engine-bundle.md  the relocatable engine folder the app will ship
+docs/engine-bundle.md  the relocatable engine folder the app ships
+docs/desktop-app.md    the desktop app: processes, security settings, IPC, engine supervisor
 scripts/     development environment scripts; scripts/bundle/ builds the engine bundle
 .github/     CI
 ```
 
-Further folders (`app/`, `editor/`, `packs/`, `web/`, ...) arrive with the
-milestones that need them.
+Further folders (`editor/`, `packs/`, `web/`, ...) arrive with the milestones
+that need them. The JavaScript side is a pnpm workspace (`package.json`,
+`pnpm-workspace.yaml` and `pnpm-lock.yaml` at the root).
 
 ## Development setup
 
@@ -50,6 +53,9 @@ scripts/bootstrap-dev.sh        # Node.js LTS, uv, ripgrep, pnpm (all pinned and
                                 # checksum-verified) and .venv with the engine
 . scripts/dev-env.sh            # in every new shell: PATH, caches, data dirs
 cd engine && python -m pytest -q
+cd .. && pnpm install           # the app's JavaScript dependencies
+pnpm app build && pnpm app test:e2e   # build the desktop app, run its Electron tests
+pnpm app dev                    # run it with hot reload
 ```
 
 Notes:
@@ -65,6 +71,10 @@ Notes:
   models in `.data/models`). `scripts/dev-ollama.sh install` downloads the pinned
   Ollama into `.tools/` (Linux; about 1.8 GB), and `scripts/dev-ollama.sh serve`
   runs it with its own files kept inside the checkout. Then `ollama pull <model>`.
+- Electron on Linux needs `libnss3`, `libnspr4` and `libasound2`
+  (`sudo apt-get install libnss3 libasound2t64` on Ubuntu 24.04). Electron itself
+  downloads on first use into `.cache/electron` (about 120 MB). See
+  [docs/desktop-app.md](docs/desktop-app.md).
 - `python scripts/bundle/engine_bundle.py build --target linux-x64` builds the
   relocatable engine folder into `dist/`, and `... smoke <archive>` moves it and runs it.
   See [docs/engine-bundle.md](docs/engine-bundle.md).
