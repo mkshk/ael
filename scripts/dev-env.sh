@@ -60,13 +60,19 @@ export PIP_CACHE_DIR="$AEL_ROOT/.cache/pip"
 
 # JavaScript tooling
 export npm_config_cache="$AEL_ROOT/.cache/npm"
-export npm_config_store_dir="$AEL_ROOT/.cache/pnpm-store"
+# pnpm reads its own pnpm_config_* variables; it would otherwise use ~/.local/share/pnpm,
+# ~/.cache/pnpm and ~/.local/state/pnpm.
+export pnpm_config_store_dir="$AEL_ROOT/.cache/pnpm-store"
+export pnpm_config_cache_dir="$AEL_ROOT/.cache/pnpm"
+export pnpm_config_state_dir="$AEL_ROOT/.cache/pnpm-state"
 export COREPACK_HOME="$AEL_ROOT/.cache/corepack"
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 export ELECTRON_CACHE="$AEL_ROOT/.cache/electron"
 export electron_config_cache="$AEL_ROOT/.cache/electron"
 export ELECTRON_BUILDER_CACHE="$AEL_ROOT/.cache/electron-builder"
 export PLAYWRIGHT_BROWSERS_PATH="$AEL_ROOT/.cache/playwright"
+# The app's end-to-end tests drive Electron itself; Playwright needs no browser download.
+export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 # Hugging Face downloads (modules, later milestones)
 export HF_HOME="$AEL_ROOT/.data/hf"
