@@ -92,6 +92,49 @@ jobs:
           AEL_TEST_POSTGRES: postgresql://postgres:postgres@localhost:5432/ael_test
         run: python -m pytest -q -rs tests/test_persistence.py
 
+  bundle:
+    # The relocatable engine folder for the desktop app (M1c spike; docs/engine-bundle.md).
+    name: engine bundle (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest, smoke: true }
+          - { target: win-x64, os: windows-latest, smoke: true }
+          - { target: mac-x64, os: macos-26-intel, smoke: true }
+          # Cross-built on Intel (no native code is compiled); the owner runs it on their Mac
+          # (docs/decisions/0001-apple-silicon-verification.md).
+          - { target: mac-arm64, os: macos-26-intel, smoke: false }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/pyproject.toml
+      - name: Install uv (the pinned version) and the engine's test dependencies
+        run: |
+          python -m pip install "uv==$(python -c 'import json; print(json.load(open("scripts/bundle/pins.json"))["uv"])')"
+          python -m pip install -e "engine[test,serve]"
+      - name: Build the bundle
+        id: build
+        run: python scripts/bundle/engine_bundle.py build --target ${{ matrix.target }}
+      - name: Move it, run it, and run the ael serve acceptance test against it
+        if: matrix.smoke
+        run: python scripts/bundle/engine_bundle.py smoke "${{ steps.build.outputs.archive }}" --serve-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: ${{ steps.build.outputs.archive }}
+          # A zip holding the tar.gz, so `gh run download` works; the tar.gz keeps modes and symlinks.
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
   dev-env:
     name: dev environment (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -1,6 +1,6 @@
 # 0003. A saved tool's scopes are what its steps need, not only what it declares
 
-- Status: proposed in PR #3 (M1b); the owner accepts it by merging
+- Status: accepted (the owner merged PR #3, M1b)
 - Date: 2026-12-22
 - Decided by: the agent, for the owner to confirm
 

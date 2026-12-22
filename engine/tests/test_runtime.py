@@ -238,13 +238,26 @@ def test_gpu_resource_is_serialised():
       }
       output { o = a.v + b.v }
     """, head="")
-    mocks = {"data.extract": {"result": {"v": 1}, "delay_ms": 120}}
-    t = time.monotonic()
-    assert run(src, mocks).ok
-    assert time.monotonic() - t >= 0.24
-    t = time.monotonic()
-    assert run(src, mocks, resources={"gpu": 2}).ok
-    assert time.monotonic() - t < 0.22
+    # Count the calls that overlap instead of timing them: Windows timers can wake early, so two
+    # serialised 120 ms calls once measured 234 ms there.
+    def counting() -> tuple[Bindings, dict]:
+        state = {"now": 0, "max": 0}
+
+        async def extract(args, ctx):
+            state["now"] += 1
+            state["max"] = max(state["max"], state["now"])
+            await asyncio.sleep(0.05)
+            state["now"] -= 1
+            return {"v": 1}
+
+        b = Bindings()
+        b.bind("data.extract", extract)
+        return b, state
+
+    b, state = counting()
+    assert run(src, bindings=b).ok and state["max"] == 1  # the default: one gpu slot
+    b, state = counting()
+    assert run(src, bindings=b, resources={"gpu": 2}).ok and state["max"] == 2
 
 
 def test_foreach_collects_in_order_with_parallelism():

@@ -16,7 +16,7 @@ Updated with every PR. Status values: `not started`, `in progress`, `in review (
 | M0a | Initial commit, xeno-bot backup bundle, engine imported into `engine/` with history, tag `engine-v0.7.0`, engine tests green, `main` pushed | done (2026-12-22; direct push, no PR) |
 | M0b | Plan into `docs/plan/`, README, CONTRIBUTING, LICENSE files (D10), `scripts/dev-env.sh` + `scripts/bootstrap-dev.sh`, IDE excludes, engine metadata, engine CI on three OSes, engine fixes for Windows | done (#1) |
 | M0c | Stop the Xeno stack; dev Ollama on port 11435 with models copied from Xeno; xeno-bot rollback to `d369fef` | done (2026-12-22; housekeeping, no PR): Xeno stack stopped; xeno-bot `main` at `d369fef`, `ael/*` branches deleted, PR #15 closed; dev Ollama v0.40.25 on 127.0.0.1:11435 (`scripts/dev-ollama.sh`) serving the 7 copied models (28.99 GB); `ael models --check` and `examples/research_agent.ael` pass live |
-| M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | in progress: M1a (`ael serve`, see `engine/docs/SERVE.md`) done (#2); M1b (roster metadata, saved tools, see `engine/docs/IR.md`) in review (#3); M1c not started |
+| M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | in progress: M1a (`ael serve`, see `engine/docs/SERVE.md`) done (#2); M1b (roster metadata, saved tools, see `engine/docs/IR.md`) done (#3); M1c (engine bundle, see `docs/engine-bundle.md`) in review (#4) |
 | M2 | Desktop shell and design system | not started |
 | M3 | First-run setup: hardware probe and provisioning | not started |
 | M4 | Accounts and website | not started |
