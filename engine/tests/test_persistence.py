@@ -123,8 +123,9 @@ def test_open_store_urls(tmp_path, monkeypatch):
     assert open_store("sqlite:///rel/b.sqlite3").path == "rel/b.sqlite3"
     assert open_store(f"sqlite:///{tmp_path}/c.sqlite3").path == f"{tmp_path}/c.sqlite3"
     assert (tmp_path / "rel" / "b.sqlite3").exists()
-    assert (tmp_path / "rel" / "b.sqlite3").stat().st_mode & 0o777 == 0o600
-    assert (tmp_path / "rel").stat().st_mode & 0o777 == 0o700
+    if os.name != "nt":  # POSIX modes; on Windows the file inherits its folder's ACL (docs/SECURITY.md)
+        assert (tmp_path / "rel" / "b.sqlite3").stat().st_mode & 0o777 == 0o600
+        assert (tmp_path / "rel").stat().st_mode & 0o777 == 0o700
 
 
 def test_args_hash_is_canonical():

@@ -8,7 +8,7 @@ runtime because they inspect a step's state rather than a value.
 """
 from __future__ import annotations
 
-import posixpath
+import os.path
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -158,7 +158,7 @@ def _path_fn(result: Type) -> Rule:
 
 
 def _ext(p: str) -> str:
-    base = posixpath.basename(p)
+    base = os.path.basename(p)
     return base.rsplit(".", 1)[1].lower() if "." in base.lstrip(".") else ""
 
 
@@ -202,11 +202,11 @@ BUILTINS: dict[str, Builtin] = {b.name: b for b in [
     Builtin("default", "default(T?, T) -> T", 2, 2, _default,
             lambda v, fallback: fallback if v is None else v, "The value, or the fallback when it is null."),
     Builtin("present", "present(T?) -> Bool", 1, 1, _present, lambda v: v is not None, "Whether a value is not null."),
-    Builtin("basename", "basename(Path) -> String", 1, 1, _path_fn(STRING), posixpath.basename, "Last path component."),
-    Builtin("dirname", "dirname(Path) -> Path", 1, 1, _path_fn(PATH), posixpath.dirname, "Parent directory."),
+    Builtin("basename", "basename(Path) -> String", 1, 1, _path_fn(STRING), os.path.basename, "Last path component."),
+    Builtin("dirname", "dirname(Path) -> Path", 1, 1, _path_fn(PATH), os.path.dirname, "Parent directory."),
     Builtin("extension", "extension(Path) -> String", 1, 1, _path_fn(STRING), _ext,
             "File extension, lower-case, without the dot."),
-    Builtin("join_path", "join_path(Path, Path...) -> Path", 2, 8, _path_fn(PATH), posixpath.join,
+    Builtin("join_path", "join_path(Path, Path...) -> Path", 2, 8, _path_fn(PATH), os.path.join,
             "Join path components."),
 ]}
 

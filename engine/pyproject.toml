@@ -9,6 +9,7 @@ description = "AEL: a local-first language and runtime for agent workflows"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+authors = [{ name = "mkshk" }]
 dependencies = []  # the core uses the standard library only
 
 [project.optional-dependencies]
@@ -16,6 +17,12 @@ test = ["pytest>=8"]
 pdf = ["pypdf>=4"]
 postgres = ["psycopg[binary]>=3.1"]  # only for a Postgres run store; SQLite is built in
 browser = ["playwright>=1.45"]  # only for browser.fetch; then: playwright install chromium
+
+[project.urls]
+Homepage = "https://github.com/mkshk/ael"
+Repository = "https://github.com/mkshk/ael"
+Documentation = "https://github.com/mkshk/ael/tree/main/engine/docs"
+Issues = "https://github.com/mkshk/ael/issues"
 
 [project.scripts]
 ael = "ael.cli:main"

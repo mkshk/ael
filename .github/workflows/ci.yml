@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  engine:
+    name: engine (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12"]
+        include:
+          # The oldest Python that engine/pyproject.toml declares.
+          - os: ubuntu-latest
+            python: "3.11"
+          # A second macOS signal from GitHub's Intel pool: the Apple Silicon
+          # pool (macos-latest) has had capacity shortages that cancel jobs.
+          - os: macos-26-intel
+            python: "3.12"
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: engine/pyproject.toml
+      - name: Install the engine
+        run: python -m pip install -e ".[test,pdf]"
+      # The code.python sandbox tests run only when the image is already
+      # present (the engine never pulls). Linux runners have Docker, so pull
+      # it there; elsewhere those tests skip themselves.
+      - name: Pull the sandbox image
+        if: runner.os == 'Linux'
+        run: docker pull python:3.12-slim
+      - name: Test
+        run: python -m pytest -q -rs
+
+  engine-postgres:
+    name: engine (Postgres store)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres  # throwaway CI database
+          POSTGRES_DB: ael_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ael_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/pyproject.toml
+      - name: Install the engine
+        run: python -m pip install -e ".[test,postgres]"
+      - name: Test the Postgres run store
+        env:
+          AEL_TEST_POSTGRES: postgresql://postgres:postgres@localhost:5432/ael_test
+        run: python -m pytest -q -rs tests/test_persistence.py
+
+  dev-env:
+    name: dev environment (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest is Apple Silicon, like the project's Mac test machine.
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap (pinned, checksum-verified downloads into .tools/)
+        run: scripts/bootstrap-dev.sh
+      - name: Bootstrap again (must not download anything)
+        run: scripts/bootstrap-dev.sh 2>&1 | tee second-run.log && ! grep -q 'installing' second-run.log
+      - name: Check the tools and run the engine tests from .venv
+        run: |
+          . scripts/dev-env.sh
+          node --version
+          pnpm --version
+          rg --version
+          uv --version
+          python --version
+          cd engine && python -m pytest -q

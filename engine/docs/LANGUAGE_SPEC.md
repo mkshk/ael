@@ -118,7 +118,9 @@ Builtins are pure functions, with no I/O, no clock and no randomness. `ael built
 - **Text:** `split`, `lower`, `upper`, `trim`, `replace`, `starts_with`, `ends_with`.
 - **Conversion and numbers:** `str`, `int`, `float`, `round`, `abs`.
 - **Optional values:** `default`, `present`.
-- **Paths:** `basename`, `dirname`, `extension`, `join_path`.
+- **Paths:** `basename`, `dirname`, `extension`, `join_path`. They follow the path rules of the machine
+  running the workflow: on Linux and macOS `/` separates components (a `\` is part of a name); on
+  Windows both `/` and `\` separate them, drive letters are understood, and `join_path` joins with `\`.
 
 `failed(step)` and `error(step)` are special forms. They work only on a step
 declared with `on_failure: continue` (E0210) and return `Bool` and `Error?`.

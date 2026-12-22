@@ -64,8 +64,11 @@ behind it.
 
 ## Try it
 
+From a checkout of [mkshk/ael](https://github.com/mkshk/ael) (for the full development
+environment, see the repository [README](../README.md)):
+
 ```bash
-cd ael
+cd engine
 python -m venv .venv && . .venv/bin/activate
 pip install -e '.[test]'
 ael check examples/summarize_documents.ael
