@@ -42,22 +42,28 @@ USER_AGENT = "ael-bundle-script"
 ENTRY = {"posix": ["python/bin/python3", "-I", "-B", "-m", "ael"],
          "windows": ["python/python.exe", "-I", "-B", "-m", "ael"]}
 
-# What the engine never uses, removed to save space. Globs relative to python/; missing entries are fine.
+# What the engine never uses, removed to save space. Globs relative to python/, matched case-sensitively
+# (on Windows, `lib/thread*` would otherwise match Lib/threading.py); missing entries are fine.
 TRIM = {
-    "common": {
-        "pip (users never install into the app's runtime)": ["lib/python3.12/site-packages/pip", "lib/python3.12/site-packages/pip-*",
-                                                             "Lib/site-packages/pip", "Lib/site-packages/pip-*"],
+    "posix": {  # Linux and macOS layout: bin/, lib/python3.12/
+        "pip (users never install into the app's runtime)": ["lib/python3.12/site-packages/pip",
+                                                             "lib/python3.12/site-packages/pip-*"],
         "Tk and IDLE": ["lib/python3.12/tkinter", "lib/python3.12/idlelib", "lib/python3.12/turtledemo",
                         "lib/python3.12/turtle.py", "lib/python3.12/lib-dynload/_tkinter*",
-                        "lib/tcl9*", "lib/tk9*", "lib/itcl*", "lib/thread*", "lib/libtcl*", "lib/libtk*",
-                        "Lib/tkinter", "Lib/idlelib", "Lib/turtledemo", "Lib/turtle.py", "DLLs/_tkinter*",
-                        "DLLs/tcl*", "DLLs/tk*", "tcl"],
-        "lib2to3 (deprecated)": ["lib/python3.12/lib2to3", "Lib/lib2to3"],
+                        "lib/tcl9*", "lib/tk9*", "lib/itcl*", "lib/thread[0-9]*", "lib/libtcl*", "lib/libtk*"],
+        "lib2to3 (deprecated)": ["lib/python3.12/lib2to3"],
         "headers and static libraries (only for building extensions)": [
-            "include", "lib/pkgconfig", "lib/python3.12/config-3.12-*", "libs"],
-        "scripts with build-time shebangs": ["bin/2to3*", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "bin/python3*-config",
-                                             "Scripts"],
+            "include", "lib/pkgconfig", "lib/python3.12/config-3.12-*"],
+        "scripts with build-time shebangs": ["bin/2to3*", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "bin/python3*-config"],
         "terminfo and man pages (REPL only)": ["share"],
+    },
+    "windows": {  # python.exe, DLLs/, Lib/
+        "pip (users never install into the app's runtime)": ["Lib/site-packages/pip", "Lib/site-packages/pip-*"],
+        "Tk and IDLE": ["Lib/tkinter", "Lib/idlelib", "Lib/turtledemo", "Lib/turtle.py", "DLLs/_tkinter.pyd",
+                        "DLLs/tcl[0-9]*.dll", "DLLs/tk[0-9]*.dll", "tcl"],
+        "lib2to3 (deprecated)": ["Lib/lib2to3"],
+        "headers and static libraries (only for building extensions)": ["include", "libs"],
+        "scripts": ["Scripts"],
     },
     "linux": {
         # The interpreter is statically linked; nothing loads libpython (checked by the smoke test).
@@ -70,6 +76,10 @@ TRIM = {
         "shared libpython (unused: bin/python3.12 is static)": ["lib/libpython3*.dylib", "lib/libpython3*.tbd.in"],
     },
 }
+# Must still be there after trimming (relative to the standard library folder): a guard for every target,
+# including mac-arm64, which CI builds but cannot run.
+REQUIRED_STDLIB = ["threading.py", "ssl.py", "sqlite3", "asyncio", "json", "encodings", "zoneinfo", "venv",
+                   "ensurepip", "site-packages/ael", "site-packages/psycopg", "site-packages/uvicorn"]
 
 
 def say(message: str) -> None:
@@ -134,12 +144,11 @@ def fetch_python(target: str, cache: Path) -> Path:
 
 def trim(python: Path, target: str) -> dict[str, int]:
     removed: dict[str, int] = {}
-    groups = dict(TRIM["common"])
-    groups.update(TRIM.get(target.split("-")[0], {}))  # linux-*, mac-*
+    groups = {**TRIM[family(target)], **TRIM.get(target.split("-")[0], {})}  # + linux-* or mac-* extras
     for label, patterns in groups.items():
         total = 0
         for pattern in patterns:
-            for path in python.glob(pattern):
+            for path in python.glob(pattern, case_sensitive=True):
                 total += tree_size(path)
                 if path.is_dir() and not path.is_symlink():
                     shutil.rmtree(path)
@@ -325,6 +334,9 @@ def cmd_build(args: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory(prefix="ael-bundle-") as work:
         install(python, target, Path(work))
     sizes["site_packages"] = tree_size(site_packages(python, target))
+    missing = [m for m in REQUIRED_STDLIB if not (stdlib(python, target) / m).exists()]
+    if missing:
+        fail(f"trimming or installing lost required modules: {', '.join(missing)}")
     compile_bytecode(python, target, stage)
     launchers(stage, target)
 
