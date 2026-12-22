@@ -31,6 +31,10 @@ jobs:
           # The oldest Python that engine/pyproject.toml declares.
           - os: ubuntu-latest
             python: "3.11"
+          # A second macOS signal from GitHub's Intel pool: the Apple Silicon
+          # pool (macos-latest) has had capacity shortages that cancel jobs.
+          - os: macos-26-intel
+            python: "3.12"
     defaults:
       run:
         working-directory: engine
