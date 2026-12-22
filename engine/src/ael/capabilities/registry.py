@@ -21,6 +21,8 @@ class Registry:
     def __init__(self) -> None:
         self.records: dict[str, ty.Record] = dict(BUILTIN_RECORDS)
         self._caps: dict[str, list[CapabilitySpec]] = {}
+        self.tool_ir: dict[str, dict] = {}  # saved tools: `tool.<name>` -> the tool's compiled IR (ael.tools)
+        self.record_sources: dict[str, str] = {}  # where each manifest type came from, for messages
 
     # ------------------------------------------------------------ building
     def add_manifest(self, data, source: str) -> None:
@@ -34,12 +36,25 @@ class Registry:
             records, specs = load_manifest_file(f, self.records)
             self._add(records, specs, str(f))
 
+    def add_tool(self, manifest: dict, ir: dict, source: str) -> CapabilitySpec:
+        """Add a saved tool: its derived manifest (one `tool.*` contract and its types) and its IR."""
+        records, specs = parse_manifest(manifest, source, self.records, allow_tools=True)
+        if len(specs) != 1:
+            raise ManifestError(source, "a tool's manifest holds exactly one capability")
+        self._add(records, specs, source)
+        self.tool_ir[specs[0].name] = ir
+        return specs[0]
+
     def _add(self, records: dict[str, ty.Record], specs: list[CapabilitySpec], source: str) -> None:
+        seen: set[str] = set()
+        for spec in specs:  # check everything first: a rejected manifest changes nothing
+            if spec.ref in seen or any(v.version == spec.version for v in self._caps.get(spec.name, [])):
+                raise ManifestError(source, f"capability {spec.ref} is defined twice")
+            seen.add(spec.ref)
         self.records.update(records)
+        self.record_sources.update(dict.fromkeys(records, source))
         for spec in specs:
             versions = self._caps.setdefault(spec.name, [])
-            if any(v.version == spec.version for v in versions):
-                raise ManifestError(source, f"capability {spec.ref} is defined twice")
             versions.append(spec)
             versions.sort(key=lambda s: tuple(int(x) for x in s.version.split(".")))
 

@@ -21,7 +21,7 @@ ael visualize summarize.json > summarize.mmd
   "version": "ael-ir/1",
   "compiler": "ael 0.0.3",
   "source": {"file": "examples/x.ael", "sha256": "…"},
-  "workflows": { "<name>": Workflow },
+  "workflows": { "<name>": Workflow },        // plus "tool.<name>" for each saved tool a step uses
   "agents":    { "<name>": Agent },            // module-level agents
   "schemas":   ["Invoice"],                   // names of schema types (defined in "types")
   "types":     { "File": {"fields": {"path": "Path", "size": "Int"}},
@@ -168,6 +168,73 @@ an expression evaluated with an empty scope, and `descriptions`, which maps a
 field to text. A runtime that ignores them still runs the document. A schema
 argument evaluates to `{"name", "fields", "defaults", "descriptions", "types"}`,
 where `types` holds the records the schema refers to.
+
+## Workflows as capabilities (saved tools)
+
+A saved tool is an AEL file with one workflow that is offered as a capability
+named `tool.<name>` (see [CAPABILITIES.md](CAPABILITIES.md#saved-tools) and
+`ael/tools.py`). This section is the design.
+
+**Contract.** Saving a tool compiles it and derives a contract from it, the same
+kind of contract a manifest declares:
+
+| Contract field | Comes from |
+|---|---|
+| `input` | The workflow's `input` block, with types as written. A default is kept when it is a constant. |
+| `output` | A record `Tool<Name>Output` holding the workflow's outputs (`Any` when it has none). An output whose type has no name in AEL syntax, such as an anonymous record, becomes `Any`. |
+| `effect` | The strongest effect of the workflow's nodes. `idempotent` is true only for `read`. |
+| `permissions` | Every scope the workflow's steps need, as for `use workflow.x`. That includes scopes a `permissions: read_only` workflow reads under without declaring them. A scope whose declared values are exactly `[input.x]` gets `target: "x"`, as a capability's would. |
+| `description`, `ui` | The workflow's description, and roster metadata. `ui.category` defaults to `tools`. |
+| `binding` | `{"tool": "<name>"}`. There is no `implementation`. |
+
+The schemas a tool declares become registry types next to the contract, so a
+caller can name them. Their names must be unique across the built-in manifests and
+every saved tool. A clash is reported when the tool is saved, and a caller that
+declares a schema with the same name gets E0202, whose hint names the tool.
+
+**Checking.** `use tool.<name>` type-checks exactly like a capability step:
+arguments against `input`, the result against `output`, version pins against the
+tool's version. The caller must grant every scope in the contract (E0304, E0305 and
+E0306 apply), so a tool can never extend what its caller may do. Agents cannot list
+a tool, and a `check` clause cannot call one (E0312). A tool cannot use another
+tool.
+
+**Lowering.** The step is lowered to a sub-workflow call,
+`{"type": "workflow", "name": "tool.<name>"}`. The tool's compiled workflow is
+copied into the caller's document under that key, with two extra fields:
+
+```jsonc
+"tool.find_big": {
+  "name": "tool.find_big",
+  "tool": {"ref": "tool.find_big@1.0.0", "source_sha256": "…"},   // which saved version this is
+  …                                                                // the tool's own workflow, unchanged
+}
+```
+
+The contracts and types the tool uses are copied into the caller's
+`capabilities` and `types` as well. The step's `requirements` are the tool's
+contract scopes. `ael.ir.entry_workflows(doc)` lists the workflows a run may start,
+which leaves out the embedded tools.
+
+**Running.** The runtime has nothing new to do. The tool runs as a sub-workflow.
+Its permissions are the caller's grants narrowed by the tool's own `permissions`
+block, evaluated against the tool's inputs. Its steps are checkpointed under the
+calling step's path, for example `kept/saved`. Approvals pause and resume the
+caller's run, and replay works as for any sub-workflow.
+
+**Why embed.** A stored run holds its IR. Because the tool is copied in, the run
+is self-contained: a later edit or deletion of the tool cannot change what a
+paused run resumes or what a replay compares against. `source_sha256` records
+which version ran. The cost is size, since every caller carries a copy of each
+tool it uses.
+
+**Limits of version 1.**
+
+- A tool holds one workflow and no module-level agents.
+- Tools do not call other tools.
+- A tool's schema names are global.
+- Defaults of schema fields are not part of the contract types. They still apply
+  inside the tool's own workflow.
 
 ## Validation
 

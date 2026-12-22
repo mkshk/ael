@@ -54,6 +54,7 @@
         }
       ],
       "timeout": "30s",
+      "ui": {"display_name": "Find files", "category": "files", "icon": "folder-search", "summary": "List the files in a folder that match a pattern"},
       "implementation": "ael.capabilities.impl.filesystem:scan"
     },
     {
@@ -80,6 +81,7 @@
         }
       ],
       "timeout": "30s",
+      "ui": {"display_name": "Read file", "category": "files", "icon": "file", "summary": "Read a text file"},
       "implementation": "ael.capabilities.impl.filesystem:read"
     },
     {
@@ -98,6 +100,7 @@
         }
       ],
       "timeout": "5s",
+      "ui": {"display_name": "Check file exists", "category": "files", "icon": "file-question", "summary": "Whether a file or folder exists"},
       "implementation": "ael.capabilities.impl.filesystem:exists"
     },
     {
@@ -116,6 +119,7 @@
         }
       ],
       "timeout": "5s",
+      "ui": {"display_name": "File details", "category": "files", "icon": "info", "summary": "Name, size and modification time of one file"},
       "implementation": "ael.capabilities.impl.filesystem:stat"
     },
     {
@@ -140,6 +144,7 @@
         }
       ],
       "timeout": "30s",
+      "ui": {"display_name": "Write file", "category": "files", "icon": "file-pen", "summary": "Write text to a file"},
       "implementation": "ael.capabilities.impl.filesystem:write"
     },
     {
@@ -168,6 +173,7 @@
         }
       ],
       "timeout": "60s",
+      "ui": {"display_name": "Copy file", "category": "files", "icon": "copy", "summary": "Copy a file to a new place"},
       "implementation": "ael.capabilities.impl.filesystem:copy"
     },
     {
@@ -187,6 +193,7 @@
         }
       ],
       "timeout": "10s",
+      "ui": {"display_name": "Delete file", "category": "files", "icon": "trash-2", "summary": "Delete a file; this cannot be undone"},
       "implementation": "ael.capabilities.impl.filesystem:delete"
     }
   ]

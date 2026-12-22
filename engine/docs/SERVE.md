@@ -110,6 +110,7 @@ DIR/profiles/NAME/
     runs.sqlite3      the run store
     work/             the working directory of real runs that name none
     runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed as it began
+    tools/            saved tools: <name>.ael (the source) and <name>.json (version, ui, when it was saved)
     .ael/mcp/         synced MCP manifests (`ael mcp sync --policy DIR/profiles/NAME/ael.toml`)
 ```
 
@@ -126,8 +127,8 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
 | `GET /health` | both | | `{ok, version, ir_version, pid, profile, role}` |
-| `GET /capabilities` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files and synced MCP manifests |
-| `GET /capabilities/{name}` | both | | one contract; `name` may carry a pin, e.g. `filesystem.scan@1` |
+| `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them; saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
+| `GET /capabilities/{name}` | both | | one contract, with `ui` and `requirements`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
@@ -143,11 +144,39 @@ these frames:
 The model call runs in a worker thread. If the client disconnects, that call still finishes, and
 its result is discarded. Nothing the planner writes is run: running is a separate request.
 
+### Saved tools
+
+A saved tool is a workflow offered as a capability, `tool.<name>`. See
+[CAPABILITIES.md](CAPABILITIES.md#saved-tools) and the design in [IR.md](IR.md#workflows-as-capabilities-saved-tools).
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /tools` | both | | `{tools: [tool, …]}` by name |
+| `GET /tools/{name}` | both | | one tool, with its `source`; `404 no_tool` |
+| `POST /tools` | app | `{name, source, version?, ui?}` | `201` when new, `200` when it replaced a tool of that name: the tool, plus `warnings`; `422 invalid_tool` with `diagnostics` |
+| `DELETE /tools/{name}` | app | | `{name, deleted: true}`; `404 no_tool` |
+
+A tool is `{name, ref, version, ui, updated, ok, contract, problems}`. `contract` is the derived
+contract, as `GET /capabilities/tool.<name>` gives it. A tool file that no longer compiles stays
+listed with `ok: false`, `contract: null` and its `problems`, as diagnostics. This can happen after
+an MCP manifest it used went away, or after someone edited the file by hand. Callers cannot use it
+until it is fixed.
+
+- `name`: 1–64 lower-case letters, digits or `_`, starting with a letter.
+- `version` defaults to `1.0.0`.
+- `ui` takes the manifest `ui` keys. `category` defaults to `tools`.
+
+Saving compiles the tool against the other contracts and every other saved tool. Nothing is written
+when it has errors. The editor token can read tools but not change them.
+
+Runs that used a tool carry their own copy of it in their IR. Editing or deleting a tool never
+changes a stored run, its resume or its replay.
+
 ### Runs
 
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
-| `POST /runs` | app; editor for `mock`, `dry_run` | `{source` or `ir, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
+| `POST /runs` | app; editor for `mock`, `dry_run` | `{source`, `ir` or `tool_ref, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
 | `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals` |
 | `GET /runs/{id}?ir=1` | app; editor its own | | `{run, launch, active, nodes, approvals}`; the IR only with `ir=1` |
 | `GET /runs/{id}/events` | app; editor its own | | SSE: every stored event, then live ones ([EVENTS.md](EVENTS.md)) |
@@ -165,8 +194,11 @@ its result is discarded. Nothing the planner writes is run: running is a separat
 | `mock` | only `mocks` (required); a capability without a mock fails with `ImplementationMissing` | every scope, no approvals, no model roles | none: nothing real is touched |
 | `dry_run` | synthesized samples for every capability, as `ael run --dry-run` | every scope, no approvals | none |
 
-A `run` takes `source` only. The server compiles it against its own installed contracts. IR from a
-client is accepted for `mock` and `dry_run`, where nothing real is called. The reason: an IR
+A `run` takes `source` or `tool_ref`. The server compiles source against its own installed
+contracts and saved tools. `tool_ref` (`tool.name`, optionally pinned: `tool.name@1`) runs a saved
+tool on its own, from the IR the server compiled when it loaded the tool; `404 no_tool` if no saved
+tool that compiles matches. IR from a client is accepted for `mock` and `dry_run`, where nothing real
+is called. The reason: an IR
 document carries capability contracts and per-step effects and requirements that the runtime
 trusts, so client IR could relabel an effect or drop a requirement.
 
@@ -218,7 +250,5 @@ file atomically, owner-only. Runs that are executing keep the policy they starte
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:
 
 - `GET /doctor` and `POST /models/pull` (M3);
-- `GET/POST /tools` and `tool_ref` in `POST /runs` (M1b);
 - `GET/POST /triggers` (M6);
-- `?category=` on `/capabilities` (M1b adds categories to manifests);
 - a free-text note on approval decisions. The run store has no column for it yet.

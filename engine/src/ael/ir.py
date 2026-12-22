@@ -26,6 +26,7 @@ deterministic: compiling the same source twice gives byte-identical JSON.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import itertools
 from dataclasses import dataclass, field
@@ -96,6 +97,8 @@ class Lowerer:
         self.r = result
         self.named: dict[str, ty.Record] = {}
         self.capabilities: dict[str, dict] = {}
+        self.tools: dict[str, dict] = {}  # embedded saved tools: `tool.<name>` -> its workflow
+        self.tool_types: dict[str, dict] = {}
         self.wf: A.WorkflowDecl | None = None
         self._ids = itertools.count(1)
 
@@ -103,6 +106,7 @@ class Lowerer:
     def module(self, source: str | None = None, filename: str | None = None) -> dict:
         workflows = {wf.name: self.workflow(wf) for wf in self.r.module.workflows}
         agents = {a.name: self.agent(a) for a in self.r.module.agents}
+        workflows.update(sorted(self.tools.items()))
         doc: dict[str, Any] = {
             "version": IR_VERSION,
             "compiler": f"ael {__version__}",
@@ -123,8 +127,27 @@ class Lowerer:
                 entry["defaults"] = defaults
             if descriptions:
                 entry["descriptions"] = descriptions
+        for name, entry in self.tool_types.items():  # the tool's own entry also has defaults and descriptions
+            doc["types"][name] = {**doc["types"].get(name, {}), **entry}
+        doc["types"] = dict(sorted(doc["types"].items()))
         doc["capabilities"] = dict(sorted(self.capabilities.items()))
         return doc
+
+    def embed_tool(self, spec) -> None:
+        """A saved tool runs as a sub-workflow: copy its compiled workflow, contracts and types into this
+        document, so the run is self-contained and a later edit of the tool cannot change it."""
+        if spec.name in self.tools:
+            return
+        tool_doc = self.r.registry.tool_ir.get(spec.name)
+        if tool_doc is None:
+            raise IRError(f"the registry has no compiled workflow for the saved tool {spec.name}")
+        (wf,) = tool_doc["workflows"].values()
+        self.tools[spec.name] = {**copy.deepcopy(wf), "name": spec.name,
+                                 "tool": {"ref": spec.ref, "source_sha256": tool_doc["source"]["sha256"]}}
+        for ref, contract in tool_doc["capabilities"].items():
+            self.capabilities.setdefault(ref, contract)
+        for name, entry in tool_doc.get("types", {}).items():
+            self.tool_types.setdefault(name, entry)
 
     def _all_named(self) -> dict[str, ty.Record]:
         # type_json may discover nested records while we iterate; loop to a fixed point
@@ -335,7 +358,11 @@ class Lowerer:
             r, c = self.free(a.value)
             refs |= r
             completion |= c
-        if spec is not None:
+        if spec is not None and spec.is_tool:  # a saved tool: embedded, then called like a sub-workflow
+            self.embed_tool(spec)
+            call = {"type": "workflow", "name": spec.name}
+            timeout, resources = st.timeout_ms, []
+        elif spec is not None:
             self.capabilities[spec.ref] = spec.to_dict()
             for p in spec.inputs.values():
                 if p.name not in args and not p.required:
@@ -538,6 +565,12 @@ def validate(doc: Any) -> list[str]:
             continue
         check_graph(wf.get("graph"), name, set())
     return problems
+
+
+def entry_workflows(doc: dict) -> list[str]:
+    """The workflows the source defines, in order: those a run may start. Saved tools embedded in the
+    document (`tool.<name>`, marked with a "tool" key) run only as steps of these."""
+    return [name for name, wf in doc["workflows"].items() if "tool" not in wf]
 
 
 def iter_nodes(graph: dict):

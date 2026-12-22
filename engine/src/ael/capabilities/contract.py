@@ -22,6 +22,29 @@ MANIFEST_VERSION = 1
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 SCOPE_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
+SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+TOOL_PREFIX = "tool."  # reserved for saved user tools (ael.tools); manifests cannot define these names
+
+# Roster categories (the `ui.category` of a capability). See docs/CAPABILITIES.md.
+CATEGORIES = {
+    "files": "files and folders",
+    "documents": "document text and formats",
+    "data": "parsing, hashing and structured extraction",
+    "models": "local language and embedding models",
+    "memory": "search and recall over your own data",
+    "web": "web pages and search",
+    "browser": "a headless browser",
+    "code": "running code in a sandbox",
+    "computer": "using the desktop (computer use)",
+    "personal": "mail, calendar and contacts",
+    "http": "HTTP requests and webhooks",
+    "mcp": "tools from MCP servers",
+    "media": "images, audio and video",
+    "tools": "your saved tools",
+}
+UI_KEYS = {"display_name": 60, "category": 0, "icon": 40, "summary": 160}
+HARDWARE_KEYS = {"gpu", "min_vram_gb", "min_ram_gb", "os", "display"}
+OPERATING_SYSTEMS = ("linux", "macos", "windows")
 
 
 class ManifestError(Exception):
@@ -66,6 +89,13 @@ class CapabilitySpec:
     implementation: str | None = None  # "module:function"; bound by the runtime
     binding: dict | None = None  # data for the implementation (e.g. the MCP server and tool); in ctx.contract
     source: str = ""
+    ui: dict | None = None  # roster metadata: display_name, category, icon, summary (not part of the IR)
+    requirements: dict | None = None  # what must be installed or present: modules, hardware (not part of the IR)
+
+    @property
+    def is_tool(self) -> bool:
+        """A saved user tool (a workflow offered as a capability); see ael.tools."""
+        return self.name.startswith(TOOL_PREFIX)
 
     @property
     def major(self) -> int:
@@ -95,6 +125,13 @@ class CapabilitySpec:
             "implementation": self.implementation,
             **({"binding": self.binding} if self.binding else {}),
         }
+
+    def roster_dict(self) -> dict:
+        """The contract plus roster metadata, for listings (`ael capabilities --json`, `GET /v1/capabilities`).
+        The IR pins `to_dict()` only: display metadata never changes what a workflow compiles to."""
+        return {**self.to_dict(), **({"ui": self.ui} if self.ui else {}),
+                **({"requirements": self.requirements} if self.requirements else {}),
+                **({"tool": True} if self.is_tool else {})}
 
 
 def _type(text: Any, records: dict[str, ty.Record], source: str, where: str) -> ty.Type:
@@ -126,8 +163,10 @@ def _expect(cond: bool, source: str, message: str) -> None:
         raise ManifestError(source, message)
 
 
-def parse_manifest(data: Any, source: str, records: dict[str, ty.Record]) -> tuple[dict[str, ty.Record], list[CapabilitySpec]]:
-    """Validate one manifest document. Returns the record types it adds and its capabilities."""
+def parse_manifest(data: Any, source: str, records: dict[str, ty.Record],
+                   allow_tools: bool = False) -> tuple[dict[str, ty.Record], list[CapabilitySpec]]:
+    """Validate one manifest document. Returns the record types it adds and its capabilities.
+    `allow_tools` is for the manifests ael.tools derives from saved tools: only they may use `tool.*` names."""
     _expect(isinstance(data, dict), source, "a manifest must be a JSON object")
     _expect(data.get("manifest_version") == MANIFEST_VERSION, source,
             f"manifest_version must be {MANIFEST_VERSION}")
@@ -149,19 +188,69 @@ def parse_manifest(data: Any, source: str, records: dict[str, ty.Record]) -> tup
     caps = data.get("capabilities") or []
     _expect(isinstance(caps, list), source, "capabilities must be a list")
     for raw in caps:
-        specs.append(_capability(raw, source, scope))
+        specs.append(_capability(raw, source, scope, allow_tools))
     return added, specs
 
 
 ALLOWED_CAP_KEYS = {"name", "version", "description", "input", "output", "effect", "idempotent",
-                    "permissions", "timeout", "resources", "implementation", "binding"}
+                    "permissions", "timeout", "resources", "implementation", "binding", "ui", "requirements"}
 
 
-def _capability(raw: Any, source: str, records: dict[str, ty.Record]) -> CapabilitySpec:
+def _ui(raw: Any, source: str, where: str) -> dict | None:
+    if raw is None:
+        return None
+    _expect(isinstance(raw, dict), source, f"{where}: ui must be an object")
+    unknown = set(raw) - set(UI_KEYS)
+    _expect(not unknown, source, f"{where}: unknown ui keys {', '.join(sorted(unknown))}")
+    for key, limit in UI_KEYS.items():
+        if key in raw:
+            value = raw[key]
+            _expect(isinstance(value, str) and value.strip(), source, f"{where}: ui.{key} must be a non-empty string")
+            if limit:
+                _expect(len(value) <= limit, source, f"{where}: ui.{key} is longer than {limit} characters")
+    if "category" in raw:
+        _expect(raw["category"] in CATEGORIES, source,
+                f"{where}: ui.category must be one of {', '.join(CATEGORIES)}")
+    if "icon" in raw:
+        _expect(SLUG_RE.match(raw["icon"]) is not None, source,
+                f"{where}: ui.icon must be a lower-case name with dashes, e.g. folder-search")
+    return dict(raw)
+
+
+def _requirements(raw: Any, source: str, where: str) -> dict | None:
+    if raw is None:
+        return None
+    _expect(isinstance(raw, dict), source, f"{where}: requirements must be an object")
+    unknown = set(raw) - {"modules", "hardware"}
+    _expect(not unknown, source, f"{where}: unknown requirements keys {', '.join(sorted(unknown))}")
+    modules = raw.get("modules", [])
+    _expect(isinstance(modules, list) and all(isinstance(m, str) and SLUG_RE.match(m) for m in modules), source,
+            f"{where}: requirements.modules must be a list of lower-case names, e.g. [\"docker\"]")
+    hw = raw.get("hardware", {})
+    _expect(isinstance(hw, dict), source, f"{where}: requirements.hardware must be an object")
+    unknown = set(hw) - HARDWARE_KEYS
+    _expect(not unknown, source, f"{where}: unknown requirements.hardware keys {', '.join(sorted(unknown))}")
+    for key in ("gpu", "display"):
+        _expect(isinstance(hw.get(key, False), bool), source,
+                f"{where}: requirements.hardware.{key} must be true or false")
+    for key in ("min_vram_gb", "min_ram_gb"):
+        value = hw.get(key, 0)
+        _expect(isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0, source,
+                f"{where}: requirements.hardware.{key} must be a number of gigabytes")
+    systems = hw.get("os", list(OPERATING_SYSTEMS))
+    _expect(isinstance(systems, list) and systems and all(s in OPERATING_SYSTEMS for s in systems), source,
+            f"{where}: requirements.hardware.os must list some of {', '.join(OPERATING_SYSTEMS)}")
+    return dict(raw)
+
+
+def _capability(raw: Any, source: str, records: dict[str, ty.Record], allow_tools: bool = False) -> CapabilitySpec:
     _expect(isinstance(raw, dict), source, "each capability must be an object")
     name = raw.get("name")
     _expect(isinstance(name, str) and NAME_RE.match(name) is not None, source,
             f"capability name {name!r} must be dotted lower_case, e.g. filesystem.read")
+    _expect(allow_tools == name.startswith(TOOL_PREFIX), source,
+            f"capability name {name!r}: the {TOOL_PREFIX}* names are reserved for saved tools" if not allow_tools
+            else f"capability name {name!r}: a saved tool's contract must be named {TOOL_PREFIX}<name>")
     where = f"capability {name}"
     unknown = set(raw) - ALLOWED_CAP_KEYS
     _expect(not unknown, source, f"{where}: unknown keys {', '.join(sorted(unknown))}")
@@ -216,7 +305,8 @@ def _capability(raw: Any, source: str, records: dict[str, ty.Record]) -> Capabil
         output=output, output_text=output_text, effect=effect, idempotent=idempotent, permissions=perms,
         timeout_ms=_duration_ms(timeout, source, f"{where}.timeout") if timeout is not None else None,
         resources=resources, output_from_arg=output_from_arg, implementation=raw.get("implementation"),
-        binding=binding, source=source,
+        binding=binding, source=source, ui=_ui(raw.get("ui"), source, where),
+        requirements=_requirements(raw.get("requirements"), source, where),
     )
 
 

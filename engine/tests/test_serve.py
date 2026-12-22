@@ -309,9 +309,134 @@ def test_capabilities(client):
     status, _, data = client.get("/v1/capabilities", token="editor")
     names = {c["name"] for c in data["capabilities"]}
     assert status == 200 and {"filesystem.read", "filesystem.write"} <= names
+    assert all(c["ui"]["category"] for c in data["capabilities"])
     status, _, data = client.get("/v1/capabilities/filesystem.write@1")
-    assert status == 200 and data["effect"] == "write"
+    assert status == 200 and data["effect"] == "write" and data["ui"]["category"] == "files"
     assert client.get("/v1/capabilities/filesystem.nope")[0] == 404
+    status, _, data = client.get("/v1/capabilities?category=models")
+    assert status == 200 and {c["name"] for c in data["capabilities"]} == {"llm.generate", "llm.classify", "llm.embed"}
+    assert all(c["requirements"] == {"modules": ["models"]} for c in data["capabilities"])
+    assert client.get("/v1/capabilities?category=tools")[2] == {"capabilities": []}
+    status, _, data = client.get("/v1/capabilities?category=nope")
+    assert status == 400 and data["error"]["code"] == "bad_query"
+
+
+# ------------------------------------------------------------------ saved tools
+
+KEEP = """\
+workflow keep {
+  description: "Write a text to a file"
+  input { text: String, dest: Path }
+  permissions { filesystem.write: [input.dest] }
+  step saved {
+    use filesystem.write
+    path: input.dest
+    content: input.text
+  }
+  output { path = saved.path }
+}
+"""
+
+NOTE = """\
+workflow note {
+  input { text: String }
+  permissions { filesystem.write: ["out"] }
+  step kept {
+    use tool.keep
+    text: input.text
+    dest: "out/hello.txt"
+  }
+  output { path = kept.path }
+}
+"""
+
+
+def test_tools_are_saved_listed_and_deleted(client):
+    assert client.get("/v1/tools", token="editor")[2] == {"tools": []}
+    status, _, data = client.post("/v1/tools", {"name": "keep", "source": KEEP}, token="editor")
+    assert status == 403
+    status, _, data = client.post("/v1/tools", {"name": "keep", "source": KEEP, "ui": {"icon": "save"}})
+    assert status == 201, data
+    assert data["ref"] == "tool.keep@1.0.0" and data["ok"] and data["problems"] == [] and data["updated"]
+    contract = data["contract"]
+    assert contract["name"] == "tool.keep" and contract["tool"] is True and contract["effect"] == "write"
+    assert contract["ui"]["icon"] == "save" and contract["ui"]["category"] == "tools"
+    assert contract["permissions"] == [{"scope": "filesystem.write", "target": "dest"}]
+    assert (client.profile.tools_dir / "keep.ael").read_text(encoding="utf-8") == KEEP
+
+    status, _, data = client.post("/v1/tools", {"name": "keep", "source": KEEP, "version": "1.1.0"})
+    assert status == 200 and data["version"] == "1.1.0"
+    tools = client.get("/v1/tools", token="editor")[2]["tools"]
+    assert [t["name"] for t in tools] == ["keep"] and "source" not in tools[0]
+    status, _, data = client.get("/v1/tools/keep", token="editor")
+    assert status == 200 and data["source"] == KEEP
+    assert client.get("/v1/tools/nope")[0] == 404 and client.get("/v1/tools/Bad-Name")[0] == 404
+    status, _, data = client.get("/v1/capabilities?category=tools")
+    assert [c["name"] for c in data["capabilities"]] == ["tool.keep"]
+
+    # a caller compiles against the saved tool; the editor cannot change the library
+    status, _, data = client.post("/v1/compile", {"source": NOTE}, token="editor")
+    assert status == 200 and list(data["ir"]["workflows"]) == ["note", "tool.keep"] and list(data["plan"]) == ["note"]
+    assert client.request("DELETE", "/v1/tools/keep", token="editor")[0] == 403
+    status, _, data = client.request("DELETE", "/v1/tools/keep")
+    assert status == 200 and data == {"name": "keep", "deleted": True}
+    assert client.request("DELETE", "/v1/tools/keep")[0] == 404
+    status, _, data = client.post("/v1/compile", {"source": NOTE})
+    assert status == 422 and data["diagnostics"][0]["code"] == "E0301"
+
+
+def test_saving_a_bad_tool_is_refused(client):
+    status, _, data = client.post("/v1/tools", {"name": "bad", "source": "workflow w { output { o = nope } }"})
+    assert status == 422 and data["error"]["code"] == "invalid_tool" and data["diagnostics"][0]["code"] == "E0205"
+    status, _, data = client.post("/v1/tools", {"name": "two", "source": "workflow a { } workflow b { }"})
+    assert status == 422 and data["diagnostics"][0]["code"] == "E0313"
+    for body in ({"name": "Bad", "source": KEEP}, {"name": "x", "source": KEEP, "version": "1"},
+                 {"name": "x", "source": KEEP, "ui": {"category": "nope"}}, {"name": "x"}):
+        assert client.post("/v1/tools", body)[0] in (400, 422), body
+    assert client.get("/v1/tools")[2] == {"tools": []}
+    assert not any(client.profile.tools_dir.iterdir())
+
+
+def test_a_broken_tool_file_is_listed_with_its_problems(client):
+    (client.profile.tools_dir / "odd.ael").write_text("workflow w { step s { use nope.x } }", encoding="utf-8")
+    (tool,) = client.get("/v1/tools")[2]["tools"]
+    assert tool["name"] == "odd" and not tool["ok"] and tool["contract"] is None
+    assert tool["problems"][0]["code"] == "E0301"
+    status, _, data = client.post("/v1/runs", {"tool_ref": "tool.odd", "mode": "dry_run"})
+    assert status == 404 and data["error"]["code"] == "no_tool"
+
+
+def test_tool_runs_and_approvals_inside_a_tool(serve):
+    client = serve(SAVE_POLICY)
+    assert client.post("/v1/tools", {"name": "keep", "source": KEEP})[0] == 201
+
+    # the tool on its own, by reference: the editor may dry-run it but not run it for real
+    status, _, data = client.post("/v1/runs", {"tool_ref": "tool.keep@1", "mode": "dry_run"}, token="editor")
+    assert status == 202 and data["workflow"] == "keep"
+    assert client.events(data["run_id"], token="editor")[-1]["status"] == "succeeded"
+    assert client.post("/v1/runs", {"tool_ref": "tool.keep"}, token="editor")[0] == 403
+    assert client.post("/v1/runs", {"tool_ref": "filesystem.write", "mode": "dry_run"})[0] == 404
+    assert client.post("/v1/runs", {"tool_ref": "tool.keep@2", "mode": "dry_run"})[0] == 404
+    assert client.post("/v1/runs", {"tool_ref": "tool.keep", "source": NOTE})[0] == 400
+
+    # a caller: the approval inside the tool pauses the caller's run; approving resumes it
+    run_id = start_run(client, {"source": NOTE, "inputs": {"text": "from a tool"}})
+    request = wait_for_approval(client, run_id)
+    assert request["path"] == "kept/saved" and request["capability"].startswith("filesystem.write")
+    target = client.profile.workdir / "out" / "hello.txt"
+    assert not target.exists()
+    status, _, data = client.post(f"/v1/runs/{run_id}/approvals/kept/saved",
+                                  {"decision": "approve", "args_hash": request["args_hash"]}, presence=True)
+    assert status == 200 and data["resumed"], data
+    assert client.events(run_id)[-1]["status"] == "succeeded"
+    assert target.read_text(encoding="utf-8") == "from a tool"
+    run = client.get(f"/v1/runs/{run_id}?ir=1")[2]["run"]
+    assert Path(run["outputs"]["path"]).parts[-2:] == ("out", "hello.txt")
+    assert run["ir"]["workflows"]["tool.keep"]["tool"]["ref"] == "tool.keep@1.0.0"
+
+    # the stored run is self-contained: deleting the tool does not change it, and replay still matches
+    assert client.request("DELETE", "/v1/tools/keep")[0] == 200
+    assert client.post(f"/v1/runs/{run_id}/replay")[2]["matches"] is True
 
 
 # ------------------------------------------------------------------ runs and events

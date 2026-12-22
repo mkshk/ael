@@ -18,6 +18,9 @@ The registry is built from three sources, in order:
 2. Every file or directory listed in `AEL_MANIFEST_PATH`, separated by `:` (or `;` on Windows).
 3. Every `--manifest PATH` given to `ael check` or `ael capabilities`.
 
+`ael serve` adds the synced manifests of the policy's MCP servers and the
+profile's [saved tools](#saved-tools).
+
 A manifest that fails validation stops the CLI with exit code 2 and an error
 message. It is never partly loaded.
 
@@ -51,7 +54,9 @@ ael capabilities describe filesystem.copy --json
       "idempotent": true,
       "permissions": [{"scope": "filesystem.read", "target": "path"}],
       "timeout": "30s",
-      "resources": []
+      "resources": [],
+      "ui": {"display_name": "Find files", "category": "files", "icon": "folder-search",
+             "summary": "List the files in a folder that match a pattern"}
     }
   ]
 }
@@ -69,6 +74,21 @@ ael capabilities describe filesystem.copy --json
 | `timeout` | The default timeout, as a duration. A step's `timeout:` overrides it. |
 | `resources` | Shared resources the call occupies, for example `gpu`. The runtime serialises calls that use the same resource. |
 | `implementation` | `module:function`. The runtime imports it only from an allowed module prefix (`ael.capabilities.impl.` by default). |
+| `ui` | Optional roster metadata for the desktop app: `display_name` (at most 60 characters), `category` (see below), `icon` (a lower-case name with dashes, such as `folder-search`) and `summary` (at most 160 characters). |
+| `requirements` | Optional. What must be present for the capability to work: `modules`, a list of lower-case names such as `["docker"]`, and `hardware`, with `gpu`, `display` (true or false), `min_vram_gb`, `min_ram_gb` (numbers) and `os` (some of `linux`, `macos`, `windows`). |
+
+`ui` and `requirements` describe a capability for people and installers. They
+are not part of the contract that a compiled workflow pins: `ael capabilities
+--json` and `GET /v1/capabilities` show them, and the IR leaves them out.
+
+**Categories** (`ui.category`): `files`, `documents`, `data`, `models`, `memory`,
+`web`, `browser`, `code`, `computer`, `personal`, `http`, `mcp`, `media` and
+`tools` (saved tools). Some are empty until later milestones add capabilities for
+them.
+
+The built-in requirement module names are `docker` (for `code.python`),
+`browser` (for `browser.fetch`) and `models` (a local model server, for `llm.*`
+and `data.extract`).
 
 `types` declares record types (CamelCase) that capabilities and workflows can
 use. A type may refer to types declared before it, including types from
@@ -81,6 +101,8 @@ manifests loaded earlier.
 - **A capability whose effect is not `read` must declare at least one permission scope.** Side effects are therefore always gated.
 - A permission `target` must be one of the capability's inputs.
 - The same `name@version` cannot be defined twice.
+- Names starting with `tool.` are reserved for saved tools.
+- `ui` and `requirements` must have the shapes above. Unknown keys are rejected.
 
 ## What the checker enforces with contracts
 
@@ -157,6 +179,42 @@ truncated, blocked, blocked_requests}`. It is optional
 error is `BrowserUnavailable`. Its grants are the `web.browse` scope, which
 uses the same URL patterns as `web.fetch`, and every request the page makes
 must match them. See SECURITY.md, "The browser".
+
+## Saved tools
+
+A saved tool is a workflow offered as a capability named `tool.<name>`. `ael
+serve` keeps them in the profile's `tools/` folder (`POST /v1/tools`, see
+SERVE.md). Saving a tool compiles it and derives its contract. Inputs come from
+its `input` block, the output is a record of its outputs, the effect is the
+strongest of its steps, and the permissions are the scopes its steps need. See
+[IR.md](IR.md#workflows-as-capabilities-saved-tools) for the derivation and the
+design.
+
+```ael
+workflow report {
+  input { dir: Path }
+  permissions { filesystem.read: [input.dir] }
+  step big {
+    use tool.find_big          // a saved tool, checked like any capability
+    folder: input.dir
+  }
+  output { n = big.count }
+}
+```
+
+A caller must grant every scope in the tool's contract. At run time the tool gets
+the caller's grants narrowed by its own `permissions` block, as a sub-workflow
+does. A tool
+therefore never lets a caller do more than the caller could do directly.
+
+The rules for version 1:
+
+- A tool holds exactly one workflow and no module-level agents (E0313).
+- A tool cannot use another tool, and agents and `check` clauses cannot use tools (E0312).
+- The schemas a tool declares are registry types. Their names must not clash with other tools' or with the built-in types.
+
+The CLI has no tools command yet. `ael check`, `ael compile` and `ael run` see
+only manifests.
 
 ## MCP tools
 

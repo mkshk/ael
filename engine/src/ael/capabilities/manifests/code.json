@@ -26,6 +26,8 @@
       "permissions": [{"scope": "code.python"}],
       "timeout": "10m",
       "resources": ["sandbox"],
+      "ui": {"display_name": "Run Python", "category": "code", "icon": "terminal", "summary": "Run Python code in an isolated container with no network"},
+      "requirements": {"modules": ["docker"]},
       "implementation": "ael.capabilities.impl.code:python"
     }
   ]

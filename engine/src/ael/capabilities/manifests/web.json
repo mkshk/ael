@@ -27,6 +27,7 @@
       "idempotent": true,
       "permissions": [{"scope": "web.fetch", "target": "url"}],
       "timeout": "2m",
+      "ui": {"display_name": "Fetch web page", "category": "web", "icon": "globe", "summary": "Download one web page as text, respecting robots.txt"},
       "implementation": "ael.capabilities.impl.web:fetch"
     }
   ]

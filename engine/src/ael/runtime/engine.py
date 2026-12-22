@@ -49,7 +49,7 @@ from .values import conforms
 PENDING, RUNNING, SUCCEEDED, FAILED, SKIPPED, CANCELLED = (
     "PENDING", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "CANCELLED")
 WAITING = "WAITING_FOR_APPROVAL"
-PERMS, READ_ONLY = "$perms", "$read_only"  # scope keys; `$` never occurs in AEL names
+PERMS, READ_ONLY, WORKFLOW = "$perms", "$read_only", "$workflow"  # scope keys; `$` never occurs in AEL names
 TERMINAL = {SUCCEEDED, FAILED, SKIPPED, CANCELLED}
 
 
@@ -402,6 +402,7 @@ class _Run:
         perms = self.narrow(wf["permissions"], scope, parent)
         scope[PERMS] = perms
         scope[READ_ONLY] = (wf["permissions"] or {}).get("preset") == "read_only"
+        scope[WORKFLOW] = next(k for k, v in self.doc["workflows"].items() if v is wf)  # its key in the IR
         for req in wf["requirements"] if self.mode != "replay" else []:  # a replay calls nothing
             if not perms.has(req["scope"]):
                 why = ("the policy grants nothing for it" if not self.policy.permissions.has(req["scope"])
@@ -751,7 +752,7 @@ class _Run:
                                                 node["requirements"], perms)
         if call["type"] == "workflow":
             return await self.subworkflow(call["name"], args, path, timeout, perms)
-        agent = self.find_agent(call["name"], path)
+        agent = self.find_agent(call["name"], scope.get(WORKFLOW))
         if agent.get("workflow"):
             narrowed = self.narrow(agent.get("permissions"), {"input": args}, perms) if agent.get("permissions") \
                 else perms
@@ -760,10 +761,12 @@ class _Run:
         read_only = bool(scope.get(READ_ONLY)) or (agent.get("permissions") or {}).get("preset") == "read_only"
         return await run_agent(self, agent, args, path, timeout, narrowed, read_only)
 
-    def find_agent(self, name: str, path: str) -> dict:
-        for wf in self.doc["workflows"].values():
-            if name in wf.get("agents", {}):
-                return wf["agents"][name]
+    def find_agent(self, name: str, workflow: str | None) -> dict:
+        """The calling workflow's own agent of that name, else the module-level one (as the checker resolves
+        it). Two workflows, or a workflow and an embedded tool, may each have a local agent of the same name."""
+        local = (self.doc["workflows"].get(workflow) or {}).get("agents", {}) if workflow else {}
+        if name in local:
+            return local[name]
         if name in self.doc.get("agents", {}):
             return self.doc["agents"][name]
         raise AELRuntimeError(f"agent {name} is not in the IR", type="InternalError")

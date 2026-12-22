@@ -27,6 +27,7 @@
       "output": "List<Match>",
       "effect": "read",
       "timeout": "30s",
+      "ui": {"display_name": "Rank by similarity", "category": "memory", "icon": "list-ordered", "summary": "Order vectors by how close they are to a query"},
       "implementation": "ael.capabilities.impl.vector:rank"
     }
   ]

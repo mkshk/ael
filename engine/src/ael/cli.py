@@ -39,7 +39,7 @@ from .builtins import BUILTINS, SPECIAL_FORMS
 from .capabilities import ManifestError, Registry
 from .checker import Checker
 from .diagnostics import Diagnostics, render
-from .ir import lower, validate
+from .ir import entry_workflows, lower, validate
 from .parser import parse
 from .plan import render_mermaid, render_plan
 
@@ -160,7 +160,7 @@ def cmd_compile(args: argparse.Namespace) -> int:
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
     if getattr(args, "output", None):
         Path(args.output).write_text(text, encoding="utf-8")
-        names = ", ".join(doc["workflows"])
+        names = ", ".join(entry_workflows(doc))
         print(f"{args.file}: compiled {names} -> {args.output}")
     else:
         sys.stdout.write(text)
@@ -184,7 +184,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
 
 
 def _pick_workflow(doc: dict, wanted: str | None) -> str | None:
-    names = list(doc["workflows"])
+    names = entry_workflows(doc)
     if wanted:
         if wanted in names:
             return wanted
@@ -942,7 +942,7 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
     if args.action == "list":
         specs = registry.all()
         if args.json:
-            print(json.dumps([s.to_dict() for s in specs], indent=2))
+            print(json.dumps([s.roster_dict() for s in specs], indent=2))
             return EXIT_OK
         width = max((len(s.ref) for s in specs), default=10)
         for s in specs:
@@ -961,7 +961,7 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
         close = difflib.get_close_matches(name, registry.names(), n=1)
         print(f"ael: unknown capability {args.name}" + (f" (did you mean {close[0]}?)" if close else ""), file=sys.stderr)
         return EXIT_INVALID
-    d = spec.to_dict()
+    d = spec.roster_dict()
     if args.json:
         print(json.dumps(d, indent=2))
         return EXIT_OK

@@ -93,3 +93,54 @@ def test_to_dict_round_trip_fields():
     assert d["effect"] == "write" and d["timeout"] == "60000ms"
     assert d["permissions"] == [{"scope": "filesystem.read", "target": "from"},
                                 {"scope": "filesystem.write", "target": "to"}]
+
+
+def test_builtin_capabilities_have_roster_metadata():
+    from ael.capabilities.contract import CATEGORIES
+
+    for spec in Registry.default().all():
+        assert spec.ui and spec.ui["category"] in CATEGORIES and spec.ui["display_name"], spec.name
+        roster = spec.roster_dict()
+        assert roster["ui"] == spec.ui and "ui" not in spec.to_dict() and "tool" not in roster
+    reg = Registry.default()
+    assert reg.resolve("code.python").requirements == {"modules": ["docker"]}
+    assert reg.resolve("llm.generate").requirements == {"modules": ["models"]}
+    assert reg.resolve("filesystem.read").requirements is None
+
+
+def test_ui_and_requirements_blocks():
+    ui = {"display_name": "Do it", "category": "files", "icon": "folder-search", "summary": "does it"}
+    req = {"modules": ["docker"], "hardware": {"gpu": True, "min_vram_gb": 8, "min_ram_gb": 16.5,
+                                               "os": ["linux", "windows"], "display": False}}
+    spec = load(cap(ui=ui, requirements=req)).resolve("x.do")
+    assert spec.ui == ui and spec.requirements == req
+    assert spec.roster_dict()["ui"] == ui and spec.roster_dict()["requirements"] == req
+
+
+@pytest.mark.parametrize("over, message", [
+    ({"ui": "files"}, "ui must be an object"),
+    ({"ui": {"category": "nope"}}, "ui.category must be one of"),
+    ({"ui": {"icon": "Folder Search"}}, "ui.icon"),
+    ({"ui": {"display_name": ""}}, "ui.display_name must be a non-empty string"),
+    ({"ui": {"summary": "x" * 161}}, "longer than 160"),
+    ({"ui": {"colour": "red"}}, "unknown ui keys"),
+    ({"requirements": {"modules": ["Docker!"]}}, "requirements.modules"),
+    ({"requirements": {"hardware": {"gpu": "yes"}}}, "hardware.gpu must be true or false"),
+    ({"requirements": {"hardware": {"min_vram_gb": -1}}}, "min_vram_gb must be a number"),
+    ({"requirements": {"hardware": {"min_ram_gb": True}}}, "min_ram_gb must be a number"),
+    ({"requirements": {"hardware": {"os": ["beos"]}}}, "hardware.os must list"),
+    ({"requirements": {"hardware": {"cpu": 4}}}, "unknown requirements.hardware keys"),
+    ({"requirements": {"network": True}}, "unknown requirements keys"),
+    ({"name": "tool.x"}, "reserved for saved tools"),
+])
+def test_invalid_ui_and_requirements(over, message):
+    with pytest.raises(ManifestError, match=message):
+        load(cap(**over))
+
+
+def test_a_rejected_manifest_changes_nothing():
+    reg = load(cap())
+    with pytest.raises(ManifestError, match="defined twice"):
+        reg.add_manifest({"manifest_version": 1, "types": {"Thing": {"a": "Int"}},
+                          "capabilities": [cap(name="y.do"), cap(name="y.do")]}, "test2")
+    assert "y.do" not in reg.names() and "Thing" not in reg.records

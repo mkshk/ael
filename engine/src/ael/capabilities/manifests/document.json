@@ -30,6 +30,7 @@
         }
       ],
       "timeout": "60s",
+      "ui": {"display_name": "Extract document text", "category": "documents", "icon": "file-text", "summary": "Get the text of a PDF, Markdown, HTML or plain-text file"},
       "implementation": "ael.capabilities.impl.document:extract_text"
     }
   ]

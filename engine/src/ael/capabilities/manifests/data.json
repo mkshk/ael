@@ -16,6 +16,7 @@
       "output": "List<String>",
       "effect": "read",
       "timeout": "10s",
+      "ui": {"display_name": "Hash text", "category": "data", "icon": "hash", "summary": "Fingerprint strings with SHA-256 or another hash"},
       "implementation": "ael.capabilities.impl.data:hash"
     },
     {
@@ -28,6 +29,7 @@
       "output": "Any",
       "effect": "read",
       "timeout": "10s",
+      "ui": {"display_name": "Parse JSON", "category": "data", "icon": "braces", "summary": "Turn JSON text into a value"},
       "implementation": "ael.capabilities.impl.data:parse_json"
     },
     {
@@ -44,6 +46,7 @@
       "output": "String",
       "effect": "read",
       "timeout": "10s",
+      "ui": {"display_name": "Write JSON", "category": "data", "icon": "braces", "summary": "Turn a value into JSON text"},
       "implementation": "ael.capabilities.impl.data:to_json"
     },
     {
@@ -76,6 +79,8 @@
       "resources": [
         "gpu"
       ],
+      "ui": {"display_name": "Extract fields", "category": "data", "icon": "table", "summary": "Pull a structured record out of text with a local model"},
+      "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:extract"
     }
   ]
