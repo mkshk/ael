@@ -47,7 +47,8 @@ python scripts/bundle/engine_bundle.py smoke dist/ael-engine-0.7.0-linux-x64.tar
 `build` needs Python 3.12 and uv. It can build any target on any OS, because nothing is compiled:
 every dependency is a wheel. It writes the folder, `dist/ael-engine-<v>-<target>.tar.gz`, a
 `.sha256` file and a `.json` copy of the manifest with the sizes. CI uploads the tar.gz as an
-artifact, as is, because zipped artifacts lose file modes and symlinks.
+artifact. GitHub zips it, and the tar.gz inside keeps its file modes and symlinks, which zipping a
+folder would lose. `gh run download <run> -n <name>.tar.gz` unpacks the zip.
 
 **Inputs, all pinned** (`scripts/bundle/`):
 

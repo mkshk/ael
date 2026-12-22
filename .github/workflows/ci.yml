@@ -130,7 +130,8 @@ jobs:
         with:
           name: ${{ steps.build.outputs.name }}
           path: ${{ steps.build.outputs.archive }}
-          archive: false  # the tar.gz as is: zipped artifacts lose permissions and symlinks
+          # A zip holding the tar.gz, so `gh run download` works; the tar.gz keeps modes and symlinks.
+          compression-level: 0
           retention-days: 14
           if-no-files-found: error
 
