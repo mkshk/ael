@@ -53,7 +53,9 @@ def test_processed_content_is_not_processed_again(tmp_path):
     assert w.poll() == []
     os.utime(path, None)  # touched, same content
     assert w.poll() == []
-    write(inbox / "a.txt", "two")
+    # same size as "one": give it an mtime clearly apart from the touch above, which on a coarse clock
+    # (Windows) can fall in the same tick
+    write(inbox / "a.txt", "two", age=5)
     assert names(w.poll()) == ["a.txt"]
     again = Watcher(inbox, tmp_path / "state.json", clock=clock, settle_s=0)  # a restarted watcher
     assert names(again.poll()) == ["a.txt"]  # "two" was never recorded
