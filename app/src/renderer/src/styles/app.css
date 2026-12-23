@@ -1,0 +1,145 @@
+/*
+ * Tailwind CSS v4 entry. The values live in tokens.css; this file maps them to utilities
+ * (bg-canvas, text-fg-muted, rounded-md, ...) and sets the base styles. Tailwind's default
+ * colour palette is switched off, so every colour in the UI is a token.
+ */
+@import './tokens.css';
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+@custom-variant compact (&:where([data-density='compact'], [data-density='compact'] *));
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-canvas: var(--ael-canvas);
+  --color-panel: var(--ael-panel);
+  --color-hover: var(--ael-hover);
+  --color-active: var(--ael-active);
+  --color-line: var(--ael-line);
+  --color-line-strong: var(--ael-line-strong);
+  --color-control-line: var(--ael-control-line);
+  --color-fg: var(--ael-fg);
+  --color-fg-muted: var(--ael-fg-muted);
+  --color-fg-subtle: var(--ael-fg-subtle);
+  --color-accent: var(--ael-accent);
+  --color-accent-hover: var(--ael-accent-hover);
+  --color-accent-fg: var(--ael-accent-fg);
+  --color-accent-subtle: var(--ael-accent-subtle);
+  --color-accent-text: var(--ael-accent-text);
+  --color-focus: var(--ael-focus);
+  --color-info: var(--ael-info);
+  --color-info-subtle: var(--ael-info-subtle);
+  --color-success: var(--ael-success);
+  --color-success-subtle: var(--ael-success-subtle);
+  --color-warning: var(--ael-warning);
+  --color-warning-subtle: var(--ael-warning-subtle);
+  --color-danger: var(--ael-danger);
+  --color-danger-subtle: var(--ael-danger-subtle);
+  --color-violet: var(--ael-violet);
+  --color-violet-subtle: var(--ael-violet-subtle);
+  --color-overlay: var(--ael-overlay);
+
+  --font-sans: var(--ael-font-sans);
+  --font-mono: var(--ael-font-mono);
+
+  --text-xs: var(--ael-text-xs);
+  --text-sm: var(--ael-text-sm);
+  --text-base: var(--ael-text-base);
+  --text-md: var(--ael-text-md);
+  --text-lg: var(--ael-text-lg);
+  --text-xl: var(--ael-text-xl);
+  --text-2xl: var(--ael-text-2xl);
+
+  --spacing: var(--ael-space-unit);
+  --spacing-rail: var(--ael-rail-width);
+  --spacing-row: var(--ael-row-height);
+  --spacing-control: var(--ael-control-height);
+
+  --radius-sm: var(--ael-radius-sm);
+  --radius-md: var(--ael-radius-md);
+  --radius-lg: var(--ael-radius-lg);
+  --radius-xl: var(--ael-radius-xl);
+
+  --shadow-sm: var(--ael-shadow-sm);
+  --shadow-md: var(--ael-shadow-md);
+  --shadow-lg: var(--ael-shadow-lg);
+
+  --ease-out: var(--ael-ease-out);
+  --default-transition-duration: var(--ael-duration-fast);
+  --default-transition-timing-function: var(--ael-ease-out);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    font-family: var(--ael-font-sans);
+    font-size: var(--ael-text-base);
+    line-height: var(--ael-leading-normal);
+    color: var(--ael-fg);
+    background: var(--ael-canvas);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    overflow: hidden;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ael-focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--ael-accent-subtle);
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--ael-font-mono);
+    font-size: 0.92em;
+  }
+  h1,
+  h2,
+  h3 {
+    line-height: var(--ael-leading-tight);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--ael-line-strong);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* React Flow, in the app's colours (its own stylesheet is imported before this file). */
+.react-flow {
+  --xy-background-color: var(--ael-canvas);
+  --xy-background-pattern-color: var(--ael-line-strong);
+  --xy-edge-stroke: var(--ael-line-strong);
+  --xy-edge-stroke-selected: var(--ael-accent);
+  --xy-controls-button-background-color: var(--ael-canvas);
+  --xy-controls-button-background-color-hover: var(--ael-hover);
+  --xy-controls-button-color: var(--ael-fg-muted);
+  --xy-controls-button-color-hover: var(--ael-fg);
+  --xy-controls-button-border-color: var(--ael-line);
+  --xy-controls-box-shadow: var(--ael-shadow-sm);
+  --xy-node-boxshadow-selected: none;
+}

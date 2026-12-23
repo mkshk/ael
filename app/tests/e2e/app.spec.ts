@@ -6,83 +6,23 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { alive, appDir, engineState, engineStatus as status, launch, nav, screenshots, sleep } from './helpers';
 
-const appDir = path.resolve(__dirname, '..', '..');
-const screenshotDir = path.join(appDir, 'test-results', 'screenshots');
 const electronBinary = require('electron') as unknown as string;
 
-interface Launched {
-  app: ElectronApplication;
-  page: Page;
-  dataDir: string;
-}
-
-const launched: Launched[] = [];
-
-async function launch(env: Record<string, string> = {}, dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-'))): Promise<Launched> {
-  const app = await electron.launch({
-    args: [appDir],
-    env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, ...env },
-  });
-  const page = await app.firstWindow();
-  const entry = { app, page, dataDir };
-  launched.push(entry);
-  return entry;
-}
-
-test.afterEach(async () => {
-  for (const { app, dataDir } of launched.splice(0)) {
-    await app.close().catch(() => {});
-    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
-});
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-/**
- * Light and dark screenshots for the PR. Waits until the window is shown and retries briefly:
- * under xvfb the first capture of a fresh launch can fail before the first frame is composited.
- */
-async function screenshots(app: ElectronApplication, page: Page, name: string): Promise<void> {
-  await expect
-    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false))
-    .toBe(true);
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    const file = path.join(screenshotDir, `${name}-${scheme}.png`);
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await page.screenshot({ path: file });
-        break;
-      } catch (error) {
-        if (attempt >= 5) throw error;
-        await page.waitForTimeout(500);
-      }
-    }
-  }
-}
-
-const engineState = (page: Page) => page.getByTestId('engine-state');
-const status = (page: Page) => page.evaluate(() => window.ael.engine.status());
+const APP_URL = /^app:\/\/ael\/index\.html(#.*)?$/;
 
 test('starts the engine and shows it running', async () => {
-  const { app, page, dataDir } = await launch();
+  const { page, dataDir } = await launch();
   await expect(page).toHaveTitle('AEL');
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await nav(page).getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByTestId('engine-version')).toContainText('Engine 0.7.0, ael-ir/1');
-  expect(page.url()).toBe('app://ael/index.html');
+  expect(page.url()).toMatch(APP_URL);
   expect(fs.existsSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'))).toBe(true);
   const appLog = fs.readFileSync(path.join(dataDir, 'logs', 'app.log'), 'utf8');
   expect(appLog).toMatch(/\[engine\] ready: pid \d+, version 0\.7\.0/);
-  await screenshots(app, page, 'engine-running');
 });
 
 test('the renderer has no Node.js, only the ael bridge', async () => {
@@ -106,8 +46,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['app', 'engine'],
-    app: ['info', 'openLogs'],
+    ael: ['app', 'approvals', 'capabilities', 'engine', 'models', 'policy', 'runs'],
+    app: ['info', 'openDataFolder', 'openLogs'],
     engine: ['onStatus', 'restart', 'status'],
   });
 });
@@ -193,13 +133,13 @@ test('new windows and navigation away from the app are refused', async () => {
   await page.evaluate(() => {
     location.href = 'https://example.com/';
   });
-  await page.waitForTimeout(500);
-  expect(page.url()).toBe('app://ael/index.html');
+  await sleep(500);
+  expect(page.url()).toMatch(APP_URL);
   await page.evaluate(() => {
     location.href = 'file:///';
   });
-  await page.waitForTimeout(500);
-  expect(page.url()).toBe('app://ael/index.html');
+  await sleep(500);
+  expect(page.url()).toMatch(APP_URL);
   expect(app.windows()).toHaveLength(1);
 });
 
@@ -239,6 +179,7 @@ test('the restart button starts a new engine', async () => {
   const { page } = await launch();
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   const before = await status(page);
+  await nav(page).getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Restart engine' }).click();
   await expect.poll(async () => (await status(page)).pid, { timeout: 60_000 }).not.toBe(before.pid);
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
@@ -285,7 +226,14 @@ test('a missing engine is reported with the reason', async () => {
   const missing = path.join(os.tmpdir(), 'ael-no-such-engine', 'python');
   const { app, page } = await launch({ AEL_ENGINE_COMMAND: JSON.stringify([missing]) });
   await expect(engineState(page)).toHaveAttribute('data-state', 'restarting', { timeout: 30_000 });
+  // It never ran, so the banner does not say it stopped.
+  await expect(page.getByTestId('engine-banner')).toContainText('The engine did not start. AEL is trying again.');
   await expect(page.getByTestId('engine-error')).toContainText('Could not start the engine');
   await expect(page.getByTestId('engine-error')).toContainText('ENOENT');
+  // Views that need the engine say so instead of spinning.
+  await expect(page.getByText('The engine is not running').first()).toBeVisible();
+  const setup = page.getByRole('region', { name: 'Setup' });
+  await expect(setup.getByRole('listitem').filter({ hasText: 'Models' })).toContainText('Waiting for the engine');
+  await expect(setup.getByRole('listitem').filter({ hasText: 'Policy' })).toContainText('Waiting for the engine');
   await screenshots(app, page, 'engine-restarting');
 });

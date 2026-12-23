@@ -26,8 +26,10 @@ ael-engine-<version>-<target>/
 The app starts the engine with the command in `BUNDLE.json` `entry`, relative to the folder:
 
 ```
-python/bin/python3 -I -B -m ael serve --data-dir <data root> --tokens-stdin     # python\python.exe on Windows
+python/bin/python3 -I -B -m ael serve --data-dir <data root> --tokens-stdin
 ```
+
+On Windows the interpreter is `python\python.exe`.
 
 - `-I` (isolated) ignores `PYTHON*` variables and user site-packages, so nothing on the user's
   machine leaks in.
@@ -40,11 +42,11 @@ python/bin/python3 -I -B -m ael serve --data-dir <data root> --tokens-stdin     
 
 ```bash
 source scripts/dev-env.sh
-python scripts/bundle/engine_bundle.py build --target linux-x64   # or win-x64, mac-x64, mac-arm64
+python scripts/bundle/engine_bundle.py build --target linux-x64
 python scripts/bundle/engine_bundle.py smoke dist/ael-engine-0.7.0-linux-x64.tar.gz --serve-test
 ```
 
-`build` needs Python 3.12 and uv. It can build any target on any OS, because nothing is compiled:
+The other targets are `win-x64`, `mac-x64` and `mac-arm64`. `build` needs Python 3.12 and uv. It can build any target on any OS, because nothing is compiled:
 every dependency is a wheel. It writes the folder, `dist/ael-engine-<v>-<target>.tar.gz`, a
 `.sha256` file and a `.json` copy of the manifest with the sizes. CI uploads the tar.gz as an
 artifact. GitHub zips it, and the tar.gz inside keeps its file modes and symlinks, which zipping a

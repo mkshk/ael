@@ -8,8 +8,8 @@
 // and the Electron fuses (docs/desktop-app.md).
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 import { Arch, build, Platform } from 'electron-builder';
+import { parseCliArgs } from './cli-args.mjs';
 
 const TARGETS = {
   'linux-x64': { platform: Platform.LINUX, arch: Arch.x64 },
@@ -38,9 +38,10 @@ function fail(message) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { target: { type: 'string' }, 'engine-dir': { type: 'string' } } });
+  const usage = `node scripts/package.mjs --target <${Object.keys(TARGETS).join('|')}> [--engine-dir DIR]`;
+  const values = parseCliArgs('package', usage, { target: { type: 'string' }, 'engine-dir': { type: 'string' } });
   const target = values.target;
-  if (!target || !(target in TARGETS)) fail(`--target must be one of ${Object.keys(TARGETS).join(', ')}`);
+  if (!target || !(target in TARGETS)) fail(`--target must be one of ${Object.keys(TARGETS).join(', ')}\nusage: ${usage}`);
   const engineDir = path.resolve(values['engine-dir'] ?? path.join(appDir, 'build', 'engine'));
   const manifestPath = path.join(engineDir, 'BUNDLE.json');
   if (!fs.existsSync(manifestPath)) fail(`no engine bundle at ${engineDir} (BUNDLE.json is missing)`);

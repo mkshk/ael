@@ -86,19 +86,38 @@ ael check examples/triage_invoices.ael --json
 ael capabilities describe filesystem.scan
 ael plan examples/summarize_documents.ael
 ael visualize examples/compare_sources.ael
-cd examples   # has ael.toml: read data/, write out/
-ael run summarize_documents.ael -i directory=data/docs     # writes out/report.md
+```
+
+Runs go from `examples/`, whose `ael.toml` lets them read `data/` and write `out/`. The first
+writes `out/report.md`:
+
+```bash
+cd examples
+ael run summarize_documents.ael -i directory=data/docs
 ael run compare_sources.ael -i left=data/compare/left.txt -i right=data/compare/right.txt
 ael run triage_invoices.ael -i invoice=data/invoices/acme-2026-11.txt --mock mocks/data_extract.json
 ael run ask_documents.ael -i question="What is local-first?" --mock mocks/ask_documents.json
-ael models --check            # after adding [models] to ael.toml: then drop the --mock flags
-ael run research_agent.ael -i question="What does local-first mean here?"   # an agent; needs [models]
-ael run page_report.ael -i url=https://example.com/   # web.fetch + code.python; needs Docker
-(cd mcp && ael mcp sync && ael run search_notes.ael -i word=local)   # an MCP server's tools
 ael watch data/invoices triage_invoices.ael --file-input invoice --once --mock mocks/data_extract.json
-ael runs                                  # stored in .ael/runs.sqlite3
-ael inspect <run-id>                      # nodes, results, approvals
-ael replay <run-id>                       # re-run from checkpoints, calling nothing
+```
+
+After adding `[models]` to `ael.toml`, check the models; the `--mock` flags above can then go.
+`research_agent` is an agent and needs `[models]`; `page_report` uses `web.fetch` and
+`code.python` and needs Docker; `search_notes` uses an MCP server's tools:
+
+```bash
+ael models --check
+ael run research_agent.ael -i question="What does local-first mean here?"
+ael run page_report.ael -i url=https://example.com/
+(cd mcp && ael mcp sync && ael run search_notes.ael -i word=local)
+```
+
+Runs are stored in `.ael/runs.sqlite3`. `ael runs` lists them, `ael inspect` shows a run's nodes,
+results and approvals, and `ael replay` re-runs it from its checkpoints, calling nothing:
+
+```bash
+ael runs
+ael inspect <run-id>
+ael replay <run-id>
 cd .. && ael ast examples/compare_sources.ael | head
 pytest
 ```

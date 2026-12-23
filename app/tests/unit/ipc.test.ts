@@ -19,6 +19,8 @@ afterEach(() => {
 
 const isTrusted = trustedSender(new Set(['app://ael']));
 const appFrame = { url: 'app://ael/index.html', parent: null };
+const sender = { id: 7, send: () => {}, isDestroyed: () => false, once: () => {} };
+const from = (senderFrame: { url: string; parent: unknown } | null) => ({ senderFrame, sender });
 const status = { state: 'ready' as const, restarts: 0, version: '0.7.0', irVersion: 'ael-ir/1', pid: 42 };
 
 describe('trustedSender', () => {
@@ -35,35 +37,67 @@ describe('trustedSender', () => {
 describe('wrapInvokeHandler', () => {
   it('runs the handler for a trusted sender with valid arguments', async () => {
     const wrapped = wrapInvokeHandler(Invoke.engineStatus, () => status, isTrusted, tempLog());
-    await expect(wrapped({ senderFrame: appFrame })).resolves.toEqual(status);
+    await expect(wrapped(from(appFrame))).resolves.toEqual(status);
+  });
+
+  it('passes the sender to the handler, before the arguments', async () => {
+    let seen: unknown[] = [];
+    const wrapped = wrapInvokeHandler(
+      Invoke.runsGet,
+      (context, runId) => {
+        seen = [context.sender.id, runId];
+        return { ok: false, error: { code: 'not_found', message: 'no such run' } };
+      },
+      isTrusted,
+      tempLog(),
+    );
+    await expect(wrapped(from(appFrame), 'abc123')).resolves.toEqual({ ok: false, error: { code: 'not_found', message: 'no such run' } });
+    expect(seen).toEqual([7, 'abc123']);
+  });
+
+  it('refuses a run id that is not one', async () => {
+    const wrapped = wrapInvokeHandler(Invoke.runsGet, () => ({ ok: false, error: { code: 'x', message: 'y' } }), isTrusted, tempLog());
+    await expect(wrapped(from(appFrame), '../policy')).rejects.toThrow('runs:get: invalid arguments');
+    await expect(wrapped(from(appFrame), 'a'.repeat(65))).rejects.toThrow('runs:get: invalid arguments');
+  });
+
+  it('refuses a decision with unknown fields or a malformed hash', async () => {
+    const wrapped = wrapInvokeHandler(Invoke.approvalsDecide, () => ({ ok: true, value: { decision: 'approved', resumed: true } }), isTrusted, tempLog());
+    const decision = { runId: 'r1', node: 'flagged', decision: 'approve', argsHash: 'a'.repeat(64) };
+    await expect(wrapped(from(appFrame), decision)).resolves.toMatchObject({ ok: true });
+    await expect(wrapped(from(appFrame), { ...decision, presence: 'x' })).rejects.toThrow('invalid arguments');
+    await expect(wrapped(from(appFrame), { ...decision, argsHash: 'nothex' })).rejects.toThrow('invalid arguments');
+    await expect(wrapped(from(appFrame), { ...decision, decision: 'approve_all' })).rejects.toThrow('invalid arguments');
   });
 
   it('refuses an untrusted sender without running the handler', async () => {
     let ran = false;
     const wrapped = wrapInvokeHandler(Invoke.engineRestart, () => ((ran = true), status), isTrusted, tempLog());
-    await expect(wrapped({ senderFrame: { url: 'https://evil.example/', parent: null } })).rejects.toBeInstanceOf(IpcRefused);
+    await expect(wrapped(from({ url: 'https://evil.example/', parent: null }))).rejects.toBeInstanceOf(IpcRefused);
     expect(ran).toBe(false);
   });
 
   it('refuses unexpected arguments without running the handler', async () => {
     let ran = false;
     const wrapped = wrapInvokeHandler(Invoke.engineRestart, () => ((ran = true), status), isTrusted, tempLog());
-    await expect(wrapped({ senderFrame: appFrame }, { force: true })).rejects.toThrow('engine:restart: invalid arguments');
+    await expect(wrapped(from(appFrame), { force: true })).rejects.toThrow('engine:restart: invalid arguments');
     expect(ran).toBe(false);
   });
 
   it("validates the handler's answer against the contract", async () => {
     const broken = (() => ({ state: 'exploded', restarts: 0 })) as unknown as InvokeHandlers['engine:status'];
     const wrapped = wrapInvokeHandler(Invoke.engineStatus, broken, isTrusted, tempLog());
-    await expect(wrapped({ senderFrame: appFrame })).rejects.toThrow();
+    await expect(wrapped(from(appFrame))).rejects.toThrow();
   });
 
   it('refuses answers with fields outside the contract (no token can slip through)', async () => {
     const leaky = (() => ({ ...status, token: 'x'.repeat(43) })) as unknown as InvokeHandlers['engine:status'];
     const wrapped = wrapInvokeHandler(Invoke.engineStatus, leaky, isTrusted, tempLog());
-    await expect(wrapped({ senderFrame: appFrame })).rejects.toThrow();
+    await expect(wrapped(from(appFrame))).rejects.toThrow();
   });
 });
+
+const unavailable = { ok: false as const, error: { code: 'engine_unavailable', message: 'The engine is not running.' } };
 
 describe('registerInvokeHandlers', () => {
   it('registers every channel of the contract', () => {
@@ -80,8 +114,21 @@ describe('registerInvokeHandlers', () => {
         logsDir: '/d/logs',
       }),
       'app:open-logs': () => undefined,
+      'app:open-data-folder': () => undefined,
       'engine:status': () => status,
       'engine:restart': () => status,
+      'runs:list': () => ({ ok: true, value: [] }),
+      'runs:get': () => unavailable,
+      'runs:cancel': () => unavailable,
+      'runs:resume': () => unavailable,
+      'runs:replay': () => unavailable,
+      'runs:watch': () => unavailable,
+      'runs:unwatch': () => undefined,
+      'approvals:list': () => ({ ok: true, value: [] }),
+      'approvals:decide': () => unavailable,
+      'capabilities:list': () => ({ ok: true, value: [] }),
+      'models:list': () => unavailable,
+      'policy:get': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

@@ -5,13 +5,27 @@
 export const Invoke = {
   appInfo: 'app:info',
   openLogs: 'app:open-logs',
+  openDataFolder: 'app:open-data-folder',
   engineStatus: 'engine:status',
   engineRestart: 'engine:restart',
+  runsList: 'runs:list',
+  runsGet: 'runs:get',
+  runsCancel: 'runs:cancel',
+  runsResume: 'runs:resume',
+  runsReplay: 'runs:replay',
+  runsWatch: 'runs:watch',
+  runsUnwatch: 'runs:unwatch',
+  approvalsList: 'approvals:list',
+  approvalsDecide: 'approvals:decide',
+  capabilitiesList: 'capabilities:list',
+  modelsList: 'models:list',
+  policyGet: 'policy:get',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
 export const Events = {
   engineStatus: 'engine:status-changed',
+  runStream: 'runs:stream',
 } as const;
 
 export type InvokeChannel = (typeof Invoke)[keyof typeof Invoke];

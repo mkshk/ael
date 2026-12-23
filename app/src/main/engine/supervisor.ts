@@ -12,14 +12,16 @@
 //   to the app log. Tokens are registered as secrets with both logs, so they are masked.
 // - Stop: close stdin, wait, then SIGTERM, then SIGKILL.
 //
-// The tokens stay inside this class. The presence token is not used yet; M2b sends it with
-// approval decisions that the person clicks in the app's own UI (plan section 4.5).
+// The tokens stay in the main process: endpoint() hands them to the engine client
+// (./client.ts), which sends the presence token only with a decision the person made in the
+// app's own window (../presence.ts, docs/decisions/0004).
 import type { SpawnOptions } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import type { EngineState, EngineStatus } from '../../shared/ipc';
 import { redact, type RotatingLog } from '../log';
+import type { EngineEndpoint } from './client';
 import { EngineSetupError, type EngineCommand } from './command';
 
 export interface ChildLike {
@@ -161,6 +163,12 @@ export class EngineSupervisor {
     if (this.lastError !== undefined) status.lastError = this.lastError;
     if (this.retryAt !== undefined) status.retryAt = this.retryAt;
     return status;
+  }
+
+  /** Where and how to reach the engine while it is ready; null otherwise. */
+  endpoint(): EngineEndpoint | null {
+    if (this.state !== 'ready' || !this.url || !this.tokens) return null;
+    return { url: this.url, appToken: this.tokens.app, presenceToken: this.tokens.presence };
   }
 
   onStatus(listener: (status: EngineStatus) => void): () => void {

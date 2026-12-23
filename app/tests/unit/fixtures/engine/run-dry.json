@@ -1,0 +1,726 @@
+{
+ "run": {
+  "run_id": "ab9e577a8f56",
+  "workflow": "summarize_documents",
+  "status": "succeeded",
+  "mode": "run",
+  "parent_run_id": null,
+  "executions": 1,
+  "ir": {
+   "version": "ael-ir/1",
+   "compiler": "ael 0.7.0",
+   "source": {
+    "file": "<serve>",
+    "sha256": "63a32e89f8d9819baa2cfde7a52772a0b74d9ee40022e073a6866ba069cad250"
+   },
+   "workflows": {
+    "summarize_documents": {
+     "name": "summarize_documents",
+     "description": "Read every text document in a folder and write a combined report",
+     "inputs": {
+      "directory": {
+       "type": "Path",
+       "required": true,
+       "default": null
+      },
+      "pattern": {
+       "type": "String",
+       "required": false,
+       "default": {
+        "lit": "*.txt"
+       }
+      },
+      "report": {
+       "type": "Path",
+       "required": false,
+       "default": {
+        "lit": "out/report.md"
+       }
+      }
+     },
+     "config": {},
+     "permissions": {
+      "grants": {
+       "filesystem.read": [
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "directory"
+        },
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "report"
+        }
+       ],
+       "filesystem.write": [
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "report"
+        }
+       ]
+      }
+     },
+     "effect": "write",
+     "requirements": [
+      {
+       "scope": "filesystem.read",
+       "effect": "read"
+      },
+      {
+       "scope": "filesystem.write",
+       "effect": "write"
+      }
+     ],
+     "graph": {
+      "nodes": [
+       {
+        "id": "files",
+        "kind": "step",
+        "call": {
+         "type": "capability",
+         "ref": "filesystem.scan@1.0.0",
+         "name": "filesystem.scan",
+         "version": "1.0.0"
+        },
+        "args": {
+         "path": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "directory"
+         },
+         "pattern": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "pattern"
+         },
+         "recursive": {
+          "lit": false
+         },
+         "limit": {
+          "lit": 1000
+         }
+        },
+        "effect": "read",
+        "idempotent": true,
+        "requirements": [
+         {
+          "scope": "filesystem.read",
+          "effect": "read",
+          "target": "path"
+         }
+        ],
+        "resources": [],
+        "timeout_ms": 30000,
+        "retry": {
+         "attempts": 1,
+         "backoff": "fixed",
+         "delay_ms": 1000,
+         "max_delay_ms": 60000,
+         "on": [
+          "error",
+          "timeout",
+          "verification"
+         ]
+        },
+        "on_failure": "fail",
+        "verify": [
+         {
+          "expect": {
+           "op": ">",
+           "args": [
+            {
+             "call": "len",
+             "args": [
+              {
+               "ref": "files"
+              }
+             ]
+            },
+            {
+             "lit": 0
+            }
+           ]
+          },
+          "message": {
+           "concat": [
+            {
+             "lit": "no documents matched "
+            },
+            {
+             "get": {
+              "ref": "input"
+             },
+             "field": "pattern"
+            }
+           ]
+          },
+          "span": [
+           21,
+           7
+          ]
+         }
+        ],
+        "result_type": {
+         "list": {
+          "record": "File"
+         }
+        },
+        "description": null,
+        "span": [
+         16,
+         3
+        ],
+        "deps": []
+       },
+       {
+        "id": "for#1",
+        "kind": "foreach",
+        "var": "file",
+        "iterable": {
+         "ref": "files"
+        },
+        "limit": 100,
+        "parallel": 1,
+        "body": {
+         "nodes": [
+          {
+           "id": "text",
+           "kind": "step",
+           "call": {
+            "type": "capability",
+            "ref": "document.extract_text@1.0.0",
+            "name": "document.extract_text",
+            "version": "1.0.0"
+           },
+           "args": {
+            "path": {
+             "get": {
+              "ref": "file"
+             },
+             "field": "path"
+            },
+            "max_pages": {
+             "lit": 200
+            }
+           },
+           "effect": "read",
+           "idempotent": true,
+           "requirements": [
+            {
+             "scope": "filesystem.read",
+             "effect": "read",
+             "target": "path"
+            }
+           ],
+           "resources": [],
+           "timeout_ms": 30000,
+           "retry": {
+            "attempts": 3,
+            "backoff": "exponential",
+            "delay_ms": 1000,
+            "max_delay_ms": 60000,
+            "on": [
+             "error",
+             "timeout",
+             "verification"
+            ]
+           },
+           "on_failure": "fail",
+           "verify": [],
+           "result_type": {
+            "record": "Document"
+           },
+           "description": null,
+           "span": [
+            26,
+            5
+           ],
+           "deps": []
+          }
+         ]
+        },
+        "span": [
+         25,
+         3
+        ],
+        "effect": "read",
+        "deps": [
+         {
+          "node": "files",
+          "kind": "data"
+         }
+        ]
+       },
+       {
+        "id": "body",
+        "kind": "let",
+        "expr": {
+         "call": "join",
+         "args": [
+          {
+           "get": {
+            "ref": "text"
+           },
+           "field": "content",
+           "project": true
+          },
+          {
+           "lit": "\n\n---\n\n"
+          }
+         ]
+        },
+        "effect": "read",
+        "type": "String",
+        "span": [
+         34,
+         3
+        ],
+        "deps": [
+         {
+          "node": "for#1",
+          "kind": "data"
+         }
+        ]
+       },
+       {
+        "id": "saved",
+        "kind": "step",
+        "call": {
+         "type": "capability",
+         "ref": "filesystem.write@1.0.0",
+         "name": "filesystem.write",
+         "version": "1.0.0"
+        },
+        "args": {
+         "path": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "report"
+         },
+         "content": {
+          "concat": [
+           {
+            "lit": "# Report ("
+           },
+           {
+            "call": "len",
+            "args": [
+             {
+              "ref": "files"
+             }
+            ]
+           },
+           {
+            "lit": " files)\n\n"
+           },
+           {
+            "ref": "body"
+           }
+          ]
+         },
+         "overwrite": {
+          "lit": false
+         }
+        },
+        "effect": "write",
+        "idempotent": true,
+        "requirements": [
+         {
+          "scope": "filesystem.write",
+          "effect": "write",
+          "target": "path"
+         }
+        ],
+        "resources": [],
+        "timeout_ms": 30000,
+        "retry": {
+         "attempts": 1,
+         "backoff": "fixed",
+         "delay_ms": 1000,
+         "max_delay_ms": 60000,
+         "on": [
+          "error",
+          "timeout",
+          "verification"
+         ]
+        },
+        "on_failure": "fail",
+        "verify": [
+         {
+          "check": {
+           "ref": "filesystem.exists@1.0.0",
+           "name": "filesystem.exists",
+           "version": "1.0.0"
+          },
+          "args": {
+           "path": {
+            "get": {
+             "ref": "input"
+            },
+            "field": "report"
+           }
+          },
+          "expect": {
+           "op": "==",
+           "args": [
+            {
+             "ref": "result"
+            },
+            {
+             "lit": true
+            }
+           ]
+          },
+          "timeout_ms": 5000,
+          "requirements": [
+           {
+            "scope": "filesystem.read",
+            "effect": "read",
+            "target": "path"
+           }
+          ],
+          "span": [
+           41,
+           7
+          ]
+         }
+        ],
+        "result_type": {
+         "record": "WriteResult"
+        },
+        "description": null,
+        "span": [
+         36,
+         3
+        ],
+        "deps": [
+         {
+          "node": "files",
+          "kind": "data"
+         },
+         {
+          "node": "for#1",
+          "kind": "order"
+         },
+         {
+          "node": "body",
+          "kind": "data"
+         }
+        ]
+       }
+      ]
+     },
+     "outputs": {
+      "report": {
+       "type": "Path",
+       "expr": {
+        "get": {
+         "ref": "saved"
+        },
+        "field": "path"
+       }
+      },
+      "count": {
+       "type": "Int",
+       "expr": {
+        "call": "len",
+        "args": [
+         {
+          "ref": "files"
+         }
+        ]
+       }
+      }
+     },
+     "agents": {},
+     "span": [
+      2,
+      1
+     ]
+    }
+   },
+   "agents": {},
+   "schemas": [],
+   "types": {
+    "Document": {
+     "fields": {
+      "path": "Path",
+      "content": "String",
+      "pages": "Int",
+      "format": "String"
+     }
+    },
+    "File": {
+     "fields": {
+      "path": "Path",
+      "name": "String",
+      "extension": "String",
+      "size": "Int",
+      "modified": "String"
+     }
+    },
+    "WriteResult": {
+     "fields": {
+      "path": "Path",
+      "bytes": "Int",
+      "created": "Bool"
+     }
+    }
+   },
+   "capabilities": {
+    "document.extract_text@1.0.0": {
+     "name": "document.extract_text",
+     "version": "1.0.0",
+     "description": "Extract the text of a document.",
+     "input": {
+      "path": {
+       "type": "Path",
+       "required": true
+      },
+      "max_pages": {
+       "type": "Int",
+       "required": false,
+       "default": 200
+      }
+     },
+     "output": "Document",
+     "effect": "read",
+     "idempotent": true,
+     "permissions": [
+      {
+       "scope": "filesystem.read",
+       "target": "path"
+      }
+     ],
+     "timeout": "60000ms",
+     "resources": [],
+     "implementation": "ael.capabilities.impl.document:extract_text"
+    },
+    "filesystem.exists@1.0.0": {
+     "name": "filesystem.exists",
+     "version": "1.0.0",
+     "description": "Whether a file or directory exists.",
+     "input": {
+      "path": {
+       "type": "Path",
+       "required": true
+      }
+     },
+     "output": "Bool",
+     "effect": "read",
+     "idempotent": true,
+     "permissions": [
+      {
+       "scope": "filesystem.read",
+       "target": "path"
+      }
+     ],
+     "timeout": "5000ms",
+     "resources": [],
+     "implementation": "ael.capabilities.impl.filesystem:exists"
+    },
+    "filesystem.scan@1.0.0": {
+     "name": "filesystem.scan",
+     "version": "1.0.0",
+     "description": "List files under a directory that match a glob pattern.",
+     "input": {
+      "path": {
+       "type": "Path",
+       "required": true,
+       "description": "Directory to scan"
+      },
+      "pattern": {
+       "type": "String",
+       "required": false,
+       "default": "*",
+       "description": "Glob matched against file names"
+      },
+      "recursive": {
+       "type": "Bool",
+       "required": false,
+       "default": false
+      },
+      "limit": {
+       "type": "Int",
+       "required": false,
+       "default": 1000,
+       "description": "Stop after this many files"
+      }
+     },
+     "output": "List<File>",
+     "effect": "read",
+     "idempotent": true,
+     "permissions": [
+      {
+       "scope": "filesystem.read",
+       "target": "path"
+      }
+     ],
+     "timeout": "30000ms",
+     "resources": [],
+     "implementation": "ael.capabilities.impl.filesystem:scan"
+    },
+    "filesystem.write@1.0.0": {
+     "name": "filesystem.write",
+     "version": "1.0.0",
+     "description": "Write text to a file. Refuses to replace an existing file unless overwrite is true.",
+     "input": {
+      "path": {
+       "type": "Path",
+       "required": true
+      },
+      "content": {
+       "type": "String",
+       "required": true
+      },
+      "overwrite": {
+       "type": "Bool",
+       "required": false,
+       "default": false
+      }
+     },
+     "output": "WriteResult",
+     "effect": "write",
+     "idempotent": true,
+     "permissions": [
+      {
+       "scope": "filesystem.write",
+       "target": "path"
+      }
+     ],
+     "timeout": "30000ms",
+     "resources": [],
+     "implementation": "ael.capabilities.impl.filesystem:write"
+    }
+   }
+  },
+  "ir_sha256": "8c995d685c4638c86fca084d8544a5c5d52f61758c19880e8fd24fa007114d93",
+  "inputs": {
+   "directory": "data/docs",
+   "pattern": "*"
+  },
+  "outputs": {
+   "count": 1,
+   "report": "sample.txt"
+  },
+  "error": null,
+  "workdir": "/nonexistent",
+  "policy_source": "<permissive>",
+  "created_at": "2026-12-22T21:35:03.366+00:00",
+  "updated_at": "2026-12-22T21:35:03.370+00:00"
+ },
+ "launch": {
+  "mode": "dry_run",
+  "creator": "app",
+  "created": "2026-12-22T21:35:03.365+00:00"
+ },
+ "active": false,
+ "nodes": [
+  {
+   "run_id": "ab9e577a8f56",
+   "path": "files",
+   "kind": "step",
+   "state": "SUCCEEDED",
+   "call": "filesystem.scan@1.0.0",
+   "effect": "read",
+   "idempotent": true,
+   "attempts": 1,
+   "args_hash": "d7eb1c2faae23d6e62fea5556a29f94a81f43a18142a6cae00a7f7402ef9698d",
+   "started_ms": 0.7,
+   "finished_ms": 1.3,
+   "error": null,
+   "result": [
+    {
+     "extension": "sample",
+     "modified": "sample",
+     "name": "sample",
+     "path": "sample.txt",
+     "size": 0
+    }
+   ],
+   "execution": 1
+  },
+  {
+   "run_id": "ab9e577a8f56",
+   "path": "for#1",
+   "kind": "foreach",
+   "state": "SUCCEEDED",
+   "call": null,
+   "effect": null,
+   "idempotent": null,
+   "attempts": 0,
+   "args_hash": null,
+   "started_ms": 1.7,
+   "finished_ms": 2.5,
+   "error": null,
+   "result": null,
+   "execution": 1
+  },
+  {
+   "run_id": "ab9e577a8f56",
+   "path": "for#1[0]/text",
+   "kind": "step",
+   "state": "SUCCEEDED",
+   "call": "document.extract_text@1.0.0",
+   "effect": "read",
+   "idempotent": true,
+   "attempts": 1,
+   "args_hash": "233701378825367f5ba78d51fbc655851955a3f73bfd1222ccb060722ed6d87b",
+   "started_ms": 1.9,
+   "finished_ms": 2.4,
+   "error": null,
+   "result": {
+    "content": "sample",
+    "format": "sample",
+    "pages": 0,
+    "path": "sample.txt"
+   },
+   "execution": 1
+  },
+  {
+   "run_id": "ab9e577a8f56",
+   "path": "body",
+   "kind": "let",
+   "state": "SUCCEEDED",
+   "call": null,
+   "effect": null,
+   "idempotent": null,
+   "attempts": 0,
+   "args_hash": null,
+   "started_ms": 2.7,
+   "finished_ms": 2.9,
+   "error": null,
+   "result": null,
+   "execution": 1
+  },
+  {
+   "run_id": "ab9e577a8f56",
+   "path": "saved",
+   "kind": "step",
+   "state": "SUCCEEDED",
+   "call": "filesystem.write@1.0.0",
+   "effect": "write",
+   "idempotent": true,
+   "attempts": 1,
+   "args_hash": "91abcdf75f871e7c4473c373629f5c6a8cf2b2967db723f90f8af402b05f03ba",
+   "started_ms": 3.0,
+   "finished_ms": 3.7,
+   "error": null,
+   "result": {
+    "bytes": 0,
+    "created": true,
+    "path": "sample.txt"
+   },
+   "execution": 1
+  }
+ ],
+ "approvals": []
+}

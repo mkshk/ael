@@ -34,9 +34,11 @@ token in your shell is not handed to every server.
 ## 2. Sync
 
 ```bash
-ael mcp sync            # every configured server, or: ael mcp sync notes
+ael mcp sync
 ael mcp list
 ```
+
+`ael mcp sync` syncs every configured server; `ael mcp sync notes` syncs only `notes`.
 
 `sync` starts the server, asks for its tools (all pages of `tools/list`) and
 writes `.ael/mcp/<server>.json` next to the policy. That is a normal

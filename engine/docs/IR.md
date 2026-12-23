@@ -10,9 +10,11 @@ manifests gives byte-identical output.
 
 ```bash
 ael compile examples/summarize_documents.ael -o summarize.json
-ael plan summarize.json            # or the .ael file directly
+ael plan summarize.json
 ael visualize summarize.json > summarize.mmd
 ```
+
+`ael plan` and `ael visualize` also take the `.ael` file directly.
 
 ## Document
 

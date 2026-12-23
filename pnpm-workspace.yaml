@@ -11,3 +11,9 @@ saveExact: true
 # $ELECTRON_CACHE, checked against the checksums.json in the locked package.
 allowBuilds:
   electron-winstaller: false
+
+# Some packages ship "skills" (instructions for AI coding agents) that pnpm can install for
+# agent tools. Third-party packages do not get to instruct the agents working on this repo.
+permissions:
+  '@tanstack/react-router':
+    skills: false

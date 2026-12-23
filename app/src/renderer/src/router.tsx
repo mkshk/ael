@@ -1,0 +1,86 @@
+// Routes, with hash history (the app is served from app://ael/index.html, so the path stays
+// fixed and only the hash changes; in-page navigation never reaches the main process's
+// navigation guard).
+import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
+import { z } from 'zod';
+import { runStatuses } from '../../shared/views';
+import { CommandPalette } from './components/command-palette';
+import { EngineBanner } from './components/engine-banner';
+import { Rail } from './components/rail';
+import { TooltipProvider } from './components/ui/tooltip';
+import { ApprovalsScreen } from './screens/approvals';
+import { HomeScreen } from './screens/home';
+import { RunDetailScreen } from './screens/run-detail';
+import { RunsScreen } from './screens/runs';
+import { SettingsScreen } from './screens/settings';
+import { ToolsScreen } from './screens/tools';
+
+function Shell(): React.JSX.Element {
+  return (
+    <TooltipProvider delayDuration={500}>
+      <div className="flex h-full">
+        <Rail />
+        <main id="main" className="flex min-w-0 flex-1 flex-col">
+          <EngineBanner />
+          <div className="min-h-0 flex-1">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      <CommandPalette />
+    </TooltipProvider>
+  );
+}
+
+const rootRoute = createRootRoute({ component: Shell });
+
+const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomeScreen });
+
+const runsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/runs',
+  validateSearch: z.object({
+    status: z.enum(runStatuses).optional().catch(undefined),
+    q: z.string().max(200).optional().catch(undefined),
+  }),
+  component: RunsScreen,
+});
+
+const runRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/runs/$runId',
+  validateSearch: z.object({ node: z.string().max(512).optional().catch(undefined) }),
+  component: RunDetailScreen,
+});
+
+const approvalsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/approvals',
+  validateSearch: z.object({
+    run: z.string().max(64).optional().catch(undefined),
+    node: z.string().max(512).optional().catch(undefined),
+  }),
+  component: ApprovalsScreen,
+});
+
+const toolsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tools',
+  validateSearch: z.object({
+    category: z.string().max(64).optional().catch(undefined),
+    q: z.string().max(200).optional().catch(undefined),
+  }),
+  component: ToolsScreen,
+});
+
+const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
+
+const routeTree = rootRoute.addChildren([homeRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute]);
+
+export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router;
+  }
+}
