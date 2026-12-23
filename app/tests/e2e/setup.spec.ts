@@ -33,6 +33,9 @@ test('setup with my own Ollama: plan, install, apply, run again, then reset', as
     await expect(items.locator('[data-item="ollama"]')).toHaveCount(0);
     await expect(items.locator('[data-item="postgres"]')).toHaveCount(0);
     await expect(page.getByTestId('setup-total')).toContainText('To download');
+    // The Minimal card's size is for this model server: the same download as the total.
+    const download = /To download: (.+?)\. Disk/.exec(await page.getByTestId('setup-total').innerText())?.[1];
+    await expect(page.getByText(`${download} to download`, { exact: true })).toBeVisible();
     await screenshots(app, page, 'setup-plan');
 
     // The install, held half-way through the first model's download.

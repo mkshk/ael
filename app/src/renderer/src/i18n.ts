@@ -396,6 +396,8 @@ const en = {
   'setup.plan.recommended.help': 'The best models this computer runs well, one per role, and PostgreSQL.',
   'setup.plan.minimal.help': 'One small model for chat and vision, plus embeddings. The smallest download.',
   'setup.plan.custom.help': 'Pick a model for each role from the catalog.',
+  'setup.plan.card.download': '{size} to download',
+  'setup.plan.card.installed': 'Already installed',
   'setup.plan.items': 'What gets installed',
   'setup.plan.present': 'Already installed',
   'setup.plan.download': 'Download',

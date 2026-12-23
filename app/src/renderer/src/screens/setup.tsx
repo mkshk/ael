@@ -324,6 +324,9 @@ function PlanStage({ onBack, onInstalling }: { onBack(): void; onInstalling(): v
     return { choice, ollama: mode, roles, postgres };
   }, [proposal.data, choice, mode, roles, postgres]);
   const plan = usePlan(request);
+  // The cards' sizes follow the model server chosen below (AEL's own Ollama adds its download).
+  const recommendedPlan = usePlan(proposal.data ? { choice: 'recommended', ollama: mode } : null);
+  const minimalPlan = usePlan(proposal.data ? { choice: 'minimal', ollama: mode } : null);
 
   if (!ready && !proposal.data) return <LoadingRows label={t('setup.scan.needsEngine')} />;
   if (proposal.error) return <ErrorState error={proposal.error} onRetry={() => void proposal.refetch()} />;
@@ -338,6 +341,9 @@ function PlanStage({ onBack, onInstalling }: { onBack(): void; onInstalling(): v
   const data = proposal.data;
   const current = plan.data ?? (choice === 'minimal' ? data.minimal : data.recommended);
   const summary = (p: Plan): string => t('setup.plan.total', { download: bytes(p.downloadBytes), disk: bytes(p.diskBytes) });
+  const cardSize = (p: Plan | undefined): string | undefined =>
+    p === undefined ? undefined : p.downloadBytes === 0 ? t('setup.plan.card.installed') : t('setup.plan.card.download', { size: bytes(p.downloadBytes) });
+  const cardPlan = (fetched: Plan | undefined, managed: Plan): Plan | undefined => fetched ?? (mode === 'managed' ? managed : undefined);
   const lowDisk = data.freeBytes !== null && current.diskBytes > data.freeBytes;
   const cannotInstall = !data.target && mode === 'managed';
   const modelNames = data.existingOllama?.models.length ? data.existingOllama.models.join(', ') : t('setup.plan.ollama.noModels');
@@ -349,8 +355,8 @@ function PlanStage({ onBack, onInstalling }: { onBack(): void; onInstalling(): v
         <CardHeader id="setup-plan" title={t('setup.plan.heading')} />
         <fieldset className="grid gap-3 px-4 py-3 md:grid-cols-3">
           <legend className="sr-only">{t('setup.plan.choice')}</legend>
-          <ChoiceCard value="recommended" current={choice} onChange={setChoice} title={t('setup.plan.recommended')} help={t('setup.plan.recommended.help')} summary={bytes(data.recommended.downloadBytes)} />
-          <ChoiceCard value="minimal" current={choice} onChange={setChoice} title={t('setup.plan.minimal')} help={t('setup.plan.minimal.help')} summary={bytes(data.minimal.downloadBytes)} />
+          <ChoiceCard value="recommended" current={choice} onChange={setChoice} title={t('setup.plan.recommended')} help={t('setup.plan.recommended.help')} summary={cardSize(cardPlan(recommendedPlan.data, data.recommended))} />
+          <ChoiceCard value="minimal" current={choice} onChange={setChoice} title={t('setup.plan.minimal')} help={t('setup.plan.minimal.help')} summary={cardSize(cardPlan(minimalPlan.data, data.minimal))} />
           <ChoiceCard value="custom" current={choice} onChange={setChoice} title={t('setup.plan.custom')} help={t('setup.plan.custom.help')} />
         </fieldset>
         {choice === 'custom' && <CustomRoles proposal={data} roles={roles} setRoles={setRoles} postgres={postgres} setPostgres={setPostgres} />}
