@@ -79,7 +79,17 @@ async function shoot(win, name) {
   const height = await win.webContents.executeJavaScript('document.documentElement.scrollHeight');
   win.setContentSize(1100, Math.min(Math.max(height, 600), 2400));
   await new Promise((resolve) => setTimeout(resolve, 200));
-  const image = await win.webContents.capturePage();
+  // Under xvfb the compositor sometimes fails a capture (UnknownVizError); try again.
+  let image;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      image = await win.webContents.capturePage();
+      break;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
   fs.mkdirSync(shots, { recursive: true });
   fs.writeFileSync(path.join(shots, `${name}.png`), image.toPNG());
 }
@@ -146,6 +156,9 @@ async function main() {
     app.exit(0);
   }
 }
+
+// Software rendering: steadier screenshots on CI's virtual display.
+app.disableHardwareAcceleration();
 
 // Each check closes its window; closing the last one must not quit before the next opens.
 app.on('window-all-closed', () => {});
