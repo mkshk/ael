@@ -120,17 +120,21 @@ def stand_in_pg_config(real: Path, real_tree: Path, tree: Path, work: Path) -> P
 def build_unix(target: str, tree: Path, source: Path, stage: Path, work: Path, cache: Path, catalog: dict) -> tuple[Path, Path]:
     config = tree / "bin" / "pg_config"
     make = ["make", "-C", str(source), "OPTFLAGS=", "with_llvm=no"]
-    if target == "mac-arm64":
-        if platform.machine() == "arm64":
-            fail("build mac-arm64 natively with --target mac-arm64 on an Intel Mac only (cross build); on Apple Silicon use mac-x64's steps")
-        x64 = catalog["postgres"]["targets"]["mac-x64"]
-        x64_tree = unpack(fetch(x64, cache), work / "pg-x64", x64["root"])
-        config = stand_in_pg_config(x64_tree / "bin" / "pg_config", x64_tree, tree, work)
+    if target.startswith("mac"):
         sdk = subprocess.run(["xcrun", "--show-sdk-path"], check=True, capture_output=True, text=True).stdout.strip()
-        make += [f"PG_SYSROOT={sdk}", "PG_CFLAGS=-arch arm64", "PG_LDFLAGS=-arch arm64", "CC=clang -arch arm64"]
-    elif target.startswith("mac"):
-        sdk = subprocess.run(["xcrun", "--show-sdk-path"], check=True, capture_output=True, text=True).stdout.strip()
-        make += [f"PG_SYSROOT={sdk}", "CC=clang"]
+        make.append(f"PG_SYSROOT={sdk}")
+        native = {"mac-arm64": "arm64", "mac-x64": "x86_64"}[target]
+        if platform.machine() == native:
+            make.append("CC=clang")
+        elif target == "mac-arm64":
+            # Cross build on an Intel Mac (CI has no Apple Silicon runners): the arm64 pg_config
+            # cannot run here, so a stand-in built from the x64 one answers for the arm64 tree.
+            x64 = catalog["postgres"]["targets"]["mac-x64"]
+            x64_tree = unpack(fetch(x64, cache), work / "pg-x64", x64["root"])
+            config = stand_in_pg_config(x64_tree / "bin" / "pg_config", x64_tree, tree, work)
+            make += ["PG_CFLAGS=-arch arm64", "PG_LDFLAGS=-arch arm64", "CC=clang -arch arm64"]
+        else:
+            fail("build mac-x64 on an Intel Mac")
     else:
         make += ["CC=cc"]
     make.append(f"PG_CONFIG={config}")

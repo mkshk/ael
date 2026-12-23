@@ -10,6 +10,7 @@ import { startFakeOllama } from './fixtures/fake-ollama';
 import { engineState, launch, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
 
 test('setup with my own Ollama: plan, install, apply, run again, then reset', async () => {
+  test.setTimeout(180_000); // on Windows, Reset's last folder goes some seconds after AEL exits
   const ollama = await startFakeOllama({ holdPulls: true });
   try {
     const { app, page, dataDir } = await launch({ OLLAMA_HOST: ollama.host }, undefined, { firstRun: true });
@@ -102,7 +103,9 @@ test('setup with my own Ollama: plan, install, apply, run again, then reset', as
     await dialog.getByRole('button', { name: 'Delete everything and close' }).click();
     await expect(page.getByTestId('reset-done')).toBeVisible();
     await exited;
-    await expect.poll(() => fs.existsSync(dataDir), { timeout: 20_000 }).toBe(false);
+    // What is left, if anything: the folder and up to 20 paths in it.
+    const left = (): string[] => (fs.existsSync(dataDir) ? [dataDir, ...fs.readdirSync(dataDir, { recursive: true }).map(String).slice(0, 20)] : []);
+    await expect.poll(left, { timeout: 70_000 }).toEqual([]);
   } finally {
     await ollama.close();
   }

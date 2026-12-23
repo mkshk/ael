@@ -448,6 +448,7 @@ export class SetupManager {
       throw error;
     }
     fs.rmSync(archive, { force: true });
+    report({ detail: 'Downloaded, checked and unpacked' });
   }
 
   private ollamaInstallStep(): StepDef {
@@ -519,9 +520,18 @@ export class SetupManager {
     };
   }
 
+  /** Where the catalog's PostgreSQL goes: what setup installs. */
   private postgresRoot(): string {
     const spec = this.postgresSpec();
     return this.p.postgresRoot(this.runtimes.postgres.version, spec.root);
+  }
+
+  /**
+   * The PostgreSQL that is installed, as setup.json records it. It can be older than the
+   * catalog's after an app update, until setup runs again.
+   */
+  private installedPostgresRoot(state: SetupFile): string {
+    return state.postgres.version && state.postgres.root ? this.p.postgresRoot(state.postgres.version, state.postgres.root) : this.postgresRoot();
   }
 
   private postgresInstallStep(): StepDef {
@@ -543,6 +553,7 @@ export class SetupManager {
         if (!pgvector) throw new SetupError('no_pgvector', 'This build of AEL has no pgvector.');
         report({ detail: 'Adding pgvector' });
         await this.deps.postgres.addPgvector(root, pgvector);
+        report({ detail: `Downloaded, checked and unpacked, with pgvector ${this.runtimes.pgvector.version}` });
         this.deps.state.update((s) => void Object.assign(s.postgres, { version, root: spec.root }));
         return 'done';
       },
@@ -655,6 +666,7 @@ export class SetupManager {
             if (model) model.warmed = true;
           });
         }
+        report({ detail: cold.length === 1 ? 'Loaded the model once' : `Loaded each of the ${cold.length} models once` });
         return 'done';
       },
     };
@@ -675,6 +687,7 @@ export class SetupManager {
           await this.deps.restartEngine().catch(() => undefined);
           throw new SetupError('store_failed', `The engine could not use PostgreSQL, so it stays on SQLite: ${error instanceof Error ? error.message : String(error)}`);
         }
+        report({ detail: 'The engine keeps runs in PostgreSQL now' });
         return 'done';
       },
     };
@@ -721,7 +734,7 @@ export class SetupManager {
     }
     if (state.postgres.initialized && state.postgres.version && state.postgres.root && this.target) {
       try {
-        await this.deps.postgres.start(this.postgresRoot(), this.p.cluster, await this.deps.freePort(), path.join(this.deps.paths.logsDir, 'postgres.log'));
+        await this.deps.postgres.start(this.installedPostgresRoot(state), this.p.cluster, await this.deps.freePort(), path.join(this.deps.paths.logsDir, 'postgres.log'));
       } catch (error) {
         this.deps.log.error('postgres', `could not start: ${String(error)}`);
       }
@@ -737,7 +750,7 @@ export class SetupManager {
     const started = this.deps.postgres.state !== 'stopped' && this.deps.postgres.state !== 'absent';
     await Promise.all([
       this.deps.ollama.stop(),
-      started && state.postgres.root && this.target ? this.deps.postgres.stop(this.postgresRoot(), this.p.cluster) : Promise.resolve(),
+      started && state.postgres.root && this.target ? this.deps.postgres.stop(this.installedPostgresRoot(state), this.p.cluster) : Promise.resolve(),
     ]);
   }
 
@@ -769,7 +782,7 @@ export class SetupManager {
     try {
       const password = this.deps.secrets.get(profileSecret(PROFILE));
       if (!password) return null;
-      const file = await this.deps.postgres.backup(this.postgresRoot(), port, PROFILE, password, this.p.backups(PROFILE), this.now());
+      const file = await this.deps.postgres.backup(this.installedPostgresRoot(state), port, PROFILE, password, this.p.backups(PROFILE), this.now());
       this.deps.state.update((s) => void (s.postgres.lastBackupAt = this.now().toISOString()));
       return file;
     } finally {

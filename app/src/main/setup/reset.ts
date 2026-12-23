@@ -89,10 +89,12 @@ export function cleanupAfterExit(
 ): void {
   const options: SpawnOptions = { detached: true, stdio: 'ignore', windowsHide: true };
   if (platform === 'win32') {
+    // Chromium's helper processes (GPU, crashpad) can keep files in the profile open for a few
+    // seconds after the app exits, and Windows refuses to delete open files: retry for a minute.
     const quote = (p: string): string => `'${p.replace(/'/g, "''")}'`;
     const script = [
       `try { Wait-Process -Id ${pid} -Timeout 120 -ErrorAction SilentlyContinue } catch {}`,
-      `for ($i = 0; $i -lt 20; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { Remove-Item -LiteralPath ${quote(t.electronDir)} -Recurse -Force -ErrorAction Stop }; break } catch { Start-Sleep -Milliseconds 500 } }`,
+      `for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { Remove-Item -LiteralPath ${quote(t.electronDir)} -Recurse -Force -ErrorAction Stop }; break } catch { Start-Sleep -Milliseconds 500 } }`,
       `foreach ($d in @(${quote(t.settingsDir)}, ${quote(t.dataDir)})) { if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d -Force } }`,
     ].join('; ');
     run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], options).unref();

@@ -142,6 +142,7 @@ class FakePostgres {
   initialized = false;
   calls: string[] = [];
   databases: { profile: string; password: string }[] = [];
+  roots: string[] = [];
   async hasPgvector(): Promise<boolean> {
     return this.pgvector;
   }
@@ -157,8 +158,9 @@ class FakePostgres {
     fs.mkdirSync(cluster, { recursive: true });
     this.initialized = true;
   }
-  async start(_root: string, _cluster: string, port: number): Promise<number> {
+  async start(root: string, _cluster: string, port: number): Promise<number> {
     this.calls.push(`start ${port}`);
+    this.roots.push(root);
     this.state = 'running';
     this.port = port;
     return port;
@@ -368,6 +370,13 @@ describe('SetupManager: installs', () => {
     expect(r.ollama.launches[0]).toMatchObject({ port: 52000, binary: path.join(r.paths.dataDir, 'bin', 'ollama', '0.40.25', 'bin', 'ollama') });
     expect(r.ollama.warmed).toEqual(['qwen3.5:4b-q4_K_M chat', 'qwen2.5-coder:1.5b-instruct-q4_K_M chat', 'qwen3-embedding:0.6b-q8_0 embed']);
     expect(r.restarts).toBe(1);
+    const details = Object.fromEntries(first.steps.map((s) => [s.id, s.detail]));
+    expect(details).toMatchObject({
+      'ollama-install': 'Downloaded, checked and unpacked',
+      'postgres-install': 'Downloaded, checked and unpacked, with pgvector 1.0.0',
+      warm: 'Loaded each of the 3 models once',
+      store: 'The engine keeps runs in PostgreSQL now',
+    });
 
     const state = r.state.read();
     expect(state).toMatchObject({ status: 'incomplete', tier: 'T0', choice: 'recommended', store: 'postgres' });
@@ -511,6 +520,16 @@ describe('SetupManager: policy, services, backups, reset', () => {
     expect(r.ollama.launches.at(-1)).toMatchObject({ port: 52000 });
     expect(r.postgres.calls).toEqual([expect.stringMatching(/^start \d+$/)]);
     expect(r.manager.engineLaunch().store).toContain(`@127.0.0.1:${r.postgres.port}/`);
+    await r.manager.stopServices();
+  });
+
+  it('starts the PostgreSQL that is installed, even when the catalog has a newer one', async () => {
+    const r = rig();
+    await install(r, { choice: 'recommended', ollama: 'managed' });
+    await r.manager.stopServices();
+    r.state.update((s) => void (s.postgres.version = '17.11.0'));
+    await r.manager.startServices();
+    expect(r.postgres.roots.at(-1)).toBe(path.join(r.paths.dataDir, 'bin', 'postgres', '17.11.0', 'postgresql-17.12.0-x86_64-unknown-linux-gnu'));
     await r.manager.stopServices();
   });
 
