@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { AelApi } from '../shared/api';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
+import type { Progress } from '../shared/setup';
 import type { RunStreamMessage } from '../shared/views';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -63,6 +64,20 @@ const api: AelApi = {
   },
   policy: {
     get: () => ipcRenderer.invoke(Invoke.policyGet),
+  },
+  setup: {
+    view: () => ipcRenderer.invoke(Invoke.setupView),
+    proposal: () => ipcRenderer.invoke(Invoke.setupProposal),
+    plan: (request) => ipcRenderer.invoke(Invoke.setupPlan, request),
+    chooseModelsDir: () => ipcRenderer.invoke(Invoke.setupChooseModelsDir),
+    install: (request) => ipcRenderer.invoke(Invoke.setupInstall, request),
+    pause: () => ipcRenderer.invoke(Invoke.setupPause),
+    resume: () => ipcRenderer.invoke(Invoke.setupResume),
+    cancel: () => ipcRenderer.invoke(Invoke.setupCancel),
+    skip: () => ipcRenderer.invoke(Invoke.setupSkip),
+    applyPolicy: () => ipcRenderer.invoke(Invoke.setupApplyPolicy),
+    reset: () => ipcRenderer.invoke(Invoke.setupReset),
+    onProgress: (listener) => subscribe<Progress>(Events.setupProgress, listener),
   },
 };
 

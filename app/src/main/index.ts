@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell, webContents, type Session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, type Session } from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
 import { engineHandlers, RunWatches } from './engine/api';
@@ -21,6 +21,20 @@ import { resolvePaths } from './paths';
 import { PresenceGate } from './presence';
 import { APP_ENTRY_URL, APP_ORIGIN, APP_SCHEME, createAppProtocolHandler } from './protocol';
 import { contentSecurityPolicy, hardenSession, hardenWebContents } from './security';
+import type { EngineStatus } from '../shared/ipc';
+import type { Progress } from '../shared/setup';
+import { extract } from './setup/archive';
+import { runtimeCatalog, targetOf } from './setup/catalog';
+import { download, freeBytes, type FetchLike as DownloadFetch } from './setup/download';
+import { setupHandlers } from './setup/handlers';
+import { SetupManager } from './setup/manager';
+import { freePort, OllamaService, type JsonFetch } from './setup/ollama';
+import { resolvePgvectorDir } from './setup/pgvector';
+import { PostgresService } from './setup/postgres';
+import { cleanupAfterExit } from './setup/reset';
+import { commandRunner } from './setup/run';
+import { safeStorageCipher, SecretStore } from './setup/secrets';
+import { SetupStateStore } from './setup/state';
 
 // Must run before the app is ready.
 protocol.registerSchemesAsPrivileged([
@@ -72,6 +86,20 @@ function dialogsFor(sender: SenderLike): Dialogs {
     },
   };
 }
+
+/** The models folder dialog for setup, over the window that asked. */
+async function chooseModelsFolder(sender: SenderLike, start: string): Promise<string | null> {
+  const contents = webContents.fromId(sender.id);
+  const win = contents ? BrowserWindow.fromWebContents(contents) : null;
+  const options: Electron.OpenDialogOptions = {
+    title: 'Folder for AI models',
+    buttonLabel: 'Keep models here',
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath: start,
+  };
+  const answer = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  return answer.canceled ? null : (answer.filePaths[0] ?? null);
+}
 // Electron's profile and the single-instance lock follow userData, so set it first.
 app.setPath('userData', paths.electronDir);
 
@@ -116,6 +144,9 @@ async function main(): Promise<void> {
   );
   log.info('app', `data folder: ${paths.dataDir}`);
 
+  const ollamaLog = new RotatingLog(path.join(paths.logsDir, 'ollama.log'));
+  // Set below; the supervisor asks it for the run store at every engine start.
+  let manager: SetupManager | null = null;
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
       resolveEngineCommand({
@@ -130,6 +161,7 @@ async function main(): Promise<void> {
     dataDir: paths.dataDir,
     log,
     engineLog,
+    launchExtra: () => manager?.engineLaunch() ?? {},
   });
 
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
@@ -146,6 +178,94 @@ async function main(): Promise<void> {
   };
   const engine = engineHandlers(client, presence, watches, log, workdirOf);
   const editor = editorHandlers(documents, dialogsFor);
+
+  // First-run setup (docs/desktop-app.md, "Setup"): the managed Ollama and PostgreSQL.
+  const target = targetOf(process.platform, process.arch);
+  const ollama = new OllamaService({
+    spawn: (command, args, options) => spawn(command, args, options),
+    fetch: ((url, init) => fetch(url, init)) as JsonFetch,
+    log,
+    serverLog: ollamaLog,
+    platform: process.platform,
+    env: process.env,
+  });
+  const postgres = new PostgresService({ run: commandRunner(), log, platform: process.platform, env: process.env });
+  const broadcast = (channel: string, payload: unknown): void => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(channel, payload);
+    }
+  };
+  /** Restarts the engine and waits until it is ready, or fails if it does not come up. */
+  const restartEngine = (): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      let off = (): void => {};
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error('the engine did not start within 2 minutes'));
+      }, 120_000);
+      off = supervisor.onStatus((status: EngineStatus) => {
+        if (status.state === 'ready') {
+          off();
+          clearTimeout(timer);
+          resolve();
+        } else if (status.state === 'restarting' || status.state === 'failed') {
+          off();
+          clearTimeout(timer);
+          reject(new Error(status.lastError ?? 'the engine did not start'));
+        }
+      });
+      void supervisor.restart();
+    });
+  manager = new SetupManager({
+    paths,
+    platform: process.platform,
+    arch: process.arch,
+    client,
+    state: new SetupStateStore(path.join(paths.settingsDir, 'setup.json')),
+    secrets: new SecretStore(path.join(paths.settingsDir, 'secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    ollama,
+    postgres,
+    download: (request) =>
+      download(request, (url: string, init: Parameters<DownloadFetch>[1]) => fetch(url, init) as unknown as ReturnType<DownloadFetch>),
+    extract: (archive, format, dest, signal) => extract(archive, format, dest, { signal }),
+    freeBytes,
+    freePort,
+    pgvectorDir: () =>
+      resolvePgvectorDir({
+        packaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+        env: process.env,
+        target,
+        pgvectorVersion: runtimeCatalog.pgvector.version,
+        postgresMajor: runtimeCatalog.postgres.major,
+      }),
+    restartEngine,
+    log,
+    emit: (progress: Progress) => broadcast(Events.setupProgress, progress),
+  });
+  const setup = manager;
+
+  // After Reset nothing may write into the data folder again, so IPC closes and so do the logs.
+  let closing = false;
+  const reset = async () => {
+    closing = true;
+    try {
+      watches.stopAll();
+      await supervisor.stop();
+      const result = await setup.reset();
+      for (const l of [log, engineLog, ollamaLog]) l.mute();
+      cleanupAfterExit(paths, process.pid, process.platform);
+      setTimeout(() => app.quit(), 1_500);
+      return result;
+    } catch (error) {
+      closing = false;
+      log.error('setup', `reset failed: ${error instanceof Error ? error.message : String(error)}`);
+      supervisor.start();
+      throw error;
+    }
+  };
+  const setupIpc = setupHandlers({ manager: setup, presence, log, chooseFolder: chooseModelsFolder, reset });
 
   let mainWindow: BrowserWindow | null = null;
 
@@ -235,15 +355,23 @@ async function main(): Promise<void> {
       [Invoke.editorClose]: editor.editorClose,
       [Invoke.editorChooseWorkdir]: editor.editorChooseWorkdir,
       [Invoke.editorClearWorkdir]: editor.editorClearWorkdir,
+      [Invoke.setupView]: setupIpc.setupView,
+      [Invoke.setupProposal]: setupIpc.setupProposal,
+      [Invoke.setupPlan]: setupIpc.setupPlan,
+      [Invoke.setupChooseModelsDir]: setupIpc.setupChooseModelsDir,
+      [Invoke.setupInstall]: setupIpc.setupInstall,
+      [Invoke.setupPause]: setupIpc.setupPause,
+      [Invoke.setupResume]: setupIpc.setupResume,
+      [Invoke.setupCancel]: setupIpc.setupCancel,
+      [Invoke.setupSkip]: setupIpc.setupSkip,
+      [Invoke.setupApplyPolicy]: setupIpc.setupApplyPolicy,
+      [Invoke.setupReset]: setupIpc.setupReset,
     },
     trustedSender(appOrigins),
     log,
+    () => !closing,
   );
-  supervisor.onStatus((status) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(Events.engineStatus, status);
-    }
-  });
+  supervisor.onStatus((status) => broadcast(Events.engineStatus, status));
 
   const createWindow = (): BrowserWindow => {
     const win = new BrowserWindow({
@@ -284,7 +412,11 @@ async function main(): Promise<void> {
   };
 
   mainWindow = createWindow();
-  supervisor.start();
+  // PostgreSQL first: the engine's run store may be in it. Ollama starts alongside.
+  void setup
+    .startServices()
+    .catch((error: unknown) => log.error('setup', `could not start the services: ${String(error)}`))
+    .finally(() => supervisor.start());
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
@@ -301,12 +433,16 @@ async function main(): Promise<void> {
     event.preventDefault();
     if (quitting) return;
     quitting = true;
-    log.info('app', 'quitting; stopping the engine');
+    log.info('app', 'quitting; stopping the engine, then Ollama and PostgreSQL');
     watches.stopAll();
-    void supervisor.stop().finally(() => {
-      engineStopped = true;
-      log.info('app', 'quit');
-      app.quit();
-    });
+    void supervisor
+      .stop()
+      .then(() => setup.stopServices())
+      .catch((error: unknown) => log.warn('app', `while stopping: ${String(error)}`))
+      .finally(() => {
+        engineStopped = true;
+        log.info('app', 'quit');
+        app.quit();
+      });
   });
 }

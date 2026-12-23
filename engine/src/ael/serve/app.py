@@ -450,6 +450,16 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                     entry["available"] = r.model in found or (":" not in r.model and f"{r.model}:latest" in found)
         return JSONResponse({"roles": roles, "allow_remote": policy.models.allow_remote})
 
+    async def doctor(request: Request):
+        require(request, app_only=True)
+        from ..doctor import probe
+
+        urls = tuple(request.query_params.getlist("ollama"))
+        if len(urls) > 4 or any(len(u) > 200 for u in urls):
+            raise ServeError(400, "bad_request", "at most 4 ollama URLs of up to 200 characters")
+        data_dir = str(profile.root.parent.parent)
+        return JSONResponse(await asyncio.to_thread(probe, data_dir, urls))
+
     async def on_serve_error(request: Request, exc: ServeError):
         payload = {"error": {"status": exc.status, "code": exc.code, "message": exc.message}, **exc.extra}
         return JSONResponse(payload, status_code=exc.status)
@@ -492,6 +502,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/policy", get_policy, methods=["GET"]),
         Route("/v1/policy", put_policy, methods=["PUT"]),
         Route("/v1/models", models),
+        Route("/v1/doctor", doctor),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})

@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { duration, timeAgo, valueText } from '../../src/renderer/src/lib/format';
+import { bytes, duration, memory, rate, timeAgo, valueText } from '../../src/renderer/src/lib/format';
 
 describe('format', () => {
+  it('prints download and disk sizes in decimal units, memory in binary units', () => {
+    expect(bytes(0)).toBe('0 B');
+    expect(bytes(980_000_000)).toBe('980 MB');
+    expect(bytes(1_756_992_961)).toBe('1.8 GB');
+    expect(bytes(17_000_000_000)).toBe('17 GB');
+    expect(bytes(2_500)).toBe('2.5 kB');
+    expect(bytes(1.2e12)).toBe('1.2 TB');
+    expect(bytes(null)).toBe('–');
+    expect(bytes(-1)).toBe('–');
+    expect(memory(8_589_934_592)).toBe('8.0 GB');
+    expect(memory(17_179_869_184)).toBe('16 GB');
+    expect(memory(512 * 1024 ** 2)).toBe('512 MB');
+    expect(memory(undefined)).toBe('–');
+    expect(rate(12_400_000)).toBe('12 MB/s');
+    expect(rate(undefined)).toBe('');
+  });
+
   it('prints durations at a useful precision', () => {
     expect(duration(0.4)).toBe('0.4 ms');
     expect(duration(12.4)).toBe('12 ms');

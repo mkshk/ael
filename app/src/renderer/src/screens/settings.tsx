@@ -1,7 +1,8 @@
 // Settings (plan section 7.1): appearance, the engine, models and roles, the policy (read
 // only: the policy file is the only place permissions come from), data location, and about
 // with credits and the third-party licences.
-import { CircleCheck, CircleHelp, CircleX, FolderOpen, RefreshCw, ScrollText, X } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { CircleCheck, CircleHelp, CircleX, FolderOpen, RefreshCw, ScrollText, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Page } from '../components/page';
 import { QueryView } from '../components/states';
@@ -10,9 +11,12 @@ import { Card, CardHeader } from '../components/ui/card';
 import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
 import { t } from '../i18n';
-import { useAppInfo, useModels, usePolicy } from '../lib/api';
+import { ApiError, useAppInfo, useModels, usePolicy } from '../lib/api';
 import { densities, themes, useAppearance } from '../lib/appearance';
 import { useEngineStore } from '../lib/engine';
+import { bytes } from '../lib/format';
+import { useReset, useSetupView } from '../lib/setup';
+import type { ResetResult, ServiceState } from '../../../shared/setup';
 
 function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -150,6 +154,153 @@ function Models(): React.JSX.Element {
       </QueryView>
     </Card>
   );
+}
+
+function ServiceText({ state, version, error }: { state: ServiceState; version: string | null; error: string | null }): React.JSX.Element {
+  const tone = state === 'running' ? 'text-success' : state === 'failed' ? 'text-danger' : 'text-fg-muted';
+  return (
+    <span className={tone} data-state={state}>
+      {t(`setup.service.${state}`)}
+      {version && state !== 'absent' && <span className="text-fg-muted"> · {version}</span>}
+      {error && state === 'failed' && <span className="block text-sm">{error}</span>}
+    </span>
+  );
+}
+
+function ResetDialog({ open, onClose }: { open: boolean; onClose(): void }): React.JSX.Element {
+  const reset = useReset();
+  const [result, setResult] = useState<ResetResult | null>(null);
+  const presence = reset.error instanceof ApiError && reset.error.code === 'presence_required';
+  return (
+    <Modal open={open} onClose={() => !reset.isPending && !result && onClose()} labelledBy="reset-title" describedBy="reset-body" dismissible={!reset.isPending && !result}>
+      <div className="flex flex-col gap-3 p-5" data-testid="reset-dialog">
+        <h2 id="reset-title" className="flex items-center gap-2 text-md font-semibold">
+          <TriangleAlert aria-hidden="true" className="size-5 text-danger" />
+          {t('reset.title')}
+        </h2>
+        {result ? (
+          <div role="status" className="flex flex-col gap-2" data-testid="reset-done">
+            <p className="font-medium">{t('reset.done')}</p>
+            {result.kept.length > 0 && (
+              <>
+                <p className="text-sm text-fg-muted">{t('reset.keptList')}</p>
+                <ul className="max-h-40 overflow-auto font-mono text-xs">
+                  {result.kept.map((k) => (
+                    <li key={k} className="break-all">
+                      {k}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            <div id="reset-body" className="flex flex-col gap-2">
+              <p>{t('reset.body')}</p>
+              <p className="text-fg-muted">{t('reset.items')}</p>
+              <p className="text-fg-muted">{t('reset.kept')}</p>
+            </div>
+            {reset.error && (
+              <p role="alert" className="rounded-md bg-danger-subtle px-3 py-2 text-danger">
+                {presence ? t('setup.error.presence') : reset.error.message}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={onClose} disabled={reset.isPending} data-autofocus>
+                {t('reset.cancel')}
+              </Button>
+              <Button variant="danger" disabled={reset.isPending} onClick={() => reset.mutate(undefined, { onSuccess: setResult })}>
+                {reset.isPending ? t('reset.working') : t('reset.confirm')}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function SetupCard(): React.JSX.Element {
+  const view = useSetupView();
+  const [resetting, setResetting] = useState(false);
+  const data = view.data;
+  const waiting = data?.policy && !data.policy.applied && data.models.length > 0;
+  return (
+    <Card aria-labelledby="settings-setup" id="setup-card" data-testid="settings-setup" data-status={data?.status}>
+      <CardHeader
+        id="settings-setup"
+        title={t('settings.setup')}
+        actions={
+          <>
+            <Button asChild size="sm" variant={data?.status === 'ready' ? 'secondary' : 'primary'}>
+              <Link to="/setup">
+                <Sparkles aria-hidden="true" />
+                {waiting ? t('settings.setup.apply') : data?.status === 'ready' ? t('settings.setup.runAgain') : t('settings.setup.run')}
+              </Link>
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => setResetting(true)}>
+              {t('settings.reset')}
+            </Button>
+          </>
+        }
+      />
+      {data ? (
+        <>
+          <Row label={t('settings.setup.status')}>
+            <span data-testid="setup-status">{t(`setup.status.${data.status}`)}</span>
+            {data.tier && <span className="ml-3 text-fg-muted">{t('setup.machine.tier', { tier: data.tier })}</span>}
+          </Row>
+          <Row label={t('settings.setup.ollama')}>
+            {data.ollama.mode === 'existing' ? (
+              <span>
+                {t('setup.ollama.existing')} <code className="text-sm">{data.ollama.url}</code>
+              </span>
+            ) : (
+              <ServiceText state={data.ollama.mode === 'none' ? 'absent' : data.ollama.state} version={data.ollama.version} error={data.ollama.error} />
+            )}
+          </Row>
+          <Row label={t('settings.setup.postgres')}>
+            <ServiceText state={data.postgres.state} version={data.postgres.version} error={data.postgres.error} />
+          </Row>
+          <Row label={t('settings.setup.store')}>
+            <span data-testid="setup-store">{t(`setup.store.${data.store}`)}</span>
+          </Row>
+          <Row label={t('settings.setup.models')}>
+            {data.models.length === 0 ? (
+              <span className="text-fg-muted">{t('settings.setup.noModels')}</span>
+            ) : (
+              <ul className="flex flex-col gap-0.5" data-testid="setup-models">
+                {data.models.map((m) => (
+                  <li key={m.name} className="flex justify-between gap-3">
+                    <code className="text-sm">{m.name}</code>
+                    <span className="text-sm text-fg-muted">{bytes(m.sizeBytes)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Row>
+          <Row label={t('settings.setup.modelsDir')}>
+            <code className="text-sm break-all">{data.modelsDir}</code>
+          </Row>
+          {!data.secretsProtected && data.postgres.state !== 'absent' && (
+            <p className="flex gap-2 border-t border-line px-4 py-2.5 text-sm text-warning">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {t('settings.setup.secrets')}
+            </p>
+          )}
+        </>
+      ) : (
+        <QueryViewLite error={view.error} />
+      )}
+      <ResetDialog open={resetting} onClose={() => setResetting(false)} />
+    </Card>
+  );
+}
+
+/** Setup's view does not need the engine, so it gets a plain loading or error line. */
+function QueryViewLite({ error }: { error: unknown }): React.JSX.Element {
+  return <p className="px-4 py-3 text-fg-muted">{error instanceof Error ? error.message : t('app.loading')}</p>;
 }
 
 function Policy(): React.JSX.Element {
@@ -296,12 +447,14 @@ export function SettingsScreen(): React.JSX.Element {
   // Links to /settings#engine (the rail's engine status) scroll to that card.
   useEffect(() => {
     if (window.location.hash.endsWith('#engine')) document.getElementById('engine-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#setup')) document.getElementById('setup-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
       <div className="mx-auto flex max-w-4xl flex-col gap-4 p-6">
         <Appearance />
         <Engine />
+        <SetupCard />
         <Models />
         <Policy />
         <DataLocation />

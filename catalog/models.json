@@ -1,0 +1,220 @@
+{
+  "schema": "ael-model-catalog/1",
+  "version": "2026.12.23",
+  "note": "Local models by hardware tier (docs/catalog.md; desktop plan, section 9). Sizes and digests are filled in by scripts/catalog/pin_models.py.",
+  "models": {
+    "qwen3:1.7b-q4_K_M": {
+      "family": "Qwen3 1.7B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3",
+      "uses": [
+        "chat"
+      ],
+      "size_bytes": 1359293444,
+      "manifest": "sha256:8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+      "weights": "sha256:3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6"
+    },
+    "qwen3.5:4b-q4_K_M": {
+      "family": "Qwen3.5 4B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3.5",
+      "uses": [
+        "chat",
+        "vision"
+      ],
+      "size_bytes": 3324173934,
+      "manifest": "sha256:d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "weights": "sha256:a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50"
+    },
+    "qwen3.5:9b-q4_K_M": {
+      "family": "Qwen3.5 9B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3.5",
+      "uses": [
+        "chat",
+        "vision"
+      ],
+      "size_bytes": 6550825550,
+      "manifest": "sha256:56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+      "weights": "sha256:02d45dc1cf451ba2475ac33b301c2dd8f985abe4c182ce04a1f2f5bf0260278d"
+    },
+    "qwen3:14b-q4_K_M": {
+      "family": "Qwen3 14B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3",
+      "uses": [
+        "chat"
+      ],
+      "size_bytes": 9276198565,
+      "manifest": "sha256:bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8",
+      "weights": "sha256:a8cc1361f3145dc01f6d77c6c82c9116b9ffe3c97b34716fe20418455876c40e"
+    },
+    "qwen3.5:27b-q4_K_M": {
+      "family": "Qwen3.5 27B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3.5",
+      "uses": [
+        "chat",
+        "vision"
+      ],
+      "size_bytes": 17478556591,
+      "manifest": "sha256:64ae5b1d651fb2709d5928ccb8dcfb4bb2cc9c2c8001ac34497e36a6cf905b59",
+      "weights": "sha256:c7e0e920a0948849beb7074d8368cbd5ac6825fcd1f2450cf851276325d8a6a5"
+    },
+    "qwen2.5-coder:1.5b-instruct-q4_K_M": {
+      "family": "Qwen2.5-Coder 1.5B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen2.5-coder",
+      "uses": [
+        "coder"
+      ],
+      "size_bytes": 986062089,
+      "manifest": "sha256:d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+      "weights": "sha256:29d8c98fa6b098e200069bfb88b9508dc3e85586d20cba59f8dda9a808165104"
+    },
+    "qwen2.5-coder:7b-instruct-q4_K_M": {
+      "family": "Qwen2.5-Coder 7B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen2.5-coder",
+      "uses": [
+        "coder"
+      ],
+      "size_bytes": 4683087561,
+      "manifest": "sha256:dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+      "weights": "sha256:60e05f2100071479f596b964f89f510f057ce397ea22f2833a0cfe029bfc2463"
+    },
+    "qwen2.5-coder:14b-instruct-q4_K_M": {
+      "family": "Qwen2.5-Coder 14B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen2.5-coder",
+      "uses": [
+        "coder"
+      ],
+      "size_bytes": 8988124298,
+      "manifest": "sha256:9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849",
+      "weights": "sha256:ac9bc7a69dab38da1c790838955f1293420b55ab555ef6b4615efa1c1507b1ed"
+    },
+    "qwen3-coder:30b-a3b-q4_K_M": {
+      "family": "Qwen3-Coder 30B-A3B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3-coder",
+      "uses": [
+        "coder"
+      ],
+      "size_bytes": 18556700761,
+      "manifest": "sha256:06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+      "weights": "sha256:1194192cf2a187eb02722edcc3f77b11d21f537048ce04b67ccf8ba78863006a"
+    },
+    "qwen3-vl:8b-instruct-q4_K_M": {
+      "family": "Qwen3-VL 8B",
+      "licence": "Apache-2.0",
+      "page": "https://ollama.com/library/qwen3-vl",
+      "uses": [
+        "vision"
+      ],
+      "size_bytes": 6190971795,
+      "manifest": "sha256:70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+      "weights": "sha256:a0c1f7c1356ebc4135b6d12f726c18487669f1a7099156323d0f7b4ca91aca99"
+    },
+    "qwen3-embedding:0.6b-q8_0": {
+      "family": "Qwen3-Embedding 0.6B",
+      "licence": "Apache-2.0",
+      "licence_note": "The Ollama manifest carries no licence layer; the upstream model card (Qwen/Qwen3-Embedding-0.6B) is Apache-2.0.",
+      "page": "https://ollama.com/library/qwen3-embedding",
+      "uses": [
+        "embed"
+      ],
+      "size_bytes": 639150858,
+      "manifest": "sha256:ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "weights": "sha256:06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"
+    }
+  },
+  "tiers": {
+    "T0": {
+      "chat_options": {
+        "num_ctx": 4096
+      },
+      "recommended": {
+        "roles": {
+          "default": "qwen3.5:4b-q4_K_M",
+          "coder": "qwen2.5-coder:1.5b-instruct-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": true
+      },
+      "minimal": {
+        "roles": {
+          "default": "qwen3:1.7b-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": false
+      }
+    },
+    "T1": {
+      "chat_options": {
+        "num_ctx": 8192
+      },
+      "recommended": {
+        "roles": {
+          "default": "qwen3.5:9b-q4_K_M",
+          "vision": "qwen3.5:9b-q4_K_M",
+          "coder": "qwen2.5-coder:7b-instruct-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": true
+      },
+      "minimal": {
+        "roles": {
+          "default": "qwen3.5:4b-q4_K_M",
+          "vision": "qwen3.5:4b-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": false
+      }
+    },
+    "T2": {
+      "chat_options": {
+        "num_ctx": 16384
+      },
+      "recommended": {
+        "roles": {
+          "default": "qwen3:14b-q4_K_M",
+          "vision": "qwen3-vl:8b-instruct-q4_K_M",
+          "coder": "qwen2.5-coder:14b-instruct-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": true
+      },
+      "minimal": {
+        "roles": {
+          "default": "qwen3.5:9b-q4_K_M",
+          "vision": "qwen3.5:9b-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": false
+      }
+    },
+    "T3": {
+      "chat_options": {
+        "num_ctx": 32768
+      },
+      "recommended": {
+        "roles": {
+          "default": "qwen3.5:27b-q4_K_M",
+          "vision": "qwen3.5:27b-q4_K_M",
+          "coder": "qwen3-coder:30b-a3b-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": true
+      },
+      "minimal": {
+        "roles": {
+          "default": "qwen3.5:9b-q4_K_M",
+          "vision": "qwen3.5:9b-q4_K_M",
+          "embed": "qwen3-embedding:0.6b-q8_0"
+        },
+        "postgres": false
+      }
+    }
+  }
+}

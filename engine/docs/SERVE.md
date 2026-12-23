@@ -28,7 +28,7 @@ ael serve --data-dir DIR --token-file DIR/tokens.json
 | `--profile NAME` | the profile folder `DIR/profiles/NAME` (default `default`) |
 | `--host` | `127.0.0.1` (default) or `::1`. Nothing else: the server never listens beyond loopback |
 | `--port` | default `0`: a free port, reported in the ready line |
-| `--store URL` | run store; default the profile's `runs.sqlite3` |
+| `--store URL` | run store; default the profile's `runs.sqlite3`. With `--tokens-stdin` it can come on stdin instead (below) |
 | `--tokens-stdin` | read the tokens as one JSON line on stdin, and stop when stdin closes |
 | `--token-file PATH` | read the tokens from an owner-only JSON file; a missing file is created with new tokens |
 | `--manifest PATH` | extra capability manifests (repeatable) |
@@ -60,6 +60,10 @@ A request authenticates with `Authorization: Bearer <app or editor token>`. The 
 never a bearer token.
 
 With `--tokens-stdin`, the first line on stdin is `{"app": "…", "editor": "…", "presence": "…"}`.
+It may also carry `"store": "postgresql://…"`, the run store, in place of `--store`. A
+PostgreSQL URL holds a password, so the desktop app sends it this way, for the same reasons as
+the tokens. Giving both `--store` and a `store` on stdin is a usage error. The store must be a
+`sqlite:///` or `postgresql://` URL.
 
 Tokens never come from the environment, the command line or the URL:
 
@@ -109,7 +113,8 @@ fields. For example, a compile error adds `"ok": false` and `"diagnostics": […
 ```
 DIR/profiles/NAME/
     ael.toml          the profile's policy; created deny-all if missing. Relative paths are relative to this folder
-    runs.sqlite3      the run store
+    runs.sqlite3      the run store, unless --store names another
+    runs.sqlite3.copied  when another store is used: records that the runs above were copied into it
     work/             the working directory of real runs that name none
     runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed as it began
     tools/            saved tools: <name>.ael (the source) and <name>.json (version, ui, when it was saved)
@@ -118,6 +123,14 @@ DIR/profiles/NAME/
 
 Folders and files are created owner-only on POSIX. The policy is the only place permissions come
 from, as for the CLI. See [SECURITY.md](SECURITY.md).
+
+When the server starts with another run store than the profile's `runs.sqlite3` (the desktop
+app's PostgreSQL), it copies the runs in that file into the store before it listens. The copy
+covers each run with its nodes, events and approvals. Runs the store already has
+are left alone, so copying twice changes nothing. The file stays as it was, as a backup. The
+marker `runs.sqlite3.copied` records the copy, and the copy runs again only if the file changed
+since. That happens when the app fell back to SQLite for a session, for instance because
+PostgreSQL would not start.
 
 ## Endpoints
 
@@ -134,6 +147,7 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
+| `GET /doctor?ollama=URL` | app | | the machine report of `ael doctor --json` ([DOCTOR.md](DOCTOR.md)) for the data folder. `ollama` (up to 4, repeatable) adds Ollama servers to look for, as `--ollama` does. Takes a second or two |
 
 Each diagnostic is `{code, severity, message, line, col, end_line, end_col, hint}`. `severity` is
 `error` or `warning`; `code` is stable (`E0301`, `W0202`, ...). Lines and columns are 1-based and
@@ -256,6 +270,7 @@ file atomically, owner-only. Runs that are executing keep the policy they starte
 
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:
 
-- `GET /doctor` and `POST /models/pull` (M3);
+- `POST /models/pull`. The desktop app's setup pulls models through Ollama itself (desktop app
+  docs, "Setup");
 - `GET/POST /triggers` (M6);
 - a free-text note on approval decisions. The run store has no column for it yet.

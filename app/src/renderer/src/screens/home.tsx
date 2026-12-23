@@ -1,6 +1,6 @@
 // Home (plan section 7.1): pending approvals, recent runs, setup health.
 import { Link } from '@tanstack/react-router';
-import { ChevronRight, CircleCheck, CircleX, Hand, ListTree, TriangleAlert } from 'lucide-react';
+import { ChevronRight, CircleCheck, CircleX, Hand, ListTree, Sparkles, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
@@ -12,6 +12,7 @@ import { t, tDynamic, tn } from '../i18n';
 import { useApprovals, useCapabilities, useModels, usePolicy, useRuns } from '../lib/api';
 import { useEngineReady, useEngineStatus } from '../lib/engine';
 import { timeAgo } from '../lib/format';
+import { useSetupView } from '../lib/setup';
 
 function SetupRow({ label, ok, value }: { label: string; ok: boolean | null; value: ReactNode }): React.JSX.Element {
   const Icon = ok === null ? TriangleAlert : ok ? CircleCheck : CircleX;
@@ -30,7 +31,10 @@ function Setup(): React.JSX.Element {
   const ready = useEngineReady();
   const models = useModels();
   const policy = usePolicy();
+  const setup = useSetupView();
   const roles = models.data?.roles.length ?? 0;
+  const view = setup.data;
+  const notReady = view && view.status !== 'ready';
   // Models and policy come from the engine; while it is down they wait for it, not load.
   const pending = ready ? t('app.loading') : t('home.setup.needsEngine');
   return (
@@ -64,7 +68,32 @@ function Setup(): React.JSX.Element {
           ok={policy.data ? !policy.data.problem : null}
           value={policy.data ? (policy.data.problem ? t('home.setup.policy.problem') : t('home.setup.policy.ok')) : pending}
         />
+        {view && view.ollama.mode !== 'none' && (
+          <SetupRow
+            label={t('home.setup.ollama')}
+            ok={view.ollama.state === 'running' ? true : view.ollama.state === 'failed' ? false : null}
+            value={view.ollama.mode === 'existing' ? t('setup.ollama.existing') : t(`setup.service.${view.ollama.state}`)}
+          />
+        )}
+        {view && view.postgres.state !== 'absent' && (
+          <SetupRow
+            label={t('home.setup.postgres')}
+            ok={view.postgres.state === 'running' ? true : view.postgres.state === 'failed' ? false : null}
+            value={`PostgreSQL ${view.postgres.version ?? ''}: ${t(`setup.service.${view.postgres.state}`)}`}
+          />
+        )}
       </ul>
+      {notReady && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" data-testid="home-setup-prompt">
+          <p className="text-sm text-fg-muted">{view.status === 'incomplete' ? t('home.setup.promptIncomplete') : t('home.setup.prompt')}</p>
+          <Button asChild size="sm" variant="primary">
+            <Link to="/setup">
+              <Sparkles aria-hidden="true" />
+              {view.status === 'incomplete' ? t('home.setup.finish') : t('home.setup.start')}
+            </Link>
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }

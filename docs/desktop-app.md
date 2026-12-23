@@ -306,11 +306,163 @@ Logs, owner-only on Linux and macOS, rotated at 5 MB with 3 old files kept:
 
 Logs stay on the machine (plan section 4: no telemetry). Logged URLs show only their origin.
 
+## Setup
+
+The setup wizard (`#/setup`) installs what local models need, into the data folder, with no
+admin rights. A fresh install opens on it. **Set up later** goes to Home, which offers setup
+until it is done; Settings and the command palette (**Run setup**) open it again at any time.
+The code is in `app/src/main/setup/` (main process) and `app/src/renderer/src/screens/setup.tsx`.
+
+### The steps
+
+1. **Check this computer.** The engine's `GET /v1/doctor`
+   ([engine/docs/DOCTOR.md](../engine/docs/DOCTOR.md)) reports the OS, CPU, memory, disk, GPUs,
+   any Ollama already running, and the tier.
+2. **Choose a plan.** **Recommended** or **Minimal** for the tier, or **Custom** (a model per
+   role from the catalog), as [catalog.md](catalog.md) lists them. Then the model server: **AEL's own
+   Ollama**, or **my Ollama at …** when one is running. The plan lists each item with its download
+   and disk size, licence and whether it is already there, plus the free space on the models
+   drive. The models folder can be moved before anything is installed in it.
+3. **Install.** One row per step, with progress bars, speed, **Pause**, **Resume** and
+   **Cancel**. What finished stays; running setup again continues where it stopped.
+4. **Apply the model settings.** The `[models]` section setup would write into the profile's
+   `ael.toml`, before and after. Nothing changes until **Apply** is clicked: the write goes
+   through `PUT /v1/policy` with a presence grant, like an approval
+   ([decision 0004](decisions/0004-user-presence-for-approvals.md)). The section names roles only,
+   so workflows keep working when the models change.
+
+| Step | What it does | Skipped when |
+|---|---|---|
+| `space` | Checks free space for the plan, plus 1 GB to spare, on each drive involved | nothing is missing |
+| `ollama-install` | Downloads, checks and unpacks Ollama; picks its port once | the pinned version is there |
+| `ollama-start` | Starts AEL's Ollama and waits until it answers | it is running |
+| `ollama-check` | (own Ollama) Checks the chosen server answers | never |
+| `postgres-install` | Downloads, checks and unpacks PostgreSQL, then adds pgvector | both are there |
+| `postgres-init` | `initdb` with SCRAM-SHA-256 and a generated admin password | the cluster exists |
+| `postgres-start` | Starts PostgreSQL on a free loopback port | it is running |
+| `postgres-database` | Creates the profile's role and database, with the `vector` extension | they exist |
+| `model:<name>` | `ollama pull`, then (AEL's Ollama) checks the manifest against the catalog's pins | the model is there and matches |
+| `warm` | Loads each model once, so the first real call is not the slow one | every model was warmed |
+| `store` | Restarts the engine with PostgreSQL as its run store | the store is PostgreSQL already |
+
+Running setup again with nothing missing skips every step: nothing is downloaded, pulled or
+written. CI checks this with real downloads (below).
+
+### Downloads
+
+`download.ts` fetches the Ollama and PostgreSQL archives pinned in `catalog/runtimes.json`:
+
+- **Allowlisted.** HTTPS to GitHub release hosts only, on every redirect.
+- **Resumable.** Bytes go to `<name>.part`; a later attempt continues with an HTTP Range
+  request.
+- **Checked.** The SHA-256 covers the whole file. A mismatch deletes it, and nothing unchecked
+  is unpacked.
+- **Unpacked safely.** The system's own `tar` unpacks each archive into a staging folder (bsdtar
+  on macOS and Windows, which also reads zip). It refuses entries that climb out of the folder.
+  The expected files are checked and an install marker is written. Only then is the folder
+  renamed into place.
+
+Models come through Ollama's own pull, which checks every blob.
+
+### AEL's own Ollama
+
+- **Binaries:** `<data>/bin/ollama/<version>/`. **Models:** `<data>/models/`, or the folder chosen
+  in the wizard.
+- **Port:** a free port on 127.0.0.1, chosen at install and kept, because the policy's `[models]`
+  URL names it.
+- **Environment:** built from scratch rather than inherited. The person's `OLLAMA_*` settings
+  and Electron's variables are dropped. Setup then sets:
+  - `OLLAMA_HOST=127.0.0.1:<port>` and `OLLAMA_MODELS`;
+  - `OLLAMA_NO_CLOUD=1`, which turns off Ollama's cloud models and web search;
+  - `HOME` (and `USERPROFILE` on Windows) under `<data>/ollama/home`, where Ollama keeps its key;
+  - `CUDA_CACHE_PATH` under `<data>/ollama/cuda-cache`.
+- **Lifecycle:** it starts with the app and stops when the app quits. If something already
+  answers on its port (say, after a crash), the app uses it. Its output goes to
+  `<data>/logs/ollama.log`.
+
+With **my Ollama**, setup pulls into that server and points the policy at it. Its folders and
+settings are not touched, and Reset leaves its models alone.
+
+### PostgreSQL
+
+- **Binaries:** PostgreSQL 17 from theseus-rs in `<data>/bin/postgres/<version>/`, with
+  pgvector built by CI. **Cluster:** `<data>/pg/data`.
+- **Connections:** it listens on 127.0.0.1 only, with no Unix socket, on a free port chosen at
+  each start.
+- **Roles:** the admin role `ael_admin`, and one role and database per profile, `ael_<profile>`.
+  Passwords are random (32 bytes) and stored in `<settings>/secrets.json`, encrypted with
+  Electron's `safeStorage`. Where Linux has no keyring, `safeStorage` cannot protect them: the
+  file is then only as private as its owner-only permissions, and Settings says so.
+- **The engine's store:** the engine gets the profile's URL on its stdin launch line, never in
+  arguments or the environment. Both logs mask it.
+- **Moving runs over:** on the switch, the engine copies the runs it kept in SQLite
+  ([engine/docs/SERVE.md](../engine/docs/SERVE.md#the-profile)).
+- **When it fails:** if PostgreSQL will not start, the engine stays on SQLite and setup reports
+  why.
+- **Backups:** a `pg_dump -Fc` of the profile's database once a day while the app runs, into
+  `<data>/profiles/<profile>/backups/`, keeping the newest 7.
+
+### PostgreSQL upgrades
+
+Minor versions (17.x) use the same data format. When an app update pins a newer minor version,
+the app keeps starting the installed one (as `setup.json` records it) until setup runs again.
+Setup then installs the new binaries next to the old ones, and the cluster opens as it is. A major version (18) needs the
+cluster converted. That path is planned and **not built**. The plan:
+
+1. Install the new major's binaries next to the old ones, before anything stops.
+2. Take a fresh backup with `pg_dump`.
+3. Stop the old server and run the new `pg_upgrade --link` into `<data>/pg/data-18`.
+4. Start the new server. On success, switch `setup.json` to it and delete the old cluster after
+   a week. If the upgrade fails, keep running the old cluster and say so in Settings.
+
+The catalog pins one major version, so a release of the app either keeps it or ships this
+upgrade.
+
+### Reset
+
+**Settings > Reset AEL…** deletes everything AEL put on the computer, then the app closes. It
+needs a click, like Apply. It stops the engine, Ollama and PostgreSQL, then deletes:
+
+- `bin/`, `pg/`, `ollama/` and `downloads/` in the data folder, and the models folder, but only
+  folders that hold AEL's `.ael-owned` marker (AEL writes it in the folders it creates);
+- the profiles and the editor's documents;
+- `setup.json` and `secrets.json`;
+- AEL's log files and the cache folder;
+- Electron's own profile, which a small helper deletes after the app has exited.
+
+Anything else in those folders is listed as kept. Workflow files saved elsewhere, and models in
+the person's own Ollama, are not touched. Nothing outside the data, settings and cache folders
+is ever deleted.
+
+### Setup state
+
+`<settings>/setup.json` records what setup has done:
+
+- the status (`new`, `skipped`, `incomplete` or `ready`);
+- the tier, the plan and its roles;
+- the Ollama mode, version and port;
+- the PostgreSQL version, cluster and databases;
+- the installed and warmed models;
+- the models folder, the run store and the last backup.
+
+Folders follow from the data root:
+
+```
+<data>/bin/ollama/<version>/            Ollama
+<data>/bin/postgres/<version>/<root>/   PostgreSQL, with pgvector
+<data>/pg/data/                         the cluster
+<data>/ollama/home/, cuda-cache/        HOME and the GPU kernel cache of AEL's Ollama
+<data>/models/                          OLLAMA_MODELS (unless another folder was chosen)
+<data>/downloads/                       archives while they download
+<data>/profiles/<name>/backups/         pg_dump files
+<data>/logs/ollama.log, postgres.log    their output
+```
+
 ## Data folders
 
 `app/src/main/paths.ts`, following the plan's section 5.3:
 
-| OS | Data folder (engine profiles, logs, later models and modules) | Settings | Cache |
+| OS | Data folder (engine profiles, logs, runtimes, models; later modules) | Settings | Cache |
 |---|---|---|---|
 | macOS | `~/Library/Application Support/AEL` | the same folder | `~/Library/Caches/AEL` |
 | Windows | `%LOCALAPPDATA%\AEL` | `%APPDATA%\AEL` | `%LOCALAPPDATA%\AEL\Cache` |
@@ -437,6 +589,10 @@ instruct the agents working on this repository.
   and drafts, the run form's input reading, and (in `tests/unit/renderer/`, type-checked with the
   browser's types) the AEL tokenizer, diagnostic positions and completion. The engine answers they
   read (`tests/unit/fixtures/engine/`) were recorded from a real `ael serve`.
+  `tests/unit/setup/` covers setup piece by piece, with fakes for the network, Ollama and
+  PostgreSQL. The pieces: the downloader, archives, catalogs, Ollama, PostgreSQL, the installer,
+  secrets, state, Reset, the policy section, the IPC handlers, and the setup manager's plans,
+  installs, second runs, pauses, failures, policy change, services, backups and Reset.
 - **End-to-end tests** (`app/tests/e2e/`, Playwright driving Electron) run the built app against
   the real engine. `app.spec.ts` covers the shell and the supervisor. `screens.spec.ts` runs
   `triage_invoices` on a demo profile, waits for its approval, clicks Approve and checks that the
@@ -445,6 +601,19 @@ instruct the agents working on this repository.
   workflow, breaks it and fixes it with the hint's fix, saves it, and runs it for real from the
   editor, with the approval clicked; it dry-runs a new workflow, checks that its draft survives
   a restart, and saves it with Save as. Native dialogs are answered by stubs in the main process.
+  `setup.spec.ts` starts from a fresh data folder:
+  - it scans the computer with the real engine and installs a plan into a fake "own Ollama"
+    (`tests/e2e/fixtures/fake-ollama.ts`), holding the download half-way;
+  - it checks that Apply is refused without a click, then applies;
+  - it runs setup again (nothing is pulled and the policy is unchanged), then resets and waits
+    until the data folder is gone;
+  - it also checks that **Set up later** stays on Home.
+- **Real provisioning** (`tests/integration/provision.test.ts`, the `provision` CI job on Linux,
+  Windows and Intel macOS) downloads the pinned Ollama and PostgreSQL, adds pgvector, pulls and
+  checks the smallest model, and runs setup twice. It then restarts the services, makes a backup
+  and resets. Run it with `AEL_PROVISION_TEST=1 pnpm exec vitest run -c
+  vitest.integration.config.mts` in `app/`, with pgvector in `app/build/pgvector`. It downloads
+  about 2.5 GB, or 0.9 GB on macOS.
 - Every end-to-end test fails if the app reports a Content-Security-Policy violation.
 - The end-to-end tests wrap the engine in `tests/e2e/fixtures/engine_tap.py`, which tells the
   test the engine's address and app token so it can start runs like another client. It never
@@ -464,3 +633,13 @@ instruct the agents working on this repository.
 - Icons, installers, signing, notarisation and auto-update (M9).
 - Killing the engine's own child processes (MCP servers, the code sandbox) when the engine is
   killed hard. A graceful stop lets the engine end them itself.
+- In setup:
+  - the PostgreSQL major-version upgrade ([above](#postgresql-upgrades));
+  - a passphrase for the database passwords where Linux has no keyring (plan section 5.3).
+    Settings says when they are not protected by a keyring;
+  - moving the models folder once models are in it;
+  - one database per account: there is one profile, `default`, until M4;
+  - optional modules (M8).
+- After a crash, AEL's PostgreSQL (and on some systems its Ollama) keeps running until AEL starts
+  again. It then stops the old PostgreSQL and starts it afresh, and reuses an Ollama that
+  answers on its port.

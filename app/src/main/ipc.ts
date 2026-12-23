@@ -49,9 +49,11 @@ export function wrapInvokeHandler<C extends InvokeChannel>(
   handler: InvokeHandlers[C],
   isTrusted: SenderCheck,
   log: RotatingLog,
+  isOpen: () => boolean = () => true,
 ): (event: EventLike, ...args: unknown[]) => Promise<InvokeResult<C>> {
   const contract = invokeContract[channel];
   return async (event, ...raw) => {
+    if (!isOpen()) throw new IpcRefused(`${channel}: AEL is closing`);
     if (!isTrusted(event.senderFrame)) {
       log.warn('ipc', `refused ${channel}: the sender is not the app's own page`);
       throw new IpcRefused(`${channel}: refused`);
@@ -72,9 +74,11 @@ export function registerInvokeHandlers(
   handlers: InvokeHandlers,
   isTrusted: SenderCheck,
   log: RotatingLog,
+  /** False once AEL is closing after Reset: no handler may write files again. */
+  isOpen?: () => boolean,
 ): void {
   for (const channel of Object.keys(invokeContract) as InvokeChannel[]) {
-    const wrapped = wrapInvokeHandler(channel, handlers[channel], isTrusted, log);
+    const wrapped = wrapInvokeHandler(channel, handlers[channel], isTrusted, log, isOpen);
     ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) =>
       wrapped({ senderFrame: event.senderFrame, sender: event.sender }, ...args),
     );

@@ -46,7 +46,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['app', 'approvals', 'capabilities', 'editor', 'engine', 'models', 'policy', 'runs'],
+    ael: ['app', 'approvals', 'capabilities', 'editor', 'engine', 'models', 'policy', 'runs', 'setup'],
     app: ['info', 'openDataFolder', 'openLogs'],
     engine: ['onStatus', 'restart', 'status'],
   });

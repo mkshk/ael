@@ -20,8 +20,9 @@ import uvicorn
 from .. import __version__
 from ..ir import IR_VERSION
 from ..store import open_store
+from ..store.sql import copy_runs
 from .app import build_app
-from .profile import Profile
+from .profile import Profile, write_private
 from .security import Tokens
 
 HOSTS = ("127.0.0.1", "::1")
@@ -60,6 +61,36 @@ def watch_stdin(server: uvicorn.Server, stream: IO[bytes]) -> None:
     server.should_exit = True
 
 
+IMPORTED_MARKER = "runs.sqlite3.copied"
+
+
+def import_profile_runs(profile: Profile, store, err: IO[str] = sys.stderr) -> dict[str, int] | None:
+    """When a profile uses another run store (the desktop app's Postgres), copy the runs of its
+    runs.sqlite3 into it, so none disappear from the app. The file stays as it was, as a backup;
+    a marker next to it records the copy. The copy runs again only if the file changed since:
+    for instance when the app fell back to SQLite for a session because Postgres would not
+    start. Runs the store already has are left alone, so copying twice changes nothing."""
+    sqlite_file = profile.root / "runs.sqlite3"
+    marker = profile.root / IMPORTED_MARKER
+    if not sqlite_file.exists():
+        return None
+    if marker.exists():
+        changed = max(f.stat().st_mtime_ns for f in (sqlite_file, sqlite_file.with_name(sqlite_file.name + "-wal"))
+                      if f.exists())
+        if changed <= marker.stat().st_mtime_ns:
+            return None
+    source = open_store(profile.store_url)
+    try:
+        copied = copy_runs(source, store)
+    finally:
+        source.close()
+    write_private(marker, json.dumps({"copied": copied, "from": str(sqlite_file)}) + "\n")
+    if copied["runs"]:
+        err.write(f"ael serve: copied {copied['runs']} runs from {sqlite_file} into the configured store\n")
+        err.flush()
+    return copied
+
+
 def run_server(*, data_dir: str, tokens: Tokens, profile_name: str = "default", host: str = "127.0.0.1",
                port: int = 0, store_url: str | None = None, manifests: list[str] | None = None,
                allow_origins: tuple[str, ...] = (), stdin: IO[bytes] | None = None,
@@ -67,6 +98,8 @@ def run_server(*, data_dir: str, tokens: Tokens, profile_name: str = "default", 
     profile = Profile.open(data_dir, profile_name)
     store = open_store(store_url or profile.store_url)
     try:
+        if store_url and store_url != profile.store_url:
+            import_profile_runs(profile, store)
         sock = bind(host, port)
     except BaseException:
         store.close()

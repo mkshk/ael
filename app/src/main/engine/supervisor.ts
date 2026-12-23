@@ -117,6 +117,11 @@ export interface SupervisorDeps {
   engineLog: RotatingLog;
   env?: Record<string, string | undefined>;
   tokens?: () => EngineTokens;
+  /**
+   * More keys for the stdin line, asked for at every start: the run store's URL when it is the
+   * app's PostgreSQL (docs/desktop-app.md, "Setup"). Values are secrets: masked in the logs.
+   */
+  launchExtra?: () => { store?: string };
   now?: () => number;
   options?: Partial<SupervisorOptions>;
 }
@@ -262,6 +267,26 @@ export class EngineSupervisor {
       this.deps.engineLog.addSecret(token);
     }
     this.tokens = tokens;
+    let extra: { store?: string } = {};
+    try {
+      extra = this.deps.launchExtra?.() ?? {};
+    } catch (error) {
+      this.log('warn', `starting without the configured run store: ${message(error)}`);
+    }
+    for (const value of Object.values(extra)) {
+      if (typeof value !== 'string') continue;
+      const secrets = [value];
+      try {
+        const password = decodeURIComponent(new URL(value).password);
+        if (password) secrets.push(password);
+      } catch {
+        // not a URL: the whole value is the secret
+      }
+      for (const secret of secrets) {
+        this.deps.log.addSecret(secret);
+        this.deps.engineLog.addSecret(secret);
+      }
+    }
     const args = [...command.args, 'serve', '--data-dir', this.deps.dataDir, '--tokens-stdin'];
     this.log('info', `starting (${command.source}): ${[command.command, ...args].join(' ')}`);
     this.setState('starting');
@@ -282,7 +307,7 @@ export class EngineSupervisor {
     child.on('error', (error) => this.fail(gen, `Could not start the engine: ${message(error)}`));
     child.on('exit', (code, signal) => this.onExit(gen, code, signal));
     child.stdin?.on('error', () => {}); // EPIPE when the engine exits before reading
-    child.stdin?.write(`${JSON.stringify(tokens)}\n`);
+    child.stdin?.write(`${JSON.stringify({ ...tokens, ...extra })}\n`);
 
     let first = true;
     lines(child.stdout, (line) => {

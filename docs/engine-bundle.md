@@ -50,7 +50,9 @@ The other targets are `win-x64`, `mac-x64` and `mac-arm64`. `build` needs Python
 every dependency is a wheel. It writes the folder, `dist/ael-engine-<v>-<target>.tar.gz`, a
 `.sha256` file and a `.json` copy of the manifest with the sizes. CI uploads the tar.gz as an
 artifact. GitHub zips it, and the tar.gz inside keeps its file modes and symlinks, which zipping a
-folder would lose. `gh run download <run> -n <name>.tar.gz` unpacks the zip.
+folder would lose. `gh run download <run> -n <name>.tar.gz -D <folder>` unpacks the zip. It
+refuses to overwrite a file that is already there, so download into a new, empty folder each
+time.
 
 **Inputs, all pinned** (`scripts/bundle/`):
 

@@ -2,7 +2,7 @@
 // approvals and recent runs (plan section 7.3).
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
-import { Blocks, FileCode, FilePlus, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sun, type LucideIcon } from 'lucide-react';
+import { Blocks, FileCode, FilePlus, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { t } from '../i18n';
@@ -109,6 +109,7 @@ export function CommandPalette(): React.JSX.Element {
           <Command.Group heading={t('palette.actions')} className={group}>
             <Item value={t('palette.newWorkflow')} icon={FilePlus} onSelect={run(() => files.create())}>{t('palette.newWorkflow')}</Item>
             <Item value={t('palette.openWorkflow')} icon={FolderOpen} onSelect={run(() => files.open())}>{t('palette.openWorkflow')}</Item>
+            <Item value={t('palette.setup')} icon={Sparkles} onSelect={run(() => navigate({ to: '/setup' }))}>{t('palette.setup')}</Item>
             {themes.map((theme) => (
               <Item key={theme} value={t('palette.theme', { theme: t(`theme.${theme}`) })} icon={THEME_ICONS[theme]} onSelect={run(() => setTheme(theme))}>
                 {t('palette.theme', { theme: t(`theme.${theme}`) })}

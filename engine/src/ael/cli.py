@@ -904,7 +904,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
 def cmd_serve(args: argparse.Namespace) -> int:
     try:
         from .serve import ProfileError, TokenError
-        from .serve.security import read_token_file, read_token_line
+        from .serve.security import read_launch_line, read_token_file
         from .serve.server import run_server
     except ImportError as exc:
         print(f"ael: {exc}", file=sys.stderr)
@@ -919,12 +919,18 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print("ael: give exactly one of --tokens-stdin and --token-file", file=sys.stderr)
         return EXIT_USAGE
     try:
+        store_url = args.store
         if args.tokens_stdin:
-            tokens = read_token_line(sys.stdin.buffer.readline(8192))
+            tokens, launch_store = read_launch_line(sys.stdin.buffer.readline(8192))
+            if launch_store is not None:
+                if store_url:
+                    print("ael: give the store either with --store or on stdin, not both", file=sys.stderr)
+                    return EXIT_USAGE
+                store_url = launch_store
         else:
             tokens = read_token_file(args.token_file)
         run_server(data_dir=data_dir, tokens=tokens, profile_name=args.profile, host=args.host, port=args.port,
-                   store_url=args.store, manifests=args.manifest, allow_origins=tuple(args.allow_origin or ()),
+                   store_url=store_url, manifests=args.manifest, allow_origins=tuple(args.allow_origin or ()),
                    stdin=sys.stdin.buffer if args.tokens_stdin else None)
     except (TokenError, ProfileError, StoreError, ValueError) as exc:
         print(f"ael: {exc}", file=sys.stderr)
@@ -1000,6 +1006,17 @@ def cmd_ast(args: argparse.Namespace) -> int:
         _report(diags, source, args.file, as_json=False)
         return EXIT_INVALID
     print(json.dumps(_to_jsonable(module), indent=2))
+    return EXIT_OK
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from .doctor import describe, probe
+
+    report = probe(data_dir=args.data_dir or os.environ.get("AEL_DATA_DIR"), ollama_urls=tuple(args.ollama or ()))
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("\n".join(describe(report)))
     return EXIT_OK
 
 
@@ -1171,13 +1188,21 @@ def build_parser() -> argparse.ArgumentParser:
     serve_p.add_argument("--port", type=int, default=0, help="port (default 0: a free one, printed when ready)")
     serve_p.add_argument("--store", metavar="URL", help="run store (default: the profile's runs.sqlite3)")
     serve_p.add_argument("--tokens-stdin", action="store_true",
-                         help="read the tokens as one JSON line on stdin; stop when stdin closes")
+                         help="read the tokens (and optionally the store) as one JSON line on stdin; "
+                              "stop when stdin closes")
     serve_p.add_argument("--token-file", metavar="PATH",
                          help="an owner-only JSON file of tokens, created with new tokens if missing")
     serve_p.add_argument("--manifest", action="append", metavar="PATH", help="extra capability manifests")
     serve_p.add_argument("--allow-origin", action="append", metavar="ORIGIN",
                          help="an Origin header to accept (default: none)")
     serve_p.set_defaults(func=cmd_serve)
+
+    doctor_p = sub.add_parser("doctor", help="what this machine can run: OS, CPU, memory, disk, GPUs, Ollama, tier")
+    doctor_p.add_argument("--json", action="store_true", help="print the report as JSON (see docs/DOCTOR.md)")
+    doctor_p.add_argument("--data-dir", metavar="DIR", help="report free disk here (default: $AEL_DATA_DIR)")
+    doctor_p.add_argument("--ollama", action="append", metavar="URL",
+                          help="another Ollama server on this machine to look for (repeatable)")
+    doctor_p.set_defaults(func=cmd_doctor)
 
     ast = sub.add_parser("ast", help="print the parsed AST as JSON")
     ast.add_argument("file", help="path to a .ael file, or - for stdin")

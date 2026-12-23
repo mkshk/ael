@@ -9,12 +9,15 @@ import { createRoot } from 'react-dom/client';
 import { createQueryClient } from './lib/api';
 import { applyAppearance } from './lib/appearance';
 import { followEngineStatus } from './lib/engine';
+import { followSetupProgress } from './lib/setup';
 import { router } from './router';
 
 applyAppearance();
 const queryClient = createQueryClient();
 // Whenever the engine (re)starts, everything shown may be stale.
 followEngineStatus(() => void queryClient.invalidateQueries());
+// When an install ends (done, paused, failed), what setup shows and the models may have changed.
+followSetupProgress(() => void queryClient.invalidateQueries({ queryKey: ['setup'] }));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -112,11 +112,28 @@ def read_token_file(path: str | Path) -> Tokens:
 
 def read_token_line(line: bytes) -> Tokens:
     """Tokens from the first line of stdin: one JSON object."""
+    tokens, store = read_launch_line(line)
+    if store is not None:
+        raise TokenError("stdin: unexpected key store")
+    return tokens
+
+
+def read_launch_line(line: bytes) -> tuple[Tokens, str | None]:
+    """The first line of stdin: the tokens, and optionally `store`, the run store URL.
+
+    A Postgres URL holds a password, so it comes this way rather than on the command line, which
+    other local users can read, or in the environment, which child processes inherit."""
     try:
         data = json.loads(line.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise TokenError("stdin: the first line must be a JSON object of tokens") from None
-    return Tokens.from_dict(data, "stdin")
+    store = None
+    if isinstance(data, dict) and "store" in data:
+        data = dict(data)
+        store = data.pop("store")
+        if not isinstance(store, str) or not store.startswith(("sqlite:///", "postgresql://", "postgres://")):
+            raise TokenError("stdin: store must be a sqlite:/// or postgresql:// URL")
+    return Tokens.from_dict(data, "stdin"), store
 
 
 # ---------------------------------------------------------------- ASGI guard

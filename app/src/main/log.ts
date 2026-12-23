@@ -32,6 +32,7 @@ export class RotatingLog {
   private readonly now: () => Date;
   private readonly secrets = new Set<string>();
   private size = -1;
+  private muted = false;
 
   constructor(file: string, options: LogOptions = {}) {
     this.file = file;
@@ -61,7 +62,13 @@ export class RotatingLog {
     this.write('ERROR', scope, message);
   }
 
+  /** Stops writing for good: Reset deleted the log folder, which must stay gone. */
+  mute(): void {
+    this.muted = true;
+  }
+
   write(level: Level, scope: string, message: string): void {
+    if (this.muted) return;
     const text = redact(message, this.secrets).replace(/\r?\n/g, '\n    ');
     const line = `${this.now().toISOString()} ${level.padEnd(5)} [${scope}] ${text}\n`;
     try {

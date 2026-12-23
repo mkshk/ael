@@ -64,3 +64,35 @@ export function valueText(value: unknown, limit = 20_000): string {
   }
   return text.length > limit ? `${text.slice(0, limit)}\n…` : text;
 }
+
+/** "980 MB", "1.8 GB", "17 GB": decimal units, as Ollama and download pages show sizes. */
+export function bytes(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return '–';
+  if (n < 1e3) return `${n} B`;
+  const units: [number, string][] = [
+    [1e12, 'TB'],
+    [1e9, 'GB'],
+    [1e6, 'MB'],
+    [1e3, 'kB'],
+  ];
+  for (const [size, unit] of units) {
+    if (n >= size) {
+      const value = n / size;
+      return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${unit}`;
+    }
+  }
+  return `${n} B`;
+}
+
+/** Memory and graphics memory, in binary units as the OS shows them: "16 GB", "8.0 GB". */
+export function memory(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return '–';
+  const gib = n / 1024 ** 3;
+  if (gib >= 1) return `${gib < 10 ? gib.toFixed(1) : Math.round(gib)} GB`;
+  return `${Math.round(n / 1024 ** 2)} MB`;
+}
+
+/** "12 MB/s". */
+export function rate(bytesPerSecond: number | undefined): string {
+  return bytesPerSecond === undefined ? '' : `${bytes(Math.round(bytesPerSecond))}/s`;
+}
