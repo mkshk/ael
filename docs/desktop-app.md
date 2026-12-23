@@ -529,9 +529,9 @@ Packaged apps register the scheme when they send a link:
 - **Windows:** for the current user (`HKCU`).
 - **macOS:** through the app's `Info.plist`.
 - **Linux:** a hidden `ael-url-handler.desktop` in `~/.local/share/applications`, set as the
-  `x-scheme-handler/ael` default by `xdg-mime`. Where `xdg-mime` is missing or fails, the app
-  writes that default into `~/.config/mimeapps.list` itself. It uses the AppImage path when the
-  app runs from one.
+  `x-scheme-handler/ael` default in `~/.config/mimeapps.list` (the freedesktop location, which
+  GIO and KDE read). The app then runs `xdg-mime` too, for desktops with their own store. It uses
+  the AppImage path when the app runs from one.
 
 Unpackaged apps register only with `AEL_REGISTER_PROTOCOL=1`. Reset removes the registration.
 

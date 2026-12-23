@@ -82,8 +82,8 @@ describe('protocolRegistrar on Linux', () => {
     );
   });
 
-  it('writes the default itself when xdg-mime is missing or fails', async () => {
-    for (const run of [vi.fn(async () => Promise.reject(new Error('ENOENT'))), vi.fn(async () => 2)]) {
+  it('writes the default itself, whether or not xdg-mime is there', async () => {
+    for (const run of [vi.fn(async () => Promise.reject(new Error('ENOENT'))), vi.fn(async () => 2), vi.fn(async () => 0)]) {
       const log = vi.fn();
       const t = deps({ run, log });
       const list = path.join(t.home, '.config', 'mimeapps.list');
@@ -93,7 +93,8 @@ describe('protocolRegistrar on Linux', () => {
       r.register();
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(fs.readFileSync(list, 'utf8')).toBe('[Default Applications]\nx-scheme-handler/ael=ael-url-handler.desktop;\ntext/html=firefox.desktop\n');
-      expect(log).toHaveBeenCalledWith('info', expect.stringContaining('set in mimeapps.list'));
+      expect(log).toHaveBeenCalledWith('info', 'ael:// links open AEL');
+      expect(run).toHaveBeenCalledWith('xdg-mime', ['default', DESKTOP_FILE, 'x-scheme-handler/ael']);
       r.unregister();
       expect(fs.readFileSync(list, 'utf8')).toBe('[Default Applications]\ntext/html=firefox.desktop\n');
     }

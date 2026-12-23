@@ -86,10 +86,12 @@ app registers itself when it sends a link:
 - **macOS:** the same call. `electron-builder` also writes `CFBundleURLTypes` into `Info.plist`
   (`protocols` in `scripts/package.mjs`).
 - **Linux:** a hidden `ael-url-handler.desktop` in `$XDG_DATA_HOME/applications`, made the
-  `x-scheme-handler/ael` default in `mimeapps.list` with `xdg-mime`. Where `xdg-mime` is missing
-  (minimal desktops, WSL) or fails, the app writes that line itself. It uses `$APPIMAGE` when the
-  app runs from one. An end-to-end test opens the link with `gio`, as a browser does, and checks
-  that it reaches the running app.
+  `x-scheme-handler/ael` default in `$XDG_CONFIG_HOME/mimeapps.list`, the freedesktop location
+  that GIO and KDE read. The app writes that line itself. `xdg-mime` can be missing (minimal
+  desktops, WSL), and with no desktop running it exits 0 without writing there (seen on CI). The
+  app also runs `xdg-mime` for desktops with their own store. It uses `$APPIMAGE` when the app
+  runs from one. An end-to-end test opens the link with `gio`, as a browser does, and checks that
+  it reaches the running app.
 
 Reset removes the registration. Unpackaged apps register only with `AEL_REGISTER_PROTOCOL=1`, so
 development never takes over the scheme by accident.

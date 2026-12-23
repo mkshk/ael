@@ -5,8 +5,8 @@
 // - Windows: Electron's setAsDefaultProtocolClient writes HKEY_CURRENT_USER\Software\Classes\ael,
 //   which needs no admin rights. Reset removes it again.
 // - Linux: a hidden .desktop entry in ~/.local/share/applications names the app as the handler,
-//   and `xdg-mime` makes it the default in ~/.config/mimeapps.list (where xdg-mime is missing or
-//   fails, the app writes that line itself). Reset removes both. (The
+//   the app makes it the default in ~/.config/mimeapps.list, and runs `xdg-mime` for desktops with
+//   their own store. Reset removes both. (The
 //   AppImage and deb of M9 will declare the scheme in their own .desktop file.)
 //
 // Registration happens when the person asks for a sign-in link, not at every start, and only in
@@ -109,27 +109,29 @@ export function protocolRegistrar(deps: RegistrarDeps): Registrar {
       if (deps.platform === 'linux') {
         fs.mkdirSync(path.dirname(desktopPath), { recursive: true });
         fs.writeFileSync(desktopPath, desktopEntry(command()), { mode: 0o644 });
-        // Without xdg-mime (minimal desktops), or when it fails, write the default ourselves.
-        const writeDefault = (why: string): void => {
-          const list = path.join(xdgConfig, 'mimeapps.list');
+        // The default goes into mimeapps.list in the config folder, where the freedesktop spec puts
+        // it and GIO and KDE read it. xdg-mime then tells desktops with their own store; it may be
+        // missing (minimal desktops, WSL), and with no desktop running it may write elsewhere.
+        const list = path.join(xdgConfig, 'mimeapps.list');
+        try {
+          let text = '';
           try {
-            let text = '';
-            try {
-              text = fs.readFileSync(list, 'utf8');
-            } catch {
-              // no mimeapps.list yet
-            }
-            fs.mkdirSync(xdgConfig, { recursive: true });
-            fs.writeFileSync(list, withOurDefault(text));
-            deps.log('info', `ael:// links open AEL (${why}; set in mimeapps.list)`);
-          } catch (error) {
-            deps.log('warn', `could not register AEL for ael:// links (${String(error)}); the loopback address still works`);
+            text = fs.readFileSync(list, 'utf8');
+          } catch {
+            // no mimeapps.list yet
           }
-        };
+          fs.mkdirSync(xdgConfig, { recursive: true });
+          fs.writeFileSync(list, withOurDefault(text));
+          deps.log('info', 'ael:// links open AEL');
+        } catch (error) {
+          deps.log('warn', `could not register AEL for ael:// links (${String(error)}); the loopback address still works`);
+        }
         deps
           .run('xdg-mime', ['default', DESKTOP_FILE, MIME])
-          .then((code) => (code === 0 ? deps.log('info', 'ael:// links open AEL') : writeDefault(`xdg-mime exited with ${code}`)))
-          .catch(() => writeDefault('xdg-mime is not available'));
+          .then((code) => {
+            if (code !== 0) deps.log('info', `xdg-mime exited with ${code}; mimeapps.list has the default`);
+          })
+          .catch(() => deps.log('info', 'xdg-mime is not available; mimeapps.list has the default'));
         return;
       }
       const ok = deps.app.setAsDefaultProtocolClient(SCHEME, ...electronArgs());
