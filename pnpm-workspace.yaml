@@ -1,5 +1,6 @@
 packages:
   - app
+  - web
 
 # Exact versions in package.json; the lockfile pins every transitive version and integrity hash.
 saveExact: true

@@ -14,23 +14,26 @@ async function guard<T>(work: () => T | Promise<T>): Promise<IpcResult<T>> {
   }
 }
 
-/** `dialogsFor` shows the native dialogs over the window that asked. */
-export function editorHandlers(documents: EditorDocuments, dialogsFor: (sender: SenderLike) => Dialogs) {
+/**
+ * `documents` gives the open profile's documents (each account has its own); `dialogsFor` shows
+ * the native dialogs over the window that asked.
+ */
+export function editorHandlers(documents: () => EditorDocuments, dialogsFor: (sender: SenderLike) => Dialogs) {
   return {
-    editorList: () => guard(() => documents.list()),
-    editorNew: () => guard(() => documents.create()),
-    editorOpen: ({ sender }: InvokeContext) => guard(() => documents.open(dialogsFor(sender))),
-    editorRead: (_: InvokeContext, id: string) => guard(() => documents.read(id)),
-    editorDraft: (_: InvokeContext, draft: Draft) => guard(() => documents.draft(draft.id, draft.source)),
-    editorSave: ({ sender }: InvokeContext, draft: Draft) => guard(() => documents.save(draft.id, draft.source, dialogsFor(sender))),
+    editorList: () => guard(() => documents().list()),
+    editorNew: () => guard(() => documents().create()),
+    editorOpen: ({ sender }: InvokeContext) => guard(() => documents().open(dialogsFor(sender))),
+    editorRead: (_: InvokeContext, id: string) => guard(() => documents().read(id)),
+    editorDraft: (_: InvokeContext, draft: Draft) => guard(() => documents().draft(draft.id, draft.source)),
+    editorSave: ({ sender }: InvokeContext, draft: Draft) => guard(() => documents().save(draft.id, draft.source, dialogsFor(sender))),
     editorSaveAs: ({ sender }: InvokeContext, draft: Draft) =>
-      guard(() => documents.saveAs(draft.id, draft.source, dialogsFor(sender))),
+      guard(() => documents().saveAs(draft.id, draft.source, dialogsFor(sender))),
     editorClose: (_: InvokeContext, id: string) =>
       guard(() => {
-        documents.close(id);
+        documents().close(id);
         return null;
       }),
-    editorChooseWorkdir: ({ sender }: InvokeContext, id: string) => guard(() => documents.chooseWorkdir(id, dialogsFor(sender))),
-    editorClearWorkdir: (_: InvokeContext, id: string) => guard(() => documents.clearWorkdir(id)),
+    editorChooseWorkdir: ({ sender }: InvokeContext, id: string) => guard(() => documents().chooseWorkdir(id, dialogsFor(sender))),
+    editorClearWorkdir: (_: InvokeContext, id: string) => guard(() => documents().clearWorkdir(id)),
   };
 }

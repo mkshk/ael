@@ -80,7 +80,8 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string,
   if (!options.firstRun) skipSetup(dataDir);
   const app = await electron.launch({
     args: [appDir],
-    env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, ...env },
+    // Sign-in is off unless a test turns it on (auth.spec.ts): AEL_SUPABASE_URL set but empty.
+    env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, AEL_SUPABASE_URL: '', ...env },
   });
   cleanups.push(async () => {
     await app.close().catch(() => {});

@@ -31,6 +31,7 @@ import {
   StartRunSchema,
 } from './editor';
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
+import { AuthViewSchema, SitePageSchema } from './auth';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -144,6 +145,16 @@ export const invokeContract = {
   // Both need a click or key press in the app just before (docs/decisions/0004).
   [Invoke.setupApplyPolicy]: { args: noArgs, result: resultOf(SetupViewSchema) },
   [Invoke.setupReset]: { args: noArgs, result: resultOf(ResetResultSchema) },
+  [Invoke.authView]: { args: noArgs, result: resultOf(AuthViewSchema) },
+  // Validated in the main process (EmailSchema, OtpCodeSchema), which answers with a code the screen shows.
+  [Invoke.authSendLink]: { args: z.tuple([z.string().max(320)]), result: resultOf(AuthViewSchema) },
+  [Invoke.authVerifyCode]: { args: z.tuple([z.string().max(32)]), result: resultOf(AuthViewSchema) },
+  [Invoke.authCancel]: { args: noArgs, result: resultOf(AuthViewSchema) },
+  [Invoke.authCheck]: { args: noArgs, result: resultOf(AuthViewSchema) },
+  [Invoke.authSignOut]: { args: noArgs, result: resultOf(AuthViewSchema) },
+  // Needs a click or key press in the app just before (docs/decisions/0004).
+  [Invoke.authDeleteAccount]: { args: noArgs, result: resultOf(AuthViewSchema) },
+  [Invoke.authOpenSite]: { args: z.tuple([SitePageSchema]), result: resultOf(z.null()) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

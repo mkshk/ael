@@ -1,12 +1,13 @@
 # The desktop app (`app/`)
 
-Status: **M2c, the AEL editor.** M2a built a locked-down Electron shell, a typed IPC bridge, an
-engine supervisor, a single-instance lock, and an unpacked packaged build with the engine inside
-and the Electron fuses set. M2b added the design tokens and components, the left rail, the command
-palette, and five screens: Home, Runs (list, and detail with the graph), Approvals, Tools and
-Settings, with approvals decided in the app through the user-presence token. M2c adds the
-[editor](#the-editor): AEL files with highlighting, the engine's checks as you type, and Run and
-Dry run. The rest of the plan's section 7 is not built yet: see [Not built yet](#not-built-yet).
+Status: **M4, accounts.** M2a built a locked-down Electron shell, a typed IPC bridge, an engine
+supervisor, a single-instance lock, and an unpacked packaged build with the engine inside and the
+Electron fuses set. M2b added the design tokens and components, the left rail, the command
+palette, and five screens: Home, Runs, Approvals, Tools and Settings, with approvals decided in
+the app through the user-presence token. M2c added the [editor](#the-editor). M3 added
+[setup](#setup): local models, AEL's own Ollama and PostgreSQL, and Reset. M4 adds
+[accounts](#accounts): sign-in by email link or code, one profile per account, and the `ael://`
+link. The rest of the plan's section 7 is not built yet: see [Not built yet](#not-built-yet).
 
 ## Processes
 
@@ -80,7 +81,8 @@ loading, offline (the engine is not running) or failed.
 | Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it. Tabs: **Graph** (React Flow, read-only, one box per step, `if` and `foreach` as containers with their branches), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs |
-| Settings | `#/settings` | Appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences) |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
+| Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
 shows icons only. The command palette (Ctrl+K, or Cmd+K on macOS) goes to any screen, pending
@@ -194,6 +196,11 @@ These protections are in place now. The "Tested by" column names the test.
 | Editor files: paths come only from native dialogs the main process shows; the page names documents by id, and an id is the only argument the editor channels take | `main/editor/`, `main/index.ts` | unit: `documents.test.ts`, `ipc.test.ts`; e2e: "the editor bridge takes document ids, never paths" |
 | A real run started in the editor works in the folder the main process holds for that document; `runs:start` has no working-folder argument, and dry runs get none | `main/engine/api.ts` | unit: `api.test.ts`, `ipc.test.ts` |
 | Drafts and the list of open documents are owner-only, written atomically | `main/editor/documents.ts` | unit: `documents.test.ts` |
+| Sign-in tokens stay in the main process, in `auth.json` encrypted with `safeStorage`, owner-only. The `auth:` answers have no token fields, and the bridge has no way to set a session | `main/auth/store.ts`, `shared/auth.ts` | unit: `manager.test.ts` ("keeps no token in the view or in plain text on disk"); e2e: "the renderer has no Node.js, only the ael bridge" |
+| `ael://` links and loopback callbacks are untrusted: one path, a code or an error with strict patterns, and nothing else. A code is useless without the PKCE secret of a sign-in this app started | `main/auth/callback.ts`, `main/auth/loopback.ts` | unit: `callback.test.ts`, `loopback.test.ts`, `manager.test.ts` |
+| The loopback listener binds `127.0.0.1` only, answers only `/auth/callback` with a matching `Host`, serves a self-contained page with `default-src 'none'` and no referrer, and stops after the sign-in or an hour | `main/auth/loopback.ts` | unit: `loopback.test.ts` |
+| The app carries only the Supabase publishable key: the build and `check-package.mjs` refuse secret and `service_role` keys | `main/auth/config.ts`, `electron.vite.config.ts`, `scripts/secret-scan.mjs` | unit: `config.test.ts`, `secret-scan.test.ts`; CI: app package |
+| Deleting the account needs the presence token's real click, and the account's email typed out | `main/auth/handlers.ts`, `screens/settings.tsx` | unit: `handlers.test.ts`; e2e: "deleting the account needs a real click" |
 | No policy exceptions: the build inlines no assets as `data:` URLs (fonts would be blocked), the editor's styles are constructed stylesheets, and any violation fails the end-to-end tests | `electron.vite.config.ts`, `renderer/src/editor/`, `tests/e2e/helpers.ts` | every e2e test |
 
 ## IPC contract
@@ -230,14 +237,25 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `editor:clear-workdir` | renderer → main | document id | back to the file's folder |
 | `editor:check` | renderer → main | text | the engine's diagnostics, each with its start and end |
 | `editor:compile` | renderer → main | text | the workflows the text can run, with inputs and plans, or its errors |
+| `auth:view` | renderer → main | none | the sign-in state: configured or not, the state (`unconfigured`, `signed-out`, `sending`, `waiting`, `verifying`, `signed-in`), why the person was signed out, the account (email, user id, last confirmed, end of the 30 days, online or offline), the email waiting for its link, an error, whether a keyring protects the tokens, and the website |
+| `auth:send-link` | renderer → main | email | emails a link and a code; the view |
+| `auth:verify-code` | renderer → main | the code from the email | signs in; the view |
+| `auth:cancel` | renderer → main | none | stops waiting for the email; the view |
+| `auth:check` | renderer → main | none | asks Supabase to confirm the session now; the view |
+| `auth:sign-out` | renderer → main | none | signs out; the view |
+| `auth:delete-account` | renderer → main | none | deletes the account; `presence_required` without a real click |
+| `auth:open-site` | renderer → main | `privacy`, `terms` or `docs` | opens that page of the website in the browser |
+| `auth:changed` | main → renderer | | the sign-in view, on every change |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
 
 Engine-backed channels answer `{ok: true, value}` or `{ok: false, error: {code, message}}`. The
 codes are the engine's own (`not_found`, `args_changed`, `already_decided`, `bad_workdir`, ...)
 or the app's: `engine_unavailable`, `timeout`, `network`, `bad_response`, `presence_required`, and
-for the editor's files `not_found`, `too_many`, `too_large`, `not_text`, `io_error`. The renderer
-retries only the transient ones.
+for the editor's files `not_found`, `too_many`, `too_large`, `not_text`, `io_error`, and for
+sign-in `offline`, `rate_limited`, `bad_email`, `bad_code`, `too_soon`, `link_expired`,
+`not_available` and others, each with a sentence to show. The renderer retries only the
+transient ones.
 
 Engine status: `state` (`stopped`, `starting`, `ready`, `restarting`, `failed`, `stopping`),
 `version`, `irVersion` and `pid` while it runs, `restarts` (automatic restarts so far), `lastError`
@@ -389,7 +407,9 @@ settings are not touched, and Reset leaves its models alone.
   pgvector built by CI. **Cluster:** `<data>/pg/data`.
 - **Connections:** it listens on 127.0.0.1 only, with no Unix socket, on a free port chosen at
   each start.
-- **Roles:** the admin role `ael_admin`, and one role and database per profile, `ael_<profile>`.
+- **Roles:** the admin role `ael_admin`, and one role and database per profile, `ael_<profile>`
+  (a user id's hyphens become underscores). An account's database is made the first time the
+  account opens; if that fails, the account stays on SQLite and the log says why.
   Passwords are random (32 bytes) and stored in `<settings>/secrets.json`, encrypted with
   Electron's `safeStorage`. Where Linux has no keyring, `safeStorage` cannot protect them: the
   file is then only as private as its owner-only permissions, and Settings says so.
@@ -426,7 +446,7 @@ needs a click, like Apply. It stops the engine, Ollama and PostgreSQL, then dele
 - `bin/`, `pg/`, `ollama/` and `downloads/` in the data folder, and the models folder, but only
   folders that hold AEL's `.ael-owned` marker (AEL writes it in the folders it creates);
 - the profiles and the editor's documents;
-- `setup.json` and `secrets.json`;
+- `setup.json`, `secrets.json` and `auth.json` (after signing out, as far as the network allows);
 - AEL's log files and the cache folder;
 - Electron's own profile, which a small helper deletes after the app has exited.
 
@@ -458,6 +478,99 @@ Folders follow from the data root:
 <data>/logs/ollama.log, postgres.log    their output
 ```
 
+## Accounts
+
+Builds with a sign-in service ask the person to sign in before anything else, setup included
+(decisions D7 and D12 in the plan; [decision 0007](decisions/0007-accounts-and-sign-in.md)).
+Supabase holds the account: an email address and a user id. Everything else stays on the
+computer. The code is in `app/src/main/auth/` (main process),
+`app/src/renderer/src/screens/sign-in.tsx` and the Account card in Settings.
+
+### Which builds have sign-in
+
+| Build | Sign-in service |
+|---|---|
+| Packaged | The one built in: `AEL_SUPABASE_URL`, `AEL_SUPABASE_PUBLISHABLE_KEY` and `AEL_SITE_URL` as they were when `pnpm build` ran. CI sets them from the repository variables ([supabase/SETUP.md](../supabase/SETUP.md), step 6) |
+| Unpackaged (`pnpm dev`, tests) | The same three variables from the environment when `AEL_SUPABASE_URL` is set (empty turns sign-in off); otherwise the built-in one |
+| Neither set | No sign-in. The app runs as before on the `default` profile |
+
+The build stops if the key is a secret key, a `service_role` key or a legacy `anon` key, or if
+only half of the settings are given. `scripts/check-package.mjs` also checks that `app.asar`
+holds no secret or `service_role` key.
+
+### Signing in
+
+1. The person types their email. The app asks Supabase to email a sign-in link and a code (auth-js
+   `signInWithOtp`, PKCE flow). The secret half of the PKCE pair stays in the app.
+2. The app opens a loopback listener on `127.0.0.1` with a random port for the link to come back
+   to, and keeps it for an hour.
+3. The email link goes to Supabase, which sends the browser on with a one-time code:
+   - with a website: to `<site>/auth/callback?lb=<port>`, which opens
+     `ael://auth/callback?code=...` and offers the loopback address if the link does not open
+     the app ([docs/website.md](website.md#the-sign-in-hand-off));
+   - without one: straight to `http://127.0.0.1:<port>/auth/callback`.
+4. The app swaps the code for a session with its PKCE secret. A code without that secret, or for
+   a sign-in this app did not start, does nothing.
+5. Or the person types the code from the email (`verifyOtp`). That works from any device once the
+   templates in `supabase/templates/` are in place.
+
+An email can be sent again after 60 seconds. A link that is too old or already used comes back
+as an error, and the screen says so.
+
+`ael://` links reach the app in three ways:
+
+- on macOS, by `open-url`;
+- on Windows and Linux, as an argument to a second instance, which hands it to the first;
+- as an argument on the first launch.
+
+Only `ael://auth/callback` with a code or an error is accepted; anything else is ignored.
+Packaged apps register the scheme when they send a link:
+
+- **Windows:** for the current user (`HKCU`).
+- **macOS:** through the app's `Info.plist`.
+- **Linux:** a hidden `ael-url-handler.desktop` in `~/.local/share/applications`, set as the
+  `x-scheme-handler/ael` default. It uses the AppImage path when the app runs from one.
+
+Unpackaged apps register only with `AEL_REGISTER_PROTOCOL=1`. Reset removes the registration.
+
+### Staying signed in (D7)
+
+| When | What happens |
+|---|---|
+| At start, then every 4 hours | The app asks Supabase to confirm the session (a token refresh). A quick look at `/auth/v1/health` first means being offline is noticed within 5 seconds |
+| Supabase cannot be reached | The app keeps working. Settings shows "Offline" and when the service was last reached |
+| 7 days left | A banner says how many days are left. Settings has Check now |
+| 30 days with no confirmation | The account's profile closes: the engine stops, and the sign-in screen offers Check now. The first confirmation opens it again with everything in place |
+| Supabase refuses the session | The person is signed out (revoked elsewhere, or the account was deleted). Local data stays |
+
+Tokens are kept in `<settings>/auth.json`, encrypted with Electron's `safeStorage` and owner-only,
+like the database passwords ([PostgreSQL](#postgresql)). Where Linux has no keyring, the sign-in
+screen and Settings say the file is not protected by one. The renderer never sees a token. The
+IPC answers carry only the account's email, its user id, dates and the connection state.
+
+### Profiles
+
+Each account has its own profile, named by its Supabase user id:
+
+- the engine runs with `--profile <user id>` (runs, checkpoints and approvals);
+- the editor keeps its documents in `<data>/profiles/<user id>/editor/`;
+- with PostgreSQL, each account gets its own role and database the first time it opens.
+
+Switching accounts stops the engine, opens the new profile and reloads the window, so nothing
+from the previous account stays on screen. Data made in the `default` profile before sign-in
+existed stays there. It is not moved into an account.
+
+### Signing out and deleting the account
+
+- **Sign out** (Settings): ends this computer's session with Supabase, if it can be reached, and
+  forgets the tokens. The profile stays on the computer for the next sign-in.
+- **Delete my account** (Settings): needs a real click, like approvals, and the account's email typed
+  out. The app calls the `delete-account` Edge Function (`supabase/functions/`), which deletes the
+  caller's own Supabase user. The local profile stays until Reset. If the function is not
+  deployed, the app says so.
+- **Reset** also signs out (best effort, 3 seconds), removes the `ael://` registration and
+  deletes `auth.json`.
+
 ## Data folders
 
 `app/src/main/paths.ts`, following the plan's section 5.3:
@@ -469,9 +582,11 @@ Folders follow from the data root:
 | Linux | `$XDG_DATA_HOME/ael` (`~/.local/share/ael`) | `$XDG_CONFIG_HOME/ael` (`~/.config/ael`) | `$XDG_CACHE_HOME/ael` (`~/.cache/ael`) |
 | `AEL_DATA_DIR` set | that folder | `<it>/settings` | `<it>/cache` |
 
-Electron's own profile goes in `<settings>/electron`. The engine profile is
-`<data folder>/profiles/default` until accounts arrive (M4). The editor keeps its open documents
-and drafts in `<data folder>/editor/` ([above](#the-editor)).
+Electron's own profile goes in `<settings>/electron`. With sign-in, each account's engine profile
+is `<data folder>/profiles/<user id>`, and its editor documents and drafts are in
+`<data folder>/profiles/<user id>/editor/` ([Accounts](#profiles)). Without sign-in, the profile is
+`<data folder>/profiles/default` and the editor uses `<data folder>/editor/`. The sign-in tokens
+are in `<settings>/auth.json`.
 
 ## Packaging and fuses
 
@@ -593,6 +708,10 @@ instruct the agents working on this repository.
   PostgreSQL. The pieces: the downloader, archives, catalogs, Ollama, PostgreSQL, the installer,
   secrets, state, Reset, the policy section, the IPC handlers, and the setup manager's plans,
   installs, second runs, pauses, failures, policy change, services, backups and Reset.
+  `tests/unit/auth/` runs the real auth-js client against a fake Supabase
+  (`tests/support/fake-supabase.ts`): links by loopback, website and `ael://`, codes, refused
+  and stale callbacks, offline starts, the 30 days, revoked sessions, sign-out on and offline,
+  deleting the account, and Reset. It also covers the delete-account Edge Function's logic.
 - **End-to-end tests** (`app/tests/e2e/`, Playwright driving Electron) run the built app against
   the real engine. `app.spec.ts` covers the shell and the supervisor. `screens.spec.ts` runs
   `triage_invoices` on a demo profile, waits for its approval, clicks Approve and checks that the
@@ -608,6 +727,12 @@ instruct the agents working on this repository.
   - it runs setup again (nothing is pulled and the policy is unchanged), then resets and waits
     until the data folder is gone;
   - it also checks that **Set up later** stays on Home.
+
+  `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
+  and signs in as a second account by the code, checking that each account has its own profile
+  and documents. It hands a link to a second instance as `ael://`, restarts offline, checks
+  Check now, and deletes the account. It also checks that deleting needs a real click. The
+  other specs run with sign-in off.
 - **Real provisioning** (`tests/integration/provision.test.ts`, the `provision` CI job on Linux,
   Windows and Intel macOS) downloads the pinned Ollama and PostgreSQL, adds pgvector, pulls and
   checks the smallest model, and runs setup twice. It then restarts the services, makes a backup
@@ -629,7 +754,12 @@ instruct the agents working on this repository.
 - "Approve similar requests": the engine has no such rule yet, so each request is decided on its own.
 - A main-process egress allowlist and the Network activity panel (plan section 4, item 1). Today
   only renderer requests are restricted; the main process itself calls only the engine on loopback.
-- Settings persistence, window state, tray, deep links (`ael://`), accounts (M4).
+- Settings persistence, window state and the tray.
+- Accounts:
+  - sign-in with a password, Google or GitHub (D12 chose email links only);
+  - a passphrase for the sign-in tokens where Linux has no keyring;
+  - CAPTCHA ([decision 0007](decisions/0007-accounts-and-sign-in.md));
+  - moving `default` profile data into an account.
 - Icons, installers, signing, notarisation and auto-update (M9).
 - Killing the engine's own child processes (MCP servers, the code sandbox) when the engine is
   killed hard. A graceful stop lets the engine end them itself.
@@ -638,7 +768,6 @@ instruct the agents working on this repository.
   - a passphrase for the database passwords where Linux has no keyring (plan section 5.3).
     Settings says when they are not protected by a keyring;
   - moving the models folder once models are in it;
-  - one database per account: there is one profile, `default`, until M4;
   - optional modules (M8).
 - After a crash, AEL's PostgreSQL (and on some systems its Ollama) keeps running until AEL starts
   again. It then stops the old PostgreSQL and starts it afresh, and reuses an Ollama that

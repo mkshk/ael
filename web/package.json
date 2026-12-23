@@ -1,0 +1,31 @@
+{
+  "name": "@ael/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AEL's website: landing, download, privacy, terms, docs, and the sign-in link page",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "test": "vitest run",
+    "check:pages": "electron scripts/check-pages.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

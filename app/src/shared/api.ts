@@ -1,5 +1,6 @@
 // The API the preload script exposes to the renderer as `window.ael`.
 // It is the renderer's only way to reach the main process.
+import type { AuthView, SitePage } from './auth';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
 import type { InstallRequest, Plan, Progress, Proposal, ResetResult, SetupView } from './setup';
@@ -116,5 +117,27 @@ export interface AelApi {
      */
     reset(): Promise<IpcResult<ResetResult>>;
     onProgress(listener: (progress: Progress) => void): () => void;
+  };
+  /** Sign-in (docs/desktop-app.md, "Accounts"). No token ever reaches the renderer. */
+  auth: {
+    view(): Promise<IpcResult<AuthView>>;
+    /** Emails a sign-in link and code to `email`; AEL listens for the link meanwhile. */
+    sendLink(email: string): Promise<IpcResult<AuthView>>;
+    /** The code from the sign-in email. */
+    verifyCode(code: string): Promise<IpcResult<AuthView>>;
+    /** Stops waiting for the link. */
+    cancel(): Promise<IpcResult<AuthView>>;
+    /** Asks the sign-in service to confirm the session now. */
+    check(): Promise<IpcResult<AuthView>>;
+    /** Signs out on this computer; local data stays. */
+    signOut(): Promise<IpcResult<AuthView>>;
+    /**
+     * Deletes the account on the sign-in service; local data stays. Needs a click or key press
+     * in the app's window, like setup.reset.
+     */
+    deleteAccount(): Promise<IpcResult<AuthView>>;
+    /** Opens a page of the website in the browser. */
+    openSite(page: SitePage): Promise<IpcResult<null>>;
+    onChange(listener: (view: AuthView) => void): () => void;
   };
 }

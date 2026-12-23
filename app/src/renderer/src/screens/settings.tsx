@@ -2,19 +2,21 @@
 // only: the policy file is the only place permissions come from), data location, and about
 // with credits and the third-party licences.
 import { Link } from '@tanstack/react-router';
-import { CircleCheck, CircleHelp, CircleX, FolderOpen, RefreshCw, ScrollText, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { CircleCheck, CircleHelp, CircleX, FolderOpen, LogOut, RefreshCw, ScrollText, Sparkles, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Page } from '../components/page';
 import { QueryView } from '../components/states';
 import { Button } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
+import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
 import { t } from '../i18n';
 import { ApiError, useAppInfo, useModels, usePolicy } from '../lib/api';
 import { densities, themes, useAppearance } from '../lib/appearance';
 import { useEngineStore } from '../lib/engine';
-import { bytes } from '../lib/format';
+import { useAuthView, useCheckAccount, useDeleteAccount, useSignOut } from '../lib/auth';
+import { bytes, dateTime, timeAgo } from '../lib/format';
 import { useReset, useSetupView } from '../lib/setup';
 import type { ResetResult, ServiceState } from '../../../shared/setup';
 
@@ -218,6 +220,142 @@ function ResetDialog({ open, onClose }: { open: boolean; onClose(): void }): Rea
         )}
       </div>
     </Modal>
+  );
+}
+
+function SignOutDialog({ open, onClose }: { open: boolean; onClose(): void }): React.JSX.Element {
+  const signOut = useSignOut();
+  return (
+    <Modal open={open} onClose={() => !signOut.isPending && onClose()} labelledBy="sign-out-title" describedBy="sign-out-body" dismissible={!signOut.isPending}>
+      <div className="flex flex-col gap-3 p-5" data-testid="sign-out-dialog">
+        <h2 id="sign-out-title" className="text-md font-semibold">
+          {t('account.signOut.title')}
+        </h2>
+        <p id="sign-out-body">{t('account.signOut.body')}</p>
+        {signOut.error && (
+          <p role="alert" className="text-sm text-danger">
+            {signOut.error.message}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={signOut.isPending} data-autofocus>
+            {t('account.signOut.cancel')}
+          </Button>
+          <Button variant="primary" disabled={signOut.isPending} onClick={() => signOut.mutate()} data-testid="sign-out-confirm">
+            {t('account.signOut.confirm')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function DeleteAccountDialog({ open, email, onClose }: { open: boolean; email: string; onClose(): void }): React.JSX.Element {
+  const remove = useDeleteAccount();
+  const [typed, setTyped] = useState('');
+  const presence = remove.error instanceof ApiError && remove.error.code === 'presence_required';
+  const matches = typed.trim().toLowerCase() === email.toLowerCase();
+  return (
+    <Modal open={open} onClose={() => !remove.isPending && onClose()} labelledBy="delete-account-title" describedBy="delete-account-body" dismissible={!remove.isPending}>
+      <div className="flex flex-col gap-3 p-5" data-testid="delete-account-dialog">
+        <h2 id="delete-account-title" className="flex items-center gap-2 text-md font-semibold">
+          <Trash2 aria-hidden="true" className="size-4 text-danger" />
+          {t('account.delete.title')}
+        </h2>
+        <div id="delete-account-body" className="flex flex-col gap-2">
+          <p>{t('account.delete.body')}</p>
+          <p className="text-fg-muted">{t('account.delete.kept')}</p>
+        </div>
+        <label htmlFor="delete-account-email" className="text-sm font-medium">
+          {t('account.delete.confirmLabel')}
+        </label>
+        <Input
+          id="delete-account-email"
+          type="email"
+          autoComplete="off"
+          spellCheck={false}
+          value={typed}
+          placeholder={email}
+          onChange={(e) => setTyped(e.target.value)}
+          data-testid="delete-account-email"
+        />
+        {remove.error && (
+          <p role="alert" className="text-sm text-danger" data-testid="delete-account-error">
+            {presence ? t('setup.error.presence') : remove.error.message}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={remove.isPending} data-autofocus>
+            {t('account.delete.cancel')}
+          </Button>
+          <Button variant="danger" disabled={!matches || remove.isPending} onClick={() => remove.mutate()} data-testid="delete-account-confirm">
+            {remove.isPending ? t('account.delete.working') : t('account.delete.confirm')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** The signed-in account (docs/desktop-app.md, "Accounts"); only in a build with sign-in. */
+function Account(): React.JSX.Element | null {
+  const auth = useAuthView();
+  const check = useCheckAccount();
+  const [dialog, setDialog] = useState<'sign-out' | 'delete' | null>(null);
+  const view = auth.data;
+  if (!view?.configured || !view.account) return null;
+  const account = view.account;
+  const status =
+    account.connection === 'checking'
+      ? t('settings.account.checking')
+      : account.connection === 'online'
+        ? t('settings.account.online', { time: timeAgo(account.lastVerifiedAt) })
+        : t('settings.account.offline', { time: timeAgo(account.lastVerifiedAt) });
+  return (
+    <Card aria-labelledby="settings-account" id="account-card" data-testid="settings-account" data-connection={account.connection}>
+      <CardHeader
+        id="settings-account"
+        title={t('settings.account')}
+        actions={
+          <>
+            <Button size="sm" onClick={() => setDialog('sign-out')} data-testid="sign-out">
+              <LogOut aria-hidden="true" />
+              {t('settings.account.signOut')}
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => setDialog('delete')} data-testid="delete-account">
+              {t('settings.account.delete')}
+            </Button>
+          </>
+        }
+      />
+      <Row label={t('settings.account.email')}>
+        <span className="flex items-center gap-2" data-testid="account-email">
+          <UserRound aria-hidden="true" className="size-4 text-fg-subtle" />
+          {account.email}
+        </span>
+      </Row>
+      <Row label={t('settings.account.status')}>
+        <div className="flex flex-wrap items-center gap-3">
+          <span data-testid="account-status">{status}</span>
+          <Button size="sm" variant="ghost" disabled={check.isPending || account.connection === 'checking'} onClick={() => check.mutate()}>
+            <RefreshCw aria-hidden="true" />
+            {t('settings.account.check')}
+          </Button>
+        </div>
+        <p className="mt-1 text-sm text-fg-muted">{t('settings.account.grace', { date: dateTime(account.graceEndsAt) })}</p>
+      </Row>
+      <Row label={t('settings.account.profile')}>
+        <span className="text-fg-muted">{t('settings.account.profileHelp')}</span>
+      </Row>
+      {!view.keychain && (
+        <p className="flex gap-2 border-t border-line px-4 py-2.5 text-sm text-warning">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {t('settings.account.noKeychain')}
+        </p>
+      )}
+      <SignOutDialog open={dialog === 'sign-out'} onClose={() => setDialog(null)} />
+      <DeleteAccountDialog open={dialog === 'delete'} email={account.email} onClose={() => setDialog(null)} />
+    </Card>
   );
 }
 
@@ -448,10 +586,12 @@ export function SettingsScreen(): React.JSX.Element {
   useEffect(() => {
     if (window.location.hash.endsWith('#engine')) document.getElementById('engine-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#setup')) document.getElementById('setup-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#account')) document.getElementById('account-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
       <div className="mx-auto flex max-w-4xl flex-col gap-4 p-6">
+        <Account />
         <Appearance />
         <Engine />
         <SetupCard />

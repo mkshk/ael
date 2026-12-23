@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
+import { checkAuthConfig } from './src/main/auth/config';
 
 // Everything is bundled (the app has no runtime `dependencies`), so the packaged app ships
 // no node_modules. The preload script is CommonJS because sandboxed preloads cannot load ES
@@ -26,9 +27,20 @@ function quietRendererWarnings(
   warn(warning);
 }
 
+// The Supabase project the build signs in with (src/main/auth/config.ts; supabase/SETUP.md). Checked
+// here, so a build with a secret or service-role key in it fails instead of shipping the key.
+// Without the variables the build has no sign-in.
+const auth = checkAuthConfig({
+  url: process.env.AEL_SUPABASE_URL,
+  key: process.env.AEL_SUPABASE_PUBLISHABLE_KEY,
+  site: process.env.AEL_SITE_URL,
+});
+const bakedAuth = auth ? { url: auth.url, key: auth.publishableKey, site: auth.site ?? '' } : {};
+
 export default defineConfig({
   main: {
     build: { externalizeDeps: false, sourcemap: false, license },
+    define: { __AEL_AUTH__: JSON.stringify(bakedAuth) },
   },
   preload: {
     build: { externalizeDeps: false, sourcemap: false },

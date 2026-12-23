@@ -4,8 +4,9 @@
 //
 // 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine,
 //    pgvector in resources/pgvector.
-// 2. The Electron fuses match scripts/package.mjs.
-// 3. With --launch (only for the machine's own platform and architecture): start the
+// 2. app.asar carries no Supabase secret or service_role key (scripts/secret-scan.mjs).
+// 3. The Electron fuses match scripts/package.mjs.
+// 4. With --launch (only for the machine's own platform and architecture): start the
 //    packaged app with an empty data folder, wait until its log says the bundled engine is
 //    ready, kill the app hard, and check that the engine exits on its own because its stdin
 //    closed. On Linux CI, run it under xvfb-run.
@@ -15,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { FuseState, FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 import { parseCliArgs } from './cli-args.mjs';
+import { findSecretKeys } from './secret-scan.mjs';
 
 const appDir = path.resolve(import.meta.dirname, '..');
 const release = path.join(appDir, 'release');
@@ -118,6 +120,11 @@ async function main() {
   check('the executable exists', fs.existsSync(exe), path.relative(appDir, exe));
   check('the app is packed in app.asar', fs.existsSync(path.join(resources, 'app.asar')));
   check('there is no loose app folder', !fs.existsSync(path.join(resources, 'app')));
+  const asar = path.join(resources, 'app.asar');
+  if (fs.existsSync(asar)) {
+    const secrets = findSecretKeys(fs.readFileSync(asar).toString('latin1'));
+    check('app.asar carries no Supabase secret or service_role key', secrets.length === 0, secrets.join(', '));
+  }
   const manifestPath = path.join(resources, 'engine', 'BUNDLE.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
   check('the engine bundle is in resources/engine', manifest?.target === values.target, manifest ? `${manifest.name} ${manifest.version} ${manifest.target}` : 'missing');

@@ -4,7 +4,7 @@
 // - folders setup created, which carry the .ael-owned marker (bin/, pg/, ollama/, downloads/,
 //   and models/ unless it existed before AEL used it);
 // - folders only AEL makes: profiles/ (the engine's runs, policy and tools), editor/;
-// - AEL's own files: setup.json, secrets.json, and its log files;
+// - AEL's own files: setup.json, secrets.json, auth.json (the sign-in session), and its log files;
 // - the cache folder.
 // Anything else in the data folder stays, and the result lists it. This matters in development,
 // where AEL_DATA_DIR is the checkout's .data/ with the dev Ollama's models and backups.
@@ -28,7 +28,7 @@ export interface ResetTargets {
 
 const OWNED_FOLDERS = ['bin', 'pg', 'ollama', 'downloads'];
 const AEL_FOLDERS = ['profiles', 'editor'];
-const SETTINGS_FILES = ['setup.json', 'secrets.json'];
+const SETTINGS_FILES = ['setup.json', 'secrets.json', 'auth.json'];
 const LOG_FILE = /^(app|engine|ollama|postgres)\.log(\.\d+)?$/;
 
 function remove(target: string, removed: string[]): void {

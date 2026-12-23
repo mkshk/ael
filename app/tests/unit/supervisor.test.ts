@@ -75,9 +75,10 @@ interface HarnessOptions {
   options?: Partial<SupervisorOptions>;
   resolveCommand?: () => EngineCommand;
   launchExtra?: () => { store?: string };
+  profile?: () => string | null;
 }
 
-function harness({ options, resolveCommand, launchExtra }: HarnessOptions = {}) {
+function harness({ options, resolveCommand, launchExtra, profile }: HarnessOptions = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-sup-'));
   dirs.push(dir);
   const log = new RotatingLog(path.join(dir, 'app.log'));
@@ -102,6 +103,7 @@ function harness({ options, resolveCommand, launchExtra }: HarnessOptions = {}) 
     log,
     engineLog,
     ...(launchExtra ? { launchExtra } : {}),
+    ...(profile ? { profile } : {}),
     env: { PATH: '/usr/bin', HOME: '/home/u', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--inspect', AEL_ENGINE_COMMAND: '["x"]' },
     options,
   });
@@ -172,6 +174,33 @@ describe('starting', () => {
     await advance(60_000);
     expect(calls).toBe(2);
     expect(Object.keys(JSON.parse(h.child().stdinText.trim()) as object).sort()).toEqual(['app', 'editor', 'presence']);
+  });
+
+  it("runs the open profile, asked for at every start, and stays stopped while there is none", async () => {
+    let profile: string | null = null;
+    const h = harness({ profile: () => profile });
+    h.supervisor.start();
+    await flush();
+    expect(h.spawns).toHaveLength(0);
+    expect(h.supervisor.status().state).toBe('stopped');
+    expect(h.appLog()).toContain('no profile is open');
+    profile = '3f1c2b9e-8d4a-4b6e-9f0a-1c2d3e4f5a6b';
+    h.supervisor.start();
+    await flush();
+    expect(h.spawns[0]!.args).toEqual(['-m', 'ael', 'serve', '--data-dir', '/data', '--profile', profile, '--tokens-stdin']);
+    // The next start asks again.
+    profile = 'default';
+    h.child().exit(1);
+    await advance(60_000);
+    expect(h.spawns[1]!.args).toEqual(['-m', 'ael', 'serve', '--data-dir', '/data', '--profile', 'default', '--tokens-stdin']);
+  });
+
+  it('refuses a profile name the engine would refuse', async () => {
+    const h = harness({ profile: () => '../other' });
+    h.supervisor.start();
+    await flush();
+    expect(h.spawns).toHaveLength(0);
+    expect(h.supervisor.status()).toMatchObject({ state: 'failed', lastError: 'The profile name "../other" is not valid.' });
   });
 
   it('starts without a store when asking for it fails', async () => {

@@ -8,6 +8,13 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, type Session } from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
+import { findDeepLink, parseDeepLink } from './auth/callback';
+import { resolveAuthConfig, type AuthConfig, type RawAuthConfig } from './auth/config';
+import { authHandlers } from './auth/handlers';
+import { LoopbackServer } from './auth/loopback';
+import { AuthManager, DEFAULT_PROFILE } from './auth/manager';
+import { protocolRegistrar } from './auth/registrar';
+import { AuthStore } from './auth/store';
 import { engineHandlers, RunWatches } from './engine/api';
 import { EngineClient, EngineRequestError } from './engine/client';
 import { EditorDocuments, EditorError, type Dialogs } from './editor/documents';
@@ -43,6 +50,23 @@ protocol.registerSchemesAsPrivileged([
 app.enableSandbox();
 
 const paths = resolvePaths(process.env, process.platform, app.getPath('home'));
+
+/** The Supabase project this build signs in with (electron.vite.config.ts); see ./auth/config.ts. */
+declare const __AEL_AUTH__: RawAuthConfig | undefined;
+const bakedAuth: RawAuthConfig | undefined = typeof __AEL_AUTH__ === 'undefined' ? undefined : __AEL_AUTH__;
+
+// Sign-in links (./auth/callback.ts). macOS hands them over with 'open-url', which can fire before
+// the app is ready; Windows and Linux put the link on the command line, of this process (a cold
+// start) or of a second instance ('second-instance', below). They wait here until sign-in is ready.
+const pendingLinks: string[] = [];
+let onLink: ((url: string) => void) | null = null;
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  if (onLink) onLink(url);
+  else pendingLinks.push(url);
+});
+const startLink = findDeepLink(process.argv);
+if (startLink) pendingLinks.push(startLink);
 
 const AEL_FILES = [{ name: 'AEL workflows', extensions: ['ael'] }];
 
@@ -147,6 +171,9 @@ async function main(): Promise<void> {
   const ollamaLog = new RotatingLog(path.join(paths.logsDir, 'ollama.log'));
   // Set below; the supervisor asks it for the run store at every engine start.
   let manager: SetupManager | null = null;
+  // The open profile (./auth/manager.ts): the signed-in account's, "default" without sign-in, or
+  // null while nobody is signed in (the engine then stays stopped).
+  let activeProfile: string | null = null;
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
       resolveEngineCommand({
@@ -162,15 +189,28 @@ async function main(): Promise<void> {
     log,
     engineLog,
     launchExtra: () => manager?.engineLaunch() ?? {},
+    profile: () => activeProfile,
   });
 
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
   const presence = new PresenceGate();
   const watches = new RunWatches(client, log);
-  const documents = new EditorDocuments(path.join(paths.dataDir, 'editor'), (level, message) => log[level]('editor', message));
+  // Each profile has its own editor documents; "default" keeps the folder it had before M4.
+  const documentsByProfile = new Map<string, EditorDocuments>();
+  const documents = (): EditorDocuments => {
+    const profile = activeProfile;
+    if (!profile) throw new EditorError('no_profile', 'Sign in first.');
+    let docs = documentsByProfile.get(profile);
+    if (!docs) {
+      const dir = profile === DEFAULT_PROFILE ? path.join(paths.dataDir, 'editor') : path.join(paths.dataDir, 'profiles', profile, 'editor');
+      docs = new EditorDocuments(dir, (level, message) => log[level]('editor', message));
+      documentsByProfile.set(profile, docs);
+    }
+    return docs;
+  };
   const workdirOf = (id: string): string | undefined => {
     try {
-      return documents.workdirFor(id);
+      return documents().workdirFor(id);
     } catch (error) {
       if (error instanceof EditorError) throw new EngineRequestError(error.code, error.message);
       throw error;
@@ -241,10 +281,69 @@ async function main(): Promise<void> {
         postgresMajor: runtimeCatalog.postgres.major,
       }),
     restartEngine,
+    profile: () => activeProfile,
     log,
     emit: (progress: Progress) => broadcast(Events.setupProgress, progress),
   });
   const setup = manager;
+
+  // Sign-in (./auth/manager.ts; docs/desktop-app.md, "Accounts").
+  let authConfig: AuthConfig | null = null;
+  try {
+    authConfig = resolveAuthConfig(bakedAuth, process.env, app.isPackaged);
+  } catch (error) {
+    log.error('auth', `sign-in is off: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  log.info('auth', authConfig ? `sign-in with ${new URL(authConfig.url).host}${authConfig.site ? `, website ${authConfig.site}` : ''}` : 'this build has no sign-in; profile "default"');
+  const authLog = (level: 'info' | 'warn' | 'error', message: string): void => log[level]('auth', message);
+  // PostgreSQL first (the engine's run store may be in it); set once the window is up.
+  let servicesReady: Promise<void> = Promise.resolve();
+  let firstProfile = true;
+  /** Closes the previous profile and opens the next: the engine restarts on it, and the window reloads. */
+  const switchProfile = async (profile: string | null): Promise<void> => {
+    const initial = firstProfile;
+    firstProfile = false;
+    activeProfile = profile;
+    log.info('auth', profile === null ? 'no profile is open' : profile === DEFAULT_PROFILE ? 'profile "default" is open' : "the account's profile is open");
+    watches.stopAll();
+    await supervisor.stop();
+    if (profile) {
+      await servicesReady;
+      if (activeProfile !== profile) return;
+      await setup.prepareProfile(profile);
+      supervisor.start();
+    }
+    // No screen may go on showing the previous profile's runs, documents or approvals.
+    if (!initial) for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.reload();
+  };
+  // Created once the app is ready: safeStorage is not usable before.
+  let auth: AuthManager | null = null;
+  const makeAuth = (): AuthManager =>
+    new AuthManager({
+      config: authConfig,
+      store: new AuthStore(new SecretStore(path.join(paths.settingsDir, 'auth.json'), safeStorageCipher(safeStorage, process.platform))),
+      fetch: (input, init) => fetch(input, init),
+      loopback: (onCallback) => new LoopbackServer({ onCallback, log: (level, message) => log[level]('auth', message) }),
+      registrar: protocolRegistrar({
+        platform: process.platform,
+        packaged: app.isPackaged,
+        app,
+        execPath: process.execPath,
+        appPath: process.argv[1] ?? app.getAppPath(),
+        env: process.env,
+        home: app.getPath('home'),
+        run: (command, args) =>
+          new Promise<number>((resolve, reject) => {
+            const child = spawn(command, args, { stdio: 'ignore' });
+            child.once('error', reject);
+            child.once('exit', (code) => resolve(code ?? 1));
+          }),
+        log: (level, message) => log[level]('auth', message),
+      }),
+      log: authLog,
+      onChange: (view) => broadcast(Events.authChanged, view),
+      onProfile: switchProfile,
+    });
 
   // After Reset nothing may write into the data folder again, so IPC closes and so do the logs.
   let closing = false;
@@ -253,6 +352,7 @@ async function main(): Promise<void> {
     try {
       watches.stopAll();
       await supervisor.stop();
+      await auth?.forReset();
       const result = await setup.reset();
       for (const l of [log, engineLog, ollamaLog]) l.mute();
       cleanupAfterExit(paths, process.pid, process.platform);
@@ -269,6 +369,25 @@ async function main(): Promise<void> {
 
   let mainWindow: BrowserWindow | null = null;
 
+  /** A sign-in link from the OS (./auth/callback.ts): untrusted, so only the one path is accepted. */
+  const handleLink = (url: string): void => {
+    const callback = parseDeepLink(url);
+    if (!callback) {
+      log.warn('auth', 'ignored a link that is not a sign-in link');
+      return;
+    }
+    if (!auth) {
+      pendingLinks.push(url);
+      return;
+    }
+    void auth.handleCallback(callback, 'deep-link').catch((error: unknown) => log.warn('auth', `the sign-in link failed: ${String(error)}`));
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  };
+
   const hardened = new WeakSet<Session>();
   const harden = (s: Session): void => {
     if (hardened.has(s)) return;
@@ -277,8 +396,10 @@ async function main(): Promise<void> {
   };
   app.on('session-created', harden);
   app.on('web-contents-created', (_event, contents) => hardenWebContents(contents, appOrigins, log));
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
     log.info('app', 'another instance was started; focusing this one');
+    const link = findDeepLink(argv);
+    if (link) handleLink(link);
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -291,6 +412,14 @@ async function main(): Promise<void> {
 
   await app.whenReady();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
+  auth = makeAuth();
+  const signIn = auth;
+  const authIpc = authHandlers({
+    auth: signIn,
+    presence,
+    log: (level, message) => log[level]('auth', message),
+    openExternal: (url) => shell.openExternal(url),
+  });
 
   harden(session.defaultSession);
   if (dev) {
@@ -366,6 +495,14 @@ async function main(): Promise<void> {
       [Invoke.setupSkip]: setupIpc.setupSkip,
       [Invoke.setupApplyPolicy]: setupIpc.setupApplyPolicy,
       [Invoke.setupReset]: setupIpc.setupReset,
+      [Invoke.authView]: authIpc.authView,
+      [Invoke.authSendLink]: authIpc.authSendLink,
+      [Invoke.authVerifyCode]: authIpc.authVerifyCode,
+      [Invoke.authCancel]: authIpc.authCancel,
+      [Invoke.authCheck]: authIpc.authCheck,
+      [Invoke.authSignOut]: authIpc.authSignOut,
+      [Invoke.authDeleteAccount]: authIpc.authDeleteAccount,
+      [Invoke.authOpenSite]: authIpc.authOpenSite,
     },
     trustedSender(appOrigins),
     log,
@@ -412,11 +549,12 @@ async function main(): Promise<void> {
   };
 
   mainWindow = createWindow();
-  // PostgreSQL first: the engine's run store may be in it. Ollama starts alongside.
-  void setup
-    .startServices()
-    .catch((error: unknown) => log.error('setup', `could not start the services: ${String(error)}`))
-    .finally(() => supervisor.start());
+  // PostgreSQL first: the engine's run store may be in it. Ollama starts alongside. The engine
+  // starts once a profile is open (switchProfile).
+  servicesReady = setup.startServices().catch((error: unknown) => log.error('setup', `could not start the services: ${String(error)}`));
+  void signIn.start().catch((error: unknown) => log.error('auth', `sign-in did not start: ${String(error)}`));
+  onLink = handleLink;
+  for (const link of pendingLinks.splice(0)) handleLink(link);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
@@ -435,6 +573,7 @@ async function main(): Promise<void> {
     quitting = true;
     log.info('app', 'quitting; stopping the engine, then Ollama and PostgreSQL');
     watches.stopAll();
+    auth?.stop();
     void supervisor
       .stop()
       .then(() => setup.stopServices())

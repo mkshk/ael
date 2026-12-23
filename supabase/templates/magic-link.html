@@ -1,0 +1,8 @@
+<!-- Supabase "Magic link" email for AEL. Editing templates needs custom SMTP (SETUP.md, step 4).
+     No images, tracking pixels or remote styles. -->
+<h2>Sign in to AEL</h2>
+<p>Someone asked to sign in to AEL with this address. If it was you, open the link on the computer where AEL is running:</p>
+<p><a href="{{ .ConfirmationURL }}">Sign in to AEL</a></p>
+<p>Or type this code in AEL:</p>
+<p style="font-size: 24px; font-family: monospace; letter-spacing: 4px;"><strong>{{ .Token }}</strong></p>
+<p>The link and the code work once, for one hour. If you did not ask to sign in, you can ignore this email.</p>

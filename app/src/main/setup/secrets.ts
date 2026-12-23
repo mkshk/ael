@@ -59,6 +59,17 @@ export class SecretStore {
     writePrivate(this.file, JSON.stringify(file, null, 2) + '\n');
   }
 
+  delete(name: string): void {
+    const file = this.read();
+    if (!(name in file.values)) return;
+    delete file.values[name];
+    writePrivate(this.file, JSON.stringify(file, null, 2) + '\n');
+  }
+
+  names(): string[] {
+    return Object.keys(this.read().values);
+  }
+
   /** The secret, created with `make` the first time. */
   getOrCreate(name: string, make: () => string = newPassword): string {
     const existing = this.get(name);

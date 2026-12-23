@@ -17,6 +17,10 @@ defaults:
   run:
     shell: bash
 
+env:
+  # Next.js (web/) reports anonymous build telemetry unless this is set. AEL ships no telemetry.
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   engine:
     name: engine (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -344,6 +348,114 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+
+  app-package-signin:
+    # The same packages with the sign-in project built in, for trying sign-in through the
+    # ael:// link. Runs only once the repository has the variables from supabase/SETUP.md,
+    # step 6. They are variables, not secrets: the URL and the publishable key ship in the app,
+    # and the build refuses a secret key. No launch check here: a build with sign-in starts no
+    # engine until someone signs in.
+    name: app package with sign-in (${{ matrix.target }})
+    if: vars.AEL_SUPABASE_URL != ''
+    needs: [bundle, pgvector]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest, dir: linux-unpacked }
+          - { target: win-x64, os: windows-latest, dir: win-unpacked }
+          - { target: mac-arm64, os: macos-26-intel, dir: mac-arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build with the sign-in project
+        env:
+          AEL_SUPABASE_URL: ${{ vars.AEL_SUPABASE_URL }}
+          AEL_SUPABASE_PUBLISHABLE_KEY: ${{ vars.AEL_SUPABASE_PUBLISHABLE_KEY }}
+          AEL_SITE_URL: ${{ vars.AEL_SITE_URL }}
+        run: pnpm --filter @ael/app build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ael-engine-*-${{ matrix.target }}.tar.gz
+          path: engine-artifact
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pgvector-*-${{ matrix.target }}.tar.gz
+          path: pgvector-artifact
+          merge-multiple: true
+      - name: Unpack the engine bundle into app/build/engine, and pgvector into app/build/pgvector
+        run: |
+          mkdir -p app/build/engine
+          tar -xzf engine-artifact/ael-engine-*-${{ matrix.target }}.tar.gz -C app/build/engine --strip-components=1
+          tar -xzf pgvector-artifact/pgvector-*-${{ matrix.target }}.tar.gz -C app/build
+      - name: Package
+        working-directory: app
+        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --pgvector-dir build/pgvector
+      - name: Check the layout, the fuses and that no secret key is inside
+        working-directory: app
+        run: node scripts/check-package.mjs --target ${{ matrix.target }}
+      - name: Archive it
+        id: archive
+        working-directory: app/release
+        run: |
+          name="ael-app-signin-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
+          tar -czf "$name" "${{ matrix.dir }}"
+          ls -l "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.archive.outputs.name }}
+          path: app/release/${{ steps.archive.outputs.name }}
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  web:
+    # The website (web/, docs/website.md): typecheck, unit tests and a production build, then
+    # the built pages in Electron's Chromium: the sign-in hand-off page, and screenshots.
+    name: website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ael/web typecheck
+      - run: pnpm --filter @ael/web test
+      - run: pnpm --filter @ael/web build
+      - name: Download Electron (checked against the checksums in the locked package)
+        run: pnpm --filter @ael/web exec install-electron
+      - name: Linux display and libraries for Electron
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
+            sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
+          fi
+      - name: Check the pages in a browser
+        run: xvfb-run -a pnpm --filter @ael/web check:pages --shots shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: web-screenshots
+          path: web/shots/
+          retention-days: 7
+          if-no-files-found: ignore
 
   dev-env:
     name: dev environment (${{ matrix.os }})

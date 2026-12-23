@@ -33,7 +33,8 @@ import type { SecretStore } from './secrets';
 import { setupPaths, type SetupFile, type SetupPaths, type SetupStateStore } from './state';
 import { toMachine } from './views';
 
-export const PROFILE = 'default';
+/** The profile of a build without sign-in (and of everything set up before M4). */
+export const DEFAULT_PROFILE = 'default';
 const ADMIN_SECRET = 'postgres.admin';
 const profileSecret = (profile: string): string => `postgres.profile.${profile}`;
 const INSTALL_MARKER = '.ael-install.json';
@@ -67,6 +68,8 @@ export interface ManagerDeps {
   pgvectorDir: () => string | null;
   /** Restarts the engine (it asks engineLaunch() for the store) and resolves once it is ready. */
   restartEngine: () => Promise<void>;
+  /** The open profile (the signed-in account's), or null while nobody is signed in. Default: "default". */
+  profile?: () => string | null;
   log: RotatingLog;
   emit: (progress: Progress) => void;
   now?: () => Date;
@@ -113,6 +116,13 @@ export class SetupManager {
 
   private state(): SetupFile {
     return this.deps.state.read((message) => this.deps.log.warn('setup', message));
+  }
+
+  /** The open profile; setup steps that touch a profile need one. */
+  private profile(): string {
+    const profile = this.deps.profile ? this.deps.profile() : DEFAULT_PROFILE;
+    if (!profile) throw new SetupError('no_profile', 'Sign in first.');
+    return profile;
   }
 
   modelsDir(state: SetupFile = this.state()): string {
@@ -592,20 +602,41 @@ export class SetupManager {
   }
 
   private postgresDatabaseStep(): StepDef {
+    const profile = this.profile();
     return {
       id: 'postgres-database',
-      label: `Create the database for profile "${PROFILE}"`,
+      label: profile === DEFAULT_PROFILE ? `Create the database for profile "${profile}"` : 'Create the database for your account',
       run: async () => {
-        if (this.state().postgres.databases.includes(PROFILE)) return 'skipped';
-        const port = this.deps.postgres.port;
-        if (!port) throw new SetupError('postgres_down', 'PostgreSQL is not running.');
-        const admin = this.deps.secrets.getOrCreate(ADMIN_SECRET);
-        const password = this.deps.secrets.getOrCreate(profileSecret(PROFILE));
-        await this.deps.postgres.ensureDatabase(this.postgresRoot(), port, admin, PROFILE, password);
-        this.deps.state.update((s) => void (s.postgres.databases = [...new Set([...s.postgres.databases, PROFILE])]));
+        if (this.state().postgres.databases.includes(profile)) return 'skipped';
+        await this.createDatabase(profile);
         return 'done';
       },
     };
+  }
+
+  private async createDatabase(profile: string): Promise<void> {
+    const port = this.deps.postgres.port;
+    if (!port) throw new SetupError('postgres_down', 'PostgreSQL is not running.');
+    const admin = this.deps.secrets.getOrCreate(ADMIN_SECRET);
+    const password = this.deps.secrets.getOrCreate(profileSecret(profile));
+    await this.deps.postgres.ensureDatabase(this.postgresRoot(), port, admin, profile, password);
+    this.deps.state.update((s) => void (s.postgres.databases = [...new Set([...s.postgres.databases, profile])]));
+  }
+
+  /**
+   * Before the engine starts on a profile: if runs are kept in PostgreSQL on this computer and
+   * the profile has no database yet (an account signing in for the first time here), creates it.
+   * Failing that, the profile keeps its runs in SQLite.
+   */
+  async prepareProfile(profile: string): Promise<void> {
+    const state = this.state();
+    if (state.store !== 'postgres' || !this.deps.postgres.port || state.postgres.databases.includes(profile)) return;
+    try {
+      await this.createDatabase(profile);
+      this.deps.log.info('setup', 'created the PostgreSQL database for the account that signed in');
+    } catch (error) {
+      this.deps.log.warn('setup', `could not create the account's database, so its runs stay in SQLite: ${String(error)}`);
+    }
   }
 
   private ollamaUrl(plan: ResolvedPlan): string {
@@ -758,9 +789,10 @@ export class SetupManager {
   engineLaunch(): { store?: string } {
     const state = this.state();
     const port = this.deps.postgres.port;
-    if (state.store !== 'postgres' || !port) return {};
-    const password = this.deps.secrets.get(profileSecret(PROFILE));
-    return password ? { store: storeUrl(PROFILE, port, password) } : {};
+    const profile = this.deps.profile ? this.deps.profile() : DEFAULT_PROFILE;
+    if (state.store !== 'postgres' || !port || !profile || !state.postgres.databases.includes(profile)) return {};
+    const password = this.deps.secrets.get(profileSecret(profile));
+    return password ? { store: storeUrl(profile, port, password) } : {};
   }
 
   private scheduleBackups(): void {
@@ -771,20 +803,26 @@ export class SetupManager {
     this.backupTimer.unref();
   }
 
-  /** A pg_dump of the profile's database when the last one is a day old (plan: scheduled pg_dump). */
+  /**
+   * A pg_dump of each profile's database when the last round is a day old (plan: scheduled
+   * pg_dump). Returns the last file written, or null if none was due.
+   */
   async backupIfDue(): Promise<string | null> {
     const state = this.state();
     const port = this.deps.postgres.port;
-    if (this.backingUp || state.store !== 'postgres' || !port || !state.postgres.databases.includes(PROFILE)) return null;
+    if (this.backingUp || state.store !== 'postgres' || !port || state.postgres.databases.length === 0) return null;
     const last = state.postgres.lastBackupAt ? Date.parse(state.postgres.lastBackupAt) : 0;
     if (this.now().getTime() - last < BACKUP_EVERY_MS) return null;
     this.backingUp = true;
     try {
-      const password = this.deps.secrets.get(profileSecret(PROFILE));
-      if (!password) return null;
-      const file = await this.deps.postgres.backup(this.installedPostgresRoot(state), port, PROFILE, password, this.p.backups(PROFILE), this.now());
-      this.deps.state.update((s) => void (s.postgres.lastBackupAt = this.now().toISOString()));
-      return file;
+      let written: string | null = null;
+      for (const profile of state.postgres.databases) {
+        const password = this.deps.secrets.get(profileSecret(profile));
+        if (!password) continue;
+        written = await this.deps.postgres.backup(this.installedPostgresRoot(state), port, profile, password, this.p.backups(profile), this.now());
+      }
+      if (written) this.deps.state.update((s) => void (s.postgres.lastBackupAt = this.now().toISOString()));
+      return written;
     } finally {
       this.backingUp = false;
     }

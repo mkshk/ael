@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { DocumentIdSchema } from '../../shared/editor';
 import { runStatuses } from '../../shared/views';
 import { CommandPalette } from './components/command-palette';
+import { AccountBanner } from './components/account-banner';
 import { EngineBanner } from './components/engine-banner';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
@@ -17,6 +18,9 @@ import { RunDetailScreen } from './screens/run-detail';
 import { RunsScreen } from './screens/runs';
 import { SettingsScreen } from './screens/settings';
 import { SetupScreen } from './screens/setup';
+import { SignInScreen } from './screens/sign-in';
+import { useAuthView } from './lib/auth';
+import { t } from './i18n';
 import { ToolsScreen } from './screens/tools';
 
 /** Once per app start: a fresh install opens on the setup wizard instead of Home. */
@@ -34,13 +38,32 @@ function useFirstRunSetup(): void {
   }, [navigate, path]);
 }
 
+/**
+ * Sign-in first (docs/desktop-app.md, "Accounts"): a build with sign-in shows the app only to a
+ * signed-in account. The main process reloads the window whenever the account changes.
+ */
 function Shell(): React.JSX.Element {
+  const auth = useAuthView();
+  if (auth.isPending) return <div className="h-full bg-panel" aria-busy="true" />;
+  if (auth.error) {
+    return (
+      <main id="main" role="alert" className="grid h-full place-items-center p-6 text-fg-muted">
+        {t('auth.loadFailed', { error: auth.error.message })}
+      </main>
+    );
+  }
+  if (auth.data.configured && auth.data.state !== 'signed-in') return <SignInScreen view={auth.data} />;
+  return <AppShell />;
+}
+
+function AppShell(): React.JSX.Element {
   useFirstRunSetup();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">
         <Rail />
         <main id="main" className="flex min-w-0 flex-1 flex-col">
+          <AccountBanner />
           <EngineBanner />
           <div className="min-h-0 flex-1">
             <Outlet />
