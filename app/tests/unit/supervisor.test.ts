@@ -74,9 +74,10 @@ const advance = async (ms: number) => {
 interface HarnessOptions {
   options?: Partial<SupervisorOptions>;
   resolveCommand?: () => EngineCommand;
+  launchExtra?: () => { store?: string };
 }
 
-function harness({ options, resolveCommand }: HarnessOptions = {}) {
+function harness({ options, resolveCommand, launchExtra }: HarnessOptions = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-sup-'));
   dirs.push(dir);
   const log = new RotatingLog(path.join(dir, 'app.log'));
@@ -100,6 +101,7 @@ function harness({ options, resolveCommand }: HarnessOptions = {}) {
     dataDir: '/data',
     log,
     engineLog,
+    ...(launchExtra ? { launchExtra } : {}),
     env: { PATH: '/usr/bin', HOME: '/home/u', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--inspect', AEL_ENGINE_COMMAND: '["x"]' },
     options,
   });
@@ -147,6 +149,41 @@ describe('starting', () => {
     }
     expect(h.child().stdinEnded).toBe(false); // the engine stops when stdin closes
     expect(h.supervisor.status().state).toBe('starting');
+  });
+
+  it('adds the run store to the stdin line, asked for at every start, and masks it in both logs', async () => {
+    const password = 'p@ss/word+1';
+    const url = `postgresql://ael_default:${encodeURIComponent(password)}@127.0.0.1:52001/ael_default`;
+    let calls = 0;
+    const h = harness({ launchExtra: () => (++calls === 1 ? { store: url } : {}) });
+    h.supervisor.start();
+    await flush();
+    const line = JSON.parse(h.child().stdinText.trim()) as Record<string, string>;
+    expect(Object.keys(line).sort()).toEqual(['app', 'editor', 'presence', 'store']);
+    expect(line.store).toBe(url);
+    expect(h.spawns[0]!.args.join(' ')).not.toContain('postgresql');
+    h.child().stderr.write(`connecting to ${url}\nthe password is ${password}\n`);
+    await flush();
+    expect(h.engineLog()).not.toContain(password);
+    expect(h.engineLog()).not.toContain(encodeURIComponent(password));
+    expect(h.engineLog()).not.toContain('ael_default:');
+    // The next start asks again: after a switch back to SQLite there is no store.
+    h.child().exit(1);
+    await advance(60_000);
+    expect(calls).toBe(2);
+    expect(Object.keys(JSON.parse(h.child().stdinText.trim()) as object).sort()).toEqual(['app', 'editor', 'presence']);
+  });
+
+  it('starts without a store when asking for it fails', async () => {
+    const h = harness({
+      launchExtra: () => {
+        throw new Error('the secrets file is damaged');
+      },
+    });
+    h.supervisor.start();
+    await flush();
+    expect(Object.keys(h.child().tokens()).sort()).toEqual(['app', 'editor', 'presence']);
+    expect(h.appLog()).toContain('starting without the configured run store: the secrets file is damaged');
   });
 
   it('does not pass Electron variables or NODE_OPTIONS to the engine', async () => {

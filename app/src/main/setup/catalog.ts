@@ -143,6 +143,7 @@ export function rolesFor(
     roles[role] = ref;
   }
   if (!roles.default || !roles.embed) throw new Error('a plan needs a default model and an embedding model');
+  if (!catalog.models[roles.embed]?.uses.includes('embed')) throw new Error(`${roles.embed} does not make embeddings, so it cannot be the embed model`);
   return roles;
 }
 

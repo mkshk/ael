@@ -16,18 +16,19 @@ const launch = (dir: string, port = 52000) => ({
 
 describe('ollamaEnv', () => {
   it("drops the person's Ollama and Electron settings and sets AEL's", () => {
+    const l = launch('/data');
     const env = ollamaEnv(
       { PATH: '/usr/bin', HOME: '/home/me', OLLAMA_HOST: '0.0.0.0', OLLAMA_MODELS: '/big', OLLAMA_ORIGINS: '*', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--inspect', CUDA_CACHE_PATH: '/x', EMPTY: undefined },
-      launch('/data'),
+      l,
       'linux',
     );
     expect(env).toEqual({
       PATH: '/usr/bin',
-      HOME: '/data/home',
+      HOME: l.homeDir,
       OLLAMA_HOST: '127.0.0.1:52000',
-      OLLAMA_MODELS: '/data/models',
+      OLLAMA_MODELS: l.modelsDir,
       OLLAMA_NO_CLOUD: '1',
-      CUDA_CACHE_PATH: '/data/cuda',
+      CUDA_CACHE_PATH: l.cudaCache,
     });
     expect(ollamaEnv({}, launch('C:\\d'), 'win32').USERPROFILE).toBe(launch('C:\\d').homeDir);
   });

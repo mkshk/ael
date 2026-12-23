@@ -52,6 +52,7 @@ describe('rolesFor and modelsOf', () => {
     expect(rolesFor('T1', 'custom', { default: 'qwen3:1.7b-q4_K_M', vision: null, embed })).toEqual({ default: 'qwen3:1.7b-q4_K_M', embed });
     expect(() => rolesFor('T1', 'custom', { default: 'llama3:latest', embed })).toThrow('not in the model catalog');
     expect(() => rolesFor('T1', 'custom', { default: 'qwen3:1.7b-q4_K_M' })).toThrow('embedding');
+    expect(() => rolesFor('T1', 'custom', { default: embed, embed: 'qwen3:1.7b-q4_K_M' })).toThrow('does not make embeddings');
   });
 
   it('lists each model once, in role order', () => {
