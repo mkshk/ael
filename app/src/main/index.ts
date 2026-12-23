@@ -46,7 +46,8 @@ import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
 import { editorEnv } from './workspace/env';
 import { detectGit } from './workspace/git';
-import { workspaceHandlers } from './workspace/handlers';
+import { AgentManager } from './workspace/agent';
+import { agentHandlers, workspaceHandlers } from './workspace/handlers';
 import { WorkspaceManager, workspaceDir } from './workspace/manager';
 import type { OpenTarget } from './workspace/protocol';
 import { PreviewManager } from './workspace/previews';
@@ -200,6 +201,21 @@ async function main(): Promise<void> {
   // The open profile (./auth/manager.ts): the signed-in account's, "default" without sign-in, or
   // null while nobody is signed in (the engine then stays stopped).
   let activeProfile: string | null = null;
+  /**
+   * The engine's environment: the app's, plus where the coding agent's commands find the
+   * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy).
+   */
+  function engineEnv(): Record<string, string | undefined> {
+    const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes') };
+    try {
+      const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
+      const rg = path.join(bundle.root, 'lib', 'backend', 'native', process.platform === 'win32' ? 'rg.exe' : 'rg');
+      if (!env.AEL_RG && fs.existsSync(rg)) env.AEL_RG = rg;
+    } catch {
+      // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
+    }
+    return env;
+  }
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
       resolveEngineCommand({
@@ -216,6 +232,7 @@ async function main(): Promise<void> {
     engineLog,
     launchExtra: () => manager?.engineLaunch() ?? {},
     profile: () => activeProfile,
+    env: engineEnv(),
   });
 
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
@@ -356,6 +373,15 @@ async function main(): Promise<void> {
     log,
   });
   const workspaceManager = workspace;
+  // The coding agent in the Workspace (./workspace/agent.ts): runs in the engine, under its policy.
+  const agent = new AgentManager({
+    client,
+    folder: () => workspaceManager.info().folder,
+    stateDir: () => (activeProfile ? workspaceDir(paths.dataDir, activeProfile) : null),
+    log,
+    emit: (info) => broadcast(Events.workspaceAgentChanged, info),
+  });
+  const agentIpc = agentHandlers(agent, presence, log);
   const workspaceIpc = workspaceHandlers(
     workspaceManager,
     workspaceRuntimes,
@@ -670,6 +696,12 @@ async function main(): Promise<void> {
       [Invoke.workspaceCancelRuntime]: workspaceIpc.workspaceCancelRuntime,
       [Invoke.workspaceRemoveRuntime]: workspaceIpc.workspaceRemoveRuntime,
       [Invoke.workspaceGetGit]: workspaceIpc.workspaceGetGit,
+      [Invoke.workspaceAgent]: agentIpc.workspaceAgent,
+      [Invoke.workspaceAgentSend]: agentIpc.workspaceAgentSend,
+      [Invoke.workspaceAgentStop]: agentIpc.workspaceAgentStop,
+      [Invoke.workspaceAgentClear]: agentIpc.workspaceAgentClear,
+      [Invoke.workspaceAgentAllowFolder]: agentIpc.workspaceAgentAllowFolder,
+      [Invoke.workspaceAgentAllowCommand]: agentIpc.workspaceAgentAllowCommand,
     },
     trustedSender(appOrigins),
     log,

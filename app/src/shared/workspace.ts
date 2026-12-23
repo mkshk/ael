@@ -133,3 +133,47 @@ export const NavigateSchema = z.discriminatedUnion('to', [
   z.object({ to: z.literal('editor'), doc: DocumentIdSchema }).strict(),
 ]);
 export type Navigate = z.infer<typeof NavigateSchema>;
+
+// ---- The coding agent (engine/examples/coding_agent.ael; docs/SECURITY.md in the engine, D9) ----
+
+/** One request to the agent: a run of the coding agent workflow in the open folder. */
+export const AgentTurnSchema = z
+  .object({
+    id: z.string().regex(/^t[0-9a-f]{12}$/),
+    request: z.string().max(20_000),
+    runId: z.string().min(1).max(200),
+    startedAt: z.number(),
+  })
+  .strict();
+export type AgentTurn = z.infer<typeof AgentTurnSchema>;
+
+export const MAX_AGENT_TURNS = 50;
+
+export const AgentInfoSchema = z
+  .object({
+    /** The open folder, or null. */
+    folder: FolderPathSchema.nullable(),
+    /** The policy lets the agent work in this folder ([workspace] folders). */
+    allowed: z.boolean(),
+    /** The command rules the app wrote ([workspace] allow). */
+    rules: z.array(z.string().max(8000)),
+    turns: z.array(AgentTurnSchema).max(MAX_AGENT_TURNS),
+    /** Why the agent cannot start (the policy cannot be read, the engine is not ready). */
+    problem: z.string().max(2000).optional(),
+  })
+  .strict();
+export type AgentInfo = z.infer<typeof AgentInfoSchema>;
+
+export const AgentRequestSchema = z.string().trim().min(1).max(20_000);
+
+/** What a command allow rule may hold: the engine's plain words (engine/src/ael/terminal.py, WORD). */
+const PLAIN_WORD = /^[A-Za-z0-9_./:=@+,-]+$/;
+
+/** True if `command` can be an allow rule as it is: plain words only (no operators, quotes or globs). */
+export function isPlainCommand(command: string): boolean {
+  if (command.length > 8000) return false;
+  const words = command.trim().split(/[ \t]+/);
+  return words[0] !== '' && words.every((w) => PLAIN_WORD.test(w));
+}
+export const AgentCommandSchema = z.string().min(1).max(8000);
+export const AgentTurnIdSchema = z.string().regex(/^t[0-9a-f]{12}$/);

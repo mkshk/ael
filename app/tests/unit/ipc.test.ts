@@ -220,6 +220,12 @@ describe('registerInvokeHandlers', () => {
       'workspace:cancel-runtime': () => unavailable,
       'workspace:remove-runtime': () => unavailable,
       'workspace:get-git': () => undefined,
+      'workspace:agent': () => unavailable,
+      'workspace:agent-send': () => unavailable,
+      'workspace:agent-stop': () => unavailable,
+      'workspace:agent-clear': () => unavailable,
+      'workspace:agent-allow-folder': () => unavailable,
+      'workspace:agent-allow-command': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

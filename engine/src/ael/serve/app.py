@@ -401,13 +401,17 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def get_policy(request: Request):
         require(request, app_only=True)
         text = profile.policy_path.read_text(encoding="utf-8")
+        workspace = None
         try:
-            described = profile.policy().describe()
+            policy = profile.policy()
+            described = policy.describe()
             problem = None
+            # the app's own section, as written, so the app can rewrite it (docs/SECURITY.md, D9)
+            workspace = {"folders": policy.workspace_folders, "allow": policy.workspace_allow}
         except PolicyError as exc:
             described, problem = None, str(exc)
         return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
-                             "problem": problem})
+                             "problem": problem, "workspace": workspace})
 
     async def put_policy(request: Request):
         require(request, presence=True)

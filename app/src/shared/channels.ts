@@ -73,6 +73,12 @@ export const Invoke = {
   workspaceCancelRuntime: 'workspace:cancel-runtime',
   workspaceRemoveRuntime: 'workspace:remove-runtime',
   workspaceGetGit: 'workspace:get-git',
+  workspaceAgent: 'workspace:agent',
+  workspaceAgentSend: 'workspace:agent-send',
+  workspaceAgentStop: 'workspace:agent-stop',
+  workspaceAgentClear: 'workspace:agent-clear',
+  workspaceAgentAllowFolder: 'workspace:agent-allow-folder',
+  workspaceAgentAllowCommand: 'workspace:agent-allow-command',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -83,6 +89,7 @@ export const Events = {
   authChanged: 'auth:changed',
   workspaceChanged: 'workspace:changed',
   workspaceRuntimesChanged: 'workspace:runtimes-changed',
+  workspaceAgentChanged: 'workspace:agent-changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

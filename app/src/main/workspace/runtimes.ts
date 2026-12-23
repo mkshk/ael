@@ -191,7 +191,9 @@ export class RuntimeManager {
     const unpacked = download.root === '.' ? staging : path.join(staging, ...download.root.split('/'));
     if (!fs.existsSync(path.join(unpacked, ...download.binary.split('/')))) throw new Error(`${download.asset} has no ${download.binary}`);
     if (id === 'python' && this.deps.platform !== 'win32') addPythonNames(path.join(unpacked, 'bin'));
-    fs.writeFileSync(path.join(unpacked, MARKER), `${JSON.stringify({ id, version: spec.version, sha256: download.sha256 })}\n`);
+    // `path` tells the engine which folders to put first on PATH for the coding agent's commands
+    // (engine/src/ael/terminal.py, runtime_path), as pathPrefix() does for the editor's terminals.
+    fs.writeFileSync(path.join(unpacked, MARKER), `${JSON.stringify({ id, version: spec.version, sha256: download.sha256, path: download.path })}\n`);
     const dest = this.dir(id, spec.version);
     fs.rmSync(dest, { recursive: true, force: true });
     fs.renameSync(unpacked, dest);

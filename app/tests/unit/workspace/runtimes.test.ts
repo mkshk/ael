@@ -81,6 +81,8 @@ describe('the Workspace runtimes', () => {
     expect(t.runtimes.installed('node')).toBe(true);
     const dir = path.join(t.dataDir, 'runtimes', `node-${catalog.node.version}`);
     expect(t.runtimes.pathPrefix()).toEqual([path.join(dir, 'bin')]);
+    // The marker names the same folders for the engine (the coding agent's commands).
+    expect(JSON.parse(fs.readFileSync(path.join(dir, '.ael-runtime.json'), 'utf8'))).toMatchObject({ id: 'node', path: ['bin'] });
     expect(fs.existsSync(path.join(t.dataDir, 'runtimes', '.ael-owned'))).toBe(true);
     // The staging folder and the archive are gone.
     expect(fs.readdirSync(path.join(t.dataDir, 'runtimes')).sort()).toEqual(['.ael-owned', '.downloads', `node-${catalog.node.version}`]);

@@ -2,7 +2,10 @@
 // stable code ("not_a_folder", "not_recent", ...) with the message.
 import type { IpcResult } from '../../shared/ipc';
 import type { Placement, PreviewAction, RuntimeId, WorkspaceTab } from '../../shared/workspace';
+import { EngineRequestError } from '../engine/client';
 import type { InvokeContext } from '../ipc';
+import type { PresenceGate } from '../presence';
+import { AgentError, type AgentManager } from './agent';
 import { WorkspaceError, type WorkspaceManager } from './manager';
 import { RuntimeError, type RuntimeManager } from './runtimes';
 
@@ -10,7 +13,9 @@ async function guard<T>(work: () => T | Promise<T>): Promise<IpcResult<T>> {
   try {
     return { ok: true, value: await work() };
   } catch (error) {
-    if (error instanceof WorkspaceError || error instanceof RuntimeError) return { ok: false, error: { code: error.code, message: error.message } };
+    if (error instanceof WorkspaceError || error instanceof RuntimeError || error instanceof AgentError || error instanceof EngineRequestError) {
+      return { ok: false, error: { code: error.code, message: error.message } };
+    }
     throw error;
   }
 }
@@ -61,5 +66,27 @@ export function workspaceHandlers(
     workspaceGetGit: () => {
       openExternal(GIT_FOR_WINDOWS);
     },
+  };
+}
+
+/** The coding agent's handlers. The two that change the policy need a click just before (presence). */
+export function agentHandlers(agent: AgentManager, presence: PresenceGate, log: { warn(area: string, message: string): void }) {
+  const clicked = (sender: InvokeContext['sender'], what: string) => {
+    const grant = presence.consume(sender.id);
+    if (!grant) {
+      log.warn('agent', `refused to ${what}: no click or key press in the app just before`);
+      throw new EngineRequestError('presence_required', 'Allow it with a click or a key press on the button.');
+    }
+    return grant;
+  };
+  return {
+    workspaceAgent: () => guard(() => agent.info()),
+    workspaceAgentSend: (_: InvokeContext, request: string) => guard(() => agent.send(request)),
+    workspaceAgentStop: (_: InvokeContext, turnId: string) => guard(() => agent.stop(turnId)),
+    workspaceAgentClear: () => guard(() => agent.clear()),
+    workspaceAgentAllowFolder: ({ sender }: InvokeContext) =>
+      guard(() => agent.allowFolder(clicked(sender, 'let the agent work in a folder'))),
+    workspaceAgentAllowCommand: ({ sender }: InvokeContext, command: string) =>
+      guard(() => agent.allowCommand(command, clicked(sender, 'always allow a command'))),
   };
 }

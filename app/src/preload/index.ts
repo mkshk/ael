@@ -8,7 +8,7 @@ import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
 import type { RunStreamMessage } from '../shared/views';
-import type { Navigate, RuntimesView, WorkspaceInfo } from '../shared/workspace';
+import type { AgentInfo, Navigate, RuntimesView, WorkspaceInfo } from '../shared/workspace';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T): void => listener(payload);
@@ -49,6 +49,15 @@ const api: AelApi = {
     getGit: () => ipcRenderer.invoke(Invoke.workspaceGetGit),
     onChange: (listener) => subscribe<WorkspaceInfo>(Events.workspaceChanged, listener),
     onRuntimes: (listener) => subscribe<RuntimesView>(Events.workspaceRuntimesChanged, listener),
+    agent: {
+      info: () => ipcRenderer.invoke(Invoke.workspaceAgent),
+      send: (request) => ipcRenderer.invoke(Invoke.workspaceAgentSend, request),
+      stop: (turnId) => ipcRenderer.invoke(Invoke.workspaceAgentStop, turnId),
+      clear: () => ipcRenderer.invoke(Invoke.workspaceAgentClear),
+      allowFolder: () => ipcRenderer.invoke(Invoke.workspaceAgentAllowFolder),
+      allowCommand: (command) => ipcRenderer.invoke(Invoke.workspaceAgentAllowCommand, command),
+      onChange: (listener) => subscribe<AgentInfo>(Events.workspaceAgentChanged, listener),
+    },
   },
   engine: {
     status: () => ipcRenderer.invoke(Invoke.engineStatus),

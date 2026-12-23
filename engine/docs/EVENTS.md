@@ -87,7 +87,7 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | Event | Fields |
 |---|---|
 | `agent_started` | `node`, `agent`, `role` (model role), `tools` (names), `max_turns` |
-| `agent_turn` | `node`, `turn`, `action` (`call` or `finish`), `tokens` (total so far), `tool`? (the tool called), `problem`? (why the reply was rejected) |
+| `agent_turn` | `node`, `turn`, `action` (`call` or `finish`), `tokens` (total so far), `tool`? (the tool called), `args`? (its arguments, with strings over 300 characters and lists over 10 items shortened), `problem`? (why the reply was rejected) |
 | `agent_finished` | `node`, `turns`, `tool_calls`, `tokens` |
 
 ### Logs

@@ -54,16 +54,26 @@ export function modelsSection(options: ModelsSectionOptions): string {
 
 const HEADER = /^\s*\[\[?\s*([A-Za-z0-9_."'-]+?)\s*\]\]?\s*(#.*)?$/;
 
-function isModelsHeader(name: string): boolean {
-  const bare = name.replace(/["']/g, '');
-  return bare === 'models' || bare.startsWith('models.');
+/** A test for the headers of one table and its sub-tables: `[name]`, `[name.x]`, `[[name.x]]`. */
+export function tableNamed(table: string): (header: string) => boolean {
+  return (name) => {
+    const bare = name.replace(/["']/g, '');
+    return bare === table || bare.startsWith(`${table}.`);
+  };
 }
+
+const isModelsHeader = tableNamed('models');
 
 /**
  * The policy's current [models] tables (with the comment lines just above them), and the
  * policy without them. Multi-line strings are skipped, so a `[` inside one is not a header.
  */
 export function splitModels(policy: string): { section: string | null; rest: string[]; at: number } {
+  return splitTables(policy, isModelsHeader);
+}
+
+/** The policy's tables whose headers `isTable` accepts (see splitModels), and the policy without them. */
+export function splitTables(policy: string, isTable: (header: string) => boolean): { section: string | null; rest: string[]; at: number } {
   const lines = policy.split(/\r?\n/);
   const rest: string[] = [];
   const section: string[] = [];
@@ -78,7 +88,7 @@ export function splitModels(policy: string): { section: string | null; rest: str
     }
     const header = HEADER.exec(line);
     if (header) {
-      const models = isModelsHeader(header[1] ?? '');
+      const models = isTable(header[1] ?? '');
       if (models && !inModels) {
         // Comment lines directly above the header belong to it.
         const comments: string[] = [];
@@ -98,7 +108,12 @@ export function splitModels(policy: string): { section: string | null; rest: str
 
 /** The policy with its [models] tables replaced by `section` (or appended if it had none). */
 export function withModels(policy: string, section: string): { text: string; before: string | null } {
-  const { section: before, rest, at } = splitModels(policy);
+  return withTables(policy, isModelsHeader, section);
+}
+
+/** The policy with the tables `isTable` accepts replaced by `section` (or appended if it had none). */
+export function withTables(policy: string, isTable: (header: string) => boolean, section: string): { text: string; before: string | null } {
+  const { section: before, rest, at } = splitTables(policy, isTable);
   const out = [...rest];
   while (out.length && out[out.length - 1] === '') out.pop();
   const block = section.trimEnd().split('\n');

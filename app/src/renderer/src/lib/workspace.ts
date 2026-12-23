@@ -8,12 +8,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import type { RuntimesView, WorkspaceInfo } from '../../../shared/workspace';
+import type { AgentInfo, RuntimesView, WorkspaceInfo } from '../../../shared/workspace';
 import { unwrap } from './api';
 
 export const workspaceKey = ['workspace'] as const;
 export const runtimesKey = ['workspace', 'runtimes'] as const;
 export const serversKey = ['workspace', 'servers'] as const;
+/** The coding agent for a folder (its conversation and whether the policy lets it work there). */
+export const agentKey = (folder: string | null) => ['workspace', 'agent', folder ?? ''] as const;
+
+export function useAgentInfo(folder: string | null, enabled: boolean) {
+  return useQuery({ queryKey: agentKey(folder), queryFn: () => unwrap(window.ael.workspace.agent.info()), enabled: enabled && folder !== null, staleTime: 10_000 });
+}
 
 /** The Workspace runtimes and git; `refreshGit` looks for git again. */
 export function useRuntimes(enabled: boolean) {
@@ -37,6 +43,7 @@ export function useWorkspaceEvents(): void {
   useEffect(() => {
     const offChange = window.ael.workspace.onChange((info: WorkspaceInfo) => client.setQueryData(workspaceKey, info));
     const offRuntimes = window.ael.workspace.onRuntimes((view: RuntimesView) => client.setQueryData(runtimesKey, view));
+    const offAgent = window.ael.workspace.agent.onChange((info: AgentInfo) => client.setQueryData(agentKey(info.folder), info));
     const offNavigate = window.ael.app.onNavigate((target) => {
       if (target.to === 'approvals') void navigate({ to: '/approvals' });
       else {
@@ -47,6 +54,7 @@ export function useWorkspaceEvents(): void {
     return () => {
       offChange();
       offRuntimes();
+      offAgent();
       offNavigate();
     };
   }, [client, navigate]);

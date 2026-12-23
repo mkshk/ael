@@ -117,6 +117,16 @@ const RawApproval = z.looseObject({
   reason: optStr,
   status: str,
   requested_at: str,
+  preview: z.unknown().optional(),
+});
+
+/** A diff preview (workspace.edit) as the engine stored it; anything else is not shown. */
+const RawDiffPreview = z.looseObject({
+  kind: z.literal('diff'),
+  path: z.string().max(4096),
+  created: z.boolean(),
+  diff: z.string(),
+  truncated: z.boolean().optional(),
 });
 
 function approval(raw: z.infer<typeof RawApproval>): Approval {
@@ -132,6 +142,11 @@ function approval(raw: z.infer<typeof RawApproval>): Approval {
     requestedAt: raw.requested_at,
   };
   if (raw.reason) out.reason = raw.reason;
+  const preview = RawDiffPreview.safeParse(raw.preview);
+  if (preview.success) {
+    const p = preview.data;
+    out.preview = { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
+  }
   return out;
 }
 

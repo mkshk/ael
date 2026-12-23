@@ -334,3 +334,123 @@ test('a server started in the terminal: Servers lists it, a preview tab shows it
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
 });
+
+/**
+ * A model for the coding agent's test: answers turn n of a conversation with replies[n] (the
+ * number of the agent's earlier replies in the request), as Ollama's /api/chat does.
+ */
+async function scriptedModel(replies: unknown[]): Promise<{ url: string; requests: number; close(): Promise<void> }> {
+  const state = { requests: 0 };
+  const server = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
+    req.on('end', () => {
+      const route = `${req.method} ${req.url?.split('?')[0]}`;
+      res.setHeader('content-type', 'application/json');
+      if (route === 'GET /api/version') return res.end(JSON.stringify({ version: '0.40.25' }));
+      if (route === 'GET /api/tags') return res.end(JSON.stringify({ models: [{ name: 'scripted-coder:1', model: 'scripted-coder:1', size: 1, digest: 'f'.repeat(64) }] }));
+      if (route !== 'POST /api/chat') {
+        res.statusCode = 404;
+        return res.end(JSON.stringify({ error: 'not found' }));
+      }
+      state.requests++;
+      const body = JSON.parse(text) as { model: string; messages: { role: string }[] };
+      const turn = body.messages.filter((m) => m.role === 'assistant').length;
+      const reply = replies[Math.min(turn, replies.length - 1)];
+      res.end(JSON.stringify({ model: body.model, message: { role: 'assistant', content: JSON.stringify(reply) }, done: true, done_reason: 'stop', prompt_eval_count: 100, eval_count: 20 }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    get requests() {
+      return state.requests;
+    },
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test('the coding agent: allow the folder, approve a diff, always allow a command, the result', async () => {
+  test.setTimeout(240_000);
+  const echo = 'echo hello-from-agent';
+  const model = await scriptedModel([
+    { action: 'call', tool: 'workspace.edit', args: { path: 'app.py', edits: [{ old: 'hello {name}', new: 'hi {name}' }] } },
+    { action: 'call', tool: 'terminal.run', args: { command: echo } },
+    { action: 'call', tool: 'terminal.run', args: { command: echo } },
+    { action: 'finish', result: { summary: 'Changed the greeting to hi.', files: ['app.py'] } },
+  ]);
+  try {
+    const { app, page, workDir, dataDir } = await launchDemo({ policyExtra: `[models]\nurl = "${model.url}"\n\n[models.roles]\ncoder = "scripted-coder:1"` });
+    await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    const folder = makeFolder(workDir);
+    const editor = await openWorkspace(app, page, folder);
+    const policyFile = path.join(dataDir, 'profiles', 'default', 'ael.toml');
+
+    // The agent may not work in a folder until the person lets it, with a click.
+    await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    const panel = page.getByTestId('workspace-agent');
+    await expect(panel.getByTestId('agent-intro')).toContainText('You approve each change (as a diff), each commit and each command first');
+    await panel.getByRole('button', { name: 'Let the agent work in this folder' }).click();
+    await expect(panel.getByLabel('Ask the agent')).toBeVisible();
+    const policy = fs.readFileSync(policyFile, 'utf8');
+    expect(policy).toContain('[workspace]');
+    expect(policy).toContain(JSON.stringify(fs.realpathSync(folder)));
+    expect(policy).toContain('[models.roles]');
+
+    // A request: the agent's edit waits, with its diff, before anything is written.
+    await panel.getByLabel('Ask the agent').fill('Make the greeting shorter');
+    await panel.getByRole('button', { name: 'Send' }).click();
+    const turn = panel.getByTestId('agent-turn').first();
+    await expect(turn).toContainText('Make the greeting shorter');
+    const editApproval = turn.getByTestId('agent-approval').filter({ hasText: 'Change app.py?' });
+    await expect(editApproval).toBeVisible({ timeout: 30_000 });
+    const diff = editApproval.getByTestId('diff');
+    await expect(diff.locator('[data-line="del"]')).toHaveText(['-    return f"hello {name}"']);
+    await expect(diff.locator('[data-line="add"]')).toHaveText(['+    return f"hi {name}"']);
+    expect(fs.readFileSync(path.join(folder, 'app.py'), 'utf8')).toContain('hello {name}');
+    await workspaceScreenshots(page, editor, 'workspace-agent-diff');
+
+    // The same request on the Approvals screen shows the diff too; approved there, the run goes on.
+    await nav(page).getByRole('link', { name: 'Approvals' }).click();
+    const request = page.getByTestId('approval');
+    await expect(request.getByRole('heading', { name: 'Allow Edit a workspace file?' })).toBeVisible();
+    await expect(request.getByTestId('diff').locator('[data-line="add"]')).toHaveText(['+    return f"hi {name}"']);
+    await screenshots(app, page, 'approvals-diff');
+    await request.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByTestId('approval-outcome')).toContainText('Approved');
+    await expect.poll(() => fs.readFileSync(path.join(folder, 'app.py'), 'utf8'), { timeout: 15_000 }).toContain('hi {name}');
+
+    // Back in the Workspace: the command waits; "Always allow" writes a rule, and Approve runs it.
+    await nav(page).getByRole('link', { name: 'Workspace' }).click();
+    await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    const runApproval = panel.getByTestId('agent-approval').filter({ hasText: 'Run this command?' });
+    await expect(runApproval).toBeVisible({ timeout: 30_000 });
+    await expect(runApproval.locator('pre')).toHaveText(echo);
+    await runApproval.getByRole('button', { name: 'Always allow this command' }).click();
+    await expect(runApproval.getByRole('status')).toContainText('Allowed from now on');
+    expect(fs.readFileSync(policyFile, 'utf8')).toContain(JSON.stringify(echo));
+    await runApproval.getByRole('button', { name: 'Approve' }).click();
+
+    // The same command again runs without asking (the rule); the result ends the request.
+    const result = panel.getByTestId('agent-result');
+    await expect(result).toContainText('Changed the greeting to hi.', { timeout: 30_000 });
+    await expect(result).toContainText('app.py');
+    const commands = panel.getByTestId('agent-step').and(page.locator('[data-tool="terminal.run"]'));
+    await expect(commands).toHaveCount(2);
+    for (const step of await commands.all()) {
+      await expect(step).toHaveAttribute('data-state', 'done');
+      await expect(step.getByTestId('agent-output')).toContainText('hello-from-agent');
+    }
+    await expect(panel.getByTestId('agent-step').first()).toHaveAttribute('data-tool', 'workspace.edit');
+    await expect(panel.getByTestId('agent-approval')).toHaveCount(0);
+    expect(model.requests).toBeGreaterThanOrEqual(4);
+    await workspaceScreenshots(page, editor, 'workspace-agent-done');
+
+    // The request is over: the panel offers Send again, not Stop.
+    await expect(panel.getByRole('button', { name: 'Send' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  } finally {
+    await model.close();
+  }
+});

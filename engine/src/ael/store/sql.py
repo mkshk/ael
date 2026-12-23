@@ -69,10 +69,14 @@ SCHEMA = [
         requested_at TEXT NOT NULL,
         decided_at TEXT,
         decided_by TEXT,
+        preview TEXT,
         PRIMARY KEY (run_id, path)
     )""",
     "CREATE INDEX IF NOT EXISTS {i}runs_created ON {p}runs (created_at)",
 ]
+
+# Columns added after a store may have been created: (table, column, type). Added when missing.
+ADDED_COLUMNS = [("approvals", "preview", "TEXT")]  # engine 0.8: what an approved call would change
 
 NODE_FIELDS = ("kind", "state", "call", "effect", "idempotent", "attempts", "args_hash", "started_ms", "finished_ms",
                "error", "result", "execution")
@@ -113,6 +117,13 @@ class _SQLStore(Store):
     def _init_schema(self) -> None:
         for stmt in SCHEMA:
             self._execute(self._sql(stmt))
+        for table, column, kind in ADDED_COLUMNS:
+            if column not in self._column_names(table):
+                self._execute(self._sql(f"ALTER TABLE {{p}}{table} ADD COLUMN {column} {kind}"))
+
+    def _column_names(self, table: str) -> set[str]:
+        """The table's columns, from an empty SELECT's description."""
+        raise NotImplementedError
 
     # runs -----------------------------------------------------------
     def begin_run(self, run: dict) -> int:
@@ -224,13 +235,14 @@ class _SQLStore(Store):
         with self.lock:
             self._execute(self._sql(
                 "INSERT INTO {p}approvals AS a (run_id, path, capability, effect, args, args_hash, reason, status, "
-                "requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?) ON CONFLICT (run_id, path) DO UPDATE SET "
-                "capability = excluded.capability, effect = excluded.effect, args = excluded.args, "
+                "requested_at, preview) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT (run_id, path) "
+                "DO UPDATE SET capability = excluded.capability, effect = excluded.effect, args = excluded.args, "
                 "args_hash = excluded.args_hash, reason = excluded.reason, status = 'pending', "
-                "requested_at = excluded.requested_at, decided_at = NULL, decided_by = NULL "
-                "WHERE a.args_hash <> excluded.args_hash"),
+                "requested_at = excluded.requested_at, decided_at = NULL, decided_by = NULL, "
+                "preview = excluded.preview WHERE a.args_hash <> excluded.args_hash"),
                 (run_id, path, request["capability"], request["effect"], canonical(request.get("args", {})),
-                 request["args_hash"], request.get("reason"), _now()))
+                 request["args_hash"], request.get("reason"), _now(),
+                 canonical(request["preview"]) if request.get("preview") is not None else None))
 
     def decide(self, run_id: str, path: str, approved: bool, by: str, args_hash: str | None = None) -> bool:
         sql = "UPDATE {p}approvals SET status = ?, decided_at = ?, decided_by = ? WHERE run_id = ? AND path = ?"
@@ -248,6 +260,7 @@ class _SQLStore(Store):
         if not rows:
             return None
         rows[0]["args"] = _load(rows[0]["args"])
+        rows[0]["preview"] = _load(rows[0].get("preview"))
         return rows[0]
 
     def approvals(self, run_id: str | None = None, status: str | None = "pending") -> list[dict]:
@@ -262,6 +275,7 @@ class _SQLStore(Store):
             rows = self._columns(self._sql(sql + " ORDER BY requested_at"), tuple(params))
         for row in rows:
             row["args"] = _load(row["args"])
+            row["preview"] = _load(row.get("preview"))
         return rows
 
 
@@ -287,6 +301,9 @@ class SQLiteStore(_SQLStore):
         cur = self.conn.execute(sql, params)
         names = [d[0] for d in cur.description]
         return [dict(zip(names, row)) for row in cur.fetchall()]
+
+    def _column_names(self, table: str) -> set[str]:
+        return {d[0] for d in self.conn.execute(self._sql(f"SELECT * FROM {{p}}{table} LIMIT 0")).description}
 
     def _update(self, sql: str, params: tuple = ()) -> int:
         return self.conn.execute(sql, params).rowcount
@@ -331,6 +348,11 @@ class PostgresStore(_SQLStore):
             cur.execute(sql, params)
             names = [d.name for d in cur.description]
             return [dict(zip(names, row)) for row in cur.fetchall()]
+
+    def _column_names(self, table: str) -> set[str]:
+        with self.conn.cursor() as cur:
+            cur.execute(self._sql(f"SELECT * FROM {{p}}{table} LIMIT 0"))
+            return {d.name for d in cur.description}
 
     def _update(self, sql: str, params: tuple = ()) -> int:
         with self.conn.cursor() as cur:

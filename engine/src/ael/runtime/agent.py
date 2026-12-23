@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from .engine import _Run
 
 OBSERVATION_CHARS = 4000  # longer tool results are cut, with a marker that says so
+EVENT_ARG_CHARS = 300  # an agent_turn event shows each argument up to this length (the step has them all)
 TURN_TOKENS = 2048  # per reply; a reply cut off at this length is reported to the model
 
 SYSTEM = """You are an agent inside an AEL workflow. Work toward the objective using only the tools listed.
@@ -81,6 +82,18 @@ def truncate(text: str, limit: int = OBSERVATION_CHARS) -> str:
     if len(text) <= limit:
         return text
     return text[:limit] + f"\n[truncated: {limit} of {len(text)} characters shown]"
+
+
+def brief(value: Any, limit: int = EVENT_ARG_CHARS) -> Any:
+    """A tool call's arguments for its agent_turn event: long strings and lists shortened, with a marker."""
+    if isinstance(value, str):
+        return value if len(value) <= limit else value[:limit] + f"[... {len(value) - limit} more characters]"
+    if isinstance(value, list):
+        out = [brief(v, limit) for v in value[:10]]
+        return out + [f"[... {len(value) - 10} more]"] if len(value) > 10 else out
+    if isinstance(value, dict):
+        return {k: brief(v, limit) for k, v in value.items()}
+    return value
 
 
 def dumps(value: Any) -> str:
@@ -285,6 +298,7 @@ class AgentLoop:
             if action == "call" and not problem:
                 tool, args = observation
                 event["tool"] = tool.name
+                event["args"] = brief(args)
                 self.run.emit("agent_turn", event)
                 observation = await self.call(turn, tool, args)
             else:

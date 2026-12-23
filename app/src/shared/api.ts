@@ -4,6 +4,7 @@ import type { AuthView, SitePage } from './auth';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
 import type {
+  AgentInfo,
   Navigate,
   Placement,
   PreviewAction,
@@ -75,6 +76,25 @@ export interface AelApi {
     getGit(): Promise<void>;
     onChange(listener: (info: WorkspaceInfo) => void): () => void;
     onRuntimes(listener: (view: RuntimesView) => void): () => void;
+    /**
+     * The coding agent for the open folder (docs/desktop-app.md, "Coding agent"). Its edits,
+     * commits and commands wait for approval in the engine; the panel decides them like any
+     * approval (`approvals.decide`).
+     */
+    agent: {
+      info(): Promise<IpcResult<AgentInfo>>;
+      /** Starts a run of the agent for `request` in the open folder. */
+      send(request: string): Promise<IpcResult<AgentInfo>>;
+      /** Stops the run of a request. */
+      stop(turnId: string): Promise<IpcResult<AgentInfo>>;
+      /** Forgets this folder's conversation (the runs stay in Runs). */
+      clear(): Promise<IpcResult<AgentInfo>>;
+      /** Adds the open folder to the policy's [workspace] folders. Needs a click just before. */
+      allowFolder(): Promise<IpcResult<AgentInfo>>;
+      /** Adds a plain command to the policy's [workspace] allow rules. Needs a click just before. */
+      allowCommand(command: string): Promise<IpcResult<AgentInfo>>;
+      onChange(listener: (info: AgentInfo) => void): () => void;
+    };
   };
   engine: {
     status(): Promise<EngineStatus>;

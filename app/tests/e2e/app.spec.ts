@@ -40,6 +40,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       engine: Object.keys(window.ael.engine).sort(),
       auth: Object.keys(window.ael.auth).sort(),
       workspace: Object.keys(window.ael.workspace).sort(),
+      agent: Object.keys(window.ael.workspace.agent).sort(),
     };
   });
   expect(globals).toEqual({
@@ -55,6 +56,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     auth: ['cancel', 'check', 'deleteAccount', 'onChange', 'openSite', 'sendLink', 'signOut', 'verifyCode', 'view'],
     // The renderer opens only folders the person picks in the system dialog, or ones from the recent list.
     workspace: [
+      'agent',
       'cancelRuntime',
       'close',
       'closePreview',
@@ -78,6 +80,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       'showServerOutput',
       'stopServer',
     ],
+    // The coding agent: requests and its two policy changes, each of which needs a click.
+    agent: ['allowCommand', 'allowFolder', 'clear', 'info', 'onChange', 'send', 'stop'],
   });
 });
 

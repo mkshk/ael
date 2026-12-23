@@ -1,0 +1,214 @@
+{
+  "manifest_version": 1,
+  "description": "The coding agent's tools, in the folder the person opened in the Workspace: list, read, search and edit files, run commands (decision D9: each one approved, or allowed by a rule the person wrote), git, and previews. Paths are relative to the run's working folder.",
+  "types": {
+    "WorkspaceEntry": {
+      "path": "String",
+      "kind": "String",
+      "size": "Int"
+    },
+    "WorkspaceText": {
+      "path": "String",
+      "content": "String",
+      "start_line": "Int",
+      "end_line": "Int",
+      "total_lines": "Int",
+      "next_line": "Int?"
+    },
+    "SearchMatch": {
+      "path": "String",
+      "line": "Int",
+      "text": "String"
+    },
+    "SearchResult": {
+      "matches": "List<SearchMatch>",
+      "truncated": "Bool"
+    },
+    "Replacement": {
+      "old": "String",
+      "new": "String"
+    },
+    "EditResult": {
+      "path": "String",
+      "created": "Bool",
+      "replacements": "Int",
+      "bytes": "Int"
+    },
+    "CommandResult": {
+      "command": "String",
+      "exit_code": "Int",
+      "output": "String",
+      "duration_ms": "Int",
+      "timed_out": "Bool",
+      "truncated": "Bool",
+      "where": "String"
+    },
+    "GitChange": {
+      "path": "String",
+      "status": "String"
+    },
+    "GitStatus": {
+      "branch": "String",
+      "changes": "List<GitChange>",
+      "clean": "Bool",
+      "truncated": "Bool"
+    },
+    "GitDiff": {
+      "diff": "String",
+      "truncated": "Bool"
+    },
+    "GitCommit": {
+      "commit": "String",
+      "message": "String",
+      "files": "Int"
+    },
+    "PreviewRequest": {
+      "url": "String"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "workspace.list",
+      "version": "1.0.0",
+      "description": "List the files and folders in a folder of the workspace. recursive also lists everything below it, except .git, node_modules, virtual environments and caches.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "a folder, relative to the workspace"},
+        "recursive": {"type": "Bool", "default": false},
+        "limit": {"type": "Int", "default": 200, "description": "stop after this many entries"}
+      },
+      "output": "List<WorkspaceEntry>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "List workspace files", "category": "code", "icon": "folder-tree", "summary": "List the files in a folder of the open workspace"},
+      "implementation": "ael.capabilities.impl.workspace:list_"
+    },
+    {
+      "name": "workspace.read",
+      "version": "1.0.0",
+      "description": "Read part of a text file of the workspace, from start_line on, at most about 3000 characters. next_line says where to continue (null at the end).",
+      "input": {
+        "path": {"type": "Path", "description": "a file, relative to the workspace"},
+        "start_line": {"type": "Int", "default": 1},
+        "max_lines": {"type": "Int", "default": 200}
+      },
+      "output": "WorkspaceText",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Read a workspace file", "category": "code", "icon": "file-text", "summary": "Read part of a text file in the open workspace"},
+      "implementation": "ael.capabilities.impl.workspace:read"
+    },
+    {
+      "name": "workspace.search",
+      "version": "1.0.0",
+      "description": "Search the workspace's text files for a string (or, with regex, a regular expression), skipping what .gitignore ignores. Returns the matching lines.",
+      "input": {
+        "query": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "a folder or file to search in"},
+        "regex": {"type": "Bool", "default": false},
+        "glob": {"type": "String?", "description": "only files matching this glob, such as *.py"},
+        "limit": {"type": "Int", "default": 50}
+      },
+      "output": "SearchResult",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Search the workspace", "category": "code", "icon": "search", "summary": "Find text in the files of the open workspace"},
+      "implementation": "ael.capabilities.impl.workspace:search"
+    },
+    {
+      "name": "workspace.edit",
+      "version": "1.0.0",
+      "description": "Change a text file of the workspace: either edits, each replacing old text (which must occur exactly once in the file; copy it exactly, with enough lines around it) with new text, or content, the whole new file (to create one). The person approves the diff first.",
+      "input": {
+        "path": {"type": "Path", "description": "a file, relative to the workspace"},
+        "edits": {"type": "List<Replacement>?", "description": "replacements, applied in order"},
+        "content": {"type": "String?", "description": "the whole file, instead of edits"}
+      },
+      "output": "EditResult",
+      "effect": "write",
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Edit a workspace file", "category": "code", "icon": "file-pen", "summary": "Change a file in the open workspace, after you approve the diff"},
+      "implementation": "ael.capabilities.impl.workspace:edit"
+    },
+    {
+      "name": "terminal.run",
+      "version": "1.0.0",
+      "description": "Run one command in the workspace, as in a terminal, and get its exit code and output. The person approves each command unless it matches one of their allow rules. It has no input: do not start servers or anything that waits for input.",
+      "input": {
+        "command": {"type": "String", "description": "the command line"},
+        "cwd": {"type": "Path", "default": ".", "description": "the folder to run it in, relative to the workspace"},
+        "timeout_s": {"type": "Int", "default": 600, "description": "stop it after this many seconds (at most 3600)"}
+      },
+      "output": "CommandResult",
+      "effect": "irreversible",
+      "permissions": [{"scope": "terminal.run", "target": "cwd"}],
+      "timeout": "61m",
+      "ui": {"display_name": "Run a command", "category": "code", "icon": "square-terminal", "summary": "Run a command in the open workspace, after you approve it"},
+      "implementation": "ael.capabilities.impl.terminal:run"
+    },
+    {
+      "name": "git.status",
+      "version": "1.0.0",
+      "description": "The workspace's git branch and its changed and untracked files.",
+      "input": {
+        "path": {"type": "Path", "default": "."}
+      },
+      "output": "GitStatus",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Git status", "category": "code", "icon": "git-branch", "summary": "Show the changed files of the workspace's repository"},
+      "requirements": {"modules": ["git"]},
+      "implementation": "ael.capabilities.impl.git:status"
+    },
+    {
+      "name": "git.diff",
+      "version": "1.0.0",
+      "description": "The uncommitted changes as a unified diff (staged: what is staged for the next commit).",
+      "input": {
+        "path": {"type": "Path", "default": "."},
+        "staged": {"type": "Bool", "default": false}
+      },
+      "output": "GitDiff",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Git diff", "category": "code", "icon": "file-diff", "summary": "Show the uncommitted changes in the workspace"},
+      "requirements": {"modules": ["git"]},
+      "implementation": "ael.capabilities.impl.git:diff"
+    },
+    {
+      "name": "git.commit",
+      "version": "1.0.0",
+      "description": "Stage every change under path and commit it with the message. The person approves it first.",
+      "input": {
+        "message": {"type": "String"},
+        "path": {"type": "Path", "default": "."}
+      },
+      "output": "GitCommit",
+      "effect": "write",
+      "permissions": [{"scope": "git.commit", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Git commit", "category": "code", "icon": "git-commit-horizontal", "summary": "Commit the workspace's changes, after you approve it"},
+      "requirements": {"modules": ["git"]},
+      "implementation": "ael.capabilities.impl.git:commit"
+    },
+    {
+      "name": "preview.open",
+      "version": "1.0.0",
+      "description": "Show a page of a local dev server (a port, or an address on localhost) to the person in a preview tab.",
+      "input": {
+        "url": {"type": "String", "description": "such as 5173 or http://localhost:3000/about"}
+      },
+      "output": "PreviewRequest",
+      "effect": "read",
+      "permissions": [],
+      "timeout": "10s",
+      "ui": {"display_name": "Open a preview", "category": "code", "icon": "app-window", "summary": "Show a local dev server's page in a Workspace preview tab"},
+      "implementation": "ael.capabilities.impl.workspace:preview_open"
+    }
+  ]
+}

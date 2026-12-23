@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import os
 import threading
@@ -595,11 +596,16 @@ class _Run:
             raw[scope_name] = values
         return parent.intersect(PermissionSet.from_values(raw, self.opts.workdir))
 
-    async def approve(self, node: dict, rec: NodeRecord, args: dict, h: str, forced: str | None) -> None:
+    async def approve(self, node: dict, rec: NodeRecord, args: dict, h: str, forced: str | None,
+                      perms: PermissionSet | None = None) -> None:
         """Ask for approval when the policy or an interrupted earlier execution requires it.
 
         A decision already in the store for these exact arguments is used first; then the interactive
-        approver, if any; then, when there is a store, the request is stored and the run pauses."""
+        approver, if any; then, when there is a store, the request is stored and the run pauses.
+
+        A capability can show what the call would change (`<function>_preview` next to its
+        implementation, such as workspace.edit's diff): the request carries it as `preview`. A preview
+        that fails (the edit cannot apply) fails the step before anyone is asked."""
         call = node["call"]
         stored = self.persist(self.store.approval, self.run_id, rec.path) if self.store is not None else None
         if stored is not None and stored["args_hash"] != h:
@@ -613,13 +619,19 @@ class _Run:
                                    + (f" by {stored['decided_by']}" if stored.get("decided_by") else ""),
                                    type="ApprovalDenied")
         reason = forced or (stored or {}).get("reason")
-        if stored is None and not reason and not self.policy.needs_approval(call["name"], node["effect"]):
+        if stored is None and not reason and not self.policy.needs_approval(call["name"], node["effect"], args):
             return
+        reason = reason or self.policy.approval_reason(call["name"])
         request = {"run_id": self.run_id, "node": rec.path, "capability": call["ref"], "effect": node["effect"],
                    "args": _summarise(args), "args_hash": h, **({"reason": reason} if reason else {})}
+        preview = await self.preview(call, args, rec.path, perms)
+        if preview is not None:
+            request["preview"] = preview
         rec.state = WAITING
         self.checkpoint(rec)
-        self.emit("approval_requested", request)
+        # the event names the preview; its body (a diff can be long) is in the stored request
+        self.emit("approval_requested", {**request, "preview": {k: v for k, v in preview.items() if k != "diff"}}
+                  if preview else request)
         if self.opts.approver is not None:
             async with self.approval_lock:  # one question at a time
                 answer = self.opts.approver(request)
@@ -640,6 +652,30 @@ class _Run:
             raise PermissionDenied(f"{call['ref']} ({node['effect']}) needs approval, which was not given",
                                    type="ApprovalDenied")
         self.emit("approval_granted", {"node": rec.path})
+
+    async def preview(self, call: dict, args: dict, path: str, perms: PermissionSet | None) -> dict | None:
+        fn = self.rt.bindings.lookup(call["name"], call["version"])
+        source = self.rt.bindings.source_of(call["name"], call["version"]) or ""
+        if fn is None or perms is None or self.opts.dry_run or ":" not in source:
+            return None  # mocks and Python bindings have no preview
+        module = inspect.getmodule(fn)
+        show = getattr(module, f"{getattr(fn, '__name__', '')}_preview", None) if module else None
+        if show is None:
+            return None
+        ctx = CallContext(self.run_id, path, call["ref"], 0, self.emit, self.doc["capabilities"].get(call["ref"], {}),
+                          perms, self.opts.workdir, {"max_file_bytes": self.policy.max_file_bytes}, "",
+                          self.policy.models, self.policy)
+        return await invoke(show, args, ctx)  # a CapabilityError fails the step: there is nothing to approve
+
+    def check_grants(self, call: dict, args: dict, requirements: list[dict], perms: PermissionSet) -> None:
+        """The scopes a capability needs, against the actual arguments."""
+        for req in requirements:
+            targets = args.get(req["target"]) if req.get("target") else None
+            for target in (targets if isinstance(targets, list) else [targets]):
+                if not perms.allows(req["scope"], target, self.opts.workdir):
+                    on = f" on {target}" if target is not None else ""
+                    raise PermissionDenied(f"{call['ref']} needs {req['scope']}{on}, which is not granted "
+                                           f"(granted: {perms.describe(req['scope'])})")
 
     def forced_approval(self, node: dict, cp: dict | None) -> str | None:
         """On resume, a step that may already have had its effect is not repeated without approval."""
@@ -701,8 +737,10 @@ class _Run:
             if forced and cp is not None:
                 rec.attempts = cp.get("attempts") or 0  # keep the evidence if the run pauses again
             try:
-                await self.approve(node, rec, args, h, forced)
-            except PermissionDenied as exc:
+                if not self.opts.dry_run:  # nobody is asked to approve what would be refused anyway
+                    self.check_grants(node["call"], args, node["requirements"], scope[PERMS])
+                await self.approve(node, rec, args, h, forced, scope[PERMS])
+            except (PermissionDenied, CapabilityError) as exc:
                 raise self.fail(rec, exc) from None
         retry = node["retry"]
         attempts = max(1, retry["attempts"])
@@ -794,13 +832,7 @@ class _Run:
                 raise AELRuntimeError(f"a dry run may only call synthesized implementations, not {call['ref']}",
                                       type="InternalError")
             requirements = []  # sample values say nothing about real resources
-        for req in requirements:
-            targets = args.get(req["target"]) if req.get("target") else None
-            for target in (targets if isinstance(targets, list) else [targets]):
-                if not perms.allows(req["scope"], target, self.opts.workdir):
-                    on = f" on {target}" if target is not None else ""
-                    raise PermissionDenied(f"{call['ref']} needs {req['scope']}{on}, which is not granted "
-                                           f"(granted: {perms.describe(req['scope'])})")
+        self.check_grants(call, args, requirements, perms)
         ctx = CallContext(self.run_id, path, call["ref"], attempt, self.emit,
                           self.doc["capabilities"].get(call["ref"], {}), perms, self.opts.workdir,
                           {"max_file_bytes": self.policy.max_file_bytes},

@@ -1,7 +1,8 @@
 """Effective permissions at run time.
 
 A PermissionSet maps each scope to the resources it covers. Filesystem scopes
-hold directories or files: a path is covered when it is, or lies under, one of
+(and the coding agent's `workspace.*`, `terminal.run` and `git.commit`) hold
+directories or files: a path is covered when it is, or lies under, one of
 them. Paths are normalised with `os.path.realpath`, so `..` and symbolic links
 cannot escape a granted directory. Web scopes (`web.*`) hold URL patterns:
 
@@ -23,8 +24,13 @@ from urllib.parse import urlsplit
 ANY = "*"
 
 
+PATH_SCOPES = ("filesystem", "workspace", "terminal", "git")
+
+
 def is_path_scope(scope: str) -> bool:
-    return scope.split(".")[0] == "filesystem"
+    """Scopes whose grants are folders and files: filesystem.*, and the coding agent's workspace.*,
+    terminal.run and git.commit."""
+    return scope.split(".")[0] in PATH_SCOPES
 
 
 def is_url_scope(scope: str) -> bool:

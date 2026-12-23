@@ -2,7 +2,7 @@
 // with its terminal and git. The editor is a separate page that the main process lays over
 // this screen's editor area (main/workspace/view.ts); this screen measures the area and tells
 // the main process where it is, or that the editor must be hidden (another screen, a dialog).
-import { ArrowLeft, ArrowRight, Boxes, CircleAlert, Code, ExternalLink, FolderCode, FolderOpen, Globe, LoaderCircle, Plus, RotateCw, ScrollText, Server, SquareCode, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Boxes, CircleAlert, Code, ExternalLink, FolderCode, FolderOpen, Globe, LoaderCircle, Plus, RotateCw, ScrollText, Server, SquareCode, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { PreviewAction, PreviewTab, WorkspaceInfo, WorkspaceTab } from '../../../shared/workspace';
 import { Page } from '../components/page';
@@ -15,6 +15,7 @@ import { unwrap } from '../lib/api';
 import { timeAgo } from '../lib/format';
 import { useOverlays, useWorkspaceInfo, workspaceKey } from '../lib/workspace';
 import { useQueryClient } from '@tanstack/react-query';
+import { AgentPanel } from './workspace-agent';
 import { RuntimesDialog, ServersPanel } from './workspace-panels';
 
 /** Tells the main process where the editor area is, while `show` holds; hides the editor otherwise. */
@@ -189,6 +190,7 @@ export function WorkspaceScreen(): React.JSX.Element {
   const [serversOpen, setServersOpen] = useState(false);
   const [focusAddress, setFocusAddress] = useState(0);
   const [runtimesOpen, setRuntimesOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
   const info = query.data;
   const showEditor = !!info && info.folder !== null && (info.state === 'starting' || info.state === 'ready');
   useEditorPlacement(area, showEditor);
@@ -229,6 +231,12 @@ export function WorkspaceScreen(): React.JSX.Element {
 
   const actions = (
     <>
+      {info?.folder && (
+        <Button size="sm" variant="ghost" className="aria-pressed:bg-hover" aria-pressed={agentOpen} onClick={() => setAgentOpen((open) => !open)}>
+          <Bot aria-hidden="true" />
+          {t('workspace.agent')}
+        </Button>
+      )}
       {info?.folder && (
         <Button size="sm" variant="ghost" className="aria-pressed:bg-hover" aria-pressed={serversOpen} onClick={() => setServersOpen((open) => !open)}>
           <Server aria-hidden="true" />
@@ -357,6 +365,7 @@ export function WorkspaceScreen(): React.JSX.Element {
             </div>
           </div>
           {serversOpen && <ServersPanel onClose={() => setServersOpen(false)} onError={setProblem} focusAddress={focusAddress} />}
+          {agentOpen && <AgentPanel folder={info.folder} name={info.name ?? info.folder} onClose={() => setAgentOpen(false)} onError={setProblem} />}
         </div>
       </div>
     );

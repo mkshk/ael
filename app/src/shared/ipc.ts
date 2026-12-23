@@ -33,6 +33,10 @@ import {
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
 import {
+  AgentCommandSchema,
+  AgentInfoSchema,
+  AgentRequestSchema,
+  AgentTurnIdSchema,
   FolderPathSchema,
   PlacementSchema,
   PreviewActionSchema,
@@ -194,6 +198,14 @@ export const invokeContract = {
   [Invoke.workspaceRemoveRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
   // Opens Git for Windows' download page in the system browser; the address is fixed in main.
   [Invoke.workspaceGetGit]: { args: noArgs, result: z.void() },
+  // The coding agent (main/workspace/agent.ts). The two "allow" calls change the policy's
+  // [workspace] section, so they need a click or key press in the app just before.
+  [Invoke.workspaceAgent]: { args: noArgs, result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentSend]: { args: z.tuple([AgentRequestSchema]), result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentStop]: { args: z.tuple([AgentTurnIdSchema]), result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentClear]: { args: noArgs, result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentAllowFolder]: { args: noArgs, result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentAllowCommand]: { args: z.tuple([AgentCommandSchema]), result: resultOf(AgentInfoSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;
