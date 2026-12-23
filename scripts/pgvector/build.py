@@ -151,12 +151,19 @@ def build_windows(tree: Path, source: Path) -> tuple[Path, Path]:
     vs = subprocess.run([str(vswhere), "-latest", "-products", "*", "-property", "installationPath"],
                         check=True, capture_output=True, text=True).stdout.strip()
     vcvars = Path(vs) / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
-    # Makefile.win installs into PGROOT's lib\ and share\extension\.
-    command = (f'call "{vcvars}" >nul && cd /d "{source}" && '
-               f'nmake /NOLOGO /F Makefile.win PGROOT="{tree}" && '
-               f'nmake /NOLOGO /F Makefile.win PGROOT="{tree}" install')
-    log(f"$ cmd /c {command}")
-    subprocess.run(["cmd", "/d", "/c", command], check=True)
+    # Makefile.win installs into PGROOT's lib\ and share\extension\. A batch file, since
+    # Python's quoting of a cmd /c command line breaks the quoted paths.
+    script = source.parent / "build-pgvector.bat"
+    script.write_text("\r\n".join([
+        "@echo off",
+        f'call "{vcvars}" >nul || exit /b 1',
+        f'cd /d "{source}" || exit /b 1',
+        f'nmake /NOLOGO /F Makefile.win PGROOT="{tree}" || exit /b 1',
+        f'nmake /NOLOGO /F Makefile.win PGROOT="{tree}" install || exit /b 1',
+        "",
+    ]), encoding="utf-8")
+    log(f"$ {script}: " + script.read_text(encoding="utf-8").replace("\r\n", " | "))
+    subprocess.run(["cmd", "/d", "/c", str(script)], check=True)
     return tree / "lib", tree / "share" / "extension"
 
 

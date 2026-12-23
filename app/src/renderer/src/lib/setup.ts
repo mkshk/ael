@@ -52,6 +52,15 @@ export function useProposal(enabled = true) {
   });
 }
 
+/** Forgets the last scan and its plans, so the next look at this computer starts fresh. */
+export function useForgetScan(): () => void {
+  const client = useQueryClient();
+  return () => {
+    client.removeQueries({ queryKey: setupKeys.proposal });
+    client.removeQueries({ queryKey: ['setup', 'plan'] });
+  };
+}
+
 export function usePlan(request: InstallRequest | null) {
   const ready = useEngineReady();
   return useQuery({

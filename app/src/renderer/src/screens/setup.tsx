@@ -35,6 +35,7 @@ import {
   useApplyPolicy,
   useChooseModelsDir,
   useControl,
+  useForgetScan,
   useInstall,
   usePlan,
   useProgressStore,
@@ -626,6 +627,7 @@ export function SetupScreen(): React.JSX.Element {
   const progress = pushed ?? view.data?.progress ?? null;
   const [stage, setStage] = useState<Stage | null>(null);
   const [applied, setApplied] = useState(false);
+  const forgetScan = useForgetScan();
 
   // Where to start: an install that is running or stopped part-way, a policy change waiting, or the beginning.
   useEffect(() => {
@@ -641,7 +643,12 @@ export function SetupScreen(): React.JSX.Element {
   let body: ReactNode;
   if (view.error) body = <ErrorState error={view.error} onRetry={() => void view.refetch()} />;
   else if (stage === null) body = <LoadingRows />;
-  else if (stage === 'welcome') body = <Welcome onStart={() => setStage('plan')} />;
+  else if (stage === 'welcome') body = <Welcome
+        onStart={() => {
+          forgetScan();
+          setStage('plan');
+        }}
+      />;
   else if (stage === 'plan') body = <PlanStage onBack={() => setStage('welcome')} onInstalling={() => setStage('install')} />;
   else if (stage === 'install') body = <InstallStage progress={progress} onContinue={() => setStage('apply')} onReplan={() => setStage('plan')} />;
   else if (stage === 'apply')

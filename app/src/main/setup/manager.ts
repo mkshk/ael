@@ -200,8 +200,17 @@ export class SetupManager {
     return { tier, choice: request.choice, roles, postgres, ollama: request.ollama, existingUrl };
   }
 
-  /** Sizes and items of a plan, from what is already on disk. */
-  planView(plan: ResolvedPlan, machine: Machine): Plan {
+  /** The models an existing Ollama has now (the machine scan may be older than the last install). */
+  private async liveModels(plan: ResolvedPlan): Promise<string[] | undefined> {
+    if (plan.ollama !== 'existing' || !plan.existingUrl) return undefined;
+    return this.deps.ollama.models(plan.existingUrl).catch(() => undefined);
+  }
+
+  /**
+   * Sizes and items of a plan, from what is already on disk or, for an existing Ollama, on that
+   * server: `live` is its model list now, else the machine scan's.
+   */
+  planView(plan: ResolvedPlan, machine: Machine, live?: string[]): Plan {
     const items: PlanItem[] = [];
     if (plan.ollama === 'managed' && this.target) {
       const spec = this.ollamaSpec();
@@ -230,7 +239,7 @@ export class SetupManager {
         present: this.postgresInstalled(),
       });
     }
-    const existing = plan.ollama === 'existing' ? (this.existingOllama(machine)?.models ?? []) : null;
+    const existing = plan.ollama === 'existing' ? (live ?? this.existingOllama(machine)?.models ?? []) : null;
     for (const ref of modelsOf(plan.roles)) {
       const entry = this.models.models[ref];
       if (!entry) continue;
@@ -261,7 +270,8 @@ export class SetupManager {
 
   async plan(request: InstallRequest): Promise<Plan> {
     const machine = this.lastMachine ?? (await this.machine());
-    return this.planView(this.resolve(request, machine), machine);
+    const plan = this.resolve(request, machine);
+    return this.planView(plan, machine, await this.liveModels(plan));
   }
 
   async proposal(): Promise<Proposal> {
@@ -373,7 +383,7 @@ export class SetupManager {
       id: 'space',
       label: 'Check free disk space',
       run: async ({ report }) => {
-        const view = this.planView(plan, machine);
+        const view = this.planView(plan, machine, await this.liveModels(plan));
         const models = view.items.filter((i) => !i.present && i.kind === 'model').reduce((s, i) => s + i.diskBytes, 0);
         // An archive and its unpacked copy exist together for a moment.
         const runtimes = view.items.filter((i) => !i.present && i.kind !== 'model').reduce((s, i) => s + i.diskBytes + i.downloadBytes, 0);
