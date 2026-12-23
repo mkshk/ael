@@ -1,0 +1,506 @@
+{
+ "status": 200,
+ "body": {
+  "ok": true,
+  "ir": {
+   "version": "ael-ir/1",
+   "workflows": {
+    "triage_invoices": {
+     "name": "triage_invoices",
+     "description": "Flag invoices above a threshold, file the rest",
+     "inputs": {
+      "invoice": {
+       "type": "Path",
+       "required": true,
+       "default": null
+      },
+      "threshold": {
+       "type": "Float",
+       "required": false,
+       "default": {
+        "lit": 1000.0
+       }
+      }
+     },
+     "config": {},
+     "permissions": {
+      "grants": {
+       "filesystem.read": [
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "invoice"
+        }
+       ],
+       "filesystem.write": [
+        {
+         "lit": "out/reviewed"
+        },
+        {
+         "lit": "out/filed"
+        }
+       ]
+      }
+     },
+     "effect": "write",
+     "requirements": [
+      {
+       "scope": "filesystem.read",
+       "effect": "read"
+      },
+      {
+       "scope": "filesystem.read",
+       "effect": "write"
+      },
+      {
+       "scope": "filesystem.write",
+       "effect": "write"
+      }
+     ],
+     "graph": {
+      "nodes": [
+       {
+        "id": "text",
+        "kind": "step",
+        "call": {
+         "type": "capability",
+         "ref": "document.extract_text@1.0.0",
+         "name": "document.extract_text",
+         "version": "1.0.0"
+        },
+        "args": {
+         "path": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "invoice"
+         },
+         "max_pages": {
+          "lit": 200
+         }
+        },
+        "effect": "read",
+        "idempotent": true,
+        "requirements": [
+         {
+          "scope": "filesystem.read",
+          "effect": "read",
+          "target": "path"
+         }
+        ],
+        "resources": [],
+        "timeout_ms": 60000,
+        "retry": {
+         "attempts": 1,
+         "backoff": "fixed",
+         "delay_ms": 1000,
+         "max_delay_ms": 60000,
+         "on": [
+          "error",
+          "timeout",
+          "verification"
+         ]
+        },
+        "on_failure": "fail",
+        "verify": [],
+        "result_type": {
+         "record": "Document"
+        },
+        "description": null,
+        "span": [
+         21,
+         3
+        ],
+        "deps": []
+       },
+       {
+        "id": "data",
+        "kind": "step",
+        "call": {
+         "type": "capability",
+         "ref": "data.extract@1.0.0",
+         "name": "data.extract",
+         "version": "1.0.0"
+        },
+        "args": {
+         "text": {
+          "get": {
+           "ref": "text"
+          },
+          "field": "content"
+         },
+         "schema": {
+          "schema": "Invoice"
+         },
+         "instructions": {
+          "lit": null
+         },
+         "role": {
+          "lit": "default"
+         },
+         "max_tokens": {
+          "lit": 2048
+         }
+        },
+        "effect": "read",
+        "idempotent": true,
+        "requirements": [],
+        "resources": [
+         "gpu"
+        ],
+        "timeout_ms": 120000,
+        "retry": {
+         "attempts": 1,
+         "backoff": "fixed",
+         "delay_ms": 1000,
+         "max_delay_ms": 60000,
+         "on": [
+          "error",
+          "timeout",
+          "verification"
+         ]
+        },
+        "on_failure": "fail",
+        "verify": [
+         {
+          "expect": {
+           "op": ">=",
+           "args": [
+            {
+             "get": {
+              "ref": "data"
+             },
+             "field": "total"
+            },
+            {
+             "lit": 0
+            }
+           ]
+          },
+          "message": {
+           "lit": "an invoice total cannot be negative"
+          },
+          "span": [
+           31,
+           7
+          ]
+         }
+        ],
+        "result_type": {
+         "record": "Invoice"
+        },
+        "description": null,
+        "span": [
+         26,
+         3
+        ],
+        "deps": [
+         {
+          "node": "text",
+          "kind": "data"
+         }
+        ]
+       },
+       {
+        "id": "if#1",
+        "kind": "if",
+        "condition": {
+         "op": "and",
+         "args": [
+          {
+           "op": ">",
+           "args": [
+            {
+             "get": {
+              "ref": "data"
+             },
+             "field": "total"
+            },
+            {
+             "get": {
+              "ref": "input"
+             },
+             "field": "threshold"
+            }
+           ]
+          },
+          {
+           "op": "==",
+           "args": [
+            {
+             "get": {
+              "ref": "data"
+             },
+             "field": "currency"
+            },
+            {
+             "lit": "USD"
+            }
+           ]
+          }
+         ]
+        },
+        "then": {
+         "nodes": [
+          {
+           "id": "flagged",
+           "kind": "step",
+           "call": {
+            "type": "capability",
+            "ref": "filesystem.copy@1.0.0",
+            "name": "filesystem.copy",
+            "version": "1.0.0"
+           },
+           "args": {
+            "from": {
+             "get": {
+              "ref": "input"
+             },
+             "field": "invoice"
+            },
+            "to": {
+             "concat": [
+              {
+               "lit": "out/reviewed/"
+              },
+              {
+               "get": {
+                "ref": "data"
+               },
+               "field": "vendor"
+              },
+              {
+               "lit": "-"
+              },
+              {
+               "call": "basename",
+               "args": [
+                {
+                 "get": {
+                  "ref": "input"
+                 },
+                 "field": "invoice"
+                }
+               ]
+              }
+             ]
+            },
+            "overwrite": {
+             "lit": false
+            }
+           },
+           "effect": "write",
+           "idempotent": true,
+           "requirements": [
+            {
+             "scope": "filesystem.read",
+             "effect": "write",
+             "target": "from"
+            },
+            {
+             "scope": "filesystem.write",
+             "effect": "write",
+             "target": "to"
+            }
+           ],
+           "resources": [],
+           "timeout_ms": 60000,
+           "retry": {
+            "attempts": 1,
+            "backoff": "fixed",
+            "delay_ms": 1000,
+            "max_delay_ms": 60000,
+            "on": [
+             "error",
+             "timeout",
+             "verification"
+            ]
+           },
+           "on_failure": "fail",
+           "verify": [],
+           "result_type": {
+            "record": "WriteResult"
+           },
+           "description": null,
+           "span": [
+            36,
+            5
+           ],
+           "deps": []
+          }
+         ]
+        },
+        "else": {
+         "nodes": [
+          {
+           "id": "filed",
+           "kind": "step",
+           "call": {
+            "type": "capability",
+            "ref": "filesystem.copy@1.0.0",
+            "name": "filesystem.copy",
+            "version": "1.0.0"
+           },
+           "args": {
+            "from": {
+             "get": {
+              "ref": "input"
+             },
+             "field": "invoice"
+            },
+            "to": {
+             "concat": [
+              {
+               "lit": "out/filed/"
+              },
+              {
+               "get": {
+                "ref": "data"
+               },
+               "field": "vendor"
+              },
+              {
+               "lit": "-"
+              },
+              {
+               "call": "basename",
+               "args": [
+                {
+                 "get": {
+                  "ref": "input"
+                 },
+                 "field": "invoice"
+                }
+               ]
+              }
+             ]
+            },
+            "overwrite": {
+             "lit": false
+            }
+           },
+           "effect": "write",
+           "idempotent": true,
+           "requirements": [
+            {
+             "scope": "filesystem.read",
+             "effect": "write",
+             "target": "from"
+            },
+            {
+             "scope": "filesystem.write",
+             "effect": "write",
+             "target": "to"
+            }
+           ],
+           "resources": [],
+           "timeout_ms": 60000,
+           "retry": {
+            "attempts": 1,
+            "backoff": "fixed",
+            "delay_ms": 1000,
+            "max_delay_ms": 60000,
+            "on": [
+             "error",
+             "timeout",
+             "verification"
+            ]
+           },
+           "on_failure": "continue",
+           "verify": [],
+           "result_type": {
+            "record": "WriteResult"
+           },
+           "description": null,
+           "span": [
+            42,
+            5
+           ],
+           "deps": []
+          }
+         ]
+        },
+        "span": [
+         35,
+         3
+        ],
+        "effect": "write",
+        "deps": [
+         {
+          "node": "text",
+          "kind": "order"
+         },
+         {
+          "node": "data",
+          "kind": "data"
+         }
+        ]
+       }
+      ]
+     },
+     "outputs": {
+      "needs_review": {
+       "type": "Bool",
+       "expr": {
+        "op": ">",
+        "args": [
+         {
+          "get": {
+           "ref": "data"
+          },
+          "field": "total"
+         },
+         {
+          "get": {
+           "ref": "input"
+          },
+          "field": "threshold"
+         }
+        ]
+       }
+      }
+     },
+     "agents": {},
+     "span": [
+      8,
+      1
+     ]
+    }
+   },
+   "types": {
+    "Document": {
+     "fields": {
+      "path": "Path",
+      "content": "String",
+      "pages": "Int",
+      "format": "String"
+     }
+    },
+    "Invoice": {
+     "fields": {
+      "vendor": "String",
+      "total": "Float",
+      "currency": "String"
+     },
+     "defaults": {
+      "currency": {
+       "lit": "USD"
+      }
+     }
+    },
+    "WriteResult": {
+     "fields": {
+      "path": "Path",
+      "bytes": "Int",
+      "created": "Bool"
+     }
+    }
+   }
+  },
+  "plan": {
+   "triage_invoices": "workflow triage_invoices   effect: write\n  Flag invoices above a threshold, file the rest\ninputs:\n  invoice: Path\n  threshold: Float = 1000.0\npermissions:\n  filesystem.read: [input.invoice]\n  filesystem.write: [\"out/reviewed\", \"out/filed\"]\nside effects:\n  flagged: write (idempotent)  filesystem.read on input.invoice, filesystem.write on \"out/reviewed/${data.vendor}-${basename(input.invoice)}\"\n  filed: write (idempotent)  filesystem.read on input.invoice, filesystem.write on \"out/filed/${data.vendor}-${basename(input.invoice)}\"\n\nstage 1\n  text = document.extract_text@1.0.0   [read, timeout 1m]\nstage 2\n  data = data.extract@1.0.0   [read, timeout 2m, 1 check(s), uses gpu]  after text\nstage 3\n  if data.total > input.threshold and data.currency == \"USD\"  after text (order), data\n    stage 1\n      flagged = filesystem.copy@1.0.0   [write, timeout 1m]\n  else\n    stage 1\n      filed = filesystem.copy@1.0.0   [write, timeout 1m, continues on failure]\n\noutputs:\n  needs_review: Bool = data.total > input.threshold"
+  },
+  "diagnostics": []
+ }
+}

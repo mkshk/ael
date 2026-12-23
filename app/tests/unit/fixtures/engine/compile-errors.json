@@ -1,0 +1,33 @@
+{
+ "status": 422,
+ "body": {
+  "error": {
+   "status": 422,
+   "code": "invalid_source",
+   "message": "the source has errors"
+  },
+  "ok": false,
+  "diagnostics": [
+   {
+    "code": "W0202",
+    "severity": "warning",
+    "message": "the result of read-only step 'flagged' is never used",
+    "line": 36,
+    "col": 5,
+    "end_line": 40,
+    "end_col": 6,
+    "hint": "use it, return it in `output`, or remove the step"
+   },
+   {
+    "code": "E0301",
+    "severity": "error",
+    "message": "unknown capability 'filesystem.cpy'",
+    "line": 37,
+    "col": 11,
+    "end_line": 37,
+    "end_col": 25,
+    "hint": "did you mean 'filesystem.copy'?"
+   }
+  ]
+ }
+}

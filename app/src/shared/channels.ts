@@ -20,6 +20,19 @@ export const Invoke = {
   capabilitiesList: 'capabilities:list',
   modelsList: 'models:list',
   policyGet: 'policy:get',
+  runsStart: 'runs:start',
+  editorList: 'editor:list',
+  editorNew: 'editor:new',
+  editorOpen: 'editor:open',
+  editorRead: 'editor:read',
+  editorDraft: 'editor:draft',
+  editorSave: 'editor:save',
+  editorSaveAs: 'editor:save-as',
+  editorClose: 'editor:close',
+  editorChooseWorkdir: 'editor:choose-workdir',
+  editorClearWorkdir: 'editor:clear-workdir',
+  editorCheck: 'editor:check',
+  editorCompile: 'editor:compile',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */

@@ -3,12 +3,14 @@
 // navigation guard).
 import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
 import { z } from 'zod';
+import { DocumentIdSchema } from '../../shared/editor';
 import { runStatuses } from '../../shared/views';
 import { CommandPalette } from './components/command-palette';
 import { EngineBanner } from './components/engine-banner';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ApprovalsScreen } from './screens/approvals';
+import { EditorScreen } from './screens/editor';
 import { HomeScreen } from './screens/home';
 import { RunDetailScreen } from './screens/run-detail';
 import { RunsScreen } from './screens/runs';
@@ -35,6 +37,13 @@ function Shell(): React.JSX.Element {
 const rootRoute = createRootRoute({ component: Shell });
 
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomeScreen });
+
+const editorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/editor',
+  validateSearch: z.object({ doc: DocumentIdSchema.optional().catch(undefined) }),
+  component: EditorScreen,
+});
 
 const runsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -75,7 +84,7 @@ const toolsRoute = createRoute({
 
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

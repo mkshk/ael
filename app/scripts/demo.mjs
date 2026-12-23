@@ -1,6 +1,7 @@
 // Opens the built app on a throwaway demo profile in which a run of
 // engine/examples/triage_invoices.ael waits for your approval, so you can click Approve
-// yourself and watch the run finish.
+// yourself and watch the run finish. The demo folder also holds workflows to open in the
+// editor: review_invoice.ael runs for real, and triage_invoices.ael can be dry-run.
 //
 //   pnpm app build
 //   pnpm app demo
@@ -45,6 +46,7 @@ try {
   const status = await settle(tap, runId);
   console.log(`demo: run ${runId} of triage_invoices is ${status}. Open Approvals in the app and decide.`);
   console.log(`demo: an approved copy lands in ${path.join(workDir, 'out', 'reviewed')}`);
+  console.log(`demo: to try the editor, open ${path.join(workDir, 'review_invoice.ael')} in it (Editor, then Open), and press Run.`);
 } catch (error) {
   console.error(`demo: ${error instanceof Error ? error.message : String(error)}`);
   app.kill();

@@ -1,13 +1,13 @@
 // Settings (plan section 7.1): appearance, the engine, models and roles, the policy (read
 // only: the policy file is the only place permissions come from), data location, and about
 // with credits and the third-party licences.
-import { Dialog } from 'radix-ui';
 import { CircleCheck, CircleHelp, CircleX, FolderOpen, RefreshCw, ScrollText, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Page } from '../components/page';
 import { QueryView } from '../components/states';
 import { Button } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
+import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
 import { t } from '../i18n';
 import { useAppInfo, useModels, usePolicy } from '../lib/api';
@@ -215,6 +215,7 @@ const CREDITS: [string, string][] = [
   ['Tailwind CSS', 'MIT'],
   ['Lucide icons', 'ISC'],
   ['cmdk', 'MIT'],
+  ['CodeMirror', 'MIT'],
   ['TanStack Query and Router', 'MIT'],
   ['Zustand', 'MIT'],
   ['React Flow (xyflow)', 'MIT'],
@@ -234,26 +235,24 @@ function Licences(): React.JSX.Element {
       .then(setText, () => setText(t('about.licenses.error')));
   }, [open, text]);
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger asChild>
-        <Button size="sm">{t('about.licenses')}</Button>
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 flex max-h-[80vh] w-[min(760px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-line bg-canvas shadow-lg">
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        {t('about.licenses')}
+      </Button>
+      <Modal open={open} onClose={() => setOpen(false)} labelledBy="licences-title" className="w-[min(760px,calc(100vw-48px))]">
+        <div className="flex max-h-[80vh] flex-col">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <Dialog.Title className="text-md font-semibold">{t('about.licenses')}</Dialog.Title>
-            <Dialog.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={t('action.close')}>
-                <X aria-hidden="true" />
-              </Button>
-            </Dialog.Close>
+            <h2 id="licences-title" className="text-md font-semibold">
+              {t('about.licenses')}
+            </h2>
+            <Button variant="ghost" size="icon" aria-label={t('action.close')} onClick={() => setOpen(false)}>
+              <X aria-hidden="true" />
+            </Button>
           </div>
-          <Dialog.Description className="sr-only">{t('about.licenses')}</Dialog.Description>
           <pre className="min-h-0 flex-1 overflow-auto p-4 text-xs whitespace-pre-wrap">{text ?? t('app.loading')}</pre>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      </Modal>
+    </>
   );
 }
 

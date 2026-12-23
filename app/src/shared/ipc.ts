@@ -19,6 +19,17 @@ import {
   RunStatusSchema,
   RunSummarySchema,
 } from './views';
+import {
+  CheckResultSchema,
+  CompileResultSchema,
+  DocumentContentSchema,
+  DocumentIdSchema,
+  DraftSchema,
+  EditorDocumentSchema,
+  SourceSchema,
+  StartedRunSchema,
+  StartRunSchema,
+} from './editor';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -82,6 +93,7 @@ export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: IpcError
 
 const noArgs = z.tuple([]);
 const runArgs = z.tuple([RunIdSchema]);
+const docArgs = z.tuple([DocumentIdSchema]);
 
 export const WatchIdSchema = z.string().regex(/^w[0-9]{1,12}$/);
 
@@ -104,6 +116,20 @@ export const invokeContract = {
   [Invoke.capabilitiesList]: { args: noArgs, result: resultOf(z.array(CapabilitySchema)) },
   [Invoke.modelsList]: { args: noArgs, result: resultOf(ModelsSchema) },
   [Invoke.policyGet]: { args: noArgs, result: resultOf(PolicySchema) },
+  [Invoke.runsStart]: { args: z.tuple([StartRunSchema]), result: resultOf(StartedRunSchema) },
+  [Invoke.editorList]: { args: noArgs, result: resultOf(z.array(EditorDocumentSchema)) },
+  [Invoke.editorNew]: { args: noArgs, result: resultOf(DocumentContentSchema) },
+  // null: the person cancelled the dialog.
+  [Invoke.editorOpen]: { args: noArgs, result: resultOf(DocumentContentSchema.nullable()) },
+  [Invoke.editorRead]: { args: docArgs, result: resultOf(DocumentContentSchema) },
+  [Invoke.editorDraft]: { args: z.tuple([DraftSchema]), result: resultOf(EditorDocumentSchema) },
+  [Invoke.editorSave]: { args: z.tuple([DraftSchema]), result: resultOf(EditorDocumentSchema.nullable()) },
+  [Invoke.editorSaveAs]: { args: z.tuple([DraftSchema]), result: resultOf(EditorDocumentSchema.nullable()) },
+  [Invoke.editorClose]: { args: docArgs, result: resultOf(z.null()) },
+  [Invoke.editorChooseWorkdir]: { args: docArgs, result: resultOf(EditorDocumentSchema.nullable()) },
+  [Invoke.editorClearWorkdir]: { args: docArgs, result: resultOf(EditorDocumentSchema) },
+  [Invoke.editorCheck]: { args: z.tuple([SourceSchema]), result: resultOf(CheckResultSchema) },
+  [Invoke.editorCompile]: { args: z.tuple([SourceSchema]), result: resultOf(CompileResultSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

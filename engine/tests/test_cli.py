@@ -27,6 +27,22 @@ def test_check_json(tmp_path, capsys):
     assert data["ok"] is False and data["diagnostics"][0]["code"] == "E0112"
 
 
+def test_check_json_gives_the_span(tmp_path, capsys):
+    bad = tmp_path / "bad.ael"
+    bad.write_text("workflow w {\n  step s {\n    use filesystem.nope\n  }\n}\n")
+    assert main(["check", str(bad), "--json"]) == 1
+    diagnostics = json.loads(capsys.readouterr().out)["diagnostics"]
+    assert all(set(d) == {"code", "severity", "message", "line", "col", "end_line", "end_col", "hint"} for d in diagnostics)
+    # The error's span covers the unknown capability's name on line 3, end exclusive.
+    [error] = [d for d in diagnostics if d["code"] == "E0301"]
+    line = bad.read_text().splitlines()[2]
+    assert error["line"] == error["end_line"] == 3
+    assert line[error["col"] - 1:error["end_col"] - 1] == "filesystem.nope"
+    # A warning about the whole step spans its lines.
+    [unused] = [d for d in diagnostics if d["code"] == "W0202"]
+    assert (unused["line"], unused["end_line"]) == (2, 4)
+
+
 def test_missing_file(capsys):
     assert main(["check", "/nonexistent.ael"]) == 2
 

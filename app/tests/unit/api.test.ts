@@ -116,3 +116,60 @@ describe('RunWatches', () => {
     expect(watches.size).toBe(0);
   });
 });
+
+describe('the editor\'s engine calls', () => {
+  /** Handlers over an engine that gives `answer` to everything; `workdirs` maps document ids. */
+  function editorSetup(answer: { status: number; body: unknown }, workdirs: Record<string, string> = {}) {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    const fetch: FetchLike = async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body as string) });
+      return new Response(JSON.stringify(answer.body), { status: answer.status });
+    };
+    const client = new EngineClient({ endpoint: () => endpoint, fetch });
+    const log = tempLog();
+    const handlers = engineHandlers(client, new PresenceGate(), new RunWatches(client, log), log, (id) => workdirs[id]);
+    return { calls, handlers };
+  }
+  const ctx = { sender: sender(1) };
+  const started = { status: 202, body: { run_id: 'r9', mode: 'run', workflow: 'triage_invoices' } };
+  const request = { source: 'workflow w {}', workflow: 'triage_invoices', inputs: { invoice: 'in/a.txt' }, mode: 'run' as const };
+
+  it('runs a document in its working folder, which only the main process knows', async () => {
+    const { calls, handlers } = editorSetup(started, { d0123456789ab: '/home/me/invoices' });
+    const result = await handlers.runsStart(ctx, { ...request, documentId: 'd0123456789ab' });
+    expect(result).toEqual({ ok: true, value: { runId: 'r9', mode: 'run', workflow: 'triage_invoices' } });
+    expect(calls[0]!.url).toBe('http://127.0.0.1:4321/v1/runs');
+    expect(calls[0]!.body).toEqual({ ...request, workdir: '/home/me/invoices' });
+  });
+
+  it('gives a dry run, or a run without a document, no working folder', async () => {
+    const { calls, handlers } = editorSetup({ status: 202, body: { ...started.body, mode: 'dry_run' } }, { d0123456789ab: '/home/me/invoices' });
+    await handlers.runsStart(ctx, { ...request, mode: 'dry_run', documentId: 'd0123456789ab' });
+    await handlers.runsStart(ctx, request);
+    expect(calls.map((c) => 'workdir' in c.body)).toEqual([false, false]);
+    expect(calls[0]!.body.mode).toBe('dry_run');
+  });
+
+  it('passes on the engine\'s refusal of a working folder', async () => {
+    const { handlers } = editorSetup({ status: 422, body: { error: { status: 422, code: 'bad_workdir', message: 'workdir must be an existing folder' } } });
+    expect(await handlers.runsStart(ctx, request)).toEqual({ ok: false, error: { code: 'bad_workdir', message: 'workdir must be an existing folder', status: 422 } });
+  });
+
+  it('checks source', async () => {
+    const { calls, handlers } = editorSetup({ status: 200, body: { ok: true, diagnostics: [] } });
+    expect(await handlers.editorCheck(ctx, 'workflow w {}')).toEqual({ ok: true, value: { ok: true, diagnostics: [] } });
+    expect(calls[0]).toEqual({ url: 'http://127.0.0.1:4321/v1/check', body: { source: 'workflow w {}' } });
+  });
+
+  it('answers a compile of source with errors with its problems, not a failure', async () => {
+    const answer = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'engine', 'compile-errors.json'), 'utf8'));
+    const { handlers } = editorSetup(answer);
+    const result = await handlers.editorCompile(ctx, 'workflow w {}');
+    expect(result).toMatchObject({ ok: true, value: { ok: false, diagnostics: [{ code: 'W0202' }, { code: 'E0301', line: 37 }] } });
+  });
+
+  it('still fails a compile the engine could not do', async () => {
+    const { handlers } = editorSetup({ status: 400, body: { error: { status: 400, code: 'bad_request', message: 'no source' } } });
+    expect(await handlers.editorCompile(ctx, '')).toEqual({ ok: false, error: { code: 'bad_request', message: 'no source', status: 400 } });
+  });
+});

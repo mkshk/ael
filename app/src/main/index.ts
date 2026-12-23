@@ -5,14 +5,16 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session, shell, type Session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell, webContents, type Session } from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
 import { engineHandlers, RunWatches } from './engine/api';
-import { EngineClient } from './engine/client';
+import { EngineClient, EngineRequestError } from './engine/client';
+import { EditorDocuments, EditorError, type Dialogs } from './editor/documents';
+import { editorHandlers } from './editor/handlers';
 import { resolveEngineCommand } from './engine/command';
 import { EngineSupervisor } from './engine/supervisor';
-import { registerInvokeHandlers, trustedSender } from './ipc';
+import { registerInvokeHandlers, trustedSender, type SenderLike } from './ipc';
 import { RotatingLog } from './log';
 import { buildMenuTemplate } from './menu';
 import { resolvePaths } from './paths';
@@ -27,6 +29,49 @@ protocol.registerSchemesAsPrivileged([
 app.enableSandbox();
 
 const paths = resolvePaths(process.env, process.platform, app.getPath('home'));
+
+const AEL_FILES = [{ name: 'AEL workflows', extensions: ['ael'] }];
+
+/**
+ * The editor's native dialogs, over the window that asked. Only these put a file path into
+ * the editor's documents (main/editor/documents.ts): the renderer never names one.
+ */
+function dialogsFor(sender: SenderLike): Dialogs {
+  const contents = webContents.fromId(sender.id);
+  const win = contents ? BrowserWindow.fromWebContents(contents) : null;
+  const show = <T>(withWindow: (w: BrowserWindow) => Promise<T>, without: () => Promise<T>): Promise<T> =>
+    win && !win.isDestroyed() ? withWindow(win) : without();
+  return {
+    openFile: async () => {
+      const options: Electron.OpenDialogOptions = {
+        title: 'Open workflow',
+        properties: ['openFile'],
+        filters: [...AEL_FILES, { name: 'All files', extensions: ['*'] }],
+      };
+      const answer = await show((w) => dialog.showOpenDialog(w, options), () => dialog.showOpenDialog(options));
+      return answer.canceled ? null : (answer.filePaths[0] ?? null);
+    },
+    saveFile: async (suggestedName, folder) => {
+      const options: Electron.SaveDialogOptions = {
+        title: 'Save workflow',
+        defaultPath: path.join(folder ?? app.getPath('documents'), suggestedName),
+        filters: AEL_FILES,
+      };
+      const answer = await show((w) => dialog.showSaveDialog(w, options), () => dialog.showSaveDialog(options));
+      return answer.canceled || !answer.filePath ? null : answer.filePath;
+    },
+    chooseFolder: async (start) => {
+      const options: Electron.OpenDialogOptions = {
+        title: 'Working folder for runs',
+        buttonLabel: 'Use this folder',
+        properties: ['openDirectory', 'createDirectory'],
+        ...(start ? { defaultPath: start } : {}),
+      };
+      const answer = await show((w) => dialog.showOpenDialog(w, options), () => dialog.showOpenDialog(options));
+      return answer.canceled ? null : (answer.filePaths[0] ?? null);
+    },
+  };
+}
 // Electron's profile and the single-instance lock follow userData, so set it first.
 app.setPath('userData', paths.electronDir);
 
@@ -90,7 +135,17 @@ async function main(): Promise<void> {
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
   const presence = new PresenceGate();
   const watches = new RunWatches(client, log);
-  const engine = engineHandlers(client, presence, watches, log);
+  const documents = new EditorDocuments(path.join(paths.dataDir, 'editor'), (level, message) => log[level]('editor', message));
+  const workdirOf = (id: string): string | undefined => {
+    try {
+      return documents.workdirFor(id);
+    } catch (error) {
+      if (error instanceof EditorError) throw new EngineRequestError(error.code, error.message);
+      throw error;
+    }
+  };
+  const engine = engineHandlers(client, presence, watches, log, workdirOf);
+  const editor = editorHandlers(documents, dialogsFor);
 
   let mainWindow: BrowserWindow | null = null;
 
@@ -167,6 +222,19 @@ async function main(): Promise<void> {
       [Invoke.capabilitiesList]: engine.capabilitiesList,
       [Invoke.modelsList]: engine.modelsList,
       [Invoke.policyGet]: engine.policyGet,
+      [Invoke.runsStart]: engine.runsStart,
+      [Invoke.editorCheck]: engine.editorCheck,
+      [Invoke.editorCompile]: engine.editorCompile,
+      [Invoke.editorList]: editor.editorList,
+      [Invoke.editorNew]: editor.editorNew,
+      [Invoke.editorOpen]: editor.editorOpen,
+      [Invoke.editorRead]: editor.editorRead,
+      [Invoke.editorDraft]: editor.editorDraft,
+      [Invoke.editorSave]: editor.editorSave,
+      [Invoke.editorSaveAs]: editor.editorSaveAs,
+      [Invoke.editorClose]: editor.editorClose,
+      [Invoke.editorChooseWorkdir]: editor.editorChooseWorkdir,
+      [Invoke.editorClearWorkdir]: editor.editorClearWorkdir,
     },
     trustedSender(appOrigins),
     log,

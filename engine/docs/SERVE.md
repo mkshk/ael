@@ -131,9 +131,14 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | `GET /health` | both | | `{ok, version, ir_version, pid, profile, role}` |
 | `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them; saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
 | `GET /capabilities/{name}` | both | | one contract, with `ui` and `requirements`; `name` may carry a pin, e.g. `filesystem.scan@1` |
-| `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` |
+| `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
+
+Each diagnostic is `{code, severity, message, line, col, end_line, end_col, hint}`. `severity` is
+`error` or `warning`; `code` is stable (`E0301`, `W0202`, ...). Lines and columns are 1-based and
+the end is exclusive. All four are 0 for a problem that has no place in the source. `hint` is a
+suggestion or `null`.
 
 `/draft` uses the model roles in the profile's policy: `planner` if there is one, else `default`,
 unless `role` names another. It answers `409 no_models` without a `[models]` section. The stream has

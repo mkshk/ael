@@ -54,12 +54,16 @@ class Diagnostic:
     hint: str | None = None
 
     def to_dict(self) -> dict:
+        """JSON for `ael check --json` and the server. Lines and columns are 1-based and the end
+        is exclusive; all four are 0 when the problem has no place in the source."""
         return {
             "code": self.code,
             "severity": self.severity.value,
             "message": self.message,
             "line": self.span.line,
             "col": self.span.col,
+            "end_line": self.span.end_line,
+            "end_col": self.span.end_col,
             "hint": self.hint,
         }
 
