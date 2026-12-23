@@ -11,6 +11,8 @@ describe('parseHostMessage (messages from the app are checked too)', () => {
     expect(parseHostMessage({ type: 'ael:engine', engine: null })).toEqual({ type: 'ael:engine', engine: null });
     expect(parseHostMessage({ type: 'ael:secrets-reply', id: 4, ok: true, value: ['a'] })).toEqual({ type: 'ael:secrets-reply', id: 4, ok: true, value: ['a'] });
     expect(parseHostMessage({ type: 'ael:secrets-reply', id: 4, ok: false, error: 'no' })).toEqual({ type: 'ael:secrets-reply', id: 4, ok: false, error: 'no' });
+    expect(parseHostMessage({ type: 'ael:processes', id: 7 })).toEqual({ type: 'ael:processes', id: 7 });
+    expect(parseHostMessage({ type: 'ael:reveal-terminal', terminalId: 3 })).toEqual({ type: 'ael:reveal-terminal', terminalId: 3 });
   });
 
   it('drops anything else', () => {
@@ -28,6 +30,9 @@ describe('parseHostMessage (messages from the app are checked too)', () => {
       { type: 'ael:secrets-reply', id: 4, ok: false },
       { type: 'ael:secrets-reply', id: 4, ok: 'yes' },
       { type: 'ael:ready', port: 41000, ipv6: 'bound' },
+      { type: 'ael:processes', id: -1 },
+      { type: 'ael:reveal-terminal', terminalId: '3' },
+      { type: 'ael:reveal-terminal', terminalId: 1.5 },
     ]) {
       expect(parseHostMessage(raw), JSON.stringify(raw)).toBeNull();
     }

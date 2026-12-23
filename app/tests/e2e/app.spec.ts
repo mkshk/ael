@@ -54,7 +54,30 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
     auth: ['cancel', 'check', 'deleteAccount', 'onChange', 'openSite', 'sendLink', 'signOut', 'verifyCode', 'view'],
     // The renderer opens only folders the person picks in the system dialog, or ones from the recent list.
-    workspace: ['close', 'forgetRecent', 'info', 'onChange', 'openFolder', 'openRecent', 'place', 'restart'],
+    workspace: [
+      'cancelRuntime',
+      'close',
+      'closePreview',
+      'forgetRecent',
+      'getGit',
+      'info',
+      'installRuntime',
+      'navigatePreview',
+      'onChange',
+      'onRuntimes',
+      'openFolder',
+      'openPreview',
+      'openRecent',
+      'place',
+      'previewAction',
+      'removeRuntime',
+      'restart',
+      'runtimes',
+      'select',
+      'servers',
+      'showServerOutput',
+      'stopServer',
+    ],
   });
 });
 

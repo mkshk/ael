@@ -65,6 +65,26 @@ const Download = z
   })
   .strict();
 
+/** A folder inside an archive or an install: relative, no "..". */
+const relativePath = z
+  .string()
+  .regex(/^(\.|[A-Za-z0-9_+-][A-Za-z0-9._+-]*(\/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)*)$/)
+  .refine((p) => !p.split('/').includes('..'), 'no ".." in paths');
+
+/** A Workspace runtime archive: its top folder, the folders that go on PATH, and its main binary. */
+const RuntimeDownload = Download.extend({ root: relativePath, path: z.array(relativePath).min(1).max(4), binary: relativePath }).strict();
+const NodeDownload = RuntimeDownload.extend({ url: z.string().url().startsWith('https://nodejs.org/dist/') }).strict();
+const GithubRuntime = z
+  .object({
+    version: z.string(),
+    licence: z.string(),
+    page: z.string().url(),
+    repo: z.string(),
+    tag: z.string(),
+    targets: z.record(z.enum(TARGETS), RuntimeDownload),
+  })
+  .strict();
+
 export const RuntimeCatalogSchema = z
   .object({
     schema: z.literal('ael-runtime-catalog/1'),
@@ -103,9 +123,26 @@ export const RuntimeCatalogSchema = z
         note: z.string(),
       })
       .strict(),
+    workspace: z
+      .object({
+        note: z.string(),
+        node: z
+          .object({
+            version: z.string(),
+            licence: z.string(),
+            page: z.string().url(),
+            checksums: z.string().url().startsWith('https://nodejs.org/dist/'),
+            targets: z.record(z.enum(TARGETS), NodeDownload),
+          })
+          .strict(),
+        uv: GithubRuntime,
+        python: GithubRuntime,
+      })
+      .strict(),
   })
   .strict();
 export type RuntimeCatalog = z.infer<typeof RuntimeCatalogSchema>;
+export type RuntimeDownloadSpec = z.infer<typeof RuntimeDownload>;
 export type DownloadSpec = z.infer<typeof Download>;
 
 export const modelCatalog: ModelCatalog = ModelCatalogSchema.parse(modelsJson);

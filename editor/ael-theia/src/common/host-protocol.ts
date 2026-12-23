@@ -26,7 +26,20 @@ export type HostMessage =
     }
   | { type: 'ael:engine'; engine: EngineAccess | null }
   | { type: 'ael:secrets-reply'; id: number; ok: true; value: unknown }
-  | { type: 'ael:secrets-reply'; id: number; ok: false; error: string };
+  | { type: 'ael:secrets-reply'; id: number; ok: false; error: string }
+  /** Which terminals and tasks run, so the app can find the servers they started. */
+  | { type: 'ael:processes'; id: number }
+  /** Show this terminal in the editor (the Servers panel's "Show output"). */
+  | { type: 'ael:reveal-terminal'; terminalId: number };
+
+/** A terminal or task the editor runs: Theia's id for it (a terminal widget's terminalId) and its OS process id. */
+export interface EditorProcess {
+  terminalId: number;
+  pid: number;
+}
+
+/** At most this many in one reply. */
+export const MAX_PROCESSES = 256;
 
 /** What the editor's key store asks the main process to do (Theia's KeyStoreService). */
 export type SecretsOp =
@@ -48,7 +61,8 @@ export type EditorMessage =
   /** ipv6: whether the server also took [::1]:<port> (see node/loopback.ts). */
   | { type: 'ael:ready'; port: number; ipv6: 'bound' | 'none' | 'in-use' }
   | ({ type: 'ael:secrets'; id: number } & SecretsOp)
-  | ({ type: 'ael:open' } & OpenTarget);
+  | ({ type: 'ael:open' } & OpenTarget)
+  | { type: 'ael:processes-reply'; id: number; processes: EditorProcess[] };
 
 export const COOKIE_NAME = 'ael-workspace';
 
@@ -56,6 +70,7 @@ export const COOKIE_NAME = 'ael-workspace';
 export const SECRETS_TIMEOUT_MS = 10_000;
 
 const isString = (v: unknown, max = 4096): v is string => typeof v === 'string' && v.length <= max;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 function isEngine(v: unknown): v is EngineAccess | null {
   if (v === null) return true;
@@ -81,6 +96,10 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
       if (m.ok === true) return { type: 'ael:secrets-reply', id: m.id, ok: true, value: m.value };
       if (m.ok === false && isString(m.error)) return { type: 'ael:secrets-reply', id: m.id, ok: false, error: m.error };
       return null;
+    case 'ael:processes':
+      return isCount(m.id) ? { type: 'ael:processes', id: m.id } : null;
+    case 'ael:reveal-terminal':
+      return isCount(m.terminalId) ? { type: 'ael:reveal-terminal', terminalId: m.terminalId } : null;
     default:
       return null;
   }

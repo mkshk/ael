@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { RotatingLog } from '../log';
 import type { EditorBundle } from './bundle';
-import { parseEditorMessage, type EngineAccess, type HostMessage, type OpenTarget, type SecretsOp } from './protocol';
+import { parseEditorMessage, type EditorProcess, type EngineAccess, type HostMessage, type OpenTarget, type SecretsOp } from './protocol';
 
 export interface ServerChild {
   readonly pid?: number | undefined;
@@ -94,6 +94,8 @@ export class EditorServer {
   private listenPort: number | null = null;
   private exited: Promise<void> = Promise.resolve();
   private lastError: string | undefined;
+  private nextRequest = 1;
+  private readonly waiting = new Map<number, (processes: EditorProcess[]) => void>();
 
   constructor(private readonly deps: EditorServerDeps) {}
 
@@ -188,6 +190,10 @@ export class EditorServer {
         void this.answerSecrets(child, id, op);
       } else if (message.type === 'ael:open') {
         this.deps.open(message);
+      } else if (message.type === 'ael:processes-reply') {
+        const answer = this.waiting.get(message.id);
+        this.waiting.delete(message.id);
+        answer?.(message.processes);
       }
     });
 
@@ -216,6 +222,29 @@ export class EditorServer {
     this.deps.log.info('workspace', `the editor server is ready (pid ${child.pid ?? '?'})`);
     this.setState('ready');
     return { port, token };
+  }
+
+  /** The terminals and tasks the running editor has open; empty when it does not answer in time. */
+  processes(timeoutMs = 3_000): Promise<EditorProcess[]> {
+    const child = this.child;
+    if (!child || this.current !== 'ready') return Promise.resolve([]);
+    const id = this.nextRequest++;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        resolve([]);
+      }, timeoutMs);
+      this.waiting.set(id, (processes) => {
+        clearTimeout(timer);
+        resolve(processes);
+      });
+      this.send(child, { type: 'ael:processes', id });
+    });
+  }
+
+  /** Shows a terminal in the editor. */
+  revealTerminal(terminalId: number): void {
+    if (this.child && this.current === 'ready') this.send(this.child, { type: 'ael:reveal-terminal', terminalId });
   }
 
   /** Tells the running server that the engine restarted (new URL or token) or stopped. */

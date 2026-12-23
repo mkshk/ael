@@ -16,7 +16,9 @@ export type HostMessage =
   | { type: 'ael:config'; token: string; port: number; engine: EngineAccess | null }
   | { type: 'ael:engine'; engine: EngineAccess | null }
   | { type: 'ael:secrets-reply'; id: number; ok: true; value: unknown }
-  | { type: 'ael:secrets-reply'; id: number; ok: false; error: string };
+  | { type: 'ael:secrets-reply'; id: number; ok: false; error: string }
+  | { type: 'ael:processes'; id: number }
+  | { type: 'ael:reveal-terminal'; terminalId: number };
 
 export const COOKIE_NAME = 'ael-workspace';
 
@@ -51,10 +53,24 @@ const OpenSchema = z.discriminatedUnion('target', [
   z.object({ type: z.literal('ael:open'), target: z.literal('workflow'), path: z.string().min(1).max(4096) }).strict(),
 ]);
 
+/** The terminals and tasks the editor runs: Theia's id for each, and its OS process id. */
+export const MAX_PROCESSES = 256;
+const ProcessesReplySchema = z
+  .object({
+    type: z.literal('ael:processes-reply'),
+    id,
+    processes: z
+      .array(z.object({ terminalId: id, pid: z.number().int().positive().max(2 ** 32) }).strict())
+      .max(MAX_PROCESSES),
+  })
+  .strict();
+export type EditorProcess = z.infer<typeof ProcessesReplySchema>['processes'][number];
+
 export type EditorMessage =
   | z.infer<typeof ReadySchema>
   | ({ type: 'ael:secrets'; id: number } & SecretsOp)
-  | z.infer<typeof OpenSchema>;
+  | z.infer<typeof OpenSchema>
+  | z.infer<typeof ProcessesReplySchema>;
 export type OpenTarget = Extract<EditorMessage, { type: 'ael:open' }>;
 
 /** A message from the editor server, or null if it is not one we know. */
@@ -63,6 +79,7 @@ export function parseEditorMessage(raw: unknown): EditorMessage | null {
   const type = (raw as { type?: unknown }).type;
   if (type === 'ael:ready') return ReadySchema.safeParse(raw).data ?? null;
   if (type === 'ael:open') return OpenSchema.safeParse(raw).data ?? null;
+  if (type === 'ael:processes-reply') return ProcessesReplySchema.safeParse(raw).data ?? null;
   if (type === 'ael:secrets') {
     const { type: _type, id: rawId, ...op } = raw as Record<string, unknown>;
     const parsedId = id.safeParse(rawId);

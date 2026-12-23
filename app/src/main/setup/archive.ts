@@ -62,6 +62,10 @@ export async function extract(
     try {
       await pipeline(fs.createReadStream(archive), zlib.createZstdDecompress(), child.stdin);
     } catch (error) {
+      // GNU tar stops reading at the end-of-archive blocks and may exit while the padding after
+      // them is still being written; its pipe then closes early. That is success if tar says so.
+      const settled = await Promise.race([exited.catch(() => null), new Promise((resolve) => setTimeout(() => resolve('running'), 5_000))]);
+      if (settled === 0 && !options.signal?.aborted) return;
       child.kill();
       await exited.catch(() => undefined);
       throw new ArchiveError(`could not decompress ${path.basename(archive)}: ${error instanceof Error ? error.message : String(error)}`);

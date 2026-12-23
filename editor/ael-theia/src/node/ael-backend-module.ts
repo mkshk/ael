@@ -1,20 +1,23 @@
 // The AEL extension's backend: the access gate (with the IPv6 loopback), the key store, the login
-// shell's PATH, the AEL service and the link to the desktop app (docs/decisions/0002-editor-integration.md).
+// shell's PATH, the AEL service, the list of terminals for the app's Servers panel, and the link
+// to the desktop app (docs/decisions/0002-editor-integration.md).
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 import { ContainerModule, inject, injectable } from '@theia/core/shared/inversify';
-import { ConnectionHandler, RpcConnectionHandler } from '@theia/core/lib/common/messaging';
+import { ConnectionHandler, RpcConnectionHandler, type RpcProxy } from '@theia/core/lib/common/messaging';
 import { KeyStoreService } from '@theia/core/lib/common/key-store';
 import { BackendApplicationContribution, EarlyExpressMiddleware } from '@theia/core/lib/node/backend-application';
 import { WsRequestValidatorContribution } from '@theia/core/lib/node/ws-request-validators';
 import { ShellEnvironmentServerImpl } from '@theia/core/lib/node/shell-environment';
-import { AEL_SERVICE_PATH, AelService } from '../common/ael-protocol.js';
+import { ProcessManager } from '@theia/process/lib/node/process-manager';
+import { AEL_SERVICE_PATH, AelService, type AelClient } from '../common/ael-protocol.js';
 import { checkRequest, checkUpgrade } from './access-gate.js';
 import { AelServiceImpl } from './ael-service.js';
 import { HostLink } from './host-link.js';
 import { AelKeyStoreService } from './key-store.js';
 import { listenIpv6Loopback } from './loopback.js';
+import { AelProcessManager } from './process-list.js';
 import { AelShellEnvironmentServer } from './shell-environment.js';
 
 type Middleware = (req: IncomingMessage & { path?: string }, res: { status(code: number): { type(t: string): { send(body: string): void } } }, next: () => void) => void;
@@ -28,8 +31,10 @@ function header(req: IncomingMessage, name: string): string | undefined {
 export class AccessGate implements BackendApplicationContribution {
   @inject(HostLink) protected readonly link!: HostLink;
   @inject(EarlyExpressMiddleware) protected readonly early!: EarlyExpressMiddleware;
+  @inject(ProcessManager) protected readonly processes!: AelProcessManager;
 
   initialize(): void {
+    this.link.provideProcesses(() => this.processes.list());
     const gate: Middleware = (req, res, next) => {
       const path = (req.url ?? '/').split('?')[0] ?? '/';
       const decision = checkRequest(this.link.gateConfig(), {
@@ -79,6 +84,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(WsRequestValidatorContribution).toService(UpgradeGate);
 
   rebind(ShellEnvironmentServerImpl).to(AelShellEnvironmentServer).inSingletonScope();
+  rebind(ProcessManager).to(AelProcessManager).inSingletonScope();
 
   bind(AelKeyStoreService).toSelf().inSingletonScope();
   rebind(KeyStoreService).toService(AelKeyStoreService);
@@ -86,6 +92,14 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(AelServiceImpl).toSelf().inSingletonScope();
   bind(AelService).toService(AelServiceImpl);
   bind(ConnectionHandler)
-    .toDynamicValue((ctx) => new RpcConnectionHandler(AEL_SERVICE_PATH, () => ctx.container.get<AelServiceImpl>(AelService)))
+    .toDynamicValue(
+      (ctx) =>
+        new RpcConnectionHandler<AelClient>(AEL_SERVICE_PATH, (client: RpcProxy<AelClient>) => {
+          const service = ctx.container.get<AelServiceImpl>(AelService);
+          const remove = service.addClient(client);
+          client.onDidCloseConnection(() => remove());
+          return service;
+        }),
+    )
     .inSingletonScope();
 });

@@ -8,10 +8,22 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import type { WorkspaceInfo } from '../../../shared/workspace';
+import type { RuntimesView, WorkspaceInfo } from '../../../shared/workspace';
 import { unwrap } from './api';
 
 export const workspaceKey = ['workspace'] as const;
+export const runtimesKey = ['workspace', 'runtimes'] as const;
+export const serversKey = ['workspace', 'servers'] as const;
+
+/** The Workspace runtimes and git; `refreshGit` looks for git again. */
+export function useRuntimes(enabled: boolean) {
+  return useQuery({ queryKey: runtimesKey, queryFn: () => unwrap(window.ael.workspace.runtimes(true)), enabled, staleTime: 5_000 });
+}
+
+/** The servers the terminals started, polled while `enabled`. */
+export function useServers(enabled: boolean) {
+  return useQuery({ queryKey: serversKey, queryFn: () => unwrap(window.ael.workspace.servers()), enabled, refetchInterval: enabled ? 3_000 : false });
+}
 
 export function useWorkspaceInfo() {
   return useQuery({ queryKey: workspaceKey, queryFn: () => unwrap(window.ael.workspace.info()), staleTime: 30_000 });
@@ -24,6 +36,7 @@ export function useWorkspaceEvents(): void {
   const navigate = useNavigate();
   useEffect(() => {
     const offChange = window.ael.workspace.onChange((info: WorkspaceInfo) => client.setQueryData(workspaceKey, info));
+    const offRuntimes = window.ael.workspace.onRuntimes((view: RuntimesView) => client.setQueryData(runtimesKey, view));
     const offNavigate = window.ael.app.onNavigate((target) => {
       if (target.to === 'approvals') void navigate({ to: '/approvals' });
       else {
@@ -33,6 +46,7 @@ export function useWorkspaceEvents(): void {
     });
     return () => {
       offChange();
+      offRuntimes();
       offNavigate();
     };
   }, [client, navigate]);

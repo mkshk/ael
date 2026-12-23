@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { browserUserAgent, isEditorUrl, isExternalLink, partitionFor, workspaceFragment } from '../../../src/main/workspace/urls';
+import {
+  browserUserAgent,
+  isEditorUrl,
+  isExternalLink,
+  isLocalUrl,
+  isPreviewRequest,
+  partitionFor,
+  previewAddress,
+  previewPartition,
+  workspaceFragment,
+} from '../../../src/main/workspace/urls';
 
 describe('the editor’s addresses', () => {
   it('admits only the editor and its webview hosts, on its port', () => {
@@ -42,5 +52,33 @@ describe('the editor’s addresses', () => {
   it('gives each profile its own partition', () => {
     expect(partitionFor('default')).toBe('persist:workspace-default');
     expect(() => partitionFor('../x')).toThrow();
+  });
+});
+
+describe('what a preview may show', () => {
+  it('turns what the address bar gets into a local URL, or refuses it', () => {
+    expect(previewAddress('5173')).toBe('http://localhost:5173/');
+    expect(previewAddress(' localhost:3000/about?x=1 ')).toBe('http://localhost:3000/about?x=1');
+    expect(previewAddress('127.0.0.1:8000')).toBe('http://127.0.0.1:8000/');
+    expect(previewAddress('[::1]:8080')).toBe('http://[::1]:8080/');
+    expect(previewAddress('https://app.localhost:8443/')).toBe('https://app.localhost:8443/');
+    for (const bad of ['0', '70000', 'example.com', 'https://example.com', 'http://192.168.1.4:3000', 'file:///etc/passwd', 'javascript:alert(1)', 'http://user:pw@localhost:3000', 'localhost.example.com:3000', 'chrome://settings']) {
+      expect(previewAddress(bad), bad).toBeNull();
+    }
+  });
+
+  it('keeps top-level pages local; the page itself may load http(s) and WebSockets', () => {
+    expect(isLocalUrl('http://localhost:5173/')).toBe(true);
+    expect(isLocalUrl('https://example.com/')).toBe(false);
+    expect(isPreviewRequest('https://fonts.example/a.woff2')).toBe(true);
+    expect(isPreviewRequest('ws://localhost:5173/hmr')).toBe(true);
+    expect(isPreviewRequest('file:///etc/passwd')).toBe(false);
+    expect(isPreviewRequest('app://ael/index.html')).toBe(false);
+  });
+
+  it('gives previews their own partition per profile, apart from the editor', () => {
+    expect(previewPartition('default')).toBe('persist:preview-default');
+    expect(previewPartition('default')).not.toBe(partitionFor('default'));
+    expect(() => previewPartition('a/b')).toThrow();
   });
 });

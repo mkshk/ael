@@ -48,6 +48,29 @@ describe('the link to the desktop app', () => {
     ]);
   });
 
+  it('tells the app which terminals run, and shows the one it asks for', () => {
+    const c = channel();
+    const link = new HostLinkCore(c.channel);
+    c.fromApp({ type: 'ael:processes', id: 1 });
+    link.provideProcesses(() => [{ terminalId: 2, pid: 4100 }]);
+    c.fromApp({ type: 'ael:processes', id: 2 });
+    link.provideProcesses(() => {
+      throw new Error('broken');
+    });
+    c.fromApp({ type: 'ael:processes', id: 3 });
+    expect(c.sent).toEqual([
+      { type: 'ael:processes-reply', id: 1, processes: [] },
+      { type: 'ael:processes-reply', id: 2, processes: [{ terminalId: 2, pid: 4100 }] },
+      { type: 'ael:processes-reply', id: 3, processes: [] },
+    ]);
+    const shown: number[] = [];
+    const stop = link.onRevealTerminal((id) => shown.push(id));
+    c.fromApp({ type: 'ael:reveal-terminal', terminalId: 2 });
+    stop();
+    c.fromApp({ type: 'ael:reveal-terminal', terminalId: 5 });
+    expect(shown).toEqual([2]);
+  });
+
   it('asks the app for secrets and matches the answers by id', async () => {
     const c = channel();
     const link = new HostLinkCore(c.channel);

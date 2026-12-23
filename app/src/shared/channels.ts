@@ -60,6 +60,19 @@ export const Invoke = {
   workspaceClose: 'workspace:close',
   workspaceRestart: 'workspace:restart',
   workspacePlace: 'workspace:place',
+  workspaceSelect: 'workspace:select',
+  workspacePreviewOpen: 'workspace:preview-open',
+  workspacePreviewNavigate: 'workspace:preview-navigate',
+  workspacePreviewAction: 'workspace:preview-action',
+  workspacePreviewClose: 'workspace:preview-close',
+  workspaceServers: 'workspace:servers',
+  workspaceStopServer: 'workspace:stop-server',
+  workspaceShowServerOutput: 'workspace:show-server-output',
+  workspaceRuntimes: 'workspace:runtimes',
+  workspaceInstallRuntime: 'workspace:install-runtime',
+  workspaceCancelRuntime: 'workspace:cancel-runtime',
+  workspaceRemoveRuntime: 'workspace:remove-runtime',
+  workspaceGetGit: 'workspace:get-git',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -69,6 +82,7 @@ export const Events = {
   setupProgress: 'setup:progress',
   authChanged: 'auth:changed',
   workspaceChanged: 'workspace:changed',
+  workspaceRuntimesChanged: 'workspace:runtimes-changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

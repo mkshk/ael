@@ -45,11 +45,15 @@ import { safeStorageCipher, SecretStore } from './setup/secrets';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
 import { editorEnv } from './workspace/env';
+import { detectGit } from './workspace/git';
 import { workspaceHandlers } from './workspace/handlers';
 import { WorkspaceManager, workspaceDir } from './workspace/manager';
 import type { OpenTarget } from './workspace/protocol';
+import { PreviewManager } from './workspace/previews';
+import { RuntimeManager } from './workspace/runtimes';
 import { EditorSecrets } from './workspace/secrets';
 import { EditorServer } from './workspace/server';
+import { probeFor, systemKiller } from './workspace/servers';
 import { WorkspaceView } from './workspace/view';
 
 // Must run before the app is ready.
@@ -288,6 +292,26 @@ async function main(): Promise<void> {
     },
   });
   let workspace: WorkspaceManager | null = null;
+  // Node.js, Python and uv for the Workspace terminals, installed on request (catalog/runtimes.json).
+  const workspaceRuntimes = new RuntimeManager({
+    dataDir: paths.dataDir,
+    target: targetOf(process.platform, process.arch),
+    platform: process.platform,
+    catalog: runtimeCatalog.workspace,
+    download: (request) => download(request, (url: string, init: Parameters<DownloadFetch>[1]) => fetch(url, init) as unknown as ReturnType<DownloadFetch>),
+    extract: (archive, format, dest, options) => extract(archive, format, dest, options),
+    git: () => detectGit({ platform: process.platform, env: process.env }),
+    emit: (view) => broadcast(Events.workspaceRuntimesChanged, view),
+    log,
+  });
+  /** The runtime folders the editor server was last started with. */
+  let serverPrefix: string[] = [];
+  const previews = new PreviewManager({
+    log,
+    fromPartition: (partition) => session.fromPartition(partition),
+    openExternal: (url) => void shell.openExternal(url),
+    changed: () => workspace?.previewsChanged(),
+  });
   const editorServer = new EditorServer({
     spawn: (command, args, options) => spawn(command, args, options),
     log,
@@ -301,15 +325,23 @@ async function main(): Promise<void> {
     },
     open: openFromEditor,
     onState: (state, error) => {
+      if (state === 'ready') workspaceRuntimes.serverStarted(serverPrefix);
+      else if (state === 'stopped' || state === 'failed') workspaceRuntimes.serverStopped();
       if (state === 'failed' && error) workspace?.serverFailed(error);
     },
   });
   workspace = new WorkspaceManager({
     server: editorServer,
     view: workspaceView,
+    previews,
+    probe: probeFor(process.platform),
+    killer: systemKiller(process.platform),
     bundle: () =>
       resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform }),
-    env: (bundle, configDir) => editorEnv(process.env, { platform: process.platform, appRoot: bundle.root, configDir }),
+    env: (bundle, configDir) => {
+      serverPrefix = workspaceRuntimes.pathPrefix();
+      return editorEnv(process.env, { platform: process.platform, appRoot: bundle.root, configDir, pathPrefix: serverPrefix });
+    },
     dataDir: paths.dataDir,
     profile: () => activeProfile,
     window: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
@@ -324,7 +356,12 @@ async function main(): Promise<void> {
     log,
   });
   const workspaceManager = workspace;
-  const workspaceIpc = workspaceHandlers(workspaceManager, ({ sender }) => webContents.fromId(sender.id)?.getZoomFactor() ?? 1);
+  const workspaceIpc = workspaceHandlers(
+    workspaceManager,
+    workspaceRuntimes,
+    ({ sender }) => webContents.fromId(sender.id)?.getZoomFactor() ?? 1,
+    (url) => void shell.openExternal(url),
+  );
 
   // First-run setup (docs/desktop-app.md, "Setup"): the managed Ollama and PostgreSQL.
   const target = targetOf(process.platform, process.arch);
@@ -455,6 +492,7 @@ async function main(): Promise<void> {
     closing = true;
     try {
       watches.stopAll();
+      workspaceRuntimes.stopAll();
       await workspaceManager.profileChanged();
       await supervisor.stop();
       await auth?.forReset();
@@ -495,11 +533,11 @@ async function main(): Promise<void> {
   const harden = (s: Session): void => {
     if (hardened.has(s)) return;
     hardened.add(s);
-    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url));
+    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url));
   };
   app.on('session-created', harden);
   app.on('web-contents-created', (_event, contents) =>
-    hardenWebContents(contents, appOrigins, log, (url) => workspaceView.allowsNavigation(contents, url)),
+    hardenWebContents(contents, appOrigins, log, (url, mainFrame) => workspaceView.allowsNavigation(contents, url) || previews.allowsNavigation(contents, url, mainFrame)),
   );
   app.on('second-instance', (_event, argv) => {
     log.info('app', 'another instance was started; focusing this one');
@@ -619,6 +657,19 @@ async function main(): Promise<void> {
       [Invoke.workspaceClose]: workspaceIpc.workspaceClose,
       [Invoke.workspaceRestart]: workspaceIpc.workspaceRestart,
       [Invoke.workspacePlace]: workspaceIpc.workspacePlace,
+      [Invoke.workspaceSelect]: workspaceIpc.workspaceSelect,
+      [Invoke.workspacePreviewOpen]: workspaceIpc.workspacePreviewOpen,
+      [Invoke.workspacePreviewNavigate]: workspaceIpc.workspacePreviewNavigate,
+      [Invoke.workspacePreviewAction]: workspaceIpc.workspacePreviewAction,
+      [Invoke.workspacePreviewClose]: workspaceIpc.workspacePreviewClose,
+      [Invoke.workspaceServers]: workspaceIpc.workspaceServers,
+      [Invoke.workspaceStopServer]: workspaceIpc.workspaceStopServer,
+      [Invoke.workspaceShowServerOutput]: workspaceIpc.workspaceShowServerOutput,
+      [Invoke.workspaceRuntimes]: workspaceIpc.workspaceRuntimes,
+      [Invoke.workspaceInstallRuntime]: workspaceIpc.workspaceInstallRuntime,
+      [Invoke.workspaceCancelRuntime]: workspaceIpc.workspaceCancelRuntime,
+      [Invoke.workspaceRemoveRuntime]: workspaceIpc.workspaceRemoveRuntime,
+      [Invoke.workspaceGetGit]: workspaceIpc.workspaceGetGit,
     },
     trustedSender(appOrigins),
     log,
@@ -714,6 +765,7 @@ async function main(): Promise<void> {
   const stopAll = (): void => {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     watches.stopAll();
+    workspaceRuntimes.stopAll();
     auth?.stop();
     void workspaceManager
       .profileChanged()

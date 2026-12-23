@@ -32,7 +32,19 @@ import {
 } from './editor';
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
-import { FolderPathSchema, PlacementSchema, ThemeChoiceSchema, WorkspaceInfoSchema } from './workspace';
+import {
+  FolderPathSchema,
+  PlacementSchema,
+  PreviewActionSchema,
+  PreviewAddressSchema,
+  PreviewIdSchema,
+  RuntimeIdSchema,
+  RuntimesViewSchema,
+  ThemeChoiceSchema,
+  WorkspaceInfoSchema,
+  WorkspaceServerSchema,
+  WorkspaceTabSchema,
+} from './workspace';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -166,6 +178,22 @@ export const invokeContract = {
   [Invoke.workspaceClose]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
   [Invoke.workspaceRestart]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
   [Invoke.workspacePlace]: { args: z.tuple([PlacementSchema]), result: z.void() },
+  [Invoke.workspaceSelect]: { args: z.tuple([WorkspaceTabSchema]), result: resultOf(WorkspaceInfoSchema) },
+  // Previews show local addresses only (main/workspace/previews.ts checks them again).
+  [Invoke.workspacePreviewOpen]: { args: z.tuple([PreviewAddressSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePreviewNavigate]: { args: z.tuple([PreviewIdSchema, PreviewAddressSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePreviewAction]: { args: z.tuple([PreviewIdSchema, PreviewActionSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePreviewClose]: { args: z.tuple([PreviewIdSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceServers]: { args: noArgs, result: resultOf(z.array(WorkspaceServerSchema)) },
+  // Only a process that is one of the workspace's servers at that moment is stopped.
+  [Invoke.workspaceStopServer]: { args: z.tuple([z.number().int().positive()]), result: resultOf(z.array(WorkspaceServerSchema)) },
+  [Invoke.workspaceShowServerOutput]: { args: z.tuple([z.number().int().nonnegative()]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceRuntimes]: { args: z.tuple([z.boolean()]), result: resultOf(RuntimesViewSchema) },
+  [Invoke.workspaceInstallRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
+  [Invoke.workspaceCancelRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
+  [Invoke.workspaceRemoveRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
+  // Opens Git for Windows' download page in the system browser; the address is fixed in main.
+  [Invoke.workspaceGetGit]: { args: noArgs, result: z.void() },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

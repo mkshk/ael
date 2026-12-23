@@ -207,6 +207,19 @@ describe('registerInvokeHandlers', () => {
       'workspace:close': () => unavailable,
       'workspace:restart': () => unavailable,
       'workspace:place': () => undefined,
+      'workspace:select': () => unavailable,
+      'workspace:preview-open': () => unavailable,
+      'workspace:preview-navigate': () => unavailable,
+      'workspace:preview-action': () => unavailable,
+      'workspace:preview-close': () => unavailable,
+      'workspace:servers': () => unavailable,
+      'workspace:stop-server': () => unavailable,
+      'workspace:show-server-output': () => unavailable,
+      'workspace:runtimes': () => unavailable,
+      'workspace:install-runtime': () => unavailable,
+      'workspace:cancel-runtime': () => unavailable,
+      'workspace:remove-runtime': () => unavailable,
+      'workspace:get-git': () => undefined,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

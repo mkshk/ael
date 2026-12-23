@@ -1,5 +1,6 @@
-// The Workspace screen's view of the editor (docs/desktop-app.md, "Workspace"), as the main
-// process reports it, and what the screen sends back: where the editor goes in the window.
+// The Workspace screen's view of the editor, its previews, servers and runtimes
+// (docs/desktop-app.md, "Workspace"), as the main process reports it, and what the screen sends
+// back: where the editor (or the preview on show) goes in the window.
 import { z } from 'zod';
 import { DocumentIdSchema } from './editor';
 
@@ -21,6 +22,29 @@ export type RecentFolder = z.infer<typeof RecentFolderSchema>;
 
 export const MAX_RECENT = 12;
 
+export const PreviewIdSchema = z.string().regex(/^p[0-9]{1,9}$/);
+
+/** A preview tab: a page of a local dev server, in its own sandboxed partition. */
+export const PreviewTabSchema = z
+  .object({
+    id: PreviewIdSchema,
+    url: z.string().max(8192),
+    title: z.string().max(500),
+    loading: z.boolean(),
+    /** Why the page did not load. */
+    error: z.string().max(500).optional(),
+    canGoBack: z.boolean(),
+    canGoForward: z.boolean(),
+  })
+  .strict();
+export type PreviewTab = z.infer<typeof PreviewTabSchema>;
+
+export const MAX_PREVIEWS = 8;
+
+/** What the screen shows: the editor, or one preview. */
+export const WorkspaceTabSchema = z.union([z.literal('editor'), PreviewIdSchema]);
+export type WorkspaceTab = z.infer<typeof WorkspaceTabSchema>;
+
 export const WorkspaceInfoSchema = z
   .object({
     state: WorkspaceStateSchema,
@@ -30,9 +54,68 @@ export const WorkspaceInfoSchema = z
     /** Why the editor did not start or stopped, in words a person can act on. */
     error: z.string().max(2000).optional(),
     recent: z.array(RecentFolderSchema).max(MAX_RECENT),
+    previews: z.array(PreviewTabSchema).max(MAX_PREVIEWS),
+    active: WorkspaceTabSchema,
   })
   .strict();
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
+
+/** A port that a program started in the editor's terminals listens on. */
+export const WorkspaceServerSchema = z
+  .object({
+    port: z.number().int().min(1).max(65535),
+    pid: z.number().int().positive(),
+    /** The listening program's name (node, python3, ...). */
+    name: z.string().max(255),
+    /** The terminal or task it runs in (Theia's id). */
+    terminalId: z.number().int().nonnegative(),
+    url: z.string().max(64),
+  })
+  .strict();
+export type WorkspaceServer = z.infer<typeof WorkspaceServerSchema>;
+
+/** A local address for a preview: http(s) on localhost, 127.x or [::1]; a bare port means http://localhost:<port>/. */
+export const PreviewAddressSchema = z.string().min(1).max(8192);
+
+export const PreviewActionSchema = z.enum(['back', 'forward', 'reload', 'devtools', 'browser']);
+export type PreviewAction = z.infer<typeof PreviewActionSchema>;
+
+export const RuntimeIdSchema = z.enum(['node', 'python', 'uv']);
+export type RuntimeId = z.infer<typeof RuntimeIdSchema>;
+
+/** A managed runtime for the Workspace terminals (catalog/runtimes.json, "workspace"). */
+export const RuntimeInfoSchema = z
+  .object({
+    id: RuntimeIdSchema,
+    name: z.string(),
+    version: z.string(),
+    licence: z.string(),
+    /** Download size of the archive. */
+    sizeBytes: z.number().int().nonnegative(),
+    state: z.enum(['not-installed', 'installing', 'installed', 'failed', 'unavailable']),
+    /** Bytes downloaded so far, while installing. */
+    doneBytes: z.number().int().nonnegative().optional(),
+    error: z.string().max(2000).optional(),
+  })
+  .strict();
+export type RuntimeInfo = z.infer<typeof RuntimeInfoSchema>;
+
+/** Git on this machine, as the editor's terminals and its git extension find it. */
+export const GitInfoSchema = z.discriminatedUnion('found', [
+  z.object({ found: z.literal(true), version: z.string().max(200), path: z.string().max(4096) }).strict(),
+  z.object({ found: z.literal(false), help: z.enum(['windows', 'macos', 'linux']) }).strict(),
+]);
+export type GitInfo = z.infer<typeof GitInfoSchema>;
+
+export const RuntimesViewSchema = z
+  .object({
+    runtimes: z.array(RuntimeInfoSchema),
+    git: GitInfoSchema,
+    /** Installed or removed since the editor server started: new terminals need a restart. */
+    restartNeeded: z.boolean(),
+  })
+  .strict();
+export type RuntimesView = z.infer<typeof RuntimesViewSchema>;
 
 const coordinate = z.number().int().min(0).max(100_000);
 

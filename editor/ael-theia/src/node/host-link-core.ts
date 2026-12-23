@@ -5,7 +5,9 @@
 import {
   parseHostMessage,
   SECRETS_TIMEOUT_MS,
+  MAX_PROCESSES,
   type EditorMessage,
+  type EditorProcess,
   type EngineAccess,
   type HostMessage,
   type OpenTarget,
@@ -28,6 +30,8 @@ export class HostLinkCore {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly engineListeners = new Set<(engine: EngineAccess | null) => void>();
+  private readonly revealListeners = new Set<(terminalId: number) => void>();
+  private processList: () => EditorProcess[] = () => [];
 
   constructor(private readonly channel: Channel) {
     channel.on('message', (raw) => this.receive(raw));
@@ -49,6 +53,16 @@ export class HostLinkCore {
   onEngine(listener: (engine: EngineAccess | null) => void): () => void {
     this.engineListeners.add(listener);
     return () => this.engineListeners.delete(listener);
+  }
+
+  /** What to answer when the app asks which terminals and tasks run. */
+  provideProcesses(list: () => EditorProcess[]): void {
+    this.processList = list;
+  }
+
+  onRevealTerminal(listener: (terminalId: number) => void): () => void {
+    this.revealListeners.add(listener);
+    return () => this.revealListeners.delete(listener);
   }
 
   ready(port: number, ipv6: Ipv6Loopback): void {
@@ -100,6 +114,19 @@ export class HostLinkCore {
         else entry.reject(new Error(message.error));
         break;
       }
+      case 'ael:processes': {
+        let processes: EditorProcess[] = [];
+        try {
+          processes = this.processList().slice(0, MAX_PROCESSES);
+        } catch {
+          processes = [];
+        }
+        this.post({ type: 'ael:processes-reply', id: message.id, processes });
+        break;
+      }
+      case 'ael:reveal-terminal':
+        for (const listener of this.revealListeners) listener(message.terminalId);
+        break;
     }
   }
 

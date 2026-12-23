@@ -11,16 +11,16 @@ import { engineState, launchDemo, nav, screenshots, sleep } from './helpers';
 const screenshotDir = path.join(__dirname, '..', '..', 'test-results', 'screenshots');
 
 /**
- * Light and dark screenshots of the Workspace with the editor in it. The editor is a separate
- * page over the window, so its picture is drawn onto the app's at the editor area's place.
+ * Light and dark screenshots of the Workspace with the editor (or a preview) in it. The editor is
+ * a separate page over the window, so its picture is drawn onto the app's at the editor area's place.
  */
-async function workspaceScreenshots(page: Page, editor: Page, name: string): Promise<void> {
+async function workspaceScreenshots(page: Page, editor: Page, name: string, isTheia = true): Promise<void> {
   fs.mkdirSync(screenshotDir, { recursive: true });
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await editor.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
-    await expect(editor.locator('body')).toHaveClass(new RegExp(`theia-${scheme}`));
+    if (isTheia) await expect(editor.locator('body')).toHaveClass(new RegExp(`theia-${scheme}`));
     await sleep(400);
     const box = await page.getByTestId('workspace-editor-area').boundingBox();
     if (!box) throw new Error('no editor area');
@@ -91,6 +91,18 @@ function hasGit(): boolean {
   }
 }
 
+/** A small web server for the Servers and preview tests: it writes the port it listens on. */
+const SERVER_JS = `const http = require('node:http');
+const fs = require('node:fs');
+const server = http.createServer((req, res) => {
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  if (req.url === '/two') return res.end('<!doctype html><title>Page two</title><h1>Page two</h1>');
+  res.end('<!doctype html><title>Hello preview</title><style>body{font:16px system-ui;margin:2rem}@media (prefers-color-scheme:dark){body{background:#1b1b1f;color:#eee}a{color:#9cf}}</style>' +
+    '<h1>Hello from the dev server</h1><p><a id="two" href="/two">Page two</a></p><p><a id="away" href="https://example.com/">A page elsewhere</a></p>');
+});
+server.listen(0, () => fs.writeFileSync('server-port.txt', String(server.address().port)));
+`;
+
 /** A folder with an AEL workflow, a Python file and (where git is installed) a repository. */
 function makeFolder(workDir: string): string {
   const folder = path.join(workDir, 'project');
@@ -100,6 +112,7 @@ function makeFolder(workDir: string): string {
   const example = fs.readFileSync(path.join(workDir, 'review_invoice.ael'), 'utf8');
   fs.writeFileSync(path.join(folder, 'broken.ael'), example.replace('use filesystem.copy', 'use filesystem.cpy'));
   fs.writeFileSync(path.join(folder, 'app.py'), 'def greet(name: str) -> str:\n    return f"hello {name}"\n');
+  fs.writeFileSync(path.join(folder, 'server.js'), SERVER_JS);
   if (hasGit()) {
     const git = (...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@localhost', ...args], { cwd: folder, stdio: 'ignore' });
@@ -111,6 +124,28 @@ function makeFolder(workDir: string): string {
 }
 
 const area = (page: Page) => page.getByTestId('workspace-editor-area');
+
+/** A preview's page: the WebContentsView showing `prefix`. */
+async function previewPage(app: ElectronApplication, prefix: string): Promise<Page> {
+  for (let i = 0; i < 60; i++) {
+    const page = app.windows().find((p) => p.url().startsWith(prefix));
+    if (page) return page;
+    await sleep(500);
+  }
+  throw new Error(`no preview of ${prefix}`);
+}
+
+/** Opens the folder in the Workspace and answers Theia's trust question; returns the editor's page. */
+async function openWorkspace(app: ElectronApplication, page: Page, folder: string): Promise<Page> {
+  await nav(page).getByRole('link', { name: 'Workspace' }).click();
+  await answerFolder(app, folder);
+  await page.getByRole('button', { name: 'Open folder…' }).first().click();
+  await expect(area(page)).toHaveAttribute('data-state', 'ready', { timeout: 120_000 });
+  const editor = await editorPage(app);
+  await editor.getByRole('button', { name: /Yes, I trust the authors/ }).click({ timeout: 60_000 });
+  await expect(editor.locator('#files').getByText('server.js')).toBeVisible({ timeout: 30_000 });
+  return editor;
+}
 
 /** Runs a command from the editor's command palette, by its exact label. */
 async function command(editor: Page, label: string): Promise<void> {
@@ -198,4 +233,104 @@ test('a folder opens in the Workspace editor: AEL checks, a terminal, git, the a
   await expect(page.getByText('No folder open')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('workspace-recent')).toContainText('project');
   await expect.poll(() => probe(port).then(() => 'up', () => 'down'), { timeout: 15_000 }).toBe('down');
+});
+
+test('a server started in the terminal: Servers lists it, a preview tab shows it, Show output, Stop; Runtimes', async () => {
+  test.setTimeout(240_000);
+  const { app, page, workDir } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const folder = makeFolder(workDir);
+  const editor = await openWorkspace(app, page, folder);
+  await expect(page.getByTestId('workspace-tab-editor')).toHaveAttribute('aria-current', 'true');
+
+  // A dev server, started in the editor's terminal.
+  await command(editor, 'Terminal: Create New Terminal');
+  await expect(editor.locator('.terminal-container .xterm').first()).toBeVisible({ timeout: 30_000 });
+  await sleep(2000);
+  await editor.keyboard.type('node server.js');
+  await editor.keyboard.press('Enter');
+  const portFile = path.join(folder, 'server-port.txt');
+  await expect.poll(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').trim() !== '', { timeout: 30_000 }).toBe(true);
+  const port = Number(fs.readFileSync(portFile, 'utf8').trim());
+  expect(await probe(port)).toBe(200);
+
+  // The Servers panel finds it: a descendant of the terminal, listening on this computer.
+  await page.getByRole('button', { name: 'Servers', exact: true }).click();
+  const panel = page.getByTestId('workspace-servers');
+  const entry = panel.getByTestId('workspace-server').filter({ hasText: `Port ${port}` });
+  await expect(entry).toBeVisible({ timeout: 20_000 });
+  await expect(entry).toContainText('node');
+
+  // Preview: a tab of its own, with an address bar; the page is the server's.
+  await entry.getByRole('button', { name: 'Preview' }).click();
+  await expect(area(page)).toHaveAttribute('data-active', 'p1');
+  const tab = page.getByTestId('workspace-tab-p1');
+  await expect(tab).toHaveText('Hello preview', { timeout: 15_000 });
+  await expect(page.getByLabel('Address of the preview')).toHaveValue(`http://localhost:${port}/`);
+  const preview = await previewPage(app, `http://localhost:${port}/`);
+  await expect(preview.locator('h1')).toHaveText('Hello from the dev server');
+  await workspaceScreenshots(page, preview, 'workspace-preview', false);
+
+  // A local link stays in the preview; Back returns.
+  await preview.locator('#two').click();
+  await expect(tab).toHaveText('Page two', { timeout: 15_000 });
+  await expect(page.getByLabel('Address of the preview')).toHaveValue(`http://localhost:${port}/two`);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(tab).toHaveText('Hello preview', { timeout: 15_000 });
+
+  // A link to another site goes to the system browser; the preview stays where it is.
+  await app.evaluate(({ shell }) => {
+    (globalThis as { opened?: string[] }).opened = [];
+    shell.openExternal = (async (url: string) => {
+      (globalThis as { opened?: string[] }).opened!.push(url);
+    }) as typeof shell.openExternal;
+  });
+  // (Clicked from the page: Playwright's click would wait for the navigation the app cancels.)
+  await preview.evaluate(() => document.getElementById('away')?.click());
+  await expect.poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? [])).toEqual(['https://example.com/']);
+  expect(preview.url()).toBe(`http://localhost:${port}/`);
+
+  // Only addresses of this computer open in a preview.
+  await panel.getByLabel('Preview an address').fill('example.com');
+  await panel.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Previews show pages of this computer only' })).toBeVisible();
+
+  // Show output: back to the editor, with the server's terminal in view.
+  await entry.getByRole('button', { name: 'Show output' }).click();
+  await expect(area(page)).toHaveAttribute('data-active', 'editor');
+  await expect(page.getByTestId('workspace-tab-editor')).toHaveAttribute('aria-current', 'true');
+  await expect(editor.locator('.terminal-container .xterm').first()).toBeVisible();
+
+  // Stop: the server ends, and leaves the list.
+  await entry.getByRole('button', { name: `Stop Port ${port}` }).click();
+  await expect(entry).toBeHidden({ timeout: 15_000 });
+  await expect.poll(() => probe(port).then(() => 'up', () => 'down'), { timeout: 15_000 }).toBe('down');
+  await expect(panel).toContainText('No servers yet');
+
+  // The preview of a stopped server says so, with Try again.
+  await tab.click();
+  await expect(area(page)).toHaveAttribute('data-active', 'p1');
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(area(page).getByRole('alert')).toContainText('The page did not load', { timeout: 15_000 });
+  await expect(area(page).getByRole('button', { name: 'Try again' })).toBeVisible();
+
+  // Closing the tab returns to the editor.
+  await page.getByRole('button', { name: /Close the preview of / }).click();
+  await expect(tab).toBeHidden();
+  await expect(area(page)).toHaveAttribute('data-active', 'editor');
+
+  // Runtimes: Node.js, Python and uv for the terminal, and git (no download here).
+  await page.getByRole('button', { name: 'Runtimes', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Runtimes for the terminal' });
+  await expect(dialog).toBeVisible();
+  for (const id of ['node', 'python', 'uv']) {
+    await expect(dialog.getByTestId(`runtime-${id}`)).toHaveAttribute('data-state', 'not-installed');
+    await expect(dialog.getByTestId(`runtime-${id}`).getByRole('button', { name: 'Install' })).toBeVisible();
+  }
+  await expect(dialog.getByTestId('runtime-node')).toContainText('24.24.0');
+  if (hasGit()) await expect(dialog.getByTestId('runtime-git')).toContainText(/git version/);
+  await expect(page.getByText('The editor is hidden while this dialog is open.')).toBeVisible();
+  await screenshots(app, page, 'workspace-runtimes');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
 });

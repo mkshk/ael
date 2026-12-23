@@ -8,7 +8,7 @@ import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
 import type { RunStreamMessage } from '../shared/views';
-import type { Navigate, WorkspaceInfo } from '../shared/workspace';
+import type { Navigate, RuntimesView, WorkspaceInfo } from '../shared/workspace';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T): void => listener(payload);
@@ -34,7 +34,21 @@ const api: AelApi = {
     close: () => ipcRenderer.invoke(Invoke.workspaceClose),
     restart: () => ipcRenderer.invoke(Invoke.workspaceRestart),
     place: (placement) => ipcRenderer.invoke(Invoke.workspacePlace, placement),
+    select: (tab) => ipcRenderer.invoke(Invoke.workspaceSelect, tab),
+    openPreview: (address) => ipcRenderer.invoke(Invoke.workspacePreviewOpen, address),
+    navigatePreview: (id, address) => ipcRenderer.invoke(Invoke.workspacePreviewNavigate, id, address),
+    previewAction: (id, action) => ipcRenderer.invoke(Invoke.workspacePreviewAction, id, action),
+    closePreview: (id) => ipcRenderer.invoke(Invoke.workspacePreviewClose, id),
+    servers: () => ipcRenderer.invoke(Invoke.workspaceServers),
+    stopServer: (pid) => ipcRenderer.invoke(Invoke.workspaceStopServer, pid),
+    showServerOutput: (terminalId) => ipcRenderer.invoke(Invoke.workspaceShowServerOutput, terminalId),
+    runtimes: (refreshGit) => ipcRenderer.invoke(Invoke.workspaceRuntimes, refreshGit),
+    installRuntime: (id) => ipcRenderer.invoke(Invoke.workspaceInstallRuntime, id),
+    cancelRuntime: (id) => ipcRenderer.invoke(Invoke.workspaceCancelRuntime, id),
+    removeRuntime: (id) => ipcRenderer.invoke(Invoke.workspaceRemoveRuntime, id),
+    getGit: () => ipcRenderer.invoke(Invoke.workspaceGetGit),
     onChange: (listener) => subscribe<WorkspaceInfo>(Events.workspaceChanged, listener),
+    onRuntimes: (listener) => subscribe<RuntimesView>(Events.workspaceRuntimesChanged, listener),
   },
   engine: {
     status: () => ipcRenderer.invoke(Invoke.engineStatus),

@@ -3,7 +3,17 @@
 import type { AuthView, SitePage } from './auth';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
-import type { Navigate, Placement, ThemeChoice, WorkspaceInfo } from './workspace';
+import type {
+  Navigate,
+  Placement,
+  PreviewAction,
+  RuntimeId,
+  RuntimesView,
+  ThemeChoice,
+  WorkspaceInfo,
+  WorkspaceServer,
+  WorkspaceTab,
+} from './workspace';
 import type { InstallRequest, Plan, Progress, Proposal, ResetResult, SetupView } from './setup';
 import type {
   Approval,
@@ -44,9 +54,27 @@ export interface AelApi {
     /** Closes the folder and stops the editor; unchanged if the person keeps unsaved work. */
     close(): Promise<IpcResult<WorkspaceInfo>>;
     restart(): Promise<IpcResult<WorkspaceInfo>>;
-    /** Where the editor goes in the window (CSS pixels), or null to hide it. */
+    /** Where the editor (or the preview on show) goes in the window (CSS pixels), or null to hide it. */
     place(placement: Placement): Promise<void>;
+    /** Shows the editor or a preview tab. */
+    select(tab: WorkspaceTab): Promise<IpcResult<WorkspaceInfo>>;
+    /** A local address ("5173", "localhost:3000/x") in a new preview tab. */
+    openPreview(address: string): Promise<IpcResult<WorkspaceInfo>>;
+    navigatePreview(id: string, address: string): Promise<IpcResult<WorkspaceInfo>>;
+    previewAction(id: string, action: PreviewAction): Promise<IpcResult<WorkspaceInfo>>;
+    closePreview(id: string): Promise<IpcResult<WorkspaceInfo>>;
+    /** Ports that programs started in the editor's terminals listen on. */
+    servers(): Promise<IpcResult<WorkspaceServer[]>>;
+    stopServer(pid: number): Promise<IpcResult<WorkspaceServer[]>>;
+    showServerOutput(terminalId: number): Promise<IpcResult<WorkspaceInfo>>;
+    runtimes(refreshGit: boolean): Promise<IpcResult<RuntimesView>>;
+    installRuntime(id: RuntimeId): Promise<IpcResult<RuntimesView>>;
+    cancelRuntime(id: RuntimeId): Promise<IpcResult<RuntimesView>>;
+    removeRuntime(id: RuntimeId): Promise<IpcResult<RuntimesView>>;
+    /** Opens Git for Windows' download page in the system browser. */
+    getGit(): Promise<void>;
     onChange(listener: (info: WorkspaceInfo) => void): () => void;
+    onRuntimes(listener: (view: RuntimesView) => void): () => void;
   };
   engine: {
     status(): Promise<EngineStatus>;

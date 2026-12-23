@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BaseWindow } from 'electron';
 import { describe, expect, it } from 'vitest';
-import type { Placement, WorkspaceInfo } from '../../../src/shared/workspace';
+import type { Placement, PreviewAction, PreviewTab, WorkspaceInfo } from '../../../src/shared/workspace';
 import { EditorSetupError, type EditorBundle } from '../../../src/main/workspace/bundle';
 import { toWindowBounds } from '../../../src/main/workspace/handlers';
 import { WorkspaceError, WorkspaceManager, workspaceDir } from '../../../src/main/workspace/manager';
 import { EditorStartError, PortTakenError, type LaunchOptions, type ServerState } from '../../../src/main/workspace/server';
+import type { Killer, Listener, ProcessInfo, SystemProbe } from '../../../src/main/workspace/servers';
 import { tempDir } from '../setup/helpers';
 
 class FakeServer {
@@ -35,6 +36,17 @@ class FakeServer {
 
   engineChanged() {
     this.engineChanges++;
+  }
+
+  processesList: { terminalId: number; pid: number }[] = [];
+  readonly revealed: number[] = [];
+
+  async processes() {
+    return this.processesList;
+  }
+
+  revealTerminal(terminalId: number) {
+    this.revealed.push(terminalId);
   }
 }
 
@@ -65,12 +77,69 @@ class FakeView {
   focus() {}
 }
 
+class FakePreviews {
+  tabs: PreviewTab[] = [];
+  readonly shown: [string | null, Placement][] = [];
+  readonly actions: [string, PreviewAction][] = [];
+  private next = 1;
+
+  list() {
+    return this.tabs.map((t) => ({ ...t }));
+  }
+  has(id: string) {
+    return this.tabs.some((t) => t.id === id);
+  }
+  open(_window: BaseWindow, _profile: string, url: string) {
+    if (this.tabs.length >= 2) throw new Error('at most 2 previews can be open');
+    const id = `p${this.next++}`;
+    this.tabs.push({ id, url, title: new URL(url).host, loading: false, canGoBack: false, canGoForward: false });
+    return id;
+  }
+  navigate(id: string, url: string) {
+    this.tabs.find((t) => t.id === id)!.url = url;
+  }
+  act(id: string, action: PreviewAction) {
+    this.actions.push([id, action]);
+  }
+  show(id: string | null, bounds: Placement) {
+    this.shown.push([id, bounds]);
+  }
+  focus() {}
+  close(id: string) {
+    this.tabs = this.tabs.filter((t) => t.id !== id);
+  }
+  closeAll() {
+    this.tabs = [];
+  }
+}
+
+class FakeProbe implements SystemProbe {
+  procs: ProcessInfo[] = [];
+  socks: Listener[] = [];
+  async processes() {
+    return this.procs;
+  }
+  async listeners(pids: ReadonlySet<number>) {
+    return this.socks.filter((l) => pids.has(l.pid));
+  }
+}
+
 const bundle: EditorBundle = { node: 'node', root: '/b', main: '/b/lib/backend/main.js', plugins: '/b/plugins', source: 'dev-checkout' };
 
 function setup(options: { profile?: string | null; window?: boolean; taken?: number[]; bundle?: () => EditorBundle } = {}) {
   const dataDir = tempDir('ael-ws-manager-');
   const server = new FakeServer();
   const view = new FakeView();
+  const previews = new FakePreviews();
+  const probe = new FakeProbe();
+  const killed: number[] = [];
+  const killer: Killer = {
+    kill: (pid) => {
+      killed.push(pid);
+      probe.socks = probe.socks.filter((l) => l.pid !== pid);
+    },
+    alive: (pid) => !killed.includes(pid),
+  };
   const emitted: WorkspaceInfo[] = [];
   let chosen: string | null = null;
   let profile: string | null = options.profile === undefined ? 'default' : options.profile;
@@ -80,6 +149,9 @@ function setup(options: { profile?: string | null; window?: boolean; taken?: num
   const manager = new WorkspaceManager({
     server,
     view,
+    previews,
+    probe,
+    killer,
     bundle: options.bundle ?? (() => bundle),
     env: (_bundle, configDir) => {
       envs.push(configDir);
@@ -105,6 +177,9 @@ function setup(options: { profile?: string | null; window?: boolean; taken?: num
     manager,
     server,
     view,
+    previews,
+    probe,
+    killed,
     emitted,
     dataDir,
     envs,
@@ -316,6 +391,98 @@ describe('WorkspaceManager', () => {
     t.manager.engineChanged();
     expect(t.view.placements).toEqual([{ x: 1, y: 2, width: 3, height: 4 }, null]);
     expect(t.server.engineChanges).toBe(1);
+  });
+});
+
+describe('WorkspaceManager: previews and servers', () => {
+  async function opened() {
+    const t = setup();
+    t.choose(t.folder('a'));
+    await t.manager.openFolder();
+    return t;
+  }
+
+  it('opens local addresses only, in a tab that shows where the editor was', async () => {
+    const t = await opened();
+    t.manager.place({ x: 0, y: 40, width: 800, height: 600 });
+    const info = t.manager.openPreview('5173');
+    expect(info.active).toBe('p1');
+    expect(info.previews.map((p) => p.url)).toEqual(['http://localhost:5173/']);
+    expect(t.view.placements.at(-1)).toBeNull();
+    expect(t.previews.shown.at(-1)).toEqual(['p1', { x: 0, y: 40, width: 800, height: 600 }]);
+    for (const address of ['https://example.com', 'file:///etc/passwd', 'http://192.168.1.4:3000', 'javascript:alert(1)']) {
+      expect(() => t.manager.openPreview(address), address).toThrow(expect.objectContaining({ code: 'not_local' }));
+    }
+    expect(() => t.manager.navigatePreview('p1', 'https://example.com')).toThrow(expect.objectContaining({ code: 'not_local' }));
+    t.manager.navigatePreview('p1', 'localhost:5173/about');
+    expect(t.previews.tabs[0]!.url).toBe('http://localhost:5173/about');
+  });
+
+  it('switches between the editor and previews, and falls back to the editor when the last closes', async () => {
+    const t = await opened();
+    t.manager.place({ x: 0, y: 0, width: 10, height: 10 });
+    t.manager.openPreview('3000');
+    t.manager.openPreview('8000');
+    expect(() => t.manager.openPreview('9000')).toThrow(expect.objectContaining({ code: 'too_many' }));
+    expect(t.manager.select('editor').active).toBe('editor');
+    expect(t.view.placements.at(-1)).toEqual({ x: 0, y: 0, width: 10, height: 10 });
+    expect(t.previews.shown.at(-1)).toEqual([null, null]);
+    t.manager.select('p1');
+    expect(t.manager.closePreview('p1').active).toBe('p2');
+    expect(t.manager.closePreview('p2').active).toBe('editor');
+    expect(() => t.manager.select('p9')).toThrow(expect.objectContaining({ code: 'no_preview' }));
+    expect(() => t.manager.previewAction('p9', 'reload')).toThrow(expect.objectContaining({ code: 'no_preview' }));
+  });
+
+  it('needs an open folder for previews, and closes them with the folder', async () => {
+    const idle = setup();
+    expect(() => idle.manager.openPreview('3000')).toThrow(expect.objectContaining({ code: 'not_open' }));
+    const t = await opened();
+    t.manager.openPreview('3000');
+    await t.manager.close();
+    expect(t.manager.info()).toMatchObject({ previews: [], active: 'editor' });
+    t.choose(t.folder('b'));
+    await t.manager.openFolder();
+    t.manager.openPreview('3000');
+    t.choose(t.folder('c'));
+    await t.manager.openFolder();
+    expect(t.manager.info().previews).toEqual([]);
+    t.manager.openPreview('3000');
+    await t.manager.profileChanged();
+    expect(t.manager.info().previews).toEqual([]);
+  });
+
+  it('lists the ports of programs started in the terminals, and stops only those', async () => {
+    const t = await opened();
+    t.server.processesList = [{ terminalId: 1, pid: 100 }];
+    t.probe.procs = [
+      { pid: 1, ppid: 0, name: 'init' },
+      { pid: 100, ppid: 1, name: 'bash' },
+      { pid: 101, ppid: 100, name: 'npm' },
+      { pid: 102, ppid: 101, name: 'node' },
+      { pid: 200, ppid: 1, name: 'postgres' },
+    ];
+    t.probe.socks = [
+      { pid: 102, port: 5173, address: '127.0.0.1' },
+      { pid: 102, port: 5173, address: '::1' },
+      { pid: 200, port: 5432, address: '127.0.0.1' },
+      { pid: 102, port: 42000, address: '127.0.0.1' },
+    ];
+    expect(await t.manager.servers()).toEqual([{ port: 5173, pid: 102, name: 'node', terminalId: 1, url: 'http://localhost:5173/' }]);
+    await expect(t.manager.stopServer(200)).rejects.toMatchObject({ code: 'not_a_server' });
+    expect(await t.manager.stopServer(102)).toEqual([]);
+    expect(t.killed).toEqual([102]);
+  });
+
+  it('shows the terminal a server runs in', async () => {
+    const t = await opened();
+    t.manager.openPreview('3000');
+    expect(t.manager.showServerOutput(4).active).toBe('editor');
+    expect(t.server.revealed).toEqual([4]);
+  });
+
+  it('lists nothing while no folder is open', async () => {
+    expect(await setup().manager.servers()).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 // The Workspace (docs/desktop-app.md, "Workspace"): which folder is open, the editor server that
-// serves it (./server.ts), and the editor's page in the window (./view.ts).
+// serves it (./server.ts), the editor's page in the window (./view.ts), the preview tabs
+// (./previews.ts) and the servers the terminals started (./servers.ts).
 //
 // Per profile, in profiles/<id>/workspace/: state.json (the server's port and the recent
 // folders), theia/ (the editor's settings, extensions and state: THEIA_CONFIG_DIR) and
@@ -11,11 +12,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BaseWindow } from 'electron';
 import { z } from 'zod';
-import { MAX_RECENT, RecentFolderSchema, type Placement, type RecentFolder, type WorkspaceInfo, type WorkspaceState } from '../../shared/workspace';
+import {
+  MAX_RECENT,
+  RecentFolderSchema,
+  type Placement,
+  type PreviewAction,
+  type RecentFolder,
+  type WorkspaceInfo,
+  type WorkspaceServer,
+  type WorkspaceState,
+  type WorkspaceTab,
+} from '../../shared/workspace';
 import type { RotatingLog } from '../log';
 import { writePrivate } from '../setup/fs-util';
 import { EditorSetupError, type EditorBundle } from './bundle';
+import type { PreviewManager } from './previews';
 import { PortTakenError, type EditorServer } from './server';
+import { listServers, stopProcess, type Killer, type SystemProbe } from './servers';
+import { previewAddress } from './urls';
 import type { WorkspaceView } from './view';
 
 const StateFileSchema = z
@@ -29,7 +43,7 @@ type StateFile = z.infer<typeof StateFileSchema>;
 
 export class WorkspaceError extends Error {
   constructor(
-    readonly code: 'no_profile' | 'not_a_folder' | 'not_recent' | 'no_window',
+    readonly code: 'no_profile' | 'not_a_folder' | 'not_recent' | 'no_window' | 'not_local' | 'no_preview' | 'too_many' | 'not_a_server' | 'not_open',
     message: string,
   ) {
     super(message);
@@ -38,8 +52,11 @@ export class WorkspaceError extends Error {
 }
 
 export interface WorkspaceManagerDeps {
-  server: Pick<EditorServer, 'start' | 'stop' | 'engineChanged' | 'access' | 'state'>;
+  server: Pick<EditorServer, 'start' | 'stop' | 'engineChanged' | 'access' | 'state' | 'processes' | 'revealTerminal'>;
   view: Pick<WorkspaceView, 'open' | 'close' | 'place' | 'focus' | 'isOpen'>;
+  previews: Pick<PreviewManager, 'list' | 'has' | 'open' | 'navigate' | 'act' | 'show' | 'focus' | 'close' | 'closeAll'>;
+  probe: SystemProbe;
+  killer: Killer;
   bundle(): EditorBundle;
   env(bundle: EditorBundle, configDir: string): Record<string, string>;
   dataDir: string;
@@ -69,6 +86,9 @@ export class WorkspaceManager {
   /** The profile the running server belongs to. */
   private serverProfile: string | null = null;
   private queue: Promise<unknown> = Promise.resolve();
+  private active: WorkspaceTab = 'editor';
+  private placement: Placement = null;
+  private serversRun: Promise<WorkspaceServer[]> | null = null;
 
   constructor(private readonly deps: WorkspaceManagerDeps) {}
 
@@ -80,6 +100,8 @@ export class WorkspaceManager {
       name: this.folder ? folderName(this.folder) : null,
       ...(this.error ? { error: this.error } : {}),
       recent: profile ? this.readState(profile).recent : [],
+      previews: this.deps.previews.list(),
+      active: this.active,
     };
   }
 
@@ -117,6 +139,7 @@ export class WorkspaceManager {
   close(): Promise<WorkspaceInfo> {
     return this.serial(async () => {
       if (!(await this.deps.view.close())) return this.info();
+      this.closePreviews();
       this.setState('stopping');
       await this.deps.server.stop();
       this.serverProfile = null;
@@ -142,13 +165,116 @@ export class WorkspaceManager {
     });
   }
 
+  /** Where the editor (or the preview on show) goes in the window; null hides it. */
   place(placement: Placement): void {
-    this.deps.view.place(placement);
+    this.placement = placement;
+    this.applyPlacement();
+  }
+
+  private applyPlacement(): void {
+    if (this.active === 'editor') {
+      this.deps.previews.show(null, null);
+      this.deps.view.place(this.placement);
+    } else {
+      this.deps.view.place(null);
+      this.deps.previews.show(this.active, this.placement);
+    }
+  }
+
+  /** Shows the editor, or one preview. */
+  select(tab: WorkspaceTab): WorkspaceInfo {
+    if (tab !== 'editor' && !this.deps.previews.has(tab)) throw new WorkspaceError('no_preview', 'That preview is closed.');
+    this.active = tab;
+    this.applyPlacement();
+    if (tab === 'editor') this.deps.view.focus();
+    else this.deps.previews.focus(tab);
+    return this.changed();
+  }
+
+  /** Opens a local address in a new preview tab, and shows it. */
+  openPreview(address: string): WorkspaceInfo {
+    const profile = this.requireProfile();
+    if (this.state !== 'ready') throw new WorkspaceError('not_open', 'Open a folder first.');
+    const url = previewAddress(address);
+    if (!url) throw new WorkspaceError('not_local', 'Previews show pages of this computer only: localhost, 127.0.0.1 or [::1].');
+    const window = this.deps.window();
+    if (!window) throw new WorkspaceError('no_window', 'The AEL window is not open.');
+    let id: string;
+    try {
+      id = this.deps.previews.open(window, profile, url);
+    } catch (error) {
+      throw new WorkspaceError('too_many', error instanceof Error ? error.message : String(error));
+    }
+    return this.select(id);
+  }
+
+  navigatePreview(id: string, address: string): WorkspaceInfo {
+    if (!this.deps.previews.has(id)) throw new WorkspaceError('no_preview', 'That preview is closed.');
+    const url = previewAddress(address);
+    if (!url) throw new WorkspaceError('not_local', 'Previews show pages of this computer only: localhost, 127.0.0.1 or [::1].');
+    this.deps.previews.navigate(id, url);
+    return this.changed();
+  }
+
+  previewAction(id: string, action: PreviewAction): WorkspaceInfo {
+    if (!this.deps.previews.has(id)) throw new WorkspaceError('no_preview', 'That preview is closed.');
+    this.deps.previews.act(id, action);
+    return this.changed();
+  }
+
+  closePreview(id: string): WorkspaceInfo {
+    this.deps.previews.close(id);
+    if (this.active === id) {
+      const rest = this.deps.previews.list();
+      this.active = rest.at(-1)?.id ?? 'editor';
+      this.applyPlacement();
+    }
+    return this.changed();
+  }
+
+  private closePreviews(): void {
+    this.deps.previews.closeAll();
+    this.active = 'editor';
+    this.applyPlacement();
+  }
+
+  /** A preview's title, history or load state changed. */
+  previewsChanged(): void {
+    this.changed();
+  }
+
+  /** The ports that programs started in the editor's terminals and tasks listen on. */
+  servers(): Promise<WorkspaceServer[]> {
+    if (this.state !== 'ready') return Promise.resolve([]);
+    // One listing at a time: the screen polls, and a listing can take a second on Windows.
+    this.serversRun ??= this.deps.server
+      .processes()
+      .then((roots) => listServers(roots, this.deps.probe, this.deps.server.access?.port ?? null))
+      .finally(() => (this.serversRun = null));
+    return this.serversRun;
+  }
+
+  /** Stops a server's program, if it is still one of the workspace's servers. */
+  async stopServer(pid: number): Promise<WorkspaceServer[]> {
+    const current = await this.servers();
+    const server = current.find((s) => s.pid === pid);
+    if (!server) throw new WorkspaceError('not_a_server', 'That program is no longer a server of this workspace.');
+    this.deps.log.info('workspace', `stopping the server on port ${server.port}`);
+    await stopProcess(pid, this.deps.killer);
+    return this.servers();
+  }
+
+  /** Shows the terminal a server runs in. */
+  showServerOutput(terminalId: number): WorkspaceInfo {
+    if (this.state !== 'ready') throw new WorkspaceError('not_open', 'Open a folder first.');
+    this.deps.server.revealTerminal(terminalId);
+    return this.select('editor');
   }
 
   /** The profile changes (sign-in, sign-out): close everything without asking. */
   profileChanged(): Promise<void> {
     return this.serial(async () => {
+      this.closePreviews();
       await this.deps.view.close({ force: true });
       await this.deps.server.stop();
       this.serverProfile = null;
@@ -162,6 +288,7 @@ export class WorkspaceManager {
     return this.serial(async () => {
       if (!this.deps.view.isOpen) return true;
       if (!(await this.deps.view.close())) return false;
+      this.closePreviews();
       this.folder = null;
       this.setState('closed');
       return true;
@@ -216,6 +343,7 @@ export class WorkspaceManager {
     const window = this.deps.window();
     if (!window) throw new WorkspaceError('no_window', 'The AEL window is not open.');
     if (!(await this.deps.view.close())) return this.info();
+    this.closePreviews();
     this.folder = folder;
     this.setState('starting');
     try {

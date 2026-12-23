@@ -35,5 +35,11 @@ export interface AelService {
   openInApp(target: OpenTarget): Promise<void>;
 }
 
+/** What the backend calls on the editor page. */
+export interface AelClient {
+  /** Shows the terminal with this id (the desktop app's Servers panel, "Show output"). */
+  revealTerminal(terminalId: number): void;
+}
+
 /** Source larger than this is not sent to the engine (its request limit is 4 MiB). */
 export const MAX_SOURCE_BYTES = 1024 * 1024;

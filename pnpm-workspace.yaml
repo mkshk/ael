@@ -21,9 +21,12 @@ allowBuilds:
   # - keytar and drivelist would download binaries from GitHub; the AEL extension replaces
   #   Theia's keytar service, and drivelist only lists drives in file dialogs;
   # - puppeteer would download a Chrome for Theia's test runner, which AEL does not use;
-  # - @theia/ffmpeg patches Electron's codecs for Theia's own Electron target, also unused.
+  # - @theia/ffmpeg patches Electron's codecs for Theia's own Electron target, also unused;
+  # - @vscode/windows-ca-certs (Windows only) would compile an addon that lets extensions'
+  #   proxy support read Windows' root certificates; without it they use Node's own list.
   '@parcel/watcher': false
   '@theia/ffmpeg': false
+  '@vscode/windows-ca-certs': false
   drivelist: false
   esbuild: false
   keytar: false

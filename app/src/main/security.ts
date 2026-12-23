@@ -99,14 +99,18 @@ export function hardenSession(
 
 type ContentsLike = Pick<WebContents, 'setWindowOpenHandler' | 'on'>;
 
-/** `alsoAllowed` admits more navigation targets for these contents (the Workspace editor's page). */
+/**
+ * `alsoAllowed` admits more navigation targets for these contents: the Workspace editor's page,
+ * and preview tabs (whose own frames may load what the person's app loads). `mainFrame` says
+ * whether the page itself navigates, or one of its frames.
+ */
 export function hardenWebContents(
   contents: ContentsLike,
   appOrigins: ReadonlySet<string>,
   log: RotatingLog,
-  alsoAllowed: (url: string) => boolean = () => false,
+  alsoAllowed: (url: string, mainFrame: boolean) => boolean = () => false,
 ): void {
-  const isAppUrl = (url: string): boolean => appOrigins.has(originOf(url) ?? '') || alsoAllowed(url);
+  const isAppUrl = (url: string, mainFrame = true): boolean => appOrigins.has(originOf(url) ?? '') || alsoAllowed(url, mainFrame);
   contents.setWindowOpenHandler(({ url }) => {
     log.warn('security', `refused a new window for ${describe(url)}`);
     return { action: 'deny' };
@@ -118,13 +122,13 @@ export function hardenWebContents(
     }
   });
   contents.on('will-frame-navigate', (event) => {
-    if (!isAppUrl(event.url)) {
+    if (!isAppUrl(event.url, event.isMainFrame)) {
       event.preventDefault();
       log.warn('security', `blocked frame navigation to ${describe(event.url)}`);
     }
   });
   contents.on('will-redirect', (event) => {
-    if (!isAppUrl(event.url)) {
+    if (!isAppUrl(event.url, event.isMainFrame)) {
       event.preventDefault();
       log.warn('security', `blocked a redirect to ${describe(event.url)}`);
     }

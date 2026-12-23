@@ -25,7 +25,9 @@
     "@theia/monaco-editor-core": "1.144.1",
     "@theia/navigator": "1.78.1",
     "@theia/output": "1.78.1",
-    "@theia/telemetry": "1.78.1"
+    "@theia/process": "1.78.1",
+    "@theia/telemetry": "1.78.1",
+    "@theia/terminal": "1.78.1"
   },
   "devDependencies": {
     "typescript": "7.1.2",
