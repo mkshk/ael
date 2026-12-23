@@ -274,7 +274,13 @@ export function macProbe(exec: Run = run): SystemProbe {
     async listeners(pids) {
       if (pids.size === 0) return [];
       const list = [...pids].slice(0, 2000).join(',');
-      return parseLsof(await exec('/usr/sbin/lsof', ['-nP', '-a', '-p', list, '-iTCP', '-sTCP:LISTEN', '-F', 'pn'], 10_000));
+      try {
+        return parseLsof(await exec('/usr/sbin/lsof', ['-nP', '-a', '-p', list, '-iTCP', '-sTCP:LISTEN', '-F', 'pn'], 10_000));
+      } catch (error) {
+        // lsof exits 1, printing nothing, when none of these processes listens.
+        if ((error as { code?: unknown }).code === 1) return [];
+        throw error;
+      }
     },
   };
 }

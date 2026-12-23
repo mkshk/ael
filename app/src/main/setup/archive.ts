@@ -59,13 +59,21 @@ export async function extract(
     child.once('close', (code) => resolve(code));
   });
   if (viaStdin && child.stdin) {
+    const decoder = zlib.createZstdDecompress();
+    let damaged = false;
+    // zstd's own errors (ZSTD_error_*), not an error the pipeline passed on from tar's side.
+    decoder.on('error', (error: NodeJS.ErrnoException) => {
+      if (typeof error.code === 'string' && error.code.startsWith('ZSTD_error')) damaged = true;
+    });
     try {
-      await pipeline(fs.createReadStream(archive), zlib.createZstdDecompress(), child.stdin);
+      await pipeline(fs.createReadStream(archive), decoder, child.stdin);
     } catch (error) {
       // GNU tar stops reading at the end-of-archive blocks and may exit while the padding after
       // them is still being written; its pipe then closes early. That is success if tar says so.
+      // Not when the zstd data itself is bad: bsdtar (macOS) takes the empty input for an empty
+      // archive and exits 0.
       const settled = await Promise.race([exited.catch(() => null), new Promise((resolve) => setTimeout(() => resolve('running'), 5_000))]);
-      if (settled === 0 && !options.signal?.aborted) return;
+      if (settled === 0 && !damaged && !options.signal?.aborted) return;
       child.kill();
       await exited.catch(() => undefined);
       throw new ArchiveError(`could not decompress ${path.basename(archive)}: ${error instanceof Error ? error.message : String(error)}`);

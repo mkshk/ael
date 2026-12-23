@@ -9,6 +9,7 @@ import {
   isLocalAddress,
   linuxProbe,
   listServers,
+  macProbe,
   nameFromCmdline,
   parseLsof,
   parseProcNetTcp,
@@ -71,6 +72,13 @@ describe('reading process and socket lists', () => {
       { pid: 777, port: 5173, address: '[::1]' },
       { pid: 888, port: 3000, address: '*' },
     ]);
+  });
+
+  it("takes lsof's exit 1 with nothing printed for no listeners on macOS, and reports other failures", async () => {
+    const failing = (error: Error & { code?: unknown }) => macProbe(async () => Promise.reject(error));
+    expect(await failing(Object.assign(new Error('Command failed: lsof'), { code: 1 })).listeners(new Set([1, 2]))).toEqual([]);
+    await expect(failing(Object.assign(new Error('spawn lsof ENOENT'), { code: 'ENOENT' })).listeners(new Set([1]))).rejects.toThrow('ENOENT');
+    expect(await macProbe(async () => 'p7\nn*:3000\n').listeners(new Set([7]))).toEqual([{ pid: 7, port: 3000, address: '*' }]);
   });
 
   it('reads the one PowerShell run on Windows', () => {

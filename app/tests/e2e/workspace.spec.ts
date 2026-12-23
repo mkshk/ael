@@ -154,7 +154,11 @@ async function command(editor: Page, label: string): Promise<void> {
   await expect(input).toBeVisible();
   await input.fill(`>${label}`);
   const exact = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
-  await editor.locator('.quick-input-list .monaco-list-row').filter({ has: editor.locator('.label-name', { hasText: exact }) }).first().click();
+  const row = editor.locator('.quick-input-list .monaco-list-row').filter({ has: editor.locator('.label-name', { hasText: exact }) }).first();
+  await expect(row).toBeAttached();
+  // Enter runs the focused row. (On CI a focused row was once never "visible" to a click.)
+  if (/\bfocused\b/.test((await row.getAttribute('class')) ?? '')) await input.press('Enter');
+  else await row.click();
 }
 
 test('a folder opens in the Workspace editor: AEL checks, a terminal, git, the app theme, Open in AEL', async () => {

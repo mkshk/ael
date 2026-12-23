@@ -84,5 +84,12 @@ describe('extract', () => {
     await expect(extract(path.join(dir, 'bad.tar.gz'), 'tar.gz', path.join(dir, 'out'))).rejects.toThrow();
     fs.writeFileSync(path.join(dir, 'bad.tar.zst'), 'not zstd either');
     await expect(extract(path.join(dir, 'bad.tar.zst'), 'tar.zst', path.join(dir, 'out2'))).rejects.toBeInstanceOf(ArchiveError);
+    // bsdtar (macOS) reads the empty input as an empty archive and exits 0: still damaged.
+    const content = () =>
+      spawn(process.execPath, ['-e', "process.stdin.resume(); process.stdin.on('end', () => process.exit(0))"], {
+        stdio: ['pipe', 'ignore', 'pipe'],
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      });
+    await expect(extract(path.join(dir, 'bad.tar.zst'), 'tar.zst', path.join(dir, 'out3'), { spawn: content })).rejects.toThrow('could not decompress bad.tar.zst');
   });
 });
