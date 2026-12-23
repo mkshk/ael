@@ -44,6 +44,14 @@ export const Invoke = {
   setupSkip: 'setup:skip',
   setupApplyPolicy: 'setup:apply-policy',
   setupReset: 'setup:reset',
+  authView: 'auth:view',
+  authSendLink: 'auth:send-link',
+  authVerifyCode: 'auth:verify-code',
+  authCancel: 'auth:cancel',
+  authCheck: 'auth:check',
+  authSignOut: 'auth:sign-out',
+  authDeleteAccount: 'auth:delete-account',
+  authOpenSite: 'auth:open-site',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -51,6 +59,7 @@ export const Events = {
   engineStatus: 'engine:status-changed',
   runStream: 'runs:stream',
   setupProgress: 'setup:progress',
+  authChanged: 'auth:changed',
 } as const;
 
 export type InvokeChannel = (typeof Invoke)[keyof typeof Invoke];

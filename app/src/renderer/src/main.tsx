@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { createQueryClient } from './lib/api';
 import { applyAppearance } from './lib/appearance';
 import { followEngineStatus } from './lib/engine';
+import { followAuth } from './lib/auth';
 import { followSetupProgress } from './lib/setup';
 import { router } from './router';
 
@@ -18,6 +19,8 @@ const queryClient = createQueryClient();
 followEngineStatus(() => void queryClient.invalidateQueries());
 // When an install ends (done, paused, failed), what setup shows and the models may have changed.
 followSetupProgress(() => void queryClient.invalidateQueries({ queryKey: ['setup'] }));
+// The account view is pushed by the main process (sign-in, checks, sign-out).
+followAuth(queryClient);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

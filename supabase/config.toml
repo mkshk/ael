@@ -1,0 +1,74 @@
+# Supabase CLI settings for AEL's auth project. See SETUP.md: the hosted project is set up in
+# the Dashboard; this file records the same values, serves `supabase start` for local testing,
+# and holds the Edge Function settings `supabase functions deploy` reads.
+# Supabase holds sign-in identity only (plan §4): no tables, no storage, no realtime.
+
+project_id = "ael"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+max_rows = 100
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+enabled = false
+
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[auth]
+enabled = true
+# The website. Its /auth/callback page hands the sign-in code to the app. Links back to the
+# Site URL's own host are always allowed, and so are loopback addresses (http://127.0.0.1:<port>/),
+# which the app uses when it has no website: the app needs no allow-list entry of its own.
+site_url = "http://localhost:3000"
+additional_redirect_urls = []
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+double_confirm_changes = true
+secure_password_change = true
+max_frequency = "60s"
+otp_length = 6
+otp_expiry = 3600
+
+[auth.email.template.magic_link]
+subject = "Your AEL sign-in link"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.email.template.confirmation]
+subject = "Finish signing up for AEL"
+content_path = "./supabase/templates/confirm-signup.html"
+
+[auth.sms]
+enable_signup = false
+
+[auth.external.google]
+enabled = false
+
+[auth.external.github]
+enabled = false
+
+[functions.delete-account]
+enabled = true
+verify_jwt = true
+import_map = "./functions/delete-account/deno.json"
+entrypoint = "./functions/delete-account/index.ts"

@@ -88,6 +88,9 @@ async function main() {
       publish: null,
       // Unsigned builds re-sign ad hoc after the fuses are flipped, which Apple Silicon requires.
       electronFuses: { ...FUSES, resetAdHocDarwinSignature: mac },
+      // The sign-in link (ael://auth/callback). On macOS this goes into Info.plist, which
+      // macOS needs before it hands the link to the app; the app registers itself at runtime.
+      protocols: [{ name: 'AEL sign-in link', schemes: ['ael'] }],
       mac: { identity: null, category: 'public.app-category.developer-tools' },
       linux: { executableName: 'ael', category: 'Development' },
     },

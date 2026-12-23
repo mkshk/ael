@@ -14,6 +14,7 @@
     "src/shared/**/*",
     "tests/unit/**/*",
     "tests/integration/**/*",
+    "tests/support/**/*",
     "electron.vite.config.ts",
     "vitest.config.mts",
     "vitest.integration.config.mts"

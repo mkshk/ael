@@ -122,6 +122,12 @@ export interface SupervisorDeps {
    * app's PostgreSQL (docs/desktop-app.md, "Setup"). Values are secrets: masked in the logs.
    */
   launchExtra?: () => { store?: string };
+  /**
+   * The profile to run, asked for at every start (`--profile`): the signed-in account's, or
+   * "default" without sign-in. Null means nobody is signed in: the engine stays stopped.
+   * Without this the engine uses its own default profile.
+   */
+  profile?: () => string | null;
   now?: () => number;
   options?: Partial<SupervisorOptions>;
 }
@@ -250,6 +256,19 @@ export class EngineSupervisor {
     this.stderrTail = [];
     this.retryAt = undefined;
 
+    const profile = this.deps.profile ? this.deps.profile() : undefined;
+    if (profile === null) {
+      this.log('info', 'not starting: no profile is open (nobody is signed in)');
+      this.setState('stopped');
+      return;
+    }
+    if (profile !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(profile)) {
+      this.lastError = `The profile name ${JSON.stringify(profile)} is not valid.`;
+      this.log('error', this.lastError);
+      this.setState('failed');
+      return;
+    }
+
     let command: EngineCommand;
     try {
       command = this.deps.resolveCommand();
@@ -287,7 +306,7 @@ export class EngineSupervisor {
         this.deps.engineLog.addSecret(secret);
       }
     }
-    const args = [...command.args, 'serve', '--data-dir', this.deps.dataDir, '--tokens-stdin'];
+    const args = [...command.args, 'serve', '--data-dir', this.deps.dataDir, ...(profile ? ['--profile', profile] : []), '--tokens-stdin'];
     this.log('info', `starting (${command.source}): ${[command.command, ...args].join(' ')}`);
     this.setState('starting');
 

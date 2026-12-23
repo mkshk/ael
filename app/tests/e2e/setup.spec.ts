@@ -106,8 +106,16 @@ test('setup with my own Ollama: plan, install, apply, run again, then reset', as
     await dialog.getByRole('button', { name: 'Delete everything and close' }).click();
     await expect(page.getByTestId('reset-done')).toBeVisible();
     await exited;
-    // What is left, if anything: the folder and up to 20 paths in it.
-    const left = (): string[] => (fs.existsSync(dataDir) ? [dataDir, ...fs.readdirSync(dataDir, { recursive: true }).map(String).slice(0, 20)] : []);
+    // What is left, if anything: the folder and up to 20 paths in it. Reset's helper may still be
+    // deleting, so a folder can vanish while it is listed; look again on the next poll.
+    const left = (): string[] => {
+      if (!fs.existsSync(dataDir)) return [];
+      try {
+        return [dataDir, ...fs.readdirSync(dataDir, { recursive: true }).map(String).slice(0, 20)];
+      } catch {
+        return [dataDir, '(being deleted)'];
+      }
+    };
     await expect.poll(left, { timeout: 70_000 }).toEqual([]);
   } finally {
     await ollama.close();

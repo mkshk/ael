@@ -18,7 +18,7 @@ import { MAX_SOURCE_CHARS, type DocumentContent, type EditorDocument } from '../
 export class EditorError extends Error {
   override name = 'EditorError';
   constructor(
-    readonly code: 'not_found' | 'too_many' | 'too_large' | 'not_text' | 'io_error',
+    readonly code: 'not_found' | 'too_many' | 'too_large' | 'not_text' | 'io_error' | 'no_profile',
     message: string,
   ) {
     super(message);

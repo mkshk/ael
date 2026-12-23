@@ -191,6 +191,14 @@ describe('registerInvokeHandlers', () => {
       'setup:skip': () => unavailable,
       'setup:apply-policy': () => unavailable,
       'setup:reset': () => unavailable,
+      'auth:view': () => unavailable,
+      'auth:send-link': () => unavailable,
+      'auth:verify-code': () => unavailable,
+      'auth:cancel': () => unavailable,
+      'auth:check': () => unavailable,
+      'auth:sign-out': () => unavailable,
+      'auth:delete-account': () => unavailable,
+      'auth:open-site': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

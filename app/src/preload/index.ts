@@ -3,6 +3,7 @@
 // Node.js. The main process validates every call (sender and arguments).
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { AelApi } from '../shared/api';
+import type { AuthView } from '../shared/auth';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -78,6 +79,17 @@ const api: AelApi = {
     applyPolicy: () => ipcRenderer.invoke(Invoke.setupApplyPolicy),
     reset: () => ipcRenderer.invoke(Invoke.setupReset),
     onProgress: (listener) => subscribe<Progress>(Events.setupProgress, listener),
+  },
+  auth: {
+    view: () => ipcRenderer.invoke(Invoke.authView),
+    sendLink: (email) => ipcRenderer.invoke(Invoke.authSendLink, email),
+    verifyCode: (code) => ipcRenderer.invoke(Invoke.authVerifyCode, code),
+    cancel: () => ipcRenderer.invoke(Invoke.authCancel),
+    check: () => ipcRenderer.invoke(Invoke.authCheck),
+    signOut: () => ipcRenderer.invoke(Invoke.authSignOut),
+    deleteAccount: () => ipcRenderer.invoke(Invoke.authDeleteAccount),
+    openSite: (page) => ipcRenderer.invoke(Invoke.authOpenSite, page),
+    onChange: (listener) => subscribe<AuthView>(Events.authChanged, listener),
   },
 };
 

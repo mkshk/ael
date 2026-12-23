@@ -14,8 +14,8 @@ workflows:
 | Part | State |
 |---|---|
 | **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge, `ael serve`, a local HTTP API for the desktop app (optional extra) with saved tools (workflows offered as capabilities), and `ael doctor`, which reports what the machine can run. See [engine/README.md](engine/README.md). |
-| **Desktop app** (`app/`) | **Early (M3, in review).** An Electron shell that starts and supervises the engine. A setup wizard sizes local models to the machine and installs Ollama, the models and PostgreSQL with pgvector into the app's data folder, or uses an Ollama already running. An AEL editor checks workflows as you type and runs or dry-runs them. Screens show runs (graph, steps, live timeline), approvals decided in the app, tools, and settings, with Reset. See [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: installers and updates, accounts, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
-| **Website** | **Planned, not built.** |
+| **Desktop app** (`app/`) | **Early (M4, in review).** An Electron shell that starts and supervises the engine. Sign-in by email link or code, with one profile per account, the `ael://` link and 30 days offline, once the owner's Supabase project is set up ([supabase/SETUP.md](supabase/SETUP.md)); without one, the app runs without sign-in. A setup wizard sizes local models to the machine and installs Ollama, the models and PostgreSQL with pgvector into the app's data folder, or uses an Ollama already running. An AEL editor checks workflows as you type and runs or dry-runs them. Screens show runs (graph, steps, live timeline), approvals decided in the app, tools, and settings, with Reset. See [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: installers and updates, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
+| **Website** (`web/`) | **Built, not deployed (M4, in review).** Next.js pages: home, download (from GitHub Releases, none yet), docs, draft privacy policy and terms, and the sign-in hand-off page. See [docs/website.md](docs/website.md). |
 
 The plan and its milestone status table are in
 [docs/plan/DESKTOP_PLAN.md](docs/plan/DESKTOP_PLAN.md). That table is the source of
@@ -26,10 +26,13 @@ truth for what is built; anything it does not mark done does not exist yet.
 ```
 engine/      the AEL engine: Python package `ael`, its docs (engine/docs/) and tests
 app/         the desktop app: Electron main process, preload, React renderer, tests
+web/         the website: Next.js (docs/website.md)
+supabase/    the sign-in service's setup, email templates and delete-account Edge Function
 docs/plan/   the desktop product plan and its milestone status
 docs/decisions/  changes of direction against the plan, one file each
 docs/engine-bundle.md  the relocatable engine folder the app ships
-docs/desktop-app.md    the desktop app: processes, screens, the editor, setup, security settings, IPC, engine supervisor
+docs/desktop-app.md    the desktop app: processes, screens, the editor, setup, accounts, security settings, IPC, engine supervisor
+docs/website.md        the website: pages, the sign-in hand-off, deploying on Vercel
 docs/catalog.md        the pinned models and runtimes the setup wizard installs
 catalog/     models.json and runtimes.json, the pinned catalogs
 scripts/     development environment scripts; scripts/bundle/ builds the engine bundle,
@@ -37,7 +40,7 @@ scripts/     development environment scripts; scripts/bundle/ builds the engine 
 .github/     CI
 ```
 
-Further folders (`editor/`, `packs/`, `web/`, ...) arrive with the milestones
+Further folders (`editor/`, `packs/`, ...) arrive with the milestones
 that need them. The JavaScript side is a pnpm workspace (`package.json`,
 `pnpm-workspace.yaml` and `pnpm-lock.yaml` at the root).
 

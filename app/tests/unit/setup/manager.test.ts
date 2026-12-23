@@ -198,7 +198,7 @@ interface Rig {
   restartFails: { value: boolean };
 }
 
-function rig(options: { tier?: 'T0' | 'T1'; platform?: NodeJS.Platform; arch?: string; now?: () => Date } = {}): Rig {
+function rig(options: { tier?: 'T0' | 'T1'; platform?: NodeJS.Platform; arch?: string; now?: () => Date; profile?: () => string | null } = {}): Rig {
   const root = tempDir();
   const dataDir = path.join(root, 'data');
   const paths: AppPaths = {
@@ -257,6 +257,7 @@ function rig(options: { tier?: 'T0' | 'T1'; platform?: NodeJS.Platform; arch?: s
     log,
     emit: (progress) => emitted.push(progress),
     now: options.now ?? (() => NOW),
+    ...(options.profile ? { profile: options.profile } : {}),
   };
   r.manager = new SetupManager(deps);
   return r;
@@ -545,6 +546,36 @@ describe('SetupManager: policy, services, backups, reset', () => {
     expect(await r.manager.backupIfDue()).toBeNull();
     now = new Date(NOW.getTime() + 25 * 60 * 60_000);
     expect(await r.manager.backupIfDue()).toMatch(/default-2026-12-24\.dump$/);
+  });
+
+  it("gives each account its own database: on install, and when another account signs in later", async () => {
+    const ADA = '3f1c2b9e-8d4a-4b6e-9f0a-1c2d3e4f5a6b';
+    const BOB = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    let profile: string | null = ADA;
+    const r = rig({ profile: () => profile });
+    await install(r, { choice: 'recommended', ollama: 'managed' });
+    expect(r.state.read().postgres.databases).toEqual([ADA]);
+    expect(r.manager.engineLaunch().store).toContain(`/ael_${ADA.replace(/-/g, '_')}?`);
+    // Bob signs in on the same computer: his database is made before the engine starts on his profile.
+    profile = BOB;
+    expect(r.manager.engineLaunch()).toEqual({});
+    await r.manager.prepareProfile(BOB);
+    expect(r.state.read().postgres.databases).toEqual([ADA, BOB]);
+    expect(r.manager.engineLaunch().store).toContain(`/ael_${BOB.replace(/-/g, '_')}?`);
+    await r.manager.prepareProfile(BOB);
+    expect(r.postgres.databases.filter((d) => d.profile === BOB)).toHaveLength(1);
+    // Nobody signed in: no store.
+    profile = null;
+    expect(r.manager.engineLaunch()).toEqual({});
+    // Both are backed up.
+    expect(await r.manager.backupIfDue()).toBe(path.join(r.paths.dataDir, 'profiles', BOB, 'backups', `${BOB}-2026-12-23.dump`));
+    expect(fs.existsSync(path.join(r.paths.dataDir, 'profiles', ADA, 'backups'))).toBe(true);
+  });
+
+  it('leaves a new account on SQLite when runs are not in PostgreSQL', async () => {
+    const r = rig({ profile: () => 'default' });
+    await r.manager.prepareProfile('3f1c2b9e-8d4a-4b6e-9f0a-1c2d3e4f5a6b');
+    expect(r.postgres.databases).toEqual([]);
   });
 
   it('describes setup for the screens', async () => {

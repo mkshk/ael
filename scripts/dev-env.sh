@@ -73,6 +73,8 @@ export ELECTRON_BUILDER_CACHE="$AEL_ROOT/.cache/electron-builder"
 export PLAYWRIGHT_BROWSERS_PATH="$AEL_ROOT/.cache/playwright"
 # The app's end-to-end tests drive Electron itself; Playwright needs no browser download.
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+# Next.js (web/) reports anonymous build telemetry unless this is set. AEL ships no telemetry.
+export NEXT_TELEMETRY_DISABLED=1
 
 # Hugging Face downloads (modules, later milestones)
 export HF_HOME="$AEL_ROOT/.data/hf"
