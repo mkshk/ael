@@ -664,6 +664,7 @@ hashes.
 | React, React DOM | 19.3.1 | MIT |
 | @vitejs/plugin-react | 6.3.1 | MIT |
 | zod | 4.6.7 | MIT |
+| @supabase/auth-js | 2.121.0 (its one dependency: tslib, 0BSD) | MIT |
 | TypeScript | 7.1.2 | Apache-2.0 |
 | vitest | 5.1.2 | MIT |
 | @playwright/test | 1.66.1 | Apache-2.0 |
