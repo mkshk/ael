@@ -40,6 +40,9 @@ export default defineConfig({
       minify: true,
       license,
       chunkSizeWarningLimit,
+      // Every asset is a file of its own. Vite would inline small ones as data: URLs, and the
+      // CSP (font-src 'self') refuses fonts from data: URLs, so a small font subset was lost.
+      assetsInlineLimit: 0,
       rolldownOptions: { onwarn: quietRendererWarnings },
     },
   },

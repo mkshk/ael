@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { alive, appDir, engineState, engineStatus as status, launch, nav, screenshots, sleep } from './helpers';
+import { allowCspViolations, alive, appDir, engineState, engineStatus as status, launch, nav, screenshots, sleep } from './helpers';
 
 const electronBinary = require('electron') as unknown as string;
 
@@ -81,7 +81,9 @@ test('the window runs with context isolation and the sandbox', async () => {
 });
 
 test('the Content-Security-Policy blocks eval, inline scripts and outside requests', async () => {
-  const { page } = await launch();
+  const launched = await launch();
+  allowCspViolations(launched);
+  const { page } = launched;
   const result = await page.evaluate(async () => {
     // Chromium lets code evaluated through DevTools (which is how page.evaluate runs) use
     // eval regardless of the CSP, so try it from an ordinary page task instead.

@@ -101,10 +101,16 @@ test('a decision without a click or key press in the app is refused', async () =
   expect(await decide()).toMatchObject({ ok: false, error: { code: 'presence_required' } });
 
   // Synthetic clicks from script never reach the main process either.
+  // Wait for the request itself first: the screen can show the rail's cached list (polled
+  // every 5 s) until its own fetch returns. Waiting for it makes no input events.
   await approvalsLink(page).click();
-  await waitOnMainClock(app, await mainNow(app), 1_800);
+  const clicked = await mainNow(app);
+  const approve = page.getByTestId('approval').getByRole('button', { name: 'Approve' });
+  await expect(approve).toBeVisible({ timeout: 15_000 });
+  await waitOnMainClock(app, clicked, 1_800);
   const synthetic = await page.evaluate(async () => {
-    const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Approve'));
+    const approval = document.querySelector('[data-testid="approval"]');
+    const button = [...(approval?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.includes('Approve'));
     button?.click();
     button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 500));

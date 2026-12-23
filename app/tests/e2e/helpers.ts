@@ -13,13 +13,35 @@ export interface Launched {
   app: ElectronApplication;
   page: Page;
   dataDir: string;
+  /** What the window reported about the Content-Security-Policy (see `allowCspViolations`). */
+  csp: CspWatch;
+}
+
+interface CspWatch {
+  violations: string[];
+  allowed: boolean;
 }
 
 const cleanups: (() => Promise<void>)[] = [];
+const cspWatches: CspWatch[] = [];
 
+// Every test fails if the app's own page broke its CSP: a blocked style, font or script means
+// part of the UI silently did not load (a font subset inlined as a data: URL once did).
 test.afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  const watches = cspWatches.splice(0);
+  try {
+    for (const watch of watches) {
+      if (!watch.allowed) expect(watch.violations, 'Content-Security-Policy violations in the app').toEqual([]);
+    }
+  } finally {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  }
 });
+
+/** For a test that breaks the CSP on purpose, to check that it holds. */
+export function allowCspViolations(launched: Launched): void {
+  launched.csp.allowed = true;
+}
 
 function removeLater(dir: string): void {
   cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -38,7 +60,12 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string)
     await app.close().catch(() => {});
   });
   const page = await app.firstWindow();
-  return { app, page, dataDir };
+  const csp: CspWatch = { violations: [], allowed: false };
+  cspWatches.push(csp);
+  page.on('console', (message) => {
+    if (/Content Security Policy/i.test(message.text())) csp.violations.push(message.text().slice(0, 300));
+  });
+  return { app, page, dataDir, csp };
 }
 
 export interface LaunchedDemo extends Launched {
