@@ -2,7 +2,7 @@
 // approvals and recent runs (plan section 7.3).
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
-import { Blocks, FileCode, FilePlus, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, type LucideIcon } from 'lucide-react';
+import { Blocks, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { t } from '../i18n';
@@ -76,6 +76,7 @@ export function CommandPalette(): React.JSX.Element {
           <Command.Group heading={t('palette.navigate')} className={group}>
             <Item value={`${t('nav.home')} nav`} icon={House} onSelect={run(() => navigate({ to: '/' }))}>{t('nav.home')}</Item>
             <Item value={`${t('nav.editor')} nav`} icon={FileCode} onSelect={run(() => navigate({ to: '/editor' }))}>{t('nav.editor')}</Item>
+            <Item value={`${t('nav.workspace')} nav`} icon={FolderCode} onSelect={run(() => navigate({ to: '/workspace' }))}>{t('nav.workspace')}</Item>
             <Item value={`${t('nav.runs')} nav`} icon={ListTree} onSelect={run(() => navigate({ to: '/runs' }))}>{t('nav.runs')}</Item>
             <Item value={`${t('nav.approvals')} nav`} icon={Inbox} onSelect={run(() => navigate({ to: '/approvals' }))}>{t('nav.approvals')}</Item>
             <Item value={`${t('nav.tools')} nav`} icon={Blocks} onSelect={run(() => navigate({ to: '/tools' }))}>{t('nav.tools')}</Item>

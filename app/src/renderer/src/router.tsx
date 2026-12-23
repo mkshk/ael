@@ -22,6 +22,8 @@ import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
 import { t } from './i18n';
 import { ToolsScreen } from './screens/tools';
+import { WorkspaceScreen } from './screens/workspace';
+import { useWorkspaceEvents } from './lib/workspace';
 
 /** Once per app start: a fresh install opens on the setup wizard instead of Home. */
 let firstRunChecked = false;
@@ -58,6 +60,7 @@ function Shell(): React.JSX.Element {
 
 function AppShell(): React.JSX.Element {
   useFirstRunSetup();
+  useWorkspaceEvents();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">
@@ -85,6 +88,8 @@ const editorRoute = createRoute({
   validateSearch: z.object({ doc: DocumentIdSchema.optional().catch(undefined) }),
   component: EditorScreen,
 });
+
+const workspaceRoute = createRoute({ getParentRoute: () => rootRoute, path: '/workspace', component: WorkspaceScreen });
 
 const runsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -127,7 +132,7 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/set
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

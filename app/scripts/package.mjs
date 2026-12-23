@@ -1,8 +1,9 @@
-// Builds the unpacked desktop app for one target, with the engine bundle inside it.
+// Builds the unpacked desktop app for one target, with the engine and editor bundles inside it.
 //
-//   node scripts/package.mjs --target linux-x64 --engine-dir build/engine [--pgvector-dir build/pgvector]
+//   node scripts/package.mjs --target linux-x64 --engine-dir build/engine [--editor-dir build/editor] [--pgvector-dir build/pgvector]
 //
 // --engine-dir is an extracted engine bundle (docs/engine-bundle.md) for the same target.
+// --editor-dir is the Workspace editor bundle for the same target (editor/workspace/scripts/bundle.mjs).
 // --pgvector-dir is pgvector built for the same target (scripts/pgvector/build.py); setup adds
 // it to the PostgreSQL it installs. Without it, setup offers no PostgreSQL (docs/catalog.md).
 // Run `pnpm build` first. The result lands in release/ (linux-unpacked, win-unpacked, mac,
@@ -40,10 +41,11 @@ function fail(message) {
 }
 
 async function main() {
-  const usage = `node scripts/package.mjs --target <${Object.keys(TARGETS).join('|')}> [--engine-dir DIR] [--pgvector-dir DIR]`;
+  const usage = `node scripts/package.mjs --target <${Object.keys(TARGETS).join('|')}> [--engine-dir DIR] [--editor-dir DIR] [--pgvector-dir DIR]`;
   const values = parseCliArgs('package', usage, {
     target: { type: 'string' },
     'engine-dir': { type: 'string' },
+    'editor-dir': { type: 'string' },
     'pgvector-dir': { type: 'string' },
   });
   const target = values.target;
@@ -53,6 +55,12 @@ async function main() {
   if (!fs.existsSync(manifestPath)) fail(`no engine bundle at ${engineDir} (BUNDLE.json is missing)`);
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (manifest.target !== target) fail(`the engine bundle is for ${manifest.target}, not ${target}`);
+  const editorDir = path.resolve(values['editor-dir'] ?? path.join(appDir, 'build', 'editor'));
+  const editorManifestPath = path.join(editorDir, 'EDITOR.json');
+  if (!fs.existsSync(editorManifestPath)) fail(`no editor bundle at ${editorDir} (EDITOR.json is missing; see editor/workspace/scripts/bundle.mjs)`);
+  const editor = JSON.parse(fs.readFileSync(editorManifestPath, 'utf8'));
+  if (editor.schema !== 'ael-editor-bundle/1') fail(`the editor bundle in ${editorDir} has schema ${editor.schema}, not ael-editor-bundle/1`);
+  if (editor.target !== target) fail(`the editor bundle is for ${editor.target}, not ${target}`);
   if (!fs.existsSync(path.join(appDir, 'out', 'main', 'index.js'))) fail('run `pnpm build` first');
   const pgvectorDir = path.resolve(values['pgvector-dir'] ?? path.join(appDir, 'build', 'pgvector'));
   const pgvectorManifest = path.join(pgvectorDir, 'PGVECTOR.json');
@@ -80,6 +88,7 @@ async function main() {
       asar: true,
       extraResources: [
         { from: engineDir, to: 'engine', filter: ['**/*'] },
+        { from: editorDir, to: 'editor', filter: ['**/*'] },
         ...(pgvector ? [{ from: pgvectorDir, to: 'pgvector', filter: ['**/*'] }] : []),
       ],
       electronLanguages: ['en-US'],
@@ -96,7 +105,7 @@ async function main() {
     },
   });
   const extras = pgvector ? `, pgvector ${pgvector.pgvector} for PostgreSQL ${pgvector.postgres}` : '';
-  console.log(`package: built ${target} with engine ${manifest.version}${extras} in ${path.join(appDir, 'release')}`);
+  console.log(`package: built ${target} with engine ${manifest.version}, editor Theia ${editor.theia} on Node.js ${editor.node}${extras} in ${path.join(appDir, 'release')}`);
 }
 
 main().catch((error) => fail(error?.stack ?? String(error)));

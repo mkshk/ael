@@ -199,6 +199,14 @@ describe('registerInvokeHandlers', () => {
       'auth:sign-out': () => unavailable,
       'auth:delete-account': () => unavailable,
       'auth:open-site': () => unavailable,
+      'app:set-theme': () => undefined,
+      'workspace:info': () => unavailable,
+      'workspace:open-folder': () => ({ ok: true, value: null }),
+      'workspace:open-recent': () => unavailable,
+      'workspace:forget-recent': () => unavailable,
+      'workspace:close': () => unavailable,
+      'workspace:restart': () => unavailable,
+      'workspace:place': () => undefined,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

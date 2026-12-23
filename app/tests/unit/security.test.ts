@@ -131,6 +131,22 @@ describe('hardenSession', () => {
     expect(decide('app://ael/index.html')).toBe(false);
     expect(decide('https://example.com/')).toBe(true);
   });
+
+  it('admits more only where the caller says (the Workspace editor’s own server)', () => {
+    const session = new FakeSession();
+    hardenSession(session as never, origins, tempLog(), (url) => url.startsWith('http://localhost:4100/'));
+    const decide = (url: string) => {
+      let cancel: boolean | undefined;
+      session.beforeRequest?.({ url }, (response) => (cancel = response.cancel));
+      return cancel;
+    };
+    expect(decide('http://localhost:4100/bundle.js')).toBe(false);
+    expect(decide('http://localhost:4101/')).toBe(true);
+    expect(decide('https://example.com/')).toBe(true);
+    let granted: boolean | undefined;
+    session.permissionRequest?.(null, 'media', (value) => (granted = value));
+    expect(granted).toBe(false);
+  });
 });
 
 class FakeContents extends EventEmitter {
@@ -166,6 +182,14 @@ describe('hardenWebContents', () => {
       expect(navigate(contents, event, 'file:///etc/passwd'), event).toBe(true);
       expect(navigate(contents, event, 'app://ael/index.html'), event).toBe(false);
     }
+  });
+
+  it('lets the Workspace editor’s page navigate within its own server only', () => {
+    const contents = new FakeContents();
+    hardenWebContents(contents as never, origins, tempLog(), (url) => url.startsWith('http://localhost:4100/'));
+    expect(navigate(contents, 'will-navigate', 'http://localhost:4100/#/w')).toBe(false);
+    expect(navigate(contents, 'will-navigate', 'http://localhost:4101/')).toBe(true);
+    expect(navigate(contents, 'will-redirect', 'https://example.com/')).toBe(true);
   });
 
   it('refuses <webview>', () => {

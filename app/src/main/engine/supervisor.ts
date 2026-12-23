@@ -182,6 +182,15 @@ export class EngineSupervisor {
     return { url: this.url, appToken: this.tokens.app, presenceToken: this.tokens.presence };
   }
 
+  /**
+   * The engine as the Workspace editor may use it: its URL and the editor token (check,
+   * compile, dry runs and its own runs; engine/docs/SERVE.md). Never the app or presence token.
+   */
+  editorAccess(): { url: string; token: string } | null {
+    if (this.state !== 'ready' || !this.url || !this.tokens) return null;
+    return { url: this.url, token: this.tokens.editor };
+  }
+
   onStatus(listener: (status: EngineStatus) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

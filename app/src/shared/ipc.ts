@@ -32,6 +32,7 @@ import {
 } from './editor';
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
+import { FolderPathSchema, PlacementSchema, ThemeChoiceSchema, WorkspaceInfoSchema } from './workspace';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -155,6 +156,16 @@ export const invokeContract = {
   // Needs a click or key press in the app just before (docs/decisions/0004).
   [Invoke.authDeleteAccount]: { args: noArgs, result: resultOf(AuthViewSchema) },
   [Invoke.authOpenSite]: { args: z.tuple([SitePageSchema]), result: resultOf(z.null()) },
+  [Invoke.appSetTheme]: { args: z.tuple([ThemeChoiceSchema]), result: z.void() },
+  [Invoke.workspaceInfo]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
+  // null: the person cancelled the dialog.
+  [Invoke.workspaceOpenFolder]: { args: noArgs, result: resultOf(WorkspaceInfoSchema.nullable()) },
+  // Only a folder from the recent list opens (main/workspace/manager.ts).
+  [Invoke.workspaceOpenRecent]: { args: z.tuple([FolderPathSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceForgetRecent]: { args: z.tuple([FolderPathSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceClose]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceRestart]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePlace]: { args: z.tuple([PlacementSchema]), result: z.void() },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

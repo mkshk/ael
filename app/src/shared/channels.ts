@@ -52,6 +52,14 @@ export const Invoke = {
   authSignOut: 'auth:sign-out',
   authDeleteAccount: 'auth:delete-account',
   authOpenSite: 'auth:open-site',
+  appSetTheme: 'app:set-theme',
+  workspaceInfo: 'workspace:info',
+  workspaceOpenFolder: 'workspace:open-folder',
+  workspaceOpenRecent: 'workspace:open-recent',
+  workspaceForgetRecent: 'workspace:forget-recent',
+  workspaceClose: 'workspace:close',
+  workspaceRestart: 'workspace:restart',
+  workspacePlace: 'workspace:place',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -60,6 +68,9 @@ export const Events = {
   runStream: 'runs:stream',
   setupProgress: 'setup:progress',
   authChanged: 'auth:changed',
+  workspaceChanged: 'workspace:changed',
+  /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
+  navigate: 'app:navigate',
 } as const;
 
 export type InvokeChannel = (typeof Invoke)[keyof typeof Invoke];

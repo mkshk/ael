@@ -1,0 +1,36 @@
+{
+  "schema": "ael-editor-node/1",
+  "note": "The Node.js that runs the Workspace editor server (the Theia backend) inside the packaged app. Only the node binary and its licence are bundled; npm is not. scripts/bundle.mjs downloads the archive for the target and checks it against sha256 before use. Checksums from the checksums file below; sizes from nodejs.org on 2026-12-23. See docs/decisions/0002-editor-integration.md for why the editor server runs on its own Node.",
+  "version": "24.24.0",
+  "line": "24 LTS (Krypton)",
+  "released": "2026-12-07",
+  "licence": "MIT",
+  "page": "https://nodejs.org/en/about/previous-releases",
+  "checksums": "https://nodejs.org/dist/v24.24.0/SHASUMS256.txt",
+  "archives": {
+    "linux-x64": {
+      "asset": "node-v24.24.0-linux-x64.tar.gz",
+      "format": "tar.gz",
+      "size_bytes": 58536341,
+      "sha256": "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+    },
+    "win-x64": {
+      "asset": "node-v24.24.0-win-x64.zip",
+      "format": "zip",
+      "size_bytes": 37858374,
+      "sha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+    },
+    "mac-x64": {
+      "asset": "node-v24.24.0-darwin-x64.tar.gz",
+      "format": "tar.gz",
+      "size_bytes": 54598457,
+      "sha256": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272"
+    },
+    "mac-arm64": {
+      "asset": "node-v24.24.0-darwin-arm64.tar.gz",
+      "format": "tar.gz",
+      "size_bytes": 53188409,
+      "sha256": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"
+    }
+  }
+}

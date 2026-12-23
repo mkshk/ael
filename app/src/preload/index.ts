@@ -8,6 +8,7 @@ import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
 import type { RunStreamMessage } from '../shared/views';
+import type { Navigate, WorkspaceInfo } from '../shared/workspace';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T): void => listener(payload);
@@ -22,6 +23,18 @@ const api: AelApi = {
     info: () => ipcRenderer.invoke(Invoke.appInfo),
     openLogs: () => ipcRenderer.invoke(Invoke.openLogs),
     openDataFolder: () => ipcRenderer.invoke(Invoke.openDataFolder),
+    setTheme: (theme) => ipcRenderer.invoke(Invoke.appSetTheme, theme),
+    onNavigate: (listener) => subscribe<Navigate>(Events.navigate, listener),
+  },
+  workspace: {
+    info: () => ipcRenderer.invoke(Invoke.workspaceInfo),
+    openFolder: () => ipcRenderer.invoke(Invoke.workspaceOpenFolder),
+    openRecent: (folder) => ipcRenderer.invoke(Invoke.workspaceOpenRecent, folder),
+    forgetRecent: (folder) => ipcRenderer.invoke(Invoke.workspaceForgetRecent, folder),
+    close: () => ipcRenderer.invoke(Invoke.workspaceClose),
+    restart: () => ipcRenderer.invoke(Invoke.workspaceRestart),
+    place: (placement) => ipcRenderer.invoke(Invoke.workspacePlace, placement),
+    onChange: (listener) => subscribe<WorkspaceInfo>(Events.workspaceChanged, listener),
   },
   engine: {
     status: () => ipcRenderer.invoke(Invoke.engineStatus),

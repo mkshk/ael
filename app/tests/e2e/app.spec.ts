@@ -39,6 +39,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       app: Object.keys(window.ael.app).sort(),
       engine: Object.keys(window.ael.engine).sort(),
       auth: Object.keys(window.ael.auth).sort(),
+      workspace: Object.keys(window.ael.workspace).sort(),
     };
   });
   expect(globals).toEqual({
@@ -47,11 +48,13 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['app', 'approvals', 'auth', 'capabilities', 'editor', 'engine', 'models', 'policy', 'runs', 'setup'],
-    app: ['info', 'openDataFolder', 'openLogs'],
+    ael: ['app', 'approvals', 'auth', 'capabilities', 'editor', 'engine', 'models', 'policy', 'runs', 'setup', 'workspace'],
+    app: ['info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
     auth: ['cancel', 'check', 'deleteAccount', 'onChange', 'openSite', 'sendLink', 'signOut', 'verifyCode', 'view'],
+    // The renderer opens only folders the person picks in the system dialog, or ones from the recent list.
+    workspace: ['close', 'forgetRecent', 'info', 'onChange', 'openFolder', 'openRecent', 'place', 'restart'],
   });
 });
 

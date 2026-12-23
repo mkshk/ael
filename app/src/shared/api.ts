@@ -3,6 +3,7 @@
 import type { AuthView, SitePage } from './auth';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
+import type { Navigate, Placement, ThemeChoice, WorkspaceInfo } from './workspace';
 import type { InstallRequest, Plan, Progress, Proposal, ResetResult, SetupView } from './setup';
 import type {
   Approval,
@@ -25,6 +26,27 @@ export interface AelApi {
     openLogs(): Promise<void>;
     /** Opens the data folder (profiles, runs, logs) in the system file manager. */
     openDataFolder(): Promise<void>;
+    /** The theme choice, for every page of the app (the Workspace editor follows it). */
+    setTheme(theme: ThemeChoice): Promise<void>;
+    /** The editor's AEL commands asking for a screen (approvals, a workflow in the AEL editor). */
+    onNavigate(listener: (target: Navigate) => void): () => void;
+  };
+  /**
+   * The Workspace: a folder open in the code editor (docs/desktop-app.md, "Workspace"). Folders
+   * are chosen in a native dialog the main process shows, or picked from the recent list.
+   */
+  workspace: {
+    info(): Promise<IpcResult<WorkspaceInfo>>;
+    /** Asks for a folder and opens it; null if the person cancelled. */
+    openFolder(): Promise<IpcResult<WorkspaceInfo | null>>;
+    openRecent(folder: string): Promise<IpcResult<WorkspaceInfo>>;
+    forgetRecent(folder: string): Promise<IpcResult<WorkspaceInfo>>;
+    /** Closes the folder and stops the editor; unchanged if the person keeps unsaved work. */
+    close(): Promise<IpcResult<WorkspaceInfo>>;
+    restart(): Promise<IpcResult<WorkspaceInfo>>;
+    /** Where the editor goes in the window (CSS pixels), or null to hide it. */
+    place(placement: Placement): Promise<void>;
+    onChange(listener: (info: WorkspaceInfo) => void): () => void;
   };
   engine: {
     status(): Promise<EngineStatus>;

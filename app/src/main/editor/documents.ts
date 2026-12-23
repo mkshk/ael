@@ -18,7 +18,7 @@ import { MAX_SOURCE_CHARS, type DocumentContent, type EditorDocument } from '../
 export class EditorError extends Error {
   override name = 'EditorError';
   constructor(
-    readonly code: 'not_found' | 'too_many' | 'too_large' | 'not_text' | 'io_error' | 'no_profile',
+    readonly code: 'not_found' | 'too_many' | 'too_large' | 'not_text' | 'io_error' | 'no_profile' | 'not_ael',
     message: string,
   ) {
     super(message);
@@ -98,6 +98,19 @@ export class EditorDocuments {
   async open(dialogs: Dialogs): Promise<DocumentContent | null> {
     const chosen = await dialogs.openFile();
     if (!chosen) return null;
+    return this.openFile(chosen);
+  }
+
+  /**
+   * Opens a file the Workspace editor names ("Open in AEL"): only .ael files. An already open
+   * file is returned as it is.
+   */
+  openPath(chosen: string): DocumentContent {
+    if (path.extname(chosen).toLowerCase() !== '.ael') throw new EditorError('not_ael', 'Only .ael files open in the AEL editor.');
+    return this.openFile(chosen);
+  }
+
+  private openFile(chosen: string): DocumentContent {
     const file = path.resolve(chosen);
     const existing = this.records.find((r) => r.path !== undefined && samePath(r.path, file));
     if (existing) return this.read(existing.id);
