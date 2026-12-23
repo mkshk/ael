@@ -190,9 +190,14 @@ describe('cleanupAfterExit', () => {
     expect(calls[0]?.args.slice(3)).toEqual(['4242', '/d/settings/electron', '/d/settings', '/d']);
     expect(calls[0]?.detached).toBe(true);
     cleanupAfterExit({ electronDir: "C:\\it's\\electron", settingsDir: 'C:\\s', dataDir: 'C:\\d' }, 7, 'win32', run);
-    expect(calls[1]?.command).toBe('powershell.exe');
-    expect(calls[1]?.args.at(-1)).toContain("'C:\\it''s\\electron'");
-    expect(calls[1]?.args.at(-1)).toContain('Wait-Process -Id 7');
+    // On Windows: PowerShell as a grandchild (cmd's start), so it outlives the app; never detached.
+    expect(calls[1]?.command).toBe('cmd.exe');
+    expect(calls[1]?.args.slice(0, -1)).toEqual(['/d', '/c', 'start', '""', '/b', 'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand']);
+    expect(calls[1]?.detached).toBeUndefined();
+    const script = Buffer.from(calls[1]?.args.at(-1) ?? '', 'base64').toString('utf16le');
+    expect(script).toContain("'C:\\it''s\\electron'");
+    expect(script).toContain('Wait-Process -Id 7');
+    expect(script).toContain("Remove-Item -LiteralPath 'C:\\it''s\\electron' -Recurse -Force");
   });
 });
 

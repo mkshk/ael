@@ -5,10 +5,11 @@
 // warms it, then runs setup again (nothing may change), restarts the services, makes a backup,
 // and resets. Only the engine is a stand-in: its doctor report and the policy file.
 //
-//   AEL_PROVISION_TEST=1 AEL_PGVECTOR_DIR=... pnpm exec vitest run -c vitest.integration.config.mts
+//   AEL_PROVISION_TEST=1 pnpm exec vitest run -c vitest.integration.config.mts
 //
-// It downloads about 2.5 GB on Linux and Windows (Ollama 1.8 GB, the model 0.64 GB) and 0.4 GB
-// on macOS. Nothing is installed outside a temporary folder.
+// with pgvector for this OS in app/build/pgvector (or AEL_PGVECTOR_DIR). It downloads about
+// 2.5 GB on Linux and Windows (Ollama 1.8 GB, the model 0.64 GB) and 0.9 GB on macOS (Ollama
+// 0.2 GB). Nothing is installed outside a temporary folder, which it deletes.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

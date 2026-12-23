@@ -78,8 +78,14 @@ export function resetFiles(t: ResetTargets): ResetResult {
 
 /**
  * Deletes Electron's profile once this process has exited, then the settings and data folders
- * if nothing else is left in them. A detached shell does it, since the app cannot delete the
+ * if nothing else is left in them. Another process does it, since the app cannot delete the
  * profile it is still using.
+ *
+ * On Windows that process is PowerShell, started by `cmd /c start /b`. A detached child of the
+ * app (DETACHED_PROCESS) is not used: PowerShell started that way exits without running its
+ * command. A normal child would be ended with the app, because libuv puts it in a job that is
+ * killed when the app exits. The job does not reach the children's own children, so the
+ * PowerShell that `start` launches outlives the app.
  */
 export function cleanupAfterExit(
   t: Pick<ResetTargets, 'electronDir' | 'settingsDir' | 'dataDir'>,
@@ -87,19 +93,22 @@ export function cleanupAfterExit(
   platform: NodeJS.Platform,
   run: (command: string, args: string[], options: SpawnOptions) => { unref(): void } = spawn,
 ): void {
-  const options: SpawnOptions = { detached: true, stdio: 'ignore', windowsHide: true };
   if (platform === 'win32') {
+    const quote = (p: string): string => `'${p.replace(/'/g, "''")}'`;
     // Chromium's helper processes (GPU, crashpad) can keep files in the profile open for a few
     // seconds after the app exits, and Windows refuses to delete open files: retry for a minute.
-    const quote = (p: string): string => `'${p.replace(/'/g, "''")}'`;
     const script = [
       `try { Wait-Process -Id ${pid} -Timeout 120 -ErrorAction SilentlyContinue } catch {}`,
       `for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { Remove-Item -LiteralPath ${quote(t.electronDir)} -Recurse -Force -ErrorAction Stop }; break } catch { Start-Sleep -Milliseconds 500 } }`,
       `foreach ($d in @(${quote(t.settingsDir)}, ${quote(t.dataDir)})) { if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d -Force } }`,
     ].join('; ');
-    run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], options).unref();
+    // Base64 of UTF-16LE: no quoting for cmd or PowerShell to get wrong.
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const args = ['/d', '/c', 'start', '""', '/b', 'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded];
+    run('cmd.exe', args, { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
     return;
   }
+  const options: SpawnOptions = { detached: true, stdio: 'ignore', windowsHide: true };
   const script =
     'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; sleep 0.5; rm -rf -- "$2"; rmdir -- "$3" 2>/dev/null; rmdir -- "$4" 2>/dev/null; exit 0';
   run('/bin/sh', ['-c', script, 'ael-reset', String(pid), t.electronDir, t.settingsDir, t.dataDir], options).unref();
