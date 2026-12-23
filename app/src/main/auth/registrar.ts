@@ -5,7 +5,8 @@
 // - Windows: Electron's setAsDefaultProtocolClient writes HKEY_CURRENT_USER\Software\Classes\ael,
 //   which needs no admin rights. Reset removes it again.
 // - Linux: a hidden .desktop entry in ~/.local/share/applications names the app as the handler,
-//   and `xdg-mime` makes it the default in ~/.config/mimeapps.list. Reset removes both. (The
+//   and `xdg-mime` makes it the default in ~/.config/mimeapps.list (where xdg-mime is missing or
+//   fails, the app writes that line itself). Reset removes both. (The
 //   AppImage and deb of M9 will declare the scheme in their own .desktop file.)
 //
 // Registration happens when the person asks for a sign-in link, not at every start, and only in
@@ -30,7 +31,7 @@ export interface RegistrarDeps {
   packaged: boolean;
   app: ElectronProtocolApi;
   execPath: string;
-  /** The unpackaged app's folder (process.argv[1]); unused when packaged. */
+  /** The unpackaged app's folder (app.getAppPath()); unused when packaged. */
   appPath: string;
   env: Record<string, string | undefined>;
   home: string;
@@ -77,6 +78,18 @@ export function withoutOurDefault(text: string): string | null {
   return changed ? lines.join('\n') : null;
 }
 
+/** mimeapps.list with AEL as the default for ael:// links, in [Default Applications]. */
+export function withOurDefault(text: string): string {
+  const entry = `${MIME}=${DESKTOP_FILE};`;
+  const lines = text.length ? text.replace(/\n$/, '').split('\n') : [];
+  const start = lines.findIndex((line) => line.trim() === '[Default Applications]');
+  if (start < 0) return [...lines, ...(lines.length ? [''] : []), '[Default Applications]', entry, ''].join('\n');
+  let end = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line));
+  if (end < 0) end = lines.length;
+  const section = lines.slice(start + 1, end).filter((line) => !/^\s*x-scheme-handler\/ael\s*=/.test(line));
+  return [...lines.slice(0, start + 1), entry, ...section, ...lines.slice(end), ''].join('\n');
+}
+
 export function protocolRegistrar(deps: RegistrarDeps): Registrar {
   const enabled = deps.packaged || deps.env.AEL_REGISTER_PROTOCOL === '1';
   const xdgData = deps.env.XDG_DATA_HOME && path.isAbsolute(deps.env.XDG_DATA_HOME) ? deps.env.XDG_DATA_HOME : path.join(deps.home, '.local', 'share');
@@ -96,10 +109,27 @@ export function protocolRegistrar(deps: RegistrarDeps): Registrar {
       if (deps.platform === 'linux') {
         fs.mkdirSync(path.dirname(desktopPath), { recursive: true });
         fs.writeFileSync(desktopPath, desktopEntry(command()), { mode: 0o644 });
+        // Without xdg-mime (minimal desktops), or when it fails, write the default ourselves.
+        const writeDefault = (why: string): void => {
+          const list = path.join(xdgConfig, 'mimeapps.list');
+          try {
+            let text = '';
+            try {
+              text = fs.readFileSync(list, 'utf8');
+            } catch {
+              // no mimeapps.list yet
+            }
+            fs.mkdirSync(xdgConfig, { recursive: true });
+            fs.writeFileSync(list, withOurDefault(text));
+            deps.log('info', `ael:// links open AEL (${why}; set in mimeapps.list)`);
+          } catch (error) {
+            deps.log('warn', `could not register AEL for ael:// links (${String(error)}); the loopback address still works`);
+          }
+        };
         deps
           .run('xdg-mime', ['default', DESKTOP_FILE, MIME])
-          .then((code) => deps.log(code === 0 ? 'info' : 'warn', code === 0 ? 'ael:// links open AEL' : `xdg-mime exited with ${code}; ael:// links may not open AEL`))
-          .catch(() => deps.log('warn', 'xdg-mime is not available; ael:// links may not open AEL (the loopback address still works)'));
+          .then((code) => (code === 0 ? deps.log('info', 'ael:// links open AEL') : writeDefault(`xdg-mime exited with ${code}`)))
+          .catch(() => writeDefault('xdg-mime is not available'));
         return;
       }
       const ok = deps.app.setAsDefaultProtocolClient(SCHEME, ...electronArgs());

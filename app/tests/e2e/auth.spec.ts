@@ -2,11 +2,13 @@
 // email link through the loopback address and as a deep link (a second instance with the link on
 // its command line, as Windows and Linux deliver it), the code, a profile per account, offline
 // start, sign-out and account deletion.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import electronPath from 'electron';
+import { handoff } from '../../../web/lib/callback';
 import { FAKE_PUBLISHABLE_KEY, FakeSupabase } from '../support/fake-supabase';
 import { appDir, launch, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
 
@@ -144,4 +146,36 @@ test('deleting the account needs a real click', async () => {
   const result = await page.evaluate(() => window.ael.auth.deleteAccount());
   expect(result).toMatchObject({ ok: false, error: { code: 'presence_required' } });
   expect(fake.deletedUsers).toEqual([]);
+});
+
+// The whole way on a Linux desktop: the app registers itself as the ael:// handler (in throwaway
+// XDG folders), the website's hand-off page turns the email link into an ael:// link, and the
+// desktop's URL opener (gio, as a browser would) starts AEL with it, which hands it over.
+const hasGio = process.platform === 'linux' && spawnSync('gio', ['--version'], { stdio: 'ignore' }).status === 0;
+test('an ael:// link opened by the Linux desktop signs in, through the website hand-off', async () => {
+  test.skip(!hasGio, 'needs Linux with gio');
+  const xdg = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-xdg-'));
+  const xdgEnv = { XDG_DATA_HOME: path.join(xdg, 'data'), XDG_CONFIG_HOME: path.join(xdg, 'config') };
+  const site = 'http://127.0.0.1:3999';
+  const env = { ...signInEnv(), AEL_SITE_URL: site, AEL_REGISTER_PROTOCOL: '1', ...xdgEnv };
+  try {
+    const { page, dataDir } = await launch(env);
+    await askForLink(page, ADA);
+    const handler = path.join(xdgEnv.XDG_DATA_HOME, 'applications', 'ael-url-handler.desktop');
+    await expect.poll(() => fs.existsSync(handler)).toBe(true);
+    await expect.poll(() => fs.readFileSync(path.join(xdgEnv.XDG_CONFIG_HOME, 'mimeapps.list'), 'utf8')).toContain('x-scheme-handler/ael=ael-url-handler.desktop');
+
+    // The email link lands on the website, which hands it on.
+    const landing = new URL(await fake.followLink(ADA));
+    expect(`${landing.origin}${landing.pathname}`).toBe(`${site}/auth/callback`);
+    const links = handoff(landing.search, landing.hash);
+    expect(links?.loopback).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback\?code=/);
+
+    const opened = spawnSync('gio', ['open', links!.deepLink], { env: { ...process.env, ...env, AEL_DATA_DIR: dataDir }, encoding: 'utf8' });
+    expect(opened.status, opened.stderr).toBe(0);
+    await expect(nav(page)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => fs.existsSync(profileDir(dataDir, ADA))).toBe(true);
+  } finally {
+    fs.rmSync(xdg, { recursive: true, force: true });
+  }
 });

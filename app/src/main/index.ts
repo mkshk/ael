@@ -329,7 +329,8 @@ async function main(): Promise<void> {
         packaged: app.isPackaged,
         app,
         execPath: process.execPath,
-        appPath: process.argv[1] ?? app.getAppPath(),
+        // The app's folder (not process.argv[1], which can be a Chromium or Node flag).
+        appPath: app.getAppPath(),
         env: process.env,
         home: app.getPath('home'),
         run: (command, args) =>

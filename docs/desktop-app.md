@@ -529,7 +529,9 @@ Packaged apps register the scheme when they send a link:
 - **Windows:** for the current user (`HKCU`).
 - **macOS:** through the app's `Info.plist`.
 - **Linux:** a hidden `ael-url-handler.desktop` in `~/.local/share/applications`, set as the
-  `x-scheme-handler/ael` default. It uses the AppImage path when the app runs from one.
+  `x-scheme-handler/ael` default by `xdg-mime`. Where `xdg-mime` is missing or fails, the app
+  writes that default into `~/.config/mimeapps.list` itself. It uses the AppImage path when the
+  app runs from one.
 
 Unpackaged apps register only with `AEL_REGISTER_PROTOCOL=1`. Reset removes the registration.
 
@@ -731,8 +733,13 @@ instruct the agents working on this repository.
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile
   and documents. It hands a link to a second instance as `ael://`, restarts offline, checks
-  Check now, and deletes the account. It also checks that deleting needs a real click. The
-  other specs run with sign-in off.
+  Check now, and deletes the account. It also checks that deleting needs a real click. On Linux
+  with `gio`, it goes the whole way:
+  - the app registers itself as the `ael://` handler, in throwaway XDG folders;
+  - the website's hand-off code turns the email link into an `ael://` link;
+  - `gio open` starts AEL with it, as a browser would.
+
+  The other specs run with sign-in off.
 - **Real provisioning** (`tests/integration/provision.test.ts`, the `provision` CI job on Linux,
   Windows and Intel macOS) downloads the pinned Ollama and PostgreSQL, adds pgvector, pulls and
   checks the smallest model, and runs setup twice. It then restarts the services, makes a backup
