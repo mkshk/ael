@@ -95,15 +95,15 @@ delete things that are not AEL's. So Reset:
 On a profile that only AEL used, nothing is left. The E2E test and the `provision` CI job check
 that, and the local acceptance run below does too.
 
-"Uninstall" in the plan is the app itself. Installers and their uninstallers are M9; on Windows
-the uninstaller will offer Reset's deletion as an option.
+"Uninstall" in the plan means Reset followed by removing the app. Installers and their
+uninstallers come in M9, and whether an uninstaller also offers Reset's deletion is decided there.
 
 ## Consequences
 
 - PostgreSQL major upgrades need `pg_upgrade` (documented in
   [desktop-app.md](../desktop-app.md#postgresql-upgrades), not built). The catalog pins one
   major version.
-- The CI matrix grows by a `pgvector` job (four targets, about 3 minutes each) and a `provision`
+- The CI matrix grows by a `pgvector` job (four targets, about a minute each) and a `provision`
   job (three targets). Each `provision` run downloads Ollama and PostgreSQL from GitHub (about
   2 GB on Linux and Windows) and one small model (639 MB) from Ollama's registry.
 - A pgvector build is tied to one PostgreSQL version. Bumping either means a new CI build. The
