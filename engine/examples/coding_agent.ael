@@ -4,7 +4,8 @@
 // and each command that none of their allow rules covers.
 //
 // It needs a policy that lets the agent work in the folder ([workspace] folders, which the app writes
-// when the person clicks "Let the agent work here") and a `coder` model role (docs/MODELS.md).
+// when the person clicks "Let the agent work here") and a `coder` model role (docs/MODELS.md): a local
+// model, or a cloud one the person switched the role to in Settings (bring your own key).
 // It has no web tool: what it reads in the workspace cannot be sent elsewhere by a fetch it chose.
 //
 //   ael run coding_agent.ael -i folder=. -i request="Add a test for greet()"
@@ -15,7 +16,7 @@ schema CodingResult {
 }
 
 agent coder {
-  model: local.coder
+  model: coder
   objective: input.request
   context: input.history
   instructions: [

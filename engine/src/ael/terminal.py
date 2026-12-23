@@ -3,7 +3,7 @@
 This is the one place AEL runs generated code on the host, decision D9 in the
 desktop plan: a command runs in a folder the person opened, and only after the
 person approves that exact command, or when it matches an allow rule the person
-wrote in the policy. See docs/SECURITY.md, "Commands of the coding agent".
+wrote in the policy. See docs/SECURITY.md, "The coding agent (decision D9)".
 
     [terminal]
     allow = ["npm test", "npm run *", "pytest *"]

@@ -381,7 +381,7 @@ class AgentLoop:
                 try:
                     reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
                                                     schema=schema, max_tokens=TURN_TOKENS, seed=config.seed,
-                                                    think=think)
+                                                    think=think, cache=True)
                 finally:
                     for sem in sems:
                         sem.release()

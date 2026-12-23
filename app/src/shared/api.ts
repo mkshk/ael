@@ -1,6 +1,7 @@
 // The API the preload script exposes to the renderer as `window.ael`.
 // It is the renderer's only way to reach the main process.
 import type { AuthView, SitePage } from './auth';
+import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
 import type {
@@ -158,6 +159,17 @@ export interface AelApi {
   };
   policy: {
     get(): Promise<IpcResult<Policy>>;
+  };
+  /** Cloud model providers with the person's own key (docs/desktop-app.md, "Cloud providers"). */
+  cloud: {
+    /** Which keys are saved (never the keys), the roles, and which of them send data off this machine. */
+    info(): Promise<IpcResult<CloudInfo>>;
+    /** Saves a key with the OS keychain and restarts the engine with it. */
+    setKey(request: CloudKey): Promise<IpcResult<CloudInfo>>;
+    removeKey(provider: CloudProvider): Promise<IpcResult<CloudInfo>>;
+    /** Switches a role to a cloud model, or back to this computer. Needs a click just before. */
+    useRole(request: CloudUse): Promise<IpcResult<CloudInfo>>;
+    onChange(listener: (info: CloudInfo) => void): () => void;
   };
   /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
   setup: {

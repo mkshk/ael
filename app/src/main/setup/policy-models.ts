@@ -52,7 +52,7 @@ export function modelsSection(options: ModelsSectionOptions): string {
   return lines.join('\n') + '\n';
 }
 
-const HEADER = /^\s*\[\[?\s*([A-Za-z0-9_."'-]+?)\s*\]\]?\s*(#.*)?$/;
+export const HEADER = /^\s*\[\[?\s*([A-Za-z0-9_."'-]+?)\s*\]\]?\s*(#.*)?$/;
 
 /** A test for the headers of one table and its sub-tables: `[name]`, `[name.x]`, `[[name.x]]`. */
 export function tableNamed(table: string): (header: string) => boolean {

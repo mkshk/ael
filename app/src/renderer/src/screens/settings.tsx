@@ -6,6 +6,7 @@ import { CircleCheck, CircleHelp, CircleX, FolderOpen, LogOut, RefreshCw, Scroll
 import { useEffect, useState, type ReactNode } from 'react';
 import { Page } from '../components/page';
 import { QueryView } from '../components/states';
+import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
@@ -13,12 +14,14 @@ import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
 import { t } from '../i18n';
 import { ApiError, useAppInfo, useModels, usePolicy } from '../lib/api';
+import { useCloudInfo, useCloudRole, useRemoveCloudKey, useSetCloudKey } from '../lib/cloud';
 import { densities, themes, useAppearance } from '../lib/appearance';
 import { useEngineStore } from '../lib/engine';
 import { useAuthView, useCheckAccount, useDeleteAccount, useSignOut } from '../lib/auth';
 import { bytes, dateTime, timeAgo } from '../lib/format';
 import { useReset, useSetupView } from '../lib/setup';
 import type { ResetResult, ServiceState } from '../../../shared/setup';
+import { ANTHROPIC_MODELS, type CloudRole, type CloudUse } from '../../../shared/cloud';
 
 function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -155,6 +158,149 @@ function Models(): React.JSX.Element {
         }
       </QueryView>
     </Card>
+  );
+}
+
+const selectClass =
+  'h-control rounded-md border border-control-line bg-canvas px-2 text-fg focus-visible:border-focus focus-visible:outline-1 focus-visible:outline-offset-0 disabled:opacity-60';
+
+function errorText(error: unknown): string | null {
+  return error ? (error instanceof Error ? error.message : String(error)) : null;
+}
+
+/** Settings → Models → "Cloud providers (optional)" (plan D8): the person's own key, role by role. */
+function CloudProviders(): React.JSX.Element {
+  const info = useCloudInfo();
+  const setKey = useSetCloudKey();
+  const removeKey = useRemoveCloudKey();
+  const [key, setKeyText] = useState('');
+  const saved = info.data?.keys.anthropic ?? false;
+  const save = (): void => {
+    if (!key.trim()) return;
+    setKey.mutate({ provider: 'anthropic', key }, { onSuccess: () => setKeyText('') });
+  };
+  const keyError = errorText(setKey.error) ?? errorText(removeKey.error);
+  return (
+    <Card aria-labelledby="settings-cloud" id="cloud-card" data-testid="settings-cloud">
+      <CardHeader id="settings-cloud" title={t('settings.cloud')} />
+      <p className="px-4 pt-3 text-sm text-fg-muted">{t('settings.cloud.intro')}</p>
+      <Row label={t('settings.cloud.anthropic')}>
+        <div className="flex flex-col gap-2">
+          <span className="inline-flex items-center gap-1.5 text-sm" data-testid="cloud-key-status" data-saved={saved}>
+            {saved ? (
+              <>
+                <CircleCheck aria-hidden="true" className="size-4 text-success" />
+                {info.data?.keysProtected === false ? t('settings.cloud.keySavedFile') : t('settings.cloud.keySaved')}
+              </>
+            ) : (
+              <span className="text-fg-muted">{t('settings.cloud.noKey')}</span>
+            )}
+          </span>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+          >
+            <Input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className="w-72"
+              aria-label={t('settings.cloud.keyLabel')}
+              placeholder={saved ? t('settings.cloud.replacePlaceholder') : 'sk-ant-…'}
+              value={key}
+              onChange={(event) => setKeyText(event.target.value)}
+              data-testid="cloud-key-input"
+            />
+            <Button type="submit" size="sm" variant="primary" disabled={!key.trim() || setKey.isPending} data-testid="cloud-key-save">
+              {saved ? t('settings.cloud.replace') : t('settings.cloud.save')}
+            </Button>
+            {saved && (
+              <Button type="button" size="sm" onClick={() => removeKey.mutate('anthropic')} disabled={removeKey.isPending} data-testid="cloud-key-remove">
+                <Trash2 aria-hidden="true" />
+                {t('settings.cloud.remove')}
+              </Button>
+            )}
+          </form>
+          <p className="text-sm text-fg-muted">{t('settings.cloud.keyHelp')}</p>
+          {info.data && !info.data.keysProtected && (
+            <p className="inline-flex items-start gap-1.5 text-sm text-warning" data-testid="cloud-key-unprotected">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {t('settings.cloud.unprotected')}
+            </p>
+          )}
+          {keyError && (
+            <p role="alert" className="text-sm text-danger" data-testid="cloud-key-error">
+              {keyError}
+            </p>
+          )}
+        </div>
+      </Row>
+      {info.data && info.data.roles.length > 0 && (
+        <div className="flex flex-col">
+          {info.data.roles.map((role) => (
+            <CloudRoleRow key={role.name} role={role} hasKey={saved} />
+          ))}
+        </div>
+      )}
+      {info.data?.problem && info.data.roles.length === 0 && <p className="px-4 py-3 text-sm text-fg-muted">{t('settings.cloud.noRoles')}</p>}
+    </Card>
+  );
+}
+
+function CloudRoleRow({ role, hasKey }: { role: CloudRole; hasKey: boolean }): React.JSX.Element {
+  const switchRole = useCloudRole();
+  const current: CloudUse['use'] = role.cloud && ANTHROPIC_MODELS.some((m) => m.id === role.model) ? (role.model as CloudUse['use']) : 'local';
+  const [choice, setChoice] = useState<CloudUse['use']>(current);
+  useEffect(() => setChoice(current), [current]);
+  const id = `cloud-role-${role.name}`;
+  const where = role.cloud
+    ? t('settings.cloud.onAnthropic', { model: ANTHROPIC_MODELS.find((m) => m.id === role.model)?.label ?? role.model })
+    : role.present
+      ? t('settings.cloud.onComputer', { model: role.model })
+      : t('settings.cloud.notSetUp');
+  const error = errorText(switchRole.error);
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line px-4 py-3" data-testid="cloud-role" data-role={role.name} data-cloud={role.cloud}>
+      <label htmlFor={id} className="w-40 shrink-0 font-medium">
+        {t('settings.cloud.role', { role: role.name })}
+      </label>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+          <span data-testid="cloud-role-where">{where}</span>
+          {role.remote && (
+            <Badge tone="info" data-testid="cloud-role-remote">
+              {t('settings.cloud.leaves')}
+            </Badge>
+          )}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <select id={id} className={selectClass} value={choice} onChange={(event) => setChoice(event.target.value as CloudUse['use'])} data-testid="cloud-role-select">
+            <option value="local">{t('settings.cloud.thisComputer')}</option>
+            {ANTHROPIC_MODELS.map((m) => (
+              <option key={m.id} value={m.id} disabled={!hasKey}>
+                {t('settings.cloud.anthropicModel', { model: m.label })}
+              </option>
+            ))}
+          </select>
+          <Button
+            size="sm"
+            disabled={choice === current || switchRole.isPending}
+            onClick={() => switchRole.mutate({ role: role.name, use: choice })}
+            data-testid="cloud-role-switch"
+          >
+            {t('settings.cloud.switch')}
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger" data-testid="cloud-role-error">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -587,6 +733,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#engine')) document.getElementById('engine-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#setup')) document.getElementById('setup-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#account')) document.getElementById('account-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#cloud')) document.getElementById('cloud-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -596,6 +743,7 @@ export function SettingsScreen(): React.JSX.Element {
         <Engine />
         <SetupCard />
         <Models />
+        <CloudProviders />
         <Policy />
         <DataLocation />
         <About />

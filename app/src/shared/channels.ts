@@ -79,6 +79,10 @@ export const Invoke = {
   workspaceAgentClear: 'workspace:agent-clear',
   workspaceAgentAllowFolder: 'workspace:agent-allow-folder',
   workspaceAgentAllowCommand: 'workspace:agent-allow-command',
+  cloudInfo: 'cloud:info',
+  cloudSetKey: 'cloud:set-key',
+  cloudRemoveKey: 'cloud:remove-key',
+  cloudUseRole: 'cloud:use-role',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -90,6 +94,7 @@ export const Events = {
   workspaceChanged: 'workspace:changed',
   workspaceRuntimesChanged: 'workspace:runtimes-changed',
   workspaceAgentChanged: 'workspace:agent-changed',
+  cloudChanged: 'cloud:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

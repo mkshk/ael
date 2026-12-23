@@ -1,6 +1,7 @@
-"""HTTP clients for local model servers: Ollama, and OpenAI-compatible servers (llama-server, vLLM, LM Studio).
+"""HTTP clients for model servers: Ollama, and OpenAI-compatible servers (llama-server, vLLM, LM Studio).
 
-Standard library only. Every call sends exactly what the role configures plus
+The Anthropic provider is in anthropic_client.py, through the optional `anthropic` package; these two use the
+standard library only. Every call sends exactly what the role configures plus
 the request itself. Nothing else is sent: in particular no `keep_alive`, and no
 context size unless the role sets one. On a server shared with other apps,
 a different `num_ctx` would reload their model. Set the role's options to
@@ -33,7 +34,7 @@ class Reply:
 
 
 def _post(role: Role, path: str, body: dict, allow_remote: bool, method: str = "POST") -> dict:
-    check_local(role.url, allow_remote)
+    check_local(role.url, allow_remote or role.allow_remote)
     headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if role.api_key_env:
         key = os.environ.get(role.api_key_env)
@@ -84,8 +85,16 @@ def _http_error(role: Role, exc: HTTPProblem) -> CapabilityError:
 
 def chat(role: Role, messages: list[dict], *, allow_remote: bool, schema: dict | None = None,
          max_tokens: int | None = None, temperature: float = 0.0, seed: int = 0,
-         think: bool | None = None) -> Reply:
+         think: bool | None = None, cache: bool = False) -> Reply:
+    """One reply. `cache` says the conversation will be sent again with more on the end (an agent loop): a
+    provider with a prompt cache keeps its start. Anthropic models choose their own sampling and reasoning, so
+    `temperature`, `seed` and `think` do not reach them."""
     think = role.think if think is None else think
+    if role.provider == "anthropic":
+        from . import anthropic_client
+
+        return anthropic_client.chat(role, messages, allow_remote=allow_remote, schema=schema,
+                                     max_tokens=max_tokens, cache=cache)
     if role.provider == "ollama":
         return _ollama_chat(role, messages, allow_remote, schema, max_tokens, temperature, seed, think)
     return _openai_chat(role, messages, allow_remote, schema, max_tokens, temperature, seed, think)
@@ -144,6 +153,9 @@ def _openai_chat(role, messages, allow_remote, schema, max_tokens, temperature, 
 
 
 def embed(role: Role, texts: list[str], *, allow_remote: bool) -> tuple[list[list[float]], str, int]:
+    if role.provider == "anthropic":
+        raise CapabilityError(f"role {role.name} uses provider anthropic, which has no embeddings: keep the embed "
+                              "role on a local model", type="ModelUnavailable", retryable=False)
     try:
         if role.provider == "ollama":
             body: dict[str, Any] = {"model": role.model, "input": texts, "truncate": False}
@@ -167,6 +179,10 @@ def embed(role: Role, texts: list[str], *, allow_remote: bool) -> tuple[list[lis
 
 def list_models(role: Role, allow_remote: bool) -> list[str]:
     """Model names the server has (no model is loaded by asking)."""
+    if role.provider == "anthropic":
+        from . import anthropic_client
+
+        return anthropic_client.list_models(role, allow_remote)
     try:
         if role.provider == "ollama":
             data = _post(role, "/api/tags", {}, allow_remote, method="GET")

@@ -41,6 +41,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       auth: Object.keys(window.ael.auth).sort(),
       workspace: Object.keys(window.ael.workspace).sort(),
       agent: Object.keys(window.ael.workspace.agent).sort(),
+      cloud: Object.keys(window.ael.cloud).sort(),
     };
   });
   expect(globals).toEqual({
@@ -49,7 +50,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['app', 'approvals', 'auth', 'capabilities', 'editor', 'engine', 'models', 'policy', 'runs', 'setup', 'workspace'],
+    ael: ['app', 'approvals', 'auth', 'capabilities', 'cloud', 'editor', 'engine', 'models', 'policy', 'runs', 'setup', 'workspace'],
     app: ['info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -82,6 +83,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     ],
     // The coding agent: requests and its two policy changes, each of which needs a click.
     agent: ['allowCommand', 'allowFolder', 'clear', 'info', 'onChange', 'send', 'stop'],
+    cloud: ['info', 'onChange', 'removeKey', 'setKey', 'useRole'],
   });
 });
 

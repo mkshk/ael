@@ -147,6 +147,15 @@ not known until then. See SECURITY.md.
 | `web.fetch` | read | web.fetch (`url`) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
+| `workspace.list` | read | workspace.read |
+| `workspace.read` | read | workspace.read |
+| `workspace.search` | read | workspace.read |
+| `workspace.edit` | write, always approved | workspace.write |
+| `terminal.run` | irreversible, approved unless an allow rule covers it | terminal.run |
+| `git.status` | read | workspace.read |
+| `git.diff` | read | workspace.read |
+| `git.commit` | write, always approved | git.commit |
+| `preview.open` | read | none (local addresses only) |
 
 Model-backed capabilities need no permission scope: they read nothing and
 write nothing outside the run. What gates them is the policy's `[models]`
@@ -171,6 +180,17 @@ a host and refuses private addresses. Its errors are `RobotsDisallowed`,
 `RobotsUnavailable`, `PrivateAddressRefused`, `HTTPError` (retryable for 429 and
 5xx), `UnsupportedContent` and `FetchFailed`. Settings come from `[web]`. See
 SECURITY.md, "Web fetching".
+
+The `workspace.*`, `terminal.run`, `git.*` and `preview.open` capabilities are
+the coding agent's (`examples/coding_agent.ael`, decision D9). Paths are
+relative to the run's working folder, the folder the person opened in the
+Workspace, and must stay inside the granted folders, symlinks included.
+
+- `workspace.list` lists a folder (recursively on request, skipping `.git`, `node_modules`, virtual environments and caches). `workspace.read` returns about 3000 characters of a text file from `start_line` on, with `next_line` to continue. `workspace.search` uses ripgrep (`AEL_RG`, else `rg` on PATH), honours `.gitignore`, and falls back to a plain-text search without ripgrep.
+- `workspace.edit` replaces exact text (each `old` must occur once: `NoMatch`, `Ambiguous`) or writes a whole file, keeps Windows line endings, and never writes inside `.git`. Its approval shows the diff.
+- `terminal.run` runs one command and returns `CommandResult {exit_code, output, ...}`; its rules, environment and containers come from `[terminal]` and `[workspace]` (SECURITY.md, "The coding agent").
+- `git.status`, `git.diff` and `git.commit` run git with the repository's own programs turned off.
+- `preview.open` asks the desktop app to show `localhost`, `127.0.0.1` or `[::1]` in a preview tab, and refuses every other address.
 
 `browser.fetch` renders a page in headless Chromium for pages that need
 JavaScript, and returns `BrowserPage {url, final_url, status, title, text,

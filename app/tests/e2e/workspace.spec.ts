@@ -149,10 +149,18 @@ async function openWorkspace(app: ElectronApplication, page: Page, folder: strin
 
 /** Runs a command from the editor's command palette, by its exact label. */
 async function command(editor: Page, label: string): Promise<void> {
-  await editor.keyboard.press('F1');
   const input = editor.locator('.quick-input-widget input');
-  await expect(input).toBeVisible();
-  await input.fill(`>${label}`);
+  // The palette closes when focus moves, as it can just after a file opens: open it again then.
+  for (let attempt = 1; ; attempt++) {
+    await editor.keyboard.press('F1');
+    await expect(input).toBeVisible();
+    try {
+      await input.fill(`>${label}`, { timeout: 5_000 });
+      break;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+    }
+  }
   const exact = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
   const row = editor.locator('.quick-input-list .monaco-list-row').filter({ has: editor.locator('.label-name', { hasText: exact }) }).first();
   await expect(row).toBeAttached();

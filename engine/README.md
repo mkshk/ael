@@ -22,7 +22,8 @@ This is v0.7, an early release. What exists:
 - local models through capabilities (`llm.generate`, `llm.classify`,
   `llm.embed`, `data.extract`, `vector.rank`), served by Ollama or an
   OpenAI-compatible local server. Models are mapped to roles by the policy, and
-  only local or private servers are used by default. See
+  only local or private servers are used by default. A role can opt in to
+  Anthropic with your own key (`pip install 'ael[anthropic]'`). See
   [MODELS.md](docs/MODELS.md);
 - a planner: `ael draft "task"` has a local model write the workflow, checks
   it and feeds the errors back until it compiles, with a schema-constrained
@@ -37,6 +38,10 @@ This is v0.7, an early release. What exists:
   files and resource limits, never on the host; and `web.fetch`, which obeys
   robots.txt, spaces out requests and refuses private addresses. See
   [SECURITY.md](docs/SECURITY.md#the-code-sandbox);
+- the desktop app's coding agent (`examples/coding_agent.ael`): workspace, terminal and git
+  capabilities confined to the folders the policy grants, with every edit and commit, and every
+  command no allow rule of yours covers, waiting for your approval. See
+  [SECURITY.md](docs/SECURITY.md#the-coding-agent-decision-d9);
 - MCP servers: `ael mcp sync` turns their tools into checked capabilities,
   with effects you decide and schemas pinned against drift. See
   [MCP.md](docs/MCP.md);

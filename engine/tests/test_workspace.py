@@ -255,7 +255,8 @@ def test_the_agent_never_edits_inside_git(folder):
 def test_the_preview_is_the_diff_that_will_be_applied(folder):
     preview = ws.edit_preview({"path": "src/app.py", "edits": [{"old": "'hello '", "new": "'hi '"}]}, ctx_for(folder))
     assert preview["kind"] == "diff" and preview["path"] == "src/app.py" and not preview["created"]
-    assert "-    return 'hello ' + name\n+    return 'hi ' + name\n" in preview["diff"]
+    # the fixture's files have the platform's line endings, and the diff keeps them
+    assert "-    return 'hello ' + name\n+    return 'hi ' + name\n" in preview["diff"].replace("\r\n", "\n")
     assert "'hello '" in (folder / "src" / "app.py").read_text(encoding="utf-8")  # nothing written
     new = ws.edit_preview({"path": "NOTES.md", "content": "notes\n"}, ctx_for(folder))
     assert new["created"] and new["diff"].startswith("--- /dev/null\n+++ b/NOTES.md")

@@ -148,8 +148,10 @@ test('Tools lists the capabilities by category, with search', async () => {
   await expect(page.locator('[data-tool="filesystem.delete"] [data-effect="irreversible"]')).toContainText('Irreversible');
   await expect(page.locator('[data-tool="llm.generate"]')).toContainText('Needs: models');
   await screenshots(app, page, 'tools');
-  await page.getByRole('searchbox', { name: 'Search tools' }).fill('copy');
+  // Search matches names and descriptions: "filesystem.co" only filesystem.copy.
+  await page.getByRole('searchbox', { name: 'Search tools' }).fill('filesystem.co');
   await expect(page.getByTestId('tool-card')).toHaveCount(1);
+  await expect(page.getByTestId('tool-card')).toHaveAttribute('data-tool', 'filesystem.copy');
   await page.getByRole('searchbox', { name: 'Search tools' }).fill('');
   await page.getByRole('button', { name: /^Web/ }).click();
   await expect(page.getByTestId('tool-card')).toHaveCount(1);

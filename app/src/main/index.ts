@@ -42,6 +42,8 @@ import { PostgresService } from './setup/postgres';
 import { cleanupAfterExit } from './setup/reset';
 import { commandRunner } from './setup/run';
 import { safeStorageCipher, SecretStore } from './setup/secrets';
+import { CloudManager, withEngineKeys } from './cloud/cloud';
+import { cloudHandlers } from './cloud/handlers';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
 import { editorEnv } from './workspace/env';
@@ -201,9 +203,12 @@ async function main(): Promise<void> {
   // The open profile (./auth/manager.ts): the signed-in account's, "default" without sign-in, or
   // null while nobody is signed in (the engine then stays stopped).
   let activeProfile: string | null = null;
+  // Set below; the engine gets the saved cloud keys at every start.
+  let cloud: CloudManager | null = null;
   /**
    * The engine's environment: the app's, plus where the coding agent's commands find the
-   * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy).
+   * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
+   * plus the cloud keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped).
    */
   function engineEnv(): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes') };
@@ -214,7 +219,7 @@ async function main(): Promise<void> {
     } catch {
       // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
     }
-    return env;
+    return withEngineKeys(env, cloud?.engineKeys() ?? {});
   }
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
@@ -232,7 +237,7 @@ async function main(): Promise<void> {
     engineLog,
     launchExtra: () => manager?.engineLaunch() ?? {},
     profile: () => activeProfile,
-    env: engineEnv(),
+    env: engineEnv,
   });
 
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
@@ -382,6 +387,16 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.workspaceAgentChanged, info),
   });
   const agentIpc = agentHandlers(agent, presence, log);
+  // Cloud model providers with the person's own key (./cloud/cloud.ts).
+  cloud = new CloudManager({
+    client,
+    keys: new SecretStore(path.join(paths.settingsDir, 'cloud-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    profileDir: () => (activeProfile ? path.join(paths.dataDir, 'profiles', activeProfile) : null),
+    restartEngine: () => supervisor.restart(),
+    log,
+    emit: (info) => broadcast(Events.cloudChanged, info),
+  });
+  const cloudIpc = cloudHandlers(cloud, presence, log);
   const workspaceIpc = workspaceHandlers(
     workspaceManager,
     workspaceRuntimes,
@@ -702,6 +717,10 @@ async function main(): Promise<void> {
       [Invoke.workspaceAgentClear]: agentIpc.workspaceAgentClear,
       [Invoke.workspaceAgentAllowFolder]: agentIpc.workspaceAgentAllowFolder,
       [Invoke.workspaceAgentAllowCommand]: agentIpc.workspaceAgentAllowCommand,
+      [Invoke.cloudInfo]: cloudIpc.cloudInfo,
+      [Invoke.cloudSetKey]: cloudIpc.cloudSetKey,
+      [Invoke.cloudRemoveKey]: cloudIpc.cloudRemoveKey,
+      [Invoke.cloudUseRole]: cloudIpc.cloudUseRole,
     },
     trustedSender(appOrigins),
     log,

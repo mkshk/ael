@@ -226,6 +226,10 @@ describe('registerInvokeHandlers', () => {
       'workspace:agent-clear': () => unavailable,
       'workspace:agent-allow-folder': () => unavailable,
       'workspace:agent-allow-command': () => unavailable,
+      'cloud:info': () => unavailable,
+      'cloud:set-key': () => unavailable,
+      'cloud:remove-key': () => unavailable,
+      'cloud:use-role': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

@@ -260,11 +260,14 @@ resumed.
 |---|---|---|---|
 | `GET /policy` | app | | `{path, text, describe, problem}`; `problem` names an error in the file, if any |
 | `PUT /policy` | app + presence | `{text}` | `{path, describe}`; `422 bad_policy` if the TOML or the policy is invalid |
-| `GET /models?check=1` | app | | `{roles: [{name, model, provider, url, describe, available?, problem?}], allow_remote}` |
+| `GET /models?check=1` | app | | `{roles: [{name, model, provider, url, describe, remote, available?, problem?}], allow_remote, remote}` |
 
 `PUT /policy` validates the whole text as `ael.toml` before it writes anything. It then replaces the
 file atomically, owner-only. Runs that are executing keep the policy they started with.
 `?check=1` asks each model server for its model list. No model is loaded by asking.
+`remote` names the roles that may send data off this machine: their server is outside it and private
+networks, and the policy allows it (`allow_remote`, for the role or in `[models]`). The desktop app shows
+its "data leaves this machine" banner while the list is not empty.
 
 ## Not built yet
 

@@ -432,9 +432,10 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         require(request, app_only=True)
         policy = manager.policy()
         if policy.models is None:
-            return JSONResponse({"roles": [], "allow_remote": False})
-        roles = [{"name": r.name, "model": r.model, "provider": r.provider, "url": r.url, "describe": r.describe()}
-                 for r in policy.models.roles.values()]
+            return JSONResponse({"roles": [], "allow_remote": False, "remote": []})
+        remote = {r.name for r in await asyncio.to_thread(policy.models.remote_roles)}
+        roles = [{"name": r.name, "model": r.model, "provider": r.provider, "url": r.url, "describe": r.describe(),
+                  "remote": r.name in remote} for r in policy.models.roles.values()]
         if request.query_params.get("check") in ("1", "true"):
             from ..models.client import list_models
             from ..runtime.errors import CapabilityError
@@ -452,7 +453,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                     entry["available"], entry["problem"] = False, found
                 else:
                     entry["available"] = r.model in found or (":" not in r.model and f"{r.model}:latest" in found)
-        return JSONResponse({"roles": roles, "allow_remote": policy.models.allow_remote})
+        return JSONResponse({"roles": roles, "allow_remote": policy.models.allow_remote, "remote": sorted(remote)})
 
     async def doctor(request: Request):
         require(request, app_only=True)

@@ -76,12 +76,13 @@ loading, offline (the engine is not running) or failed.
 | Screen | Route | What it shows |
 |---|---|---|
 | Home | `#/` | Requests waiting for a decision, recent runs, and setup health (engine, models, policy) |
+| Workspace | `#/workspace` | The folder the person opened, in the full editor (Theia), with tabs for previews, and the Servers, Runtimes and Agent panels ([below](#the-workspace)) |
 | Editor | `#/editor` | The open workflows, the selected one's text with highlighting and the engine's checks, a Problems panel, and Save, Dry run and Run ([below](#the-editor)). `?doc=<id>` selects a document |
 | Runs | `#/runs` | Every run, newest first, filtered by status or searched by workflow or run id |
 | Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it. Tabs: **Graph** (React Flow, read-only, one box per step, `if` and `foreach` as containers with their branches), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs |
-| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
@@ -89,7 +90,8 @@ shows icons only. The command palette (Ctrl+K, or Cmd+K on macOS) goes to any sc
 approval or recent run, starts a new workflow or opens one, and switches theme or density,
 restarts the engine, or opens the log or data folder. A banner across the top says when the engine is restarting or has failed, gives the
 reason and the next attempt, and offers Restart and Open log folder. Views that need the engine
-say so and come back by themselves when it is ready again.
+say so and come back by themselves when it is ready again. A second banner says "Data leaves
+this machine" while a model role may send data to a cloud provider ([Cloud providers](#cloud-providers)).
 
 ## The editor
 
@@ -145,6 +147,80 @@ constructed stylesheet. Typing over a selection is applied by the editor rather 
 browser, whose own edit would set a `style` attribute the policy blocks. Dialogs are native
 `<dialog>` elements, because Radix's dialog inserts a `<style>` element. The end-to-end tests
 fail on any policy violation, so a regression shows up there.
+
+## The Workspace
+
+`app/src/main/workspace/` and `app/src/renderer/src/screens/workspace*.tsx`. The editor is a Theia
+1.78.1 browser application (`editor/workspace`, with the AEL extension in `editor/ael-theia`) whose
+server runs on its own Node.js 24, laid over the Workspace screen. Why, what it contains and how
+it is locked down are in [decision 0002](decisions/0002-editor-integration.md):
+
+- one window: the editor is a WebContentsView in the app, with its own partition per profile;
+- the editor server on Node.js 24.24.0, so the RunAsNode fuse stays off (decision 2);
+- 127.0.0.1 and `[::1]` with a host check, a per-start token cookie and same-origin checks (decision 3);
+- no Theia AI and no telemetry; extensions from Open VSX only when the person installs one; workspace trust on (decision 4).
+
+**Open folder** shows a native folder dialog; recent folders are kept per profile. The editor's
+terminals, tasks and extensions are the person's own programs (decision 5).
+
+**Runtimes** installs Node.js 24.24.0, uv 0.14.0 and CPython 3.12.16 into `<data folder>/runtimes/`,
+each checked against its pinned SHA-256, and puts them first on the editor's PATH and on the
+coding agent's commands' PATH, nowhere else (decision 6, [catalog.md](catalog.md#workspace-runtimes)).
+AEL does not install git; it finds it, and on Windows links to Git for Windows.
+
+**Servers** lists the ports that programs started from the editor's terminals and tasks listen
+on, with Show output, Preview and Stop (decision 8). **Preview tabs** show a local dev server in
+a sandboxed page of its own partition, with no Node.js and no `window.ael`; top-level navigation
+stays on this computer, and everything else opens in the system browser (decision 7).
+
+### The coding agent
+
+The **Agent** panel runs `engine/examples/coding_agent.ael` in the engine, with the open folder
+as the run's working folder (`main/workspace/agent.ts`). Decision D9 governs it; the engine's
+`docs/SECURITY.md`, "The coding agent (decision D9)", has the rules and
+[decision 0008](decisions/0008-coding-agent-d9.md) records them.
+
+- **Let the agent work in this folder** adds the folder to the policy's `[workspace]` folders: one
+  click, one presence-checked policy change. The home folder and a disk's root are refused.
+- Each request is one run. The panel shows its steps from the run's events: what the agent
+  looked at, searched and ran, with each command's output streamed.
+- An edit waits with its diff, a commit and a command with what they will do. Approve and Deny
+  are in the panel, and the same requests are on the Approvals screen. **Always allow this
+  command** adds the exact command, only a plain one, to `[workspace]` allow (another presence-checked
+  change), and the request at hand still waits for Approve.
+- The conversation is kept per profile and folder (`profiles/<id>/workspace/agent.json`, at most
+  50 requests). The next request gets the last four requests and their results as context.
+  Stop cancels the run. Clear forgets the conversation; the runs stay in Runs.
+- The agent uses the `coder` model role. A minimal setup has none: the panel says so, and
+  Settings can switch `coder` to a cloud model ([Cloud providers](#cloud-providers)).
+- Containers (`[[terminal.containers]]`) are supported by the engine but set in the policy file
+  only; the app has no setting for them yet.
+
+## Cloud providers
+
+Settings → **Cloud providers (optional)** (plan D8; `main/cloud/cloud.ts`). Local models are the
+default everywhere. With the person's own key, a role can use an Anthropic model instead.
+
+- **The key** is saved with the OS keychain (Electron safeStorage) in `<settings>/cloud-keys.json`
+  and never goes back to the page: the page learns only whether one is saved. Where Linux has no
+  keyring, Settings says the key is kept in an owner-only file. Saving or removing a key restarts
+  the engine, which gets it as `AEL_KEY_ANTHROPIC` in its environment; `AEL_KEY_*` variables the
+  app inherited are dropped. The key does not reach the editor, the policy, logs, or the coding
+  agent's commands, whose environment the engine allowlists.
+- **A role** switches with its own Switch button: one click, one presence-checked policy change.
+  The role's line becomes, for example,
+  `coder = { model = "claude-opus-5-5", provider = "anthropic", api_key_env = "AEL_KEY_ANTHROPIC", allow_remote = true, options = { effort = "high" } }`.
+  `allow_remote` is set for that role only, so the engine's local-only check still holds for
+  every other role. The line it replaced is kept in `profiles/<id>/cloud.json`, and switching
+  back puts it back exactly. The models offered are Claude Opus 5.5 (first), Sonnet 5.5, Haiku
+  5.5 and Fable 5.2. The `embed` role is not offered: Anthropic has no embeddings.
+- A key cannot be removed while a role uses it.
+- **The banner** "Data leaves this machine" shows on every screen while the engine reports a
+  remote role (`GET /v1/models`, `remote`), however the policy came to say so, and links here.
+- The engine's Anthropic client asks for Anthropic's server-side refusal fallbacks on the models
+  that have them (engine `docs/MODELS.md`, "Anthropic"); a role can turn them off in the policy.
+- OpenAI-compatible cloud services work through the policy file (engine `docs/MODELS.md`); Settings
+  offers Anthropic only for now.
 
 ## Design system
 
@@ -246,6 +322,27 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `auth:delete-account` | renderer → main | none | deletes the account; `presence_required` without a real click |
 | `auth:open-site` | renderer → main | `privacy`, `terms` or `docs` | opens that page of the website in the browser |
 | `auth:changed` | main → renderer | | the sign-in view, on every change |
+| `workspace:info` | renderer → main | none | the open folder, recent folders, the editor's state and address, the tabs and previews |
+| `workspace:open-folder` | renderer → main | none | shows a folder dialog and opens the folder in the editor; the info |
+| `workspace:open-recent`, `workspace:forget-recent` | renderer → main | a recent folder | opens it, or drops it from the list |
+| `workspace:close`, `workspace:restart` | renderer → main | none | closes the folder, or restarts the editor server |
+| `workspace:place` | renderer → main | the editor area's position, or null | lays the editor (or the selected preview) over it; null hides it while a dialog is open |
+| `workspace:select` | renderer → main | `editor` or a preview id | shows that tab |
+| `workspace:preview-open`, `workspace:preview-navigate` | renderer → main | a local address (and a preview id) | opens or moves a preview tab; other addresses are refused |
+| `workspace:preview-action`, `workspace:preview-close` | renderer → main | preview id (and back, forward, reload, devtools or browser) | acts on the preview |
+| `workspace:servers` | renderer → main | none | the servers that the editor's terminals and tasks started |
+| `workspace:stop-server`, `workspace:show-server-output` | renderer → main | a process id, or a terminal id | stops it, or shows its terminal |
+| `workspace:runtimes` | renderer → main | whether to look for git again | the runtimes, installed or not, with progress, and git |
+| `workspace:install-runtime`, `workspace:cancel-runtime`, `workspace:remove-runtime` | renderer → main | `node`, `uv` or `python` | the runtimes |
+| `workspace:get-git` | renderer → main | none | opens Git for Windows' download page in the browser |
+| `workspace:agent` | renderer → main | none | the coding agent for the open folder: whether the policy lets it work there, the allow rules, the conversation |
+| `workspace:agent-send`, `workspace:agent-stop`, `workspace:agent-clear` | renderer → main | a request, or a request's id | starts a run for the request, cancels one, or forgets the conversation |
+| `workspace:agent-allow-folder`, `workspace:agent-allow-command` | renderer → main | none, or a plain command | the policy change; `presence_required` without a real click |
+| `cloud:info` | renderer → main | none | whether a key is saved (never the key) and protected, the chat roles, which roles send data off the machine |
+| `cloud:set-key`, `cloud:remove-key` | renderer → main | the provider (and key) | saves or removes the key and restarts the engine; `bad_key`, `in_use` |
+| `cloud:use-role` | renderer → main | role, and `local` or a Claude model | the policy change; `presence_required` without a real click |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed` | main → renderer | | the matching view, on every change |
+| `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
 
@@ -588,7 +685,10 @@ Electron's own profile goes in `<settings>/electron`. With sign-in, each account
 is `<data folder>/profiles/<user id>`, and its editor documents and drafts are in
 `<data folder>/profiles/<user id>/editor/` ([Accounts](#profiles)). Without sign-in, the profile is
 `<data folder>/profiles/default` and the editor uses `<data folder>/editor/`. The sign-in tokens
-are in `<settings>/auth.json`.
+are in `<settings>/auth.json`, and the cloud model keys in `<settings>/cloud-keys.json`. Each
+profile also has `workspace/` (recent folders, the coding agent's conversations, the editor's
+secrets) and `cloud.json` (the roles' lines from before a switch to a cloud model). The
+Workspace runtimes are in `<data folder>/runtimes/`.
 
 ## Packaging and fuses
 
@@ -731,6 +831,15 @@ instruct the agents working on this repository.
     until the data folder is gone;
   - it also checks that **Set up later** stays on Home.
 
+  `workspace.spec.ts` opens a folder in the editor (AEL's checks, a terminal, git, the theme, Open
+  in AEL); starts a dev server in the terminal and finds it in Servers, previews it, shows its
+  output and stops it; and runs the coding agent against a scripted model: Let the agent work,
+  an edit approved from its diff in the panel and another on the Approvals screen, a command
+  always allowed and then run without asking, and the result. `cloud.spec.ts` saves an
+  Anthropic key, switches `coder` to Claude Opus 5.5, checks the banner on two screens, the
+  policy line and that the engine has the key, refuses to remove a key in use, and switches
+  back. It makes no request outside the computer: the engine's HTTPS proxy is a closed local port.
+
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile
   and documents. It hands a link to a second instance as `ael://`, restarts offline, checks
@@ -758,7 +867,11 @@ instruct the agents working on this repository.
 - In the editor: a file chooser for `Path` inputs (type the path, relative to the working
   folder), watching open files for changes made elsewhere, and hovers, go-to-definition and
   formatting. The Workspace (M5) is the full editor.
-- Policy edits (M5c); Settings shows the policy read-only.
+- Editing the policy in Settings: it shows the policy read-only. The app changes it only through
+  its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
+  command rules, and the cloud provider switch.
+- An OpenAI-compatible provider in Settings (the engine supports one through the policy), and a
+  setting for the coding agent's containers.
 - "Approve similar requests": the engine has no such rule yet, so each request is decided on its own.
 - A main-process egress allowlist and the Network activity panel (plan section 4, item 1). Today
   only renderer requests are restricted; the main process itself calls only the engine on loopback.

@@ -50,7 +50,7 @@ jobs:
           cache: pip
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine
-        run: python -m pip install -e ".[test,pdf,serve]"
+        run: python -m pip install -e ".[test,pdf,serve,anthropic]"
       # The code.python sandbox tests run only when the image is already
       # present (the engine never pulls). Linux runners have Docker, so pull
       # it there; elsewhere those tests skip themselves.
@@ -123,7 +123,7 @@ jobs:
       - name: Install uv (the pinned version) and the engine's test dependencies
         run: |
           python -m pip install "uv==$(python -c 'import json; print(json.load(open("scripts/bundle/pins.json"))["uv"])')"
-          python -m pip install -e "engine[test,serve]"
+          python -m pip install -e "engine[test,serve,anthropic]"
       - name: Build the bundle
         id: build
         run: python scripts/bundle/engine_bundle.py build --target ${{ matrix.target }}

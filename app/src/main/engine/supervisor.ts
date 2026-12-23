@@ -115,7 +115,8 @@ export interface SupervisorDeps {
   dataDir: string;
   log: RotatingLog;
   engineLog: RotatingLog;
-  env?: Record<string, string | undefined>;
+  /** The engine's environment, asked for at every start (cloud keys change between starts). */
+  env?: Record<string, string | undefined> | (() => Record<string, string | undefined>);
   tokens?: () => EngineTokens;
   /**
    * More keys for the stdin line, asked for at every start: the run store's URL when it is the
@@ -325,7 +326,7 @@ export class EngineSupervisor {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
         cwd: this.deps.dataDir,
-        env: childEnv(this.deps.env ?? process.env),
+        env: childEnv((typeof this.deps.env === 'function' ? this.deps.env() : this.deps.env) ?? process.env),
       });
     } catch (error) {
       this.fail(gen, `Could not start the engine: ${message(error)}`);

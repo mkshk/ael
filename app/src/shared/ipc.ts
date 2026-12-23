@@ -32,6 +32,7 @@ import {
 } from './editor';
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
+import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import {
   AgentCommandSchema,
   AgentInfoSchema,
@@ -206,6 +207,10 @@ export const invokeContract = {
   [Invoke.workspaceAgentClear]: { args: noArgs, result: resultOf(AgentInfoSchema) },
   [Invoke.workspaceAgentAllowFolder]: { args: noArgs, result: resultOf(AgentInfoSchema) },
   [Invoke.workspaceAgentAllowCommand]: { args: z.tuple([AgentCommandSchema]), result: resultOf(AgentInfoSchema) },
+  [Invoke.cloudInfo]: { args: noArgs, result: resultOf(CloudInfoSchema) },
+  [Invoke.cloudSetKey]: { args: z.tuple([CloudKeySchema]), result: resultOf(CloudInfoSchema) },
+  [Invoke.cloudRemoveKey]: { args: z.tuple([CloudProviderSchema]), result: resultOf(CloudInfoSchema) },
+  [Invoke.cloudUseRole]: { args: z.tuple([CloudUseSchema]), result: resultOf(CloudInfoSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

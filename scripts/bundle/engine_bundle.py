@@ -387,7 +387,7 @@ def report(manifest: dict, archive: Path, seconds: float) -> None:
 PROBE = r"""
 import json, os, platform, ssl, sys
 import bz2, ctypes, decimal, lzma, sqlite3, zlib, zoneinfo
-import ael, ael.serve, pypdf, psycopg, starlette, uvicorn
+import ael, ael.serve, pypdf, psycopg, starlette, uvicorn, anthropic
 from ael.capabilities import Registry
 stats = ssl.create_default_context().cert_store_stats()
 paths = ssl.get_default_verify_paths()
@@ -453,7 +453,7 @@ def cmd_smoke(args: argparse.Namespace) -> None:
         env.update({"PYTHONPATH": str(Path(tmp) / "nowhere"), "PYTHONHOME": str(Path(tmp) / "nowhere")})
         result = subprocess.run([str(python), "-I", "-B", "-c", PROBE], capture_output=True, text=True, env=env)
         probe = json.loads(result.stdout) if result.returncode == 0 else {}
-        smoke.check("imports (stdlib, engine, serve, pypdf, psycopg) work from the moved folder, ignoring PYTHON*",
+        smoke.check("imports (stdlib, engine, serve, pypdf, psycopg, anthropic) work from the moved folder, ignoring PYTHON*",
                     bool(probe), result.stderr.strip()[-800:])
         if probe:
             inside = all(Path(probe[k]).resolve().is_relative_to(moved.resolve()) for k in ("executable", "prefix", "ael"))

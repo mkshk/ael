@@ -47,7 +47,8 @@ const cacheDir = path.join(cacheRoot, 'editor-bundle');
 const pkg = JSON.parse(fs.readFileSync(path.join(workspaceDir, 'package.json'), 'utf8'));
 const nodePins = JSON.parse(fs.readFileSync(path.join(workspaceDir, 'node.json'), 'utf8'));
 const pluginPins = JSON.parse(fs.readFileSync(path.join(workspaceDir, 'plugins.json'), 'utf8'));
-const lockfile = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8');
+// A Windows checkout may have CRLF line endings (git's autocrlf): the lookups below expect LF.
+const lockfile = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8').replace(/\r\n/g, '\n');
 const lib = path.join(workspaceDir, 'lib');
 const plugins = path.join(workspaceDir, 'plugins');
 if (!fs.existsSync(path.join(lib, 'backend', 'main.js'))) fail('run `pnpm build` in editor/workspace first');

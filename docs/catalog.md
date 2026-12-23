@@ -89,6 +89,23 @@ section 9 sets the tiers.
 Every download is HTTPS from a GitHub release host, resumable, and checked against the SHA-256
 here before it is unpacked ([desktop-app.md, Setup](desktop-app.md#setup)).
 
+## Workspace runtimes
+
+`catalog/runtimes.json`, `workspace`: what the Workspace's Runtimes dialog installs on request into
+`<data folder>/runtimes/`. Each goes first on the editor's PATH and the coding agent's commands'
+PATH only ([desktop-app.md, The Workspace](desktop-app.md#the-workspace)).
+
+| Runtime | Licence | linux-x64 | win-x64 | mac-x64 | mac-arm64 |
+|---|---|---|---|---|---|
+| **Node.js 24.24.0** LTS, from nodejs.org (`/dist/`; checksums from its `SHASUMS256.txt`) | MIT | 59 MB | 38 MB | 55 MB | 53 MB |
+| **uv 0.14.0**, from `astral-sh/uv` releases | MIT OR Apache-2.0 | 17 MB | 16 MB | 18 MB | 15 MB |
+| **CPython 3.12.16**, python-build-standalone `20261215`, `install_only_stripped` | PSF-2.0 | 31 MB | 22 MB | 22 MB | 23 MB |
+
+Node.js is the same release as the editor server's (`editor/workspace/node.json`), and CPython the
+same as the engine bundle's (`scripts/bundle/pins.json`). nodejs.org is the downloader's only host
+outside GitHub's release hosts, and only its `/dist/` path ([decision 0002](decisions/0002-editor-integration.md),
+decision 6).
+
 ## Updating a pin
 
 ```
