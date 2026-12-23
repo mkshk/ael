@@ -589,6 +589,10 @@ instruct the agents working on this repository.
   and drafts, the run form's input reading, and (in `tests/unit/renderer/`, type-checked with the
   browser's types) the AEL tokenizer, diagnostic positions and completion. The engine answers they
   read (`tests/unit/fixtures/engine/`) were recorded from a real `ael serve`.
+  `tests/unit/setup/` covers setup piece by piece, with fakes for the network, Ollama and
+  PostgreSQL. The pieces: the downloader, archives, catalogs, Ollama, PostgreSQL, the installer,
+  secrets, state, Reset, the policy section, the IPC handlers, and the setup manager's plans,
+  installs, second runs, pauses, failures, policy change, services, backups and Reset.
 - **End-to-end tests** (`app/tests/e2e/`, Playwright driving Electron) run the built app against
   the real engine. `app.spec.ts` covers the shell and the supervisor. `screens.spec.ts` runs
   `triage_invoices` on a demo profile, waits for its approval, clicks Approve and checks that the
@@ -597,6 +601,19 @@ instruct the agents working on this repository.
   workflow, breaks it and fixes it with the hint's fix, saves it, and runs it for real from the
   editor, with the approval clicked; it dry-runs a new workflow, checks that its draft survives
   a restart, and saves it with Save as. Native dialogs are answered by stubs in the main process.
+  `setup.spec.ts` starts from a fresh data folder:
+  - it scans the computer with the real engine and installs a plan into a fake "own Ollama"
+    (`tests/e2e/fixtures/fake-ollama.ts`), holding the download half-way;
+  - it checks that Apply is refused without a click, then applies;
+  - it runs setup again (nothing is pulled and the policy is unchanged), then resets and waits
+    until the data folder is gone;
+  - it also checks that **Set up later** stays on Home.
+- **Real provisioning** (`tests/integration/provision.test.ts`, the `provision` CI job on Linux,
+  Windows and Intel macOS) downloads the pinned Ollama and PostgreSQL, adds pgvector, pulls and
+  checks the smallest model, and runs setup twice. It then restarts the services, makes a backup
+  and resets. Run it with `AEL_PROVISION_TEST=1 pnpm exec vitest run -c
+  vitest.integration.config.mts` in `app/`, with pgvector in `app/build/pgvector`. It downloads
+  about 2.5 GB, or 0.9 GB on macOS.
 - Every end-to-end test fails if the app reports a Content-Security-Policy violation.
 - The end-to-end tests wrap the engine in `tests/e2e/fixtures/engine_tap.py`, which tells the
   test the engine's address and app token so it can start runs like another client. It never
