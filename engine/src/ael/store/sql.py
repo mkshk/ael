@@ -308,7 +308,11 @@ class PostgresStore(_SQLStore):
             raise StoreError(f"invalid schema name {schema!r}")
         self.prefix = f"{schema}."
         self.index_prefix = f"{schema}_"
-        self.conn = psycopg.connect(dsn, autocommit=True)
+        try:
+            self.conn = psycopg.connect(dsn, autocommit=True)
+        except psycopg.Error as exc:
+            # libpq's message names the host, port, user and database, never the password.
+            raise StoreError(f"cannot connect to the Postgres store: {str(exc).strip()}") from None
         with self.lock:
             self._execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
             self._init_schema()
@@ -335,6 +339,30 @@ class PostgresStore(_SQLStore):
 
     def close(self) -> None:
         self.conn.close()
+
+
+STORE_TABLES = ("runs", "nodes", "events", "approvals")
+
+
+def copy_runs(source: Store, target: Store) -> dict[str, int]:
+    """Copy every run, node, event and approval from one SQL store into another.
+
+    Rows the target already has (by primary key) are left alone, so copying twice changes
+    nothing. Used when a profile moves from its SQLite file to Postgres (`ael serve`)."""
+    if not isinstance(source, _SQLStore) or not isinstance(target, _SQLStore):
+        raise StoreError("only SQL stores can be copied")
+    copied: dict[str, int] = {}
+    with source.lock, target.lock:
+        for table in STORE_TABLES:
+            rows = source._columns(source._sql(f"SELECT * FROM {{p}}{table}"))
+            count = 0
+            for row in rows:
+                names = ", ".join(row)
+                marks = ", ".join("?" for _ in row)
+                count += target._update(target._sql(
+                    f"INSERT INTO {{p}}{table} ({names}) VALUES ({marks}) ON CONFLICT DO NOTHING"), tuple(row.values()))
+            copied[table] = count
+    return copied
 
 
 def open_store(url: str) -> Store:

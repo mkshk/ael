@@ -33,12 +33,24 @@ export const Invoke = {
   editorClearWorkdir: 'editor:clear-workdir',
   editorCheck: 'editor:check',
   editorCompile: 'editor:compile',
+  setupView: 'setup:view',
+  setupProposal: 'setup:proposal',
+  setupPlan: 'setup:plan',
+  setupChooseModelsDir: 'setup:choose-models-dir',
+  setupInstall: 'setup:install',
+  setupPause: 'setup:pause',
+  setupResume: 'setup:resume',
+  setupCancel: 'setup:cancel',
+  setupSkip: 'setup:skip',
+  setupApplyPolicy: 'setup:apply-policy',
+  setupReset: 'setup:reset',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
 export const Events = {
   engineStatus: 'engine:status-changed',
   runStream: 'runs:stream',
+  setupProgress: 'setup:progress',
 } as const;
 
 export type InvokeChannel = (typeof Invoke)[keyof typeof Invoke];

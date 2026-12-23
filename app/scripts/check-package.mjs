@@ -2,7 +2,8 @@
 //
 //   node scripts/check-package.mjs --target linux-x64 [--launch]
 //
-// 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine.
+// 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine,
+//    pgvector in resources/pgvector.
 // 2. The Electron fuses match scripts/package.mjs.
 // 3. With --launch (only for the machine's own platform and architecture): start the
 //    packaged app with an empty data folder, wait until its log says the bundled engine is
@@ -120,6 +121,10 @@ async function main() {
   const manifestPath = path.join(resources, 'engine', 'BUNDLE.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
   check('the engine bundle is in resources/engine', manifest?.target === values.target, manifest ? `${manifest.name} ${manifest.version} ${manifest.target}` : 'missing');
+  const pgvectorPath = path.join(resources, 'pgvector', 'PGVECTOR.json');
+  const pgvector = fs.existsSync(pgvectorPath) ? JSON.parse(fs.readFileSync(pgvectorPath, 'utf8')) : null;
+  check('pgvector for setup is in resources/pgvector', pgvector?.target === values.target,
+    pgvector ? `pgvector ${pgvector.pgvector} for PostgreSQL ${pgvector.postgres}, ${pgvector.target}` : 'missing');
 
   const wire = await getCurrentFuseWire(layout.bundle ? path.join(root, layout.bundle) : exe);
   for (const [option, enabled] of Object.entries(EXPECTED)) {

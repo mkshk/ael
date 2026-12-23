@@ -1,7 +1,8 @@
 // Routes, with hash history (the app is served from app://ael/index.html, so the path stays
 // fixed and only the hash changes; in-page navigation never reaches the main process's
 // navigation guard).
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
+import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { z } from 'zod';
 import { DocumentIdSchema } from '../../shared/editor';
 import { runStatuses } from '../../shared/views';
@@ -15,9 +16,26 @@ import { HomeScreen } from './screens/home';
 import { RunDetailScreen } from './screens/run-detail';
 import { RunsScreen } from './screens/runs';
 import { SettingsScreen } from './screens/settings';
+import { SetupScreen } from './screens/setup';
 import { ToolsScreen } from './screens/tools';
 
+/** Once per app start: a fresh install opens on the setup wizard instead of Home. */
+let firstRunChecked = false;
+
+function useFirstRunSetup(): void {
+  const navigate = useNavigate();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    if (firstRunChecked) return;
+    firstRunChecked = true;
+    void window.ael.setup.view().then((result) => {
+      if (result.ok && result.value.status === 'new' && path === '/') void navigate({ to: '/setup' });
+    });
+  }, [navigate, path]);
+}
+
 function Shell(): React.JSX.Element {
+  useFirstRunSetup();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">
@@ -84,7 +102,9 @@ const toolsRoute = createRoute({
 
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute]);
+const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
+
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

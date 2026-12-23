@@ -15,7 +15,7 @@ pytest.importorskip("uvicorn")
 
 from ael.cli import main  # noqa: E402
 from ael.serve import Profile, Tokens, TokenError, build_app  # noqa: E402
-from ael.serve.security import MAX_BODY_BYTES, read_token_file, read_token_line  # noqa: E402
+from ael.serve.security import MAX_BODY_BYTES, read_launch_line, read_token_file, read_token_line  # noqa: E402
 from ael.serve.server import bind, make_server  # noqa: E402
 from ael.store import open_store  # noqa: E402
 
@@ -767,3 +767,52 @@ def test_scripted_client_runs_the_examples_through_ael_serve(tmp_path):
         proc.stderr.close()
     assert code == 0, stderr
     assert tokens.app not in stderr and tokens.presence not in stderr
+
+
+# ------------------------------------------------------------------ the store on stdin, doctor
+
+
+def test_the_launch_line_may_carry_the_store_url():
+    tokens = Tokens.generate()
+    line = json.dumps({**tokens.to_dict(), "store": "postgresql://ael:secret@127.0.0.1:5999/ael_default"}).encode()
+    assert read_launch_line(line) == (tokens, "postgresql://ael:secret@127.0.0.1:5999/ael_default")
+    assert read_launch_line(json.dumps(tokens.to_dict()).encode()) == (tokens, None)
+    with pytest.raises(TokenError, match="unexpected key store"):
+        read_token_line(line)  # the strict reader still refuses it
+    for bad in (5, "mysql://x", ""):
+        with pytest.raises(TokenError, match="store must be"):
+            read_launch_line(json.dumps({**tokens.to_dict(), "store": bad}).encode())
+    with pytest.raises(TokenError):  # the other keys are still checked
+        read_launch_line(json.dumps({**tokens.to_dict(), "store": "sqlite:///x.db", "extra": 1}).encode())
+
+
+def test_serve_refuses_a_store_given_twice(tmp_path, monkeypatch, capsys):
+    import io
+    import sys
+
+    tokens = Tokens.generate()
+    line = json.dumps({**tokens.to_dict(), "store": f"sqlite:///{tmp_path / 'a.db'}"}) + "\n"
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(line.encode())))
+    code = main(["serve", "--data-dir", str(tmp_path), "--tokens-stdin", "--store", f"sqlite:///{tmp_path / 'b.db'}"])
+    assert code == 2 and "not both" in capsys.readouterr().err
+
+
+def test_a_postgres_store_that_cannot_connect_is_a_store_error():
+    pytest.importorskip("psycopg")
+    from ael.store import StoreError
+
+    with pytest.raises(StoreError, match="cannot connect to the Postgres store") as info:
+        open_store("postgresql://ael:hunter2-secret@127.0.0.1:1/nowhere?connect_timeout=2")
+    assert "hunter2-secret" not in str(info.value)
+
+
+def test_doctor_is_for_the_app_only(client):
+    status, _, report = client.get("/v1/doctor?ollama=http://192.0.2.1:11434")
+    assert status == 200, report
+    assert report["schema"] == "ael-doctor/1" and report["tier"]["id"] in ("T0", "T1", "T2", "T3")
+    assert report["ollama"]["not_probed"] == ["http://192.0.2.1:11434"]
+    assert report["disk"]["path"] == str(client.profile.root.parent.parent)
+    status, _, data = client.get("/v1/doctor", token="editor")
+    assert status == 403, data
+    status, _, data = client.get("/v1/doctor?" + "&".join(["ollama=127.0.0.1:1"] * 5))
+    assert status == 400 and data["error"]["code"] == "bad_request"

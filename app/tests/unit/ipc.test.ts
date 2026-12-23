@@ -111,6 +111,17 @@ describe('wrapInvokeHandler', () => {
     expect(ran).toBe(false);
   });
 
+  it('refuses every call once AEL is closing after Reset', async () => {
+    let ran = false;
+    let open = true;
+    const wrapped = wrapInvokeHandler(Invoke.engineStatus, () => ((ran = true), status), isTrusted, tempLog(), () => open);
+    await expect(wrapped(from(appFrame))).resolves.toEqual(status);
+    ran = false;
+    open = false;
+    await expect(wrapped(from(appFrame))).rejects.toThrow('engine:status: AEL is closing');
+    expect(ran).toBe(false);
+  });
+
   it("validates the handler's answer against the contract", async () => {
     const broken = (() => ({ state: 'exploded', restarts: 0 })) as unknown as InvokeHandlers['engine:status'];
     const wrapped = wrapInvokeHandler(Invoke.engineStatus, broken, isTrusted, tempLog());
@@ -169,6 +180,17 @@ describe('registerInvokeHandlers', () => {
       'editor:clear-workdir': () => unavailable,
       'editor:check': () => unavailable,
       'editor:compile': () => unavailable,
+      'setup:view': () => unavailable,
+      'setup:proposal': () => unavailable,
+      'setup:plan': () => unavailable,
+      'setup:choose-models-dir': () => ({ ok: true, value: null }),
+      'setup:install': () => unavailable,
+      'setup:pause': () => unavailable,
+      'setup:resume': () => unavailable,
+      'setup:cancel': () => unavailable,
+      'setup:skip': () => unavailable,
+      'setup:apply-policy': () => unavailable,
+      'setup:reset': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

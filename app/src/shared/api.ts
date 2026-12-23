@@ -2,6 +2,7 @@
 // It is the renderer's only way to reach the main process.
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
+import type { InstallRequest, Plan, Progress, Proposal, ResetResult, SetupView } from './setup';
 import type {
   Approval,
   Capability,
@@ -86,5 +87,34 @@ export interface AelApi {
   };
   policy: {
     get(): Promise<IpcResult<Policy>>;
+  };
+  /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
+  setup: {
+    /** What is installed and running, and the [models] change waiting for Apply. */
+    view(): Promise<IpcResult<SetupView>>;
+    /** Scans the computer (the engine's doctor) and proposes plans for it. */
+    proposal(): Promise<IpcResult<Proposal>>;
+    /** A plan's items and sizes, given what is already installed. */
+    plan(request: InstallRequest): Promise<IpcResult<Plan>>;
+    /** Asks for a folder for the models; null if the person cancelled. */
+    chooseModelsDir(): Promise<IpcResult<string | null>>;
+    /** Starts installing; progress arrives through onProgress. */
+    install(request: InstallRequest): Promise<IpcResult<Progress>>;
+    pause(): Promise<IpcResult<Progress>>;
+    resume(): Promise<IpcResult<Progress>>;
+    cancel(): Promise<IpcResult<Progress>>;
+    /** The person chose to set up later. */
+    skip(): Promise<IpcResult<SetupView>>;
+    /**
+     * Writes the proposed [models] section into the policy. Accepted only right after a click
+     * or key press in the app's window; otherwise fails with `presence_required`.
+     */
+    applyPolicy(): Promise<IpcResult<SetupView>>;
+    /**
+     * Deletes everything AEL put on this computer, then AEL closes. Needs a click or key press
+     * in the app's window, like applyPolicy.
+     */
+    reset(): Promise<IpcResult<ResetResult>>;
+    onProgress(listener: (progress: Progress) => void): () => void;
   };
 }

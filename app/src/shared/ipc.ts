@@ -30,6 +30,7 @@ import {
   StartedRunSchema,
   StartRunSchema,
 } from './editor';
+import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -130,6 +131,19 @@ export const invokeContract = {
   [Invoke.editorClearWorkdir]: { args: docArgs, result: resultOf(EditorDocumentSchema) },
   [Invoke.editorCheck]: { args: z.tuple([SourceSchema]), result: resultOf(CheckResultSchema) },
   [Invoke.editorCompile]: { args: z.tuple([SourceSchema]), result: resultOf(CompileResultSchema) },
+  [Invoke.setupView]: { args: noArgs, result: resultOf(SetupViewSchema) },
+  [Invoke.setupProposal]: { args: noArgs, result: resultOf(ProposalSchema) },
+  [Invoke.setupPlan]: { args: z.tuple([InstallRequestSchema]), result: resultOf(PlanSchema) },
+  // null: the person cancelled the dialog.
+  [Invoke.setupChooseModelsDir]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.setupInstall]: { args: z.tuple([InstallRequestSchema]), result: resultOf(ProgressSchema) },
+  [Invoke.setupPause]: { args: noArgs, result: resultOf(ProgressSchema) },
+  [Invoke.setupResume]: { args: noArgs, result: resultOf(ProgressSchema) },
+  [Invoke.setupCancel]: { args: noArgs, result: resultOf(ProgressSchema) },
+  [Invoke.setupSkip]: { args: noArgs, result: resultOf(SetupViewSchema) },
+  // Both need a click or key press in the app just before (docs/decisions/0004).
+  [Invoke.setupApplyPolicy]: { args: noArgs, result: resultOf(SetupViewSchema) },
+  [Invoke.setupReset]: { args: noArgs, result: resultOf(ResetResultSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

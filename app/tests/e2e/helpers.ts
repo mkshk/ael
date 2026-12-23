@@ -47,11 +47,37 @@ function removeLater(dir: string): void {
   cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 }
 
-export async function launch(env: Record<string, string> = {}, dataDir?: string): Promise<Launched> {
+/**
+ * The setup state of someone who chose "Set up later", so the app opens on Home as before M3.
+ * Tests of the setup wizard launch with `firstRun` instead.
+ */
+export function skipSetup(dataDir: string): void {
+  const file = path.join(dataDir, 'settings', 'setup.json');
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const state = {
+    schema: 1,
+    status: 'skipped',
+    tier: null,
+    choice: null,
+    roles: {},
+    ollama: { mode: 'none', version: null, port: null, url: null },
+    postgres: { version: null, root: null, initialized: false, databases: [], lastBackupAt: null },
+    models: [],
+    modelsDir: null,
+    store: 'sqlite',
+    catalogVersion: null,
+    updatedAt: new Date(0).toISOString(),
+  };
+  fs.writeFileSync(file, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
+}
+
+export async function launch(env: Record<string, string> = {}, dataDir?: string, options: { firstRun?: boolean } = {}): Promise<Launched> {
   if (dataDir === undefined) {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-'));
     removeLater(dataDir);
   }
+  if (!options.firstRun) skipSetup(dataDir);
   const app = await electron.launch({
     args: [appDir],
     env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, ...env },

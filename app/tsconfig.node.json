@@ -13,8 +13,10 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "tests/unit/**/*",
+    "tests/integration/**/*",
     "electron.vite.config.ts",
-    "vitest.config.mts"
+    "vitest.config.mts",
+    "vitest.integration.config.mts"
   ],
   "exclude": [
     "tests/unit/renderer/**/*"

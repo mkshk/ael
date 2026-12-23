@@ -462,6 +462,92 @@ def test_postgres_store_end_to_end():
         store.close()
 
 
+# ------------------------------------------------------------------ moving a profile to another store
+
+
+def _fill(store) -> tuple[str, str]:
+    fake = Fake()
+    done = go(compile_src(CHAIN), fake, opts(store))
+    paused = go(compile_src(DELETE), fake, opts(store, approvals=True))
+    assert done.ok and paused.status == "waiting"
+    return done.run_id, paused.run_id
+
+
+def _snapshot(store, *run_ids):
+    return [(store.get_run(r), store.nodes(r), store.events(r), store.approvals(r, status=None)) for r in run_ids]
+
+
+def test_copy_runs_moves_everything_once(tmp_path):
+    from ael.store.sql import copy_runs
+
+    source = open_store(f"sqlite:///{tmp_path / 'a.sqlite3'}")
+    target = open_store(f"sqlite:///{tmp_path / 'b.sqlite3'}")
+    try:
+        ids = _fill(source)
+        copied = copy_runs(source, target)
+        assert copied["runs"] == 2 and copied["nodes"] > 0 and copied["events"] > 0 and copied["approvals"] == 1
+        assert _snapshot(target, *ids) == _snapshot(source, *ids)
+        assert copy_runs(source, target) == {"runs": 0, "nodes": 0, "events": 0, "approvals": 0}
+        assert target.approvals()[0]["run_id"] == ids[1]  # still pending, decidable in the new store
+    finally:
+        source.close()
+        target.close()
+
+
+def test_serve_copies_a_profiles_sqlite_runs_into_a_new_store_once_and_again_after_changes(tmp_path):
+    import io
+    import os
+
+    from ael.serve.profile import Profile
+    from ael.serve.server import IMPORTED_MARKER, import_profile_runs
+
+    profile = Profile.open(tmp_path / "data")
+    old = open_store(profile.store_url)
+    ids = _fill(old)
+    old.close()
+    target = open_store(f"sqlite:///{tmp_path / 'new.sqlite3'}")
+    try:
+        err = io.StringIO()
+        assert import_profile_runs(profile, target, err)["runs"] == 2
+        assert "copied 2 runs" in err.getvalue()
+        assert (profile.root / IMPORTED_MARKER).exists() and (profile.root / "runs.sqlite3").exists()
+        assert import_profile_runs(profile, target, err) is None  # nothing changed since
+        assert {r["run_id"] for r in target.list_runs()} == set(ids)
+        # A session on SQLite (Postgres would not start) adds runs; the next start copies them.
+        old = open_store(profile.store_url)
+        later = _fill(old)
+        old.close()
+        marker = profile.root / IMPORTED_MARKER
+        stamp = marker.stat().st_mtime_ns - 10**9
+        os.utime(marker, ns=(stamp, stamp))
+        assert import_profile_runs(profile, target, err)["runs"] == 2
+        assert {r["run_id"] for r in target.list_runs()} == set(ids) | set(later)
+    finally:
+        target.close()
+    fresh = Profile.open(tmp_path / "other")
+    assert import_profile_runs(fresh, None) is None  # nothing to copy
+
+
+@pytest.mark.skipif(not PG_DSN, reason="set AEL_TEST_POSTGRES to a throwaway database DSN")
+def test_copy_runs_into_postgres(tmp_path):
+    import uuid
+
+    from ael.store.sql import copy_runs
+
+    schema = "ael_copy_" + uuid.uuid4().hex[:8]
+    source = open_store(f"sqlite:///{tmp_path / 'a.sqlite3'}")
+    target = open_store(f"{PG_DSN}#schema={schema}")
+    try:
+        ids = _fill(source)
+        assert copy_runs(source, target)["runs"] == 2
+        assert _snapshot(target, *ids) == _snapshot(source, *ids)
+        assert copy_runs(source, target)["runs"] == 0
+    finally:
+        target._execute(f"DROP SCHEMA {schema} CASCADE")
+        target.close()
+        source.close()
+
+
 # ------------------------------------------------------------------ CLI
 
 CLEANUP = '''

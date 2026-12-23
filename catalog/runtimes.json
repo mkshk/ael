@@ -1,0 +1,98 @@
+{
+  "schema": "ael-runtime-catalog/1",
+  "version": "2026.12.23",
+  "note": "What the setup wizard downloads besides models (docs/catalog.md). URLs, sizes and SHA-256 come from scripts/catalog/pin_runtimes.py.",
+  "ollama": {
+    "version": "0.40.25",
+    "licence": "MIT",
+    "page": "https://github.com/ollama/ollama/releases/tag/v0.40.25",
+    "repo": "ollama/ollama",
+    "tag": "v0.40.25",
+    "checksums": "sha256sum.txt",
+    "targets": {
+      "linux-x64": {
+        "asset": "ollama-linux-amd64.tar.zst",
+        "format": "tar.zst",
+        "binary": "bin/ollama",
+        "url": "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-linux-amd64.tar.zst",
+        "size_bytes": 1756992961,
+        "sha256": "48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99"
+      },
+      "win-x64": {
+        "asset": "ollama-windows-amd64.zip",
+        "format": "zip",
+        "binary": "ollama.exe",
+        "url": "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-windows-amd64.zip",
+        "size_bytes": 1808745969,
+        "sha256": "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1"
+      },
+      "mac-x64": {
+        "asset": "ollama-darwin.tgz",
+        "format": "tar.gz",
+        "binary": "ollama",
+        "url": "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-darwin.tgz",
+        "size_bytes": 195338844,
+        "sha256": "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988"
+      },
+      "mac-arm64": {
+        "asset": "ollama-darwin.tgz",
+        "format": "tar.gz",
+        "binary": "ollama",
+        "url": "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-darwin.tgz",
+        "size_bytes": 195338844,
+        "sha256": "156f23311c9c6fe4c103f9f8dcbb9333856993d670991ab77205cfe23eadd988"
+      }
+    }
+  },
+  "postgres": {
+    "version": "17.12.0",
+    "major": 17,
+    "licence": "PostgreSQL",
+    "page": "https://github.com/theseus-rs/postgresql-binaries/releases/tag/17.12.0",
+    "repo": "theseus-rs/postgresql-binaries",
+    "tag": "17.12.0",
+    "targets": {
+      "linux-x64": {
+        "asset": "postgresql-17.12.0-x86_64-unknown-linux-gnu.tar.gz",
+        "format": "tar.gz",
+        "root": "postgresql-17.12.0-x86_64-unknown-linux-gnu",
+        "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.12.0/postgresql-17.12.0-x86_64-unknown-linux-gnu.tar.gz",
+        "size_bytes": 40118562,
+        "sha256": "af316b6e42266ec0a153bdc9194e0b1b5f12c9ce4f0b13d9a96dfca77d9aaecc"
+      },
+      "win-x64": {
+        "asset": "postgresql-17.12.0-x86_64-pc-windows-msvc.tar.gz",
+        "format": "tar.gz",
+        "root": "postgresql-17.12.0-x86_64-pc-windows-msvc",
+        "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.12.0/postgresql-17.12.0-x86_64-pc-windows-msvc.tar.gz",
+        "size_bytes": 49402184,
+        "sha256": "11c843939c303aceb70ad79d4c3c27da4b7dec2ffb2d5022ec8edd501517b21b"
+      },
+      "mac-x64": {
+        "asset": "postgresql-17.12.0-x86_64-apple-darwin.tar.gz",
+        "format": "tar.gz",
+        "root": "postgresql-17.12.0-x86_64-apple-darwin",
+        "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.12.0/postgresql-17.12.0-x86_64-apple-darwin.tar.gz",
+        "size_bytes": 93377231,
+        "sha256": "34ba0eca0f15776b4ab9a07b2decc6fb0b1910a57870ad7d7dacb7399b43c9bd"
+      },
+      "mac-arm64": {
+        "asset": "postgresql-17.12.0-aarch64-apple-darwin.tar.gz",
+        "format": "tar.gz",
+        "root": "postgresql-17.12.0-aarch64-apple-darwin",
+        "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.12.0/postgresql-17.12.0-aarch64-apple-darwin.tar.gz",
+        "size_bytes": 90196480,
+        "sha256": "2f752033b208f9a6a12ef64a9ee23bf19149cff160841980db1e221bf7d24809"
+      }
+    }
+  },
+  "pgvector": {
+    "version": "1.0.0",
+    "licence": "PostgreSQL",
+    "page": "https://github.com/pgvector/pgvector/tree/v1.0.0",
+    "repo": "pgvector/pgvector",
+    "tag": "v1.0.0",
+    "commit": "5ffa949c3f286ec8fe3b37ec4c17dd24d2522afc",
+    "note": "Built from source in CI against the PostgreSQL archive above, for each target, and shipped inside the app (scripts/pgvector/build.py)."
+  }
+}
