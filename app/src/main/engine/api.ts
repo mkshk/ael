@@ -2,6 +2,7 @@
 // the answer into a view model (./views.ts) and returns it as an IpcResult.
 import { Events } from '../../shared/channels';
 import type { IpcResult } from '../../shared/ipc';
+import type { StartRun } from '../../shared/editor';
 import { RunStreamMessageSchema, type Decision, type RunStreamMessage } from '../../shared/views';
 import type { InvokeContext, SenderLike } from '../ipc';
 import type { RotatingLog } from '../log';
@@ -26,7 +27,16 @@ export async function result<T>(work: () => Promise<T>): Promise<IpcResult<T>> {
 
 const run = (id: string): string => `/v1/runs/${encodeURIComponent(id)}`;
 
-export function engineHandlers(client: EngineClient, presence: PresenceGate, watches: RunWatches, log: RotatingLog) {
+/** Where a real run of an editor document works (main/editor/documents.ts); undefined for none. */
+export type WorkdirOf = (documentId: string) => string | undefined;
+
+export function engineHandlers(
+  client: EngineClient,
+  presence: PresenceGate,
+  watches: RunWatches,
+  log: RotatingLog,
+  workdirOf: WorkdirOf = () => undefined,
+) {
   return {
     runsList: () => result(async () => views.toRunList(await client.request('GET', '/v1/runs', { query: { limit: '200' } }))),
     runsGet: (_: InvokeContext, id: string) =>
@@ -69,6 +79,35 @@ export function engineHandlers(client: EngineClient, presence: PresenceGate, wat
       // check=1 asks each model server for its list, which can take a while.
       result(async () => views.toModels(await client.request('GET', '/v1/models', { query: { check: '1' }, timeoutMs: 30_000 }))),
     policyGet: () => result(async () => views.toPolicy(await client.request('GET', '/v1/policy'))),
+    runsStart: (_: InvokeContext, request: StartRun) =>
+      result(async () => {
+        const body: Record<string, unknown> = {
+          source: request.source,
+          workflow: request.workflow,
+          inputs: request.inputs,
+          mode: request.mode,
+        };
+        // Only a real run has a working folder; dry runs touch nothing.
+        if (request.mode === 'run' && request.documentId) {
+          const workdir = workdirOf(request.documentId);
+          if (workdir) body.workdir = workdir;
+        }
+        const started = views.toStartedRun(await client.request('POST', '/v1/runs', { body }));
+        log.info('runs', `${request.mode === 'run' ? 'run' : 'dry run'} ${started.runId} of ${started.workflow} started in the editor`);
+        return started;
+      }),
+    editorCheck: (_: InvokeContext, source: string) =>
+      result(async () => views.toCheckResult(await client.request('POST', '/v1/check', { body: { source } }))),
+    editorCompile: (_: InvokeContext, source: string) =>
+      result(async () => {
+        try {
+          return views.toCompileResult(await client.request('POST', '/v1/compile', { body: { source } }));
+        } catch (error) {
+          // Errors in the source are an answer, not a failure: the editor shows them.
+          if (error instanceof EngineRequestError && error.code === 'invalid_source') return views.toCompileErrors(error.details);
+          throw error;
+        }
+      }),
   };
 }
 

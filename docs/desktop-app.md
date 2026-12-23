@@ -1,12 +1,12 @@
 # The desktop app (`app/`)
 
-Status: **M2b, the design system and the core screens.** M2a built a locked-down Electron shell,
-a typed IPC bridge, an engine supervisor, a single-instance lock, and an unpacked packaged build
-with the engine inside and the Electron fuses set. M2b adds the design tokens and components, the
-left rail, the command palette, and five screens: Home, Runs (list, and detail with the graph),
-Approvals, Tools and Settings. Approvals are decided in the app with the user-presence token. The
-AEL editor (M2c) and the rest of the plan's section 7 are not built yet: see
-[Not built yet](#not-built-yet).
+Status: **M2c, the AEL editor.** M2a built a locked-down Electron shell, a typed IPC bridge, an
+engine supervisor, a single-instance lock, and an unpacked packaged build with the engine inside
+and the Electron fuses set. M2b added the design tokens and components, the left rail, the command
+palette, and five screens: Home, Runs (list, and detail with the graph), Approvals, Tools and
+Settings, with approvals decided in the app through the user-presence token. M2c adds the
+[editor](#the-editor): AEL files with highlighting, the engine's checks as you type, and Run and
+Dry run. The rest of the plan's section 7 is not built yet: see [Not built yet](#not-built-yet).
 
 ## Processes
 
@@ -53,10 +53,13 @@ sets it to `.data/`.
 
 `pnpm app demo` (`app/scripts/demo.mjs`) is for trying the screens by hand. It makes a temporary
 folder with a data folder, a policy that asks before `filesystem.write` and `filesystem.copy`,
-and a work folder holding `examples/data`. It opens the built app on that data folder, then
-starts two runs the way another client would: `summarize_documents` as a dry run, and
-`triage_invoices`, which stops at its `flagged` step for approval. Approve or deny it in the app.
-Closing the app deletes the folder.
+and a work folder holding an invoice and two workflows. It opens the built app on that data
+folder, then starts two runs the way another client would: `summarize_documents` as a dry run,
+and `triage_invoices`, which stops at its `flagged` step for approval. Approve or deny it in the
+app. To try the editor, open `review_invoice.ael` from the work folder (the script prints the
+path) and press Run: it reads the invoice and copies it once you approve. `triage_invoices.ael`
+is there too, for a dry run (a real run of it needs a model for `data.extract`; the demo's own
+run uses a recorded answer instead). Closing the app deletes the folder.
 
 On Linux, Electron needs `libnss3`, `libnspr4` and `libasound2` (Ubuntu 24.04:
 `sudo apt-get install libnss3 libasound2t64`). Ubuntu 24.04 also restricts unprivileged user
@@ -72,6 +75,7 @@ loading, offline (the engine is not running) or failed.
 | Screen | Route | What it shows |
 |---|---|---|
 | Home | `#/` | Requests waiting for a decision, recent runs, and setup health (engine, models, policy) |
+| Editor | `#/editor` | The open workflows, the selected one's text with highlighting and the engine's checks, a Problems panel, and Save, Dry run and Run ([below](#the-editor)). `?doc=<id>` selects a document |
 | Runs | `#/runs` | Every run, newest first, filtered by status or searched by workflow or run id |
 | Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it. Tabs: **Graph** (React Flow, read-only, one box per step, `if` and `foreach` as containers with their branches), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
@@ -80,10 +84,65 @@ loading, offline (the engine is not running) or failed.
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
 shows icons only. The command palette (Ctrl+K, or Cmd+K on macOS) goes to any screen, pending
-approval or recent run, and switches theme or density, restarts the engine, or opens the log or
-data folder. A banner across the top says when the engine is restarting or has failed, gives the
+approval or recent run, starts a new workflow or opens one, and switches theme or density,
+restarts the engine, or opens the log or data folder. A banner across the top says when the engine is restarting or has failed, gives the
 reason and the next attempt, and offers Restart and Open log folder. Views that need the engine
 say so and come back by themselves when it is ready again.
+
+## The editor
+
+`app/src/renderer/src/screens/editor.tsx`, with the editor itself in `renderer/src/editor/` and
+its documents in `main/editor/`. It is CodeMirror 6, not Monaco as the plan said: Monaco cannot
+run under the window's Content-Security-Policy ([decision 0005](decisions/0005-codemirror-for-the-lightweight-editor.md)).
+The full Workspace is M5.
+
+**Files.** The page never names a file. New, Open, Save as and Change working folder each show a
+native dialog from the main process, and the page gets back an opaque document id
+(`d` and 12 hex digits). So script in the page can read and write only files the person picked.
+
+- Opening reads UTF-8 text up to 1 MB; a byte-order mark is dropped, and Windows line endings
+  are kept when saving. Opening a file that is already open selects it.
+- At most 50 documents are open. A file that disappears from disk is marked; Save writes it again.
+- **Drafts.** Unsaved text is written to `<data folder>/editor/drafts/<id>.ael` 0.4 s after
+  typing stops, and before switching document, saving or leaving the screen. So a crash or a
+  forced quit loses at most that last moment, and the text is back after a restart. Text equal
+  to the saved file is not a draft. Closing a document with a draft asks first.
+- The list of open documents is `<data folder>/editor/documents.json`. Both are owner-only
+  (folders 0700, files 0600, written to a temporary file and renamed). An unreadable list is
+  moved aside to `documents.json.unreadable`, not overwritten.
+
+**Checks as you type.** 0.4 s after typing stops, the editor sends the text to the engine's
+checker (`POST /v1/check`). Each problem is marked in the text, with its message and hint in a
+tooltip, and listed in the Problems panel, which moves the cursor to it. A hint of the form
+"did you mean 'x'?" becomes a one-click fix. While the engine is not running the panel says so,
+and the text is checked again when it is back. Errors are solid lines under the text and
+warnings dashed ones, so they differ by more than colour.
+
+**Highlighting and completion.** A tokenizer that follows the engine's lexer colours keywords,
+declared names, types, properties, tool names after `use`, strings with their `${...}` parts,
+numbers and durations, and comments. After `use`, completion offers the engine's capabilities and
+the agents the file declares; elsewhere, AEL's keywords.
+
+**Run and Dry run.** Both open the run dialog. It asks the engine to compile the text
+(`POST /v1/compile`) and shows the workflow's description, its effect, an input form and its
+plan. An input's control follows its declared type, and the text typed is read as `ael run -i`
+reads it (`shared/inputs.ts`); a duration can be written as `30s` or `5m`. An empty input takes
+its default; in a dry run, a required one gets a sample. A real run works in the document's
+**working folder**: the file's folder unless another was chosen in the dialog (untitled
+documents use the profile's `work/`). The folder comes from the main process's record of the
+document, never from the page. Starting a run opens its run page, where approvals work as
+before.
+
+**Keys** (Cmd instead of Ctrl on macOS). Ctrl+S saves and Ctrl+Shift+S saves as; Ctrl+O opens;
+Ctrl+N starts a new workflow; Ctrl+Enter opens the run dialog; Ctrl+F searches. Tab indents. To
+leave the editor with the keyboard, press Escape and then Tab; Ctrl+M (Shift+Alt+M on macOS)
+makes Tab move focus until pressed again.
+
+**Under the strict policy.** CodeMirror runs in a shadow root, where it adds its styles as a
+constructed stylesheet. Typing over a selection is applied by the editor rather than by the
+browser, whose own edit would set a `style` attribute the policy blocks. Dialogs are native
+`<dialog>` elements, because Radix's dialog inserts a `<style>` element. The end-to-end tests
+fail on any policy violation, so a regression shows up there.
 
 ## Design system
 
@@ -91,11 +150,13 @@ say so and come back by themselves when it is ready again.
   light and dark, type sizes (14 px base), a 4 px spacing unit, radii, shadows and motion (150 ms
   and 200 ms, none when the system asks for reduced motion). `data-density="compact"` on `<html>`
   makes text, rows and controls smaller. Every text colour pair meets WCAG AA contrast (4.5:1) in
-  both themes; control borders reach 3:1.
+  both themes; control borders reach 3:1. The editor's syntax colours (`--ael-syntax-*`) reach
+  4.5:1 on the canvas, the active line and the selection.
 - **Tailwind CSS 4** maps the tokens to utility classes (`styles/app.css`, `@theme inline`), so
   components use `bg-panel` or `text-fg-muted` and never raw colours.
 - **Components** (`renderer/src/components/ui/`) are small wrappers around Radix primitives:
-  button, badge, card, input, keyboard key, tooltip, segmented control, tabs and skeleton. Domain
+  button, badge, card, input, keyboard key, tooltip, segmented control, tabs and skeleton. Modal
+  dialogs use the native `<dialog>` element instead (`modal.tsx`; [why](#the-editor)). Domain
   components (`components/`) show effects, run and step states, capability icons, values, and the
   empty, loading, offline and error states.
 - **Theme and density** follow the system by default; a choice in Settings is kept in local
@@ -130,6 +191,10 @@ These protections are in place now. The "Tested by" column names the test.
 | The engine client calls only `/v1/` paths on the engine's own address, follows no redirects, and sends the presence token only when it holds a grant from the gate | `main/engine/client.ts` | unit: `client.test.ts` |
 | Engine answers are parsed with schemas before they become view models; anything unexpected is an error, and unknown effects count as `irreversible` | `main/engine/views.ts` | unit: `views.test.ts` |
 | Run event streams belong to the window that opened them: at most 8 each, stopped when that window goes away, and only it can stop them | `main/engine/api.ts` | unit: `api.test.ts` |
+| Editor files: paths come only from native dialogs the main process shows; the page names documents by id, and an id is the only argument the editor channels take | `main/editor/`, `main/index.ts` | unit: `documents.test.ts`, `ipc.test.ts`; e2e: "the editor bridge takes document ids, never paths" |
+| A real run started in the editor works in the folder the main process holds for that document; `runs:start` has no working-folder argument, and dry runs get none | `main/engine/api.ts` | unit: `api.test.ts`, `ipc.test.ts` |
+| Drafts and the list of open documents are owner-only, written atomically | `main/editor/documents.ts` | unit: `documents.test.ts` |
+| No policy exceptions: the build inlines no assets as `data:` URLs (fonts would be blocked), the editor's styles are constructed stylesheets, and any violation fails the end-to-end tests | `electron.vite.config.ts`, `renderer/src/editor/`, `tests/e2e/helpers.ts` | every e2e test |
 
 ## IPC contract
 
@@ -153,12 +218,25 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `capabilities:list` | renderer → main | none | the engine's capabilities with their display names, categories, effects, permissions, inputs and outputs |
 | `models:list` | renderer → main | none | the model roles, each checked against its model server |
 | `policy:get` | renderer → main | none | the policy file, the engine's summary of it, and any problem with it |
+| `runs:start` | renderer → main | source, workflow, inputs, `run` or `dry_run`, and the document id | the new run's id; a real run works in that document's working folder |
+| `editor:list` | renderer → main | none | the open documents: id, name, folder, untitled, unsaved changes, missing, working folder |
+| `editor:new` | renderer → main | none | a new untitled document and its text |
+| `editor:open` | renderer → main | none | shows the Open dialog; the document and its text, or null if cancelled |
+| `editor:read` | renderer → main | document id | the document and its text (its draft if it has one) |
+| `editor:draft` | renderer → main | document id, text | keeps unsaved text; the document |
+| `editor:save`, `editor:save-as` | renderer → main | document id, text | writes the file (an untitled document, or Save as, shows the Save dialog); null if cancelled |
+| `editor:close` | renderer → main | document id | forgets the document and its draft |
+| `editor:choose-workdir` | renderer → main | document id | shows a folder dialog; the document, or null if cancelled |
+| `editor:clear-workdir` | renderer → main | document id | back to the file's folder |
+| `editor:check` | renderer → main | text | the engine's diagnostics, each with its start and end |
+| `editor:compile` | renderer → main | text | the workflows the text can run, with inputs and plans, or its errors |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
 
 Engine-backed channels answer `{ok: true, value}` or `{ok: false, error: {code, message}}`. The
-codes are the engine's own (`not_found`, `args_changed`, `already_decided`, ...) or the app's:
-`engine_unavailable`, `timeout`, `network`, `bad_response`, `presence_required`. The renderer
+codes are the engine's own (`not_found`, `args_changed`, `already_decided`, `bad_workdir`, ...)
+or the app's: `engine_unavailable`, `timeout`, `network`, `bad_response`, `presence_required`, and
+for the editor's files `not_found`, `too_many`, `too_large`, `not_text`, `io_error`. The renderer
 retries only the transient ones.
 
 Engine status: `state` (`stopped`, `starting`, `ready`, `restarting`, `failed`, `stopping`),
@@ -240,7 +318,8 @@ Logs stay on the machine (plan section 4: no telemetry). Logged URLs show only t
 | `AEL_DATA_DIR` set | that folder | `<it>/settings` | `<it>/cache` |
 
 Electron's own profile goes in `<settings>/electron`. The engine profile is
-`<data folder>/profiles/default` until accounts arrive (M4).
+`<data folder>/profiles/default` until accounts arrive (M4). The editor keeps its open documents
+and drafts in `<data folder>/editor/` ([above](#the-editor)).
 
 ## Packaging and fuses
 
@@ -280,11 +359,11 @@ Sizes, linux-x64 (local build):
 
 | Part | Size |
 |---|---|
-| Electron and Chromium | 266 MB (the `ael` executable is 225 MB of it) |
+| Electron and Chromium | 267 MB (the `ael` executable is 225 MB of it) |
 | Engine bundle (`resources/engine`) | 79 MB |
-| App code (`app.asar`) | 1.6 MB (the renderer bundle is 0.9 MB minified, plus fonts and the licence texts) |
-| Total, unpacked | 342 MB |
-| `.tar.gz` | 143 MB |
+| App code (`app.asar`) | 2.1 MB (the renderer bundle is 1.3 MB minified, of which about 0.4 MB came with the editor, plus fonts and the licence texts) |
+| Total, unpacked | 348 MB |
+| `.tar.gz` | 144 MB |
 
 Only the `en-US` Chromium locale is kept (`electronLanguages`). The UI is English-only for now,
 and all its strings go through `app/src/renderer/src/i18n.ts`.
@@ -331,6 +410,8 @@ hashes.
 | tailwind-merge | 3.7.3 | MIT |
 | @fontsource-variable/inter | 5.3.2 | OFL-1.1 |
 | @fontsource-variable/jetbrains-mono | 5.3.1 | OFL-1.1 |
+| @codemirror/state, view, language, commands, search, lint, autocomplete | 6.7.6, 6.44.3, 6.13.1, 6.11.2, 6.7.3, 6.9.8, 6.20.4 | MIT |
+| @lezer/highlight | 1.2.5 | MIT |
 
 Everything the app bundles is listed with its licence text in `third-party-licenses.md`, written
 next to each bundle by the build and shown in Settings > About. React Flow's attribution link is
@@ -342,7 +423,7 @@ except those allowed in `pnpm-workspace.yaml` (none are; electron-winstaller's i
 release-age check flags versions published very recently by adding them to
 `minimumReleaseAgeExclude`; that list is empty here. @vitejs/plugin-react is pinned to 6.3.1
 because 6.4.0 came out on the day this was written, and for the same reason lucide-react is at
-1.94.0 and zustand at 5.1.0.
+1.94.0, zustand at 5.1.0, and @codemirror/view at 6.44.3 (6.44.4 came out on 2026-12-22).
 
 `@tanstack/react-router` ships instructions for AI coding agents ("skills"). The
 `permissions` entry in `pnpm-workspace.yaml` turns them off: third-party packages do not get to
@@ -352,13 +433,19 @@ instruct the agents working on this repository.
 
 - **Unit tests** (`app/tests/unit/`, vitest) cover the IPC contract, the presence gate, the engine
   client, the event stream parser and reconnects, the view mappers, expression printing, the graph
-  layout, formatting, event descriptions and the packaging scripts' arguments. The engine answers
-  they read (`tests/unit/fixtures/engine/`) were recorded from a real `ael serve`.
+  layout, formatting, event descriptions, the packaging scripts' arguments, the editor's documents
+  and drafts, the run form's input reading, and (in `tests/unit/renderer/`, type-checked with the
+  browser's types) the AEL tokenizer, diagnostic positions and completion. The engine answers they
+  read (`tests/unit/fixtures/engine/`) were recorded from a real `ael serve`.
 - **End-to-end tests** (`app/tests/e2e/`, Playwright driving Electron) run the built app against
   the real engine. `app.spec.ts` covers the shell and the supervisor. `screens.spec.ts` runs
   `triage_invoices` on a demo profile, waits for its approval, clicks Approve and checks that the
   run finishes; it also checks that decisions without a real click are refused, denies one from
-  the keyboard, and goes through Tools, Settings and the command palette.
+  the keyboard, and goes through Tools, Settings and the command palette. `editor.spec.ts` opens a
+  workflow, breaks it and fixes it with the hint's fix, saves it, and runs it for real from the
+  editor, with the approval clicked; it dry-runs a new workflow, checks that its draft survives
+  a restart, and saves it with Save as. Native dialogs are answered by stubs in the main process.
+- Every end-to-end test fails if the app reports a Content-Security-Policy violation.
 - The end-to-end tests wrap the engine in `tests/e2e/fixtures/engine_tap.py`, which tells the
   test the engine's address and app token so it can start runs like another client. It never
   passes on the presence token, so the tests can decide an approval only by clicking in the app.
@@ -366,8 +453,9 @@ instruct the agents working on this repository.
 
 ## Not built yet
 
-- The AEL editor with live diagnostics, and Run and Dry run (M2c). Until then runs start from
-  `ael run`, `ael serve` clients or `pnpm app demo`.
+- In the editor: a file chooser for `Path` inputs (type the path, relative to the working
+  folder), watching open files for changes made elsewhere, and hovers, go-to-definition and
+  formatting. The Workspace (M5) is the full editor.
 - Policy edits (M5c); Settings shows the policy read-only.
 - "Approve similar requests": the engine has no such rule yet, so each request is decided on its own.
 - A main-process egress allowlist and the Network activity panel (plan section 4, item 1). Today

@@ -63,7 +63,9 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string)
   const csp: CspWatch = { violations: [], allowed: false };
   cspWatches.push(csp);
   page.on('console', (message) => {
-    if (/Content Security Policy/i.test(message.text())) csp.violations.push(message.text().slice(0, 300));
+    if (!/Content Security Policy/i.test(message.text())) return;
+    const at = message.location();
+    csp.violations.push(`${message.text().slice(0, 200)} [at ${at.url}:${at.lineNumber}:${at.columnNumber}]`);
   });
   return { app, page, dataDir, csp };
 }

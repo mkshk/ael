@@ -63,7 +63,14 @@ describe('EngineClient', () => {
     const { fetch } = recorder(() => json(409, { error: { status: 409, code: 'args_changed', message: 'review it again' } }));
     const error = await new EngineClient({ endpoint: () => endpoint, fetch }).request('GET', '/v1/x').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(EngineRequestError);
-    expect(error).toMatchObject({ code: 'args_changed', message: 'review it again', status: 409 });
+    expect(error).toMatchObject({ code: 'args_changed', message: 'review it again', status: 409, details: {} });
+  });
+
+  it('keeps what an error answer carries beside the error', async () => {
+    const diagnostics = [{ code: 'E0301', line: 3 }];
+    const { fetch } = recorder(() => json(422, { error: { status: 422, code: 'invalid_source', message: 'the source has errors' }, ok: false, diagnostics }));
+    const error = await new EngineClient({ endpoint: () => endpoint, fetch }).request('POST', '/v1/compile').catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'invalid_source', details: { ok: false, diagnostics } });
   });
 
   it('maps a non-JSON answer, a refused connection and a timeout', async () => {

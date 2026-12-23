@@ -1,0 +1,29 @@
+// Demo: read an invoice, then copy it into out/reviewed once you approve the copy.
+// Needs no model, so it runs for real on the demo profile.
+workflow review_invoice {
+  description: "Copy an invoice into out/reviewed after you approve the copy"
+
+  input {
+    invoice: Path = "data/invoices/acme-2026-11.txt"
+  }
+
+  permissions {
+    filesystem.read: [input.invoice]
+    filesystem.write: ["out/reviewed"]
+  }
+
+  step text {
+    use document.extract_text
+    path: input.invoice
+  }
+
+  step reviewed {
+    use filesystem.copy
+    from: input.invoice
+    to: "out/reviewed/${basename(input.invoice)}"
+  }
+
+  output {
+    characters: Int = len(text.content)
+  }
+}

@@ -14,7 +14,7 @@ workflows:
 | Part | State |
 |---|---|
 | **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama, planner, agents, sandboxed `code.python`, `web.fetch`, MCP bridge, and `ael serve`, a local HTTP API for the desktop app (optional extra) with saved tools (workflows offered as capabilities). See [engine/README.md](engine/README.md). |
-| **Desktop app** (`app/`) | **Early (M2b, in review).** An Electron shell that starts and supervises the engine, with screens for runs (graph, steps, live timeline), approvals decided in the app, tools, and settings; see [docs/desktop-app.md](docs/desktop-app.md). It cannot edit or start workflows yet (M2c). Planned, not built: a downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
+| **Desktop app** (`app/`) | **Early (M2c, in review).** An Electron shell that starts and supervises the engine, with an AEL editor that checks workflows as you type and runs or dry-runs them, and screens for runs (graph, steps, live timeline), approvals decided in the app, tools, and settings; see [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: a downloadable app for macOS, Windows and Linux, with a hardware-sized setup wizard, local models and Postgres, a tool roster, a Theia-based workspace with a coding agent, agent packs and media modules. |
 | **Website** | **Planned, not built.** |
 
 The plan and its milestone status table are in
@@ -29,7 +29,7 @@ app/         the desktop app: Electron main process, preload, React renderer, te
 docs/plan/   the desktop product plan and its milestone status
 docs/decisions/  changes of direction against the plan, one file each
 docs/engine-bundle.md  the relocatable engine folder the app ships
-docs/desktop-app.md    the desktop app: processes, security settings, IPC, engine supervisor
+docs/desktop-app.md    the desktop app: processes, screens, the editor, security settings, IPC, engine supervisor
 scripts/     development environment scripts; scripts/bundle/ builds the engine bundle
 .github/     CI
 ```

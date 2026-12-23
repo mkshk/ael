@@ -15,5 +15,8 @@
     "tests/unit/**/*",
     "electron.vite.config.ts",
     "vitest.config.mts"
+  ],
+  "exclude": [
+    "tests/unit/renderer/**/*"
   ]
 }

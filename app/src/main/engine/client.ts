@@ -23,6 +23,8 @@ export class EngineRequestError extends Error {
     readonly code: string,
     message: string,
     readonly status?: number,
+    /** The rest of the engine's error body, e.g. the `diagnostics` of `invalid_source`. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -133,7 +135,8 @@ function errorFrom(status: number, body: unknown): EngineRequestError {
   const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
   if (error && typeof error.code === 'string') {
     const message = typeof error.message === 'string' ? error.message : `The engine answered ${status} ${error.code}.`;
-    return new EngineRequestError(error.code, message, status);
+    const { error: _, ...details } = body as Record<string, unknown>;
+    return new EngineRequestError(error.code, message, status, details);
   }
   return new EngineRequestError('http_error', `The engine answered ${status}.`, status);
 }

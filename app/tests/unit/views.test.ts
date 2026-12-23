@@ -98,3 +98,89 @@ describe('engine views (from real engine answers)', () => {
     expect(approval!.effect).toBe('irreversible');
   });
 });
+
+describe('editor views (from real engine answers)', () => {
+  const body = (name: string) => (fixture(name) as { body: Record<string, unknown> }).body;
+
+  it('maps a clean check', () => {
+    expect(views.toCheckResult(body('check-ok.json'))).toEqual({ ok: true, diagnostics: [] });
+  });
+
+  it('maps check problems with where they end', () => {
+    const result = views.toCheckResult(body('check-errors.json'));
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toEqual([
+      {
+        code: 'W0202',
+        severity: 'warning',
+        message: "the result of read-only step 'flagged' is never used",
+        line: 36,
+        col: 5,
+        endLine: 40,
+        endCol: 6,
+        hint: 'use it, return it in `output`, or remove the step',
+      },
+      { code: 'E0301', severity: 'error', message: "unknown capability 'filesystem.cpy'", line: 37, col: 11, endLine: 37, endCol: 25, hint: "did you mean 'filesystem.copy'?" },
+    ]);
+    expect(invokeContract['editor:check'].result.parse(ok(result))).toBeTruthy();
+  });
+
+  it('keeps a span from running backwards, and copes with an engine that sends only the start', () => {
+    const [onlyStart, backwards, nowhere] = views.toDiagnostics([
+      { code: 'E1', severity: 'error', message: 'm', line: 3, col: 4 },
+      { code: 'E2', severity: 'fatal', message: 'm', line: 5, col: 9, end_line: 5, end_col: 2 },
+      { code: 'E3', severity: 'error', message: 'm', line: 0, col: 0, end_line: 0, end_col: 0, hint: null },
+    ]);
+    expect(onlyStart).toMatchObject({ line: 3, col: 4, endLine: 3, endCol: 4 });
+    expect(backwards).toMatchObject({ severity: 'error', endLine: 5, endCol: 9 });
+    expect(nowhere).toEqual({ code: 'E3', severity: 'error', message: 'm', line: 0, col: 0, endLine: 0, endCol: 0 });
+  });
+
+  it('maps a compiled workflow with its inputs and plan', () => {
+    const result = views.toCompileResult(body('compile-triage.json'));
+    if (!result.ok) throw new Error('expected a compiled workflow');
+    expect(result.workflows).toHaveLength(1);
+    const [workflow] = result.workflows;
+    expect(workflow).toMatchObject({ name: 'triage_invoices', description: 'Flag invoices above a threshold, file the rest', effect: 'write' });
+    expect(workflow!.inputs).toEqual([
+      { name: 'invoice', type: 'Path', kind: 'path', optional: false, required: true },
+      { name: 'threshold', type: 'Float', kind: 'float', optional: false, required: false, default: '1000' },
+    ]);
+    expect(workflow!.plan).toContain('workflow triage_invoices');
+    expect(workflow!.plan).toContain('permissions:');
+    expect(invokeContract['editor:compile'].result.parse(ok(result))).toBeTruthy();
+  });
+
+  it('maps a second workflow with string defaults', () => {
+    const result = views.toCompileResult(body('compile-summarize.json'));
+    if (!result.ok) throw new Error('expected a compiled workflow');
+    expect(result.workflows[0]!.inputs.map((i) => [i.name, i.kind, i.required, i.default])).toEqual([
+      ['directory', 'path', true, undefined],
+      ['pattern', 'text', false, '"*.txt"'],
+      ['report', 'path', false, '"out/report.md"'],
+    ]);
+  });
+
+  it('maps a compile refused for the source\'s errors to its problems', () => {
+    const answer = fixture('compile-errors.json') as { status: number; body: Record<string, unknown> };
+    expect(answer.status).toBe(422);
+    const { error, ...details } = answer.body;
+    expect(error).toMatchObject({ code: 'invalid_source' });
+    const result = views.toCompileErrors(details);
+    expect(result).toMatchObject({ ok: false });
+    expect(result.diagnostics.map((d) => d.code)).toEqual(['W0202', 'E0301']);
+    expect(invokeContract['editor:compile'].result.parse(ok(result))).toBeTruthy();
+    expect(views.toCompileErrors({})).toEqual({ ok: false, diagnostics: [] });
+  });
+
+  it('refuses a plan naming a workflow the IR lacks', () => {
+    const answer = structuredClone(body('compile-triage.json')) as { plan: Record<string, string> };
+    answer.plan.ghost = 'workflow ghost';
+    expect(() => views.toCompileResult(answer)).toThrow(/did not compile \(ghost\)/);
+  });
+
+  it('maps a started run', () => {
+    expect(views.toStartedRun({ run_id: 'abc', mode: 'dry_run', workflow: 'w' })).toEqual({ runId: 'abc', mode: 'dry_run', workflow: 'w' });
+    expect(() => views.toStartedRun({ run_id: 'abc', mode: 'mock', workflow: 'w' })).toThrow();
+  });
+});

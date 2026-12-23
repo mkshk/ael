@@ -70,6 +70,33 @@ describe('wrapInvokeHandler', () => {
     await expect(wrapped(from(appFrame), { ...decision, decision: 'approve_all' })).rejects.toThrow('invalid arguments');
   });
 
+  it('never takes a file path for an editor document, only an id', async () => {
+    const ok = { ok: true as const, value: null };
+    const close = wrapInvokeHandler(Invoke.editorClose, () => ok, isTrusted, tempLog());
+    await expect(close(from(appFrame), 'd0123456789ab')).resolves.toEqual(ok);
+    for (const bad of ['/etc/passwd', 'C:\\Users\\x\\a.ael', '../d0123456789ab', 'd0123456789ab/..']) {
+      await expect(close(from(appFrame), bad)).rejects.toThrow('editor:close: invalid arguments');
+    }
+    const draft = wrapInvokeHandler(Invoke.editorSave, () => ok, isTrusted, tempLog());
+    await expect(draft(from(appFrame), { id: 'd0123456789ab', source: 'x' })).resolves.toEqual(ok);
+    await expect(draft(from(appFrame), { id: 'd0123456789ab', source: 'x', path: '/tmp/x.ael' })).rejects.toThrow('invalid arguments');
+    await expect(draft(from(appFrame), { id: 'd0123456789ab', source: 'x'.repeat(1_000_001) })).rejects.toThrow('invalid arguments');
+    // Open and the folder chooser take no arguments: the native dialog decides.
+    const open = wrapInvokeHandler(Invoke.editorOpen, () => ok, isTrusted, tempLog());
+    await expect(open(from(appFrame), '/etc/passwd')).rejects.toThrow('editor:open: invalid arguments');
+  });
+
+  it('starts runs only with known fields; a working folder comes from the document, not the page', async () => {
+    const started = { ok: true as const, value: { runId: 'r1', mode: 'run' as const, workflow: 'w' } };
+    const start = wrapInvokeHandler(Invoke.runsStart, () => started, isTrusted, tempLog());
+    const request = { source: 'workflow w {}', workflow: 'w', inputs: { n: 1, list: ['a'], m: { k: null } }, mode: 'run' };
+    await expect(start(from(appFrame), request)).resolves.toEqual(started);
+    await expect(start(from(appFrame), { ...request, workdir: '/' })).rejects.toThrow('invalid arguments');
+    await expect(start(from(appFrame), { ...request, mode: 'mock' })).rejects.toThrow('invalid arguments');
+    await expect(start(from(appFrame), { ...request, ir: {} })).rejects.toThrow('invalid arguments');
+    await expect(start(from(appFrame), { ...request, documentId: '/etc' })).rejects.toThrow('invalid arguments');
+  });
+
   it('refuses an untrusted sender without running the handler', async () => {
     let ran = false;
     const wrapped = wrapInvokeHandler(Invoke.engineRestart, () => ((ran = true), status), isTrusted, tempLog());
@@ -129,6 +156,19 @@ describe('registerInvokeHandlers', () => {
       'capabilities:list': () => ({ ok: true, value: [] }),
       'models:list': () => unavailable,
       'policy:get': () => unavailable,
+      'runs:start': () => unavailable,
+      'editor:list': () => ({ ok: true, value: [] }),
+      'editor:new': () => unavailable,
+      'editor:open': () => ({ ok: true, value: null }),
+      'editor:read': () => unavailable,
+      'editor:draft': () => unavailable,
+      'editor:save': () => ({ ok: true, value: null }),
+      'editor:save-as': () => ({ ok: true, value: null }),
+      'editor:close': () => ({ ok: true, value: null }),
+      'editor:choose-workdir': () => ({ ok: true, value: null }),
+      'editor:clear-workdir': () => unavailable,
+      'editor:check': () => unavailable,
+      'editor:compile': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

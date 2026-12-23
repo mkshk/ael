@@ -72,6 +72,19 @@
   --ael-shadow-md: 0 4px 16px rgb(16 16 20 / 0.08), 0 1px 3px rgb(16 16 20 / 0.06);
   --ael-shadow-lg: 0 16px 48px rgb(16 16 20 / 0.16), 0 2px 6px rgb(16 16 20 / 0.08);
   --ael-overlay: rgb(16 16 20 / 0.32);
+  /* code (the editor): 4.5:1 or more on the canvas, the panel, the active line and the selection */
+  --ael-syntax-keyword: #6d28d9;
+  --ael-syntax-string: #137538;
+  --ael-syntax-number: #a14a06;
+  --ael-syntax-comment: #5f5f68;
+  --ael-syntax-type: #1d4ed8;
+  --ael-syntax-function: #0b6a84;
+  --ael-syntax-property: #52525b;
+  --ael-syntax-special: #be185d;
+  --ael-syntax-definition: #18181b;
+  --ael-syntax-operator: #52525b;
+  --ael-syntax-invalid: #b91c1c;
+  --ael-editor-selection: #e4e4fd;
 }
 
 [data-theme='dark'] {
@@ -106,6 +119,18 @@
   --ael-shadow-md: 0 4px 16px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.3);
   --ael-shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.4);
   --ael-overlay: rgb(0 0 0 / 0.55);
+  --ael-syntax-keyword: #c4a7ff;
+  --ael-syntax-string: #7ee0a0;
+  --ael-syntax-number: #f2b84b;
+  --ael-syntax-comment: #9a9aa5;
+  --ael-syntax-type: #7cb2ff;
+  --ael-syntax-function: #67d4e8;
+  --ael-syntax-property: #b0b0ba;
+  --ael-syntax-special: #f9a8d4;
+  --ael-syntax-definition: #ececf1;
+  --ael-syntax-operator: #b0b0ba;
+  --ael-syntax-invalid: #ff8a8a;
+  --ael-editor-selection: #292946;
 }
 
 [data-density='compact'] {

@@ -28,13 +28,20 @@ function tappedEngineCommand(tapFile, env = process.env) {
 
 const tomlList = (paths) => `[${paths.map((p) => JSON.stringify(p)).join(', ')}]`;
 
-/** Creates DIR/data (the app's data folder, with a policy) and DIR/work (the run's folder). */
+/**
+ * Creates DIR/data (the app's data folder, with a policy) and DIR/work (the run's folder,
+ * holding an invoice and two workflows to open in the editor).
+ */
 function prepareDemo(dir) {
   const dataDir = path.join(dir, 'data');
   const workDir = path.join(dir, 'work');
   fs.mkdirSync(path.join(workDir, 'data', 'invoices'), { recursive: true });
   fs.mkdirSync(path.join(workDir, 'data', 'docs'), { recursive: true });
   fs.copyFileSync(path.join(examples, 'data', 'invoices', 'acme-2026-11.txt'), path.join(workDir, 'data', 'invoices', 'acme-2026-11.txt'));
+  // Workflows to open in the editor: review_invoice runs for real (it needs no model);
+  // triage_invoices needs a model for data.extract, so the editor can dry-run it.
+  fs.copyFileSync(path.join(__dirname, 'review_invoice.ael'), path.join(workDir, 'review_invoice.ael'));
+  fs.copyFileSync(path.join(examples, 'triage_invoices.ael'), path.join(workDir, 'triage_invoices.ael'));
   const profile = path.join(dataDir, 'profiles', 'default');
   fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
   const policy = [

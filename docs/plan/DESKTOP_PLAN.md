@@ -17,7 +17,7 @@ Updated with every PR. Status values: `not started`, `in progress`, `in review (
 | M0b | Plan into `docs/plan/`, README, CONTRIBUTING, LICENSE files (D10), `scripts/dev-env.sh` + `scripts/bootstrap-dev.sh`, IDE excludes, engine metadata, engine CI on three OSes, engine fixes for Windows | done (#1) |
 | M0c | Stop the Xeno stack; dev Ollama on port 11435 with models copied from Xeno; xeno-bot rollback to `d369fef` | done (2026-12-22; housekeeping, no PR): Xeno stack stopped; xeno-bot `main` at `d369fef`, `ael/*` branches deleted, PR #15 closed; dev Ollama v0.40.25 on 127.0.0.1:11435 (`scripts/dev-ollama.sh`) serving the 7 copied models (28.99 GB); `ael models --check` and `examples/research_agent.ael` pass live |
 | M1 | Engine as a local service: `ael serve`, roster metadata and user tools, packaging spike | done: M1a (`ael serve`, see `engine/docs/SERVE.md`) done (#2); M1b (roster metadata, saved tools, see `engine/docs/IR.md`) done (#3); M1c (engine bundle, see `docs/engine-bundle.md`) done (#4) |
-| M2 | Desktop shell and design system | in progress: M2a (app skeleton, see `docs/desktop-app.md`) done (#5); M2b (design system, core screens, approvals with user presence, see `docs/decisions/0004-user-presence-for-approvals.md`) in review (#6) |
+| M2 | Desktop shell and design system | in progress: M2a (app skeleton, see `docs/desktop-app.md`) done (#5); M2b (design system, core screens, approvals with user presence, see `docs/decisions/0004-user-presence-for-approvals.md`) done (#6); M2c (the AEL editor, on CodeMirror rather than Monaco, see `docs/decisions/0005-codemirror-for-the-lightweight-editor.md`) in review (#7) |
 | M3 | First-run setup: hardware probe and provisioning | not started |
 | M4 | Accounts and website | not started |
 | M5 | Workspace: Theia, terminal, servers, previews, coding agent | not started |
@@ -506,6 +506,8 @@ Acceptance: a scripted HTTP client runs the existing examples through `ael serve
   - Screens: Home, Runs (list + detail with React Flow graph), Approvals, Tools (roster from `/v1/capabilities`), Settings (models, policy view, data location).
 - **M2c: AEL editing.**
   - A Monaco-based AEL editor with syntax highlighting and live diagnostics through `/v1/check`.
+    (Built on CodeMirror 6 instead, which works under the window's Content-Security-Policy: see
+    `docs/decisions/0005-codemirror-for-the-lightweight-editor.md`.)
   - Dry-run and Run buttons. This is the lightweight editor; the full Workspace comes in M5.
 
 Acceptance: on Linux (WSLg) and on Windows, the app starts the engine, runs `examples/triage_invoices.ael` with a real approval clicked in the UI, and shows the trace. Screenshots go in the PR.

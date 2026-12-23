@@ -1,0 +1,473 @@
+{
+ "status": 200,
+ "body": {
+  "ok": true,
+  "ir": {
+   "version": "ael-ir/1",
+   "workflows": {
+    "summarize_documents": {
+     "name": "summarize_documents",
+     "description": "Read every text document in a folder and write a combined report",
+     "inputs": {
+      "directory": {
+       "type": "Path",
+       "required": true,
+       "default": null
+      },
+      "pattern": {
+       "type": "String",
+       "required": false,
+       "default": {
+        "lit": "*.txt"
+       }
+      },
+      "report": {
+       "type": "Path",
+       "required": false,
+       "default": {
+        "lit": "out/report.md"
+       }
+      }
+     },
+     "config": {},
+     "permissions": {
+      "grants": {
+       "filesystem.read": [
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "directory"
+        },
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "report"
+        }
+       ],
+       "filesystem.write": [
+        {
+         "get": {
+          "ref": "input"
+         },
+         "field": "report"
+        }
+       ]
+      }
+     },
+     "effect": "write",
+     "requirements": [
+      {
+       "scope": "filesystem.read",
+       "effect": "read"
+      },
+      {
+       "scope": "filesystem.write",
+       "effect": "write"
+      }
+     ],
+     "graph": {
+      "nodes": [
+       {
+        "id": "files",
+        "kind": "step",
+        "call": {
+         "type": "capability",
+         "ref": "filesystem.scan@1.0.0",
+         "name": "filesystem.scan",
+         "version": "1.0.0"
+        },
+        "args": {
+         "path": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "directory"
+         },
+         "pattern": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "pattern"
+         },
+         "recursive": {
+          "lit": false
+         },
+         "limit": {
+          "lit": 1000
+         }
+        },
+        "effect": "read",
+        "idempotent": true,
+        "requirements": [
+         {
+          "scope": "filesystem.read",
+          "effect": "read",
+          "target": "path"
+         }
+        ],
+        "resources": [],
+        "timeout_ms": 30000,
+        "retry": {
+         "attempts": 1,
+         "backoff": "fixed",
+         "delay_ms": 1000,
+         "max_delay_ms": 60000,
+         "on": [
+          "error",
+          "timeout",
+          "verification"
+         ]
+        },
+        "on_failure": "fail",
+        "verify": [
+         {
+          "expect": {
+           "op": ">",
+           "args": [
+            {
+             "call": "len",
+             "args": [
+              {
+               "ref": "files"
+              }
+             ]
+            },
+            {
+             "lit": 0
+            }
+           ]
+          },
+          "message": {
+           "concat": [
+            {
+             "lit": "no documents matched "
+            },
+            {
+             "get": {
+              "ref": "input"
+             },
+             "field": "pattern"
+            }
+           ]
+          },
+          "span": [
+           21,
+           7
+          ]
+         }
+        ],
+        "result_type": {
+         "list": {
+          "record": "File"
+         }
+        },
+        "description": null,
+        "span": [
+         16,
+         3
+        ],
+        "deps": []
+       },
+       {
+        "id": "for#1",
+        "kind": "foreach",
+        "var": "file",
+        "iterable": {
+         "ref": "files"
+        },
+        "limit": 100,
+        "parallel": 1,
+        "body": {
+         "nodes": [
+          {
+           "id": "text",
+           "kind": "step",
+           "call": {
+            "type": "capability",
+            "ref": "document.extract_text@1.0.0",
+            "name": "document.extract_text",
+            "version": "1.0.0"
+           },
+           "args": {
+            "path": {
+             "get": {
+              "ref": "file"
+             },
+             "field": "path"
+            },
+            "max_pages": {
+             "lit": 200
+            }
+           },
+           "effect": "read",
+           "idempotent": true,
+           "requirements": [
+            {
+             "scope": "filesystem.read",
+             "effect": "read",
+             "target": "path"
+            }
+           ],
+           "resources": [],
+           "timeout_ms": 30000,
+           "retry": {
+            "attempts": 3,
+            "backoff": "exponential",
+            "delay_ms": 1000,
+            "max_delay_ms": 60000,
+            "on": [
+             "error",
+             "timeout",
+             "verification"
+            ]
+           },
+           "on_failure": "fail",
+           "verify": [],
+           "result_type": {
+            "record": "Document"
+           },
+           "description": null,
+           "span": [
+            26,
+            5
+           ],
+           "deps": []
+          }
+         ]
+        },
+        "span": [
+         25,
+         3
+        ],
+        "effect": "read",
+        "deps": [
+         {
+          "node": "files",
+          "kind": "data"
+         }
+        ]
+       },
+       {
+        "id": "body",
+        "kind": "let",
+        "expr": {
+         "call": "join",
+         "args": [
+          {
+           "get": {
+            "ref": "text"
+           },
+           "field": "content",
+           "project": true
+          },
+          {
+           "lit": "\n\n---\n\n"
+          }
+         ]
+        },
+        "effect": "read",
+        "type": "String",
+        "span": [
+         34,
+         3
+        ],
+        "deps": [
+         {
+          "node": "for#1",
+          "kind": "data"
+         }
+        ]
+       },
+       {
+        "id": "saved",
+        "kind": "step",
+        "call": {
+         "type": "capability",
+         "ref": "filesystem.write@1.0.0",
+         "name": "filesystem.write",
+         "version": "1.0.0"
+        },
+        "args": {
+         "path": {
+          "get": {
+           "ref": "input"
+          },
+          "field": "report"
+         },
+         "content": {
+          "concat": [
+           {
+            "lit": "# Report ("
+           },
+           {
+            "call": "len",
+            "args": [
+             {
+              "ref": "files"
+             }
+            ]
+           },
+           {
+            "lit": " files)\n\n"
+           },
+           {
+            "ref": "body"
+           }
+          ]
+         },
+         "overwrite": {
+          "lit": false
+         }
+        },
+        "effect": "write",
+        "idempotent": true,
+        "requirements": [
+         {
+          "scope": "filesystem.write",
+          "effect": "write",
+          "target": "path"
+         }
+        ],
+        "resources": [],
+        "timeout_ms": 30000,
+        "retry": {
+         "attempts": 1,
+         "backoff": "fixed",
+         "delay_ms": 1000,
+         "max_delay_ms": 60000,
+         "on": [
+          "error",
+          "timeout",
+          "verification"
+         ]
+        },
+        "on_failure": "fail",
+        "verify": [
+         {
+          "check": {
+           "ref": "filesystem.exists@1.0.0",
+           "name": "filesystem.exists",
+           "version": "1.0.0"
+          },
+          "args": {
+           "path": {
+            "get": {
+             "ref": "input"
+            },
+            "field": "report"
+           }
+          },
+          "expect": {
+           "op": "==",
+           "args": [
+            {
+             "ref": "result"
+            },
+            {
+             "lit": true
+            }
+           ]
+          },
+          "timeout_ms": 5000,
+          "requirements": [
+           {
+            "scope": "filesystem.read",
+            "effect": "read",
+            "target": "path"
+           }
+          ],
+          "span": [
+           41,
+           7
+          ]
+         }
+        ],
+        "result_type": {
+         "record": "WriteResult"
+        },
+        "description": null,
+        "span": [
+         36,
+         3
+        ],
+        "deps": [
+         {
+          "node": "files",
+          "kind": "data"
+         },
+         {
+          "node": "for#1",
+          "kind": "order"
+         },
+         {
+          "node": "body",
+          "kind": "data"
+         }
+        ]
+       }
+      ]
+     },
+     "outputs": {
+      "report": {
+       "type": "Path",
+       "expr": {
+        "get": {
+         "ref": "saved"
+        },
+        "field": "path"
+       }
+      },
+      "count": {
+       "type": "Int",
+       "expr": {
+        "call": "len",
+        "args": [
+         {
+          "ref": "files"
+         }
+        ]
+       }
+      }
+     },
+     "agents": {},
+     "span": [
+      2,
+      1
+     ]
+    }
+   },
+   "types": {
+    "Document": {
+     "fields": {
+      "path": "Path",
+      "content": "String",
+      "pages": "Int",
+      "format": "String"
+     }
+    },
+    "File": {
+     "fields": {
+      "path": "Path",
+      "name": "String",
+      "extension": "String",
+      "size": "Int",
+      "modified": "String"
+     }
+    },
+    "WriteResult": {
+     "fields": {
+      "path": "Path",
+      "bytes": "Int",
+      "created": "Bool"
+     }
+    }
+   }
+  },
+  "plan": {
+   "summarize_documents": "workflow summarize_documents   effect: write\n  Read every text document in a folder and write a combined report\ninputs:\n  directory: Path\n  pattern: String = \"*.txt\"\n  report: Path = \"out/report.md\"\npermissions:\n  filesystem.read: [input.directory, input.report]\n  filesystem.write: [input.report]\nside effects:\n  saved: write (idempotent)  filesystem.write on input.report\n\nstage 1\n  files = filesystem.scan@1.0.0   [read, timeout 30s, 1 check(s)]\nstage 2\n  for each file in files   [one at a time, at most 100]  after files\n    stage 1\n      text = document.extract_text@1.0.0   [read, retry 3x exponential, timeout 30s]\nstage 3\n  body = join(text.content, \"\\n\\n---\\n\\n\")  after for#1\nstage 4\n  saved = filesystem.write@1.0.0   [write, timeout 30s, 1 check(s)]  after files, for#1 (order), body\n\noutputs:\n  report: Path = saved.path\n  count: Int = len(files)"
+  },
+  "diagnostics": []
+ }
+}

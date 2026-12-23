@@ -22,6 +22,8 @@ import {
   type WorkflowGraph,
   runStatuses,
 } from '../../shared/views';
+import type { CheckResult, CompileResult, Diagnostic, RunnableWorkflow, StartedRun } from '../../shared/editor';
+import { inputKind } from '../../shared/inputs';
 import { EngineRequestError } from './client';
 
 function parse<T extends z.ZodType>(schema: T, value: unknown, what: string): z.infer<T> {
@@ -398,4 +400,93 @@ export function toResumed(body: unknown, runId: string): { runId: string } {
 export function toDecision(body: unknown): { decision: 'approved' | 'denied'; resumed: boolean } {
   const raw = parse(z.looseObject({ decision: z.enum(['approved', 'denied']), resumed: z.boolean().nullish() }), body, 'a decision answer');
   return { decision: raw.decision, resumed: raw.resumed ?? false };
+}
+
+// -- the editor ------------------------------------------------------------------------
+
+const RawDiagnostic = z.looseObject({
+  code: str,
+  severity: str,
+  message: str,
+  line: z.number().int(),
+  col: z.number().int(),
+  // An engine without end positions sends only the start.
+  end_line: z.number().int().optional(),
+  end_col: z.number().int().optional(),
+  hint: optStr,
+});
+
+export function toDiagnostics(raw: unknown): Diagnostic[] {
+  return parse(z.array(RawDiagnostic), raw, 'diagnostics').map((d) => {
+    const line = Math.max(0, d.line);
+    const col = Math.max(0, d.col);
+    const diagnostic: Diagnostic = {
+      code: d.code,
+      severity: d.severity === 'warning' ? 'warning' : 'error',
+      message: d.message,
+      line,
+      col,
+      endLine: Math.max(line, d.end_line ?? line),
+      endCol: d.end_line !== undefined && d.end_line > line ? Math.max(0, d.end_col ?? 0) : Math.max(col, d.end_col ?? col),
+    };
+    if (d.hint) diagnostic.hint = d.hint;
+    return diagnostic;
+  });
+}
+
+export function toCheckResult(body: unknown): CheckResult {
+  const raw = parse(z.looseObject({ ok: z.boolean(), diagnostics: z.array(z.unknown()) }), body, 'a check result');
+  return { ok: raw.ok, diagnostics: toDiagnostics(raw.diagnostics) };
+}
+
+const RawInput = z.looseObject({ type: z.unknown(), required: z.boolean(), default: z.unknown().nullish() });
+const RawCompiled = z.looseObject({
+  ok: z.literal(true),
+  ir: z.looseObject({
+    workflows: z.record(
+      str,
+      z.looseObject({ name: str, description: optStr, effect: optStr, inputs: z.record(str, RawInput) }),
+    ),
+  }),
+  plan: z.record(str, str),
+  diagnostics: z.array(z.unknown()),
+});
+
+/** The workflows a compiled source can run (the engine's entry workflows), with their inputs. */
+export function toCompileResult(body: unknown): CompileResult {
+  const raw = parse(RawCompiled, body, 'a compile result');
+  const workflows: RunnableWorkflow[] = Object.entries(raw.plan).map(([name, plan]) => {
+    const wf = raw.ir.workflows[name];
+    if (!wf) throw new EngineRequestError('bad_response', `The engine's plan names a workflow it did not compile (${name}).`);
+    const workflow: RunnableWorkflow = {
+      name,
+      effect: effect(wf.effect) ?? 'irreversible',
+      plan,
+      inputs: Object.entries(wf.inputs).map(([inputName, spec]) => {
+        const { kind, optional } = inputKind(spec.type);
+        const input: RunnableWorkflow['inputs'][number] = {
+          name: inputName,
+          type: printType(spec.type),
+          kind,
+          optional,
+          required: spec.required && (spec.default === null || spec.default === undefined),
+        };
+        if (spec.default !== null && spec.default !== undefined) input.default = printExpr(spec.default);
+        return input;
+      }),
+    };
+    if (wf.description) workflow.description = wf.description;
+    return workflow;
+  });
+  return { ok: true, workflows, diagnostics: toDiagnostics(raw.diagnostics) };
+}
+
+/** A compile that failed for the source's own errors: the diagnostics say why. */
+export function toCompileErrors(details: Record<string, unknown>): CompileResult {
+  return { ok: false, diagnostics: toDiagnostics(details.diagnostics ?? []) };
+}
+
+export function toStartedRun(body: unknown): StartedRun {
+  const raw = parse(z.looseObject({ run_id: str, mode: z.enum(['run', 'dry_run']), workflow: str }), body, 'a started run');
+  return { runId: raw.run_id, mode: raw.mode, workflow: raw.workflow };
 }
