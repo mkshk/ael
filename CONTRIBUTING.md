@@ -62,6 +62,22 @@ The end-to-end tests run the engine from `.venv`, or from `AEL_ENGINE_COMMAND` (
 JSON array). Every UI change adds screenshots of the light and dark themes to its
 PR; the end-to-end tests write them to `app/test-results/screenshots/`.
 
+The sign-in tests run against a fake Supabase (`app/tests/support/fake-supabase.ts`); no
+Supabase project is needed. To try a real one with `pnpm app dev`, set the variables in
+[supabase/SETUP.md](supabase/SETUP.md), step 6.
+
+## Website tests
+
+```bash
+. scripts/dev-env.sh
+pnpm --filter @ael/web typecheck && pnpm --filter @ael/web test
+pnpm --filter @ael/web build && pnpm --filter @ael/web check:pages --shots shots
+```
+
+The second line runs the TypeScript checks and the unit tests. The third builds the site and
+checks every page in Electron's Chromium, with screenshots in `web/shots/`
+([docs/website.md](docs/website.md)).
+
 ## Security invariants
 
 These hold for every change:

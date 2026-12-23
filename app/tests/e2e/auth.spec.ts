@@ -163,7 +163,10 @@ test('an ael:// link opened by the Linux desktop signs in, through the website h
     await askForLink(page, ADA);
     const handler = path.join(xdgEnv.XDG_DATA_HOME, 'applications', 'ael-url-handler.desktop');
     await expect.poll(() => fs.existsSync(handler)).toBe(true);
-    await expect.poll(() => fs.readFileSync(path.join(xdgEnv.XDG_CONFIG_HOME, 'mimeapps.list'), 'utf8')).toContain('x-scheme-handler/ael=ael-url-handler.desktop');
+    // xdg-mime (or the app, without it) makes it the default; older xdg-utils use the data folder.
+    const lists = [path.join(xdgEnv.XDG_CONFIG_HOME, 'mimeapps.list'), path.join(xdgEnv.XDG_DATA_HOME, 'applications', 'mimeapps.list')];
+    const isDefault = () => lists.some((list) => fs.existsSync(list) && fs.readFileSync(list, 'utf8').includes('x-scheme-handler/ael=ael-url-handler.desktop'));
+    await expect.poll(isDefault).toBe(true);
 
     // The email link lands on the website, which hands it on.
     const landing = new URL(await fake.followLink(ADA));

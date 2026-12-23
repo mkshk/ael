@@ -138,12 +138,14 @@ export function protocolRegistrar(deps: RegistrarDeps): Registrar {
     unregister() {
       if (deps.platform === 'linux') {
         fs.rmSync(desktopPath, { force: true });
-        const list = path.join(xdgConfig, 'mimeapps.list');
-        try {
-          const next = withoutOurDefault(fs.readFileSync(list, 'utf8'));
-          if (next !== null) fs.writeFileSync(list, next);
-        } catch {
-          // no mimeapps.list: nothing to undo
+        // Older xdg-utils write the default next to the .desktop files instead of in the config folder.
+        for (const list of [path.join(xdgConfig, 'mimeapps.list'), path.join(path.dirname(desktopPath), 'mimeapps.list')]) {
+          try {
+            const next = withoutOurDefault(fs.readFileSync(list, 'utf8'));
+            if (next !== null) fs.writeFileSync(list, next);
+          } catch {
+            // no mimeapps.list there: nothing to undo
+          }
         }
         return;
       }

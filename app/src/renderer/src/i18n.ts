@@ -380,7 +380,7 @@ const en = {
   'auth.waiting.open': 'Open the link on this computer: your browser hands it to AEL. Keep AEL open meanwhile.',
   'auth.verifying': 'Signing in…',
   'auth.code': 'Or type the code from the email',
-  'auth.codeHelp': 'Opened the email on another device? Its code works here.',
+  'auth.codeHelp': 'Reading the email on another device? Type its code here, and do not open the link there: opening it uses up the code.',
   'auth.verify': 'Sign in',
   'auth.resend': 'Send a new email',
   'auth.resendIn': 'Send a new email in {seconds} s',

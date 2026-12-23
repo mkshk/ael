@@ -56,9 +56,12 @@ describe('protocolRegistrar on Linux', () => {
     const list = path.join(t.home, '.config', 'mimeapps.list');
     fs.mkdirSync(path.dirname(list), { recursive: true });
     fs.writeFileSync(list, '[Default Applications]\nx-scheme-handler/ael=ael-url-handler.desktop\ntext/html=firefox.desktop\n');
+    const oldList = path.join(path.dirname(file), 'mimeapps.list');
+    fs.writeFileSync(oldList, '[Default Applications]\nx-scheme-handler/ael=ael-url-handler.desktop;\n');
     r.unregister();
     expect(fs.existsSync(file)).toBe(false);
     expect(fs.readFileSync(list, 'utf8')).toBe('[Default Applications]\ntext/html=firefox.desktop\n');
+    expect(fs.readFileSync(oldList, 'utf8')).toBe('[Default Applications]\n');
   });
 
   it('uses the AppImage file, and XDG folders when set', () => {
@@ -75,7 +78,7 @@ describe('protocolRegistrar on Linux', () => {
     expect(t.run).not.toHaveBeenCalled();
     protocolRegistrar({ ...t.deps, env: { AEL_REGISTER_PROTOCOL: '1' } }).register();
     expect(fs.readFileSync(path.join(t.home, '.local', 'share', 'applications', DESKTOP_FILE), 'utf8')).toContain(
-      `Exec="/opt/AEL/ael" "${path.resolve('/src/app')}" %u`,
+      `Exec="/opt/AEL/ael" ${desktopQuote(path.resolve('/src/app'))} %u`,
     );
   });
 
