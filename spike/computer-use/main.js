@@ -18,7 +18,7 @@ function note(name, value) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function helper() {
-  const child = spawn(python, ['-I', path.join(__dirname, 'hands.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(python, ['-I', path.join(__dirname, 'hands.py')], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   const lines = readline.createInterface({ input: child.stdout });
   const waiting = [];
   lines.on('line', (line) => waiting.shift()?.(JSON.parse(line)));
@@ -92,6 +92,10 @@ app.whenReady().then(async () => {
     } catch (error) {
       note('screenshot', { ok: false, error: String(error) });
     }
+
+    const t1 = Date.now();
+    await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1280, height: 800 } });
+    note('second_screenshot_ms', Date.now() - t1);
 
     const hands = helper();
     note('size', await hands.ask({ op: 'size' }));

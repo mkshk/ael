@@ -493,7 +493,12 @@ class Mac:
         return {}
 
     KEY = {"enter": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "delete": 117, "left": 123,
-           "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "a": 0, "s": 1, "c": 8, "v": 9}
+           "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
+           **dict(zip("asdfhgzxcv", (0, 1, 2, 3, 4, 5, 6, 7, 8, 9))), "b": 11,
+           **dict(zip("qweryt123465", (12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23))),
+           "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34,
+           "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46,
+           ".": 47, "`": 50}  # ANSI virtual key codes (HIToolbox Events.h)
     FLAG = {"shift": 0x20000, "ctrl": 0x40000, "alt": 0x80000, "meta": 0x100000}
 
     def key(self, keys):
