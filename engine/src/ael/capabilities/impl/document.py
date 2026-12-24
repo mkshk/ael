@@ -1,5 +1,6 @@
 """Document text extraction: plain text formats, HTML, Word, PowerPoint and Excel files (the Office Open XML
-formats, with the standard library), and PDF when pypdf is installed. document.chunk splits text."""
+formats, with the standard library), and PDF when pypdf is installed. Images, and PDF pages with no text
+layer (scans), are read with the machine's OCR engine when it has one (ael.ocr). document.chunk splits text."""
 from __future__ import annotations
 
 import os
@@ -14,6 +15,7 @@ TEXT_FORMATS = {"txt", "md", "markdown", "rst", "csv", "tsv", "json", "log", "ya
 HTML_FORMATS = {"html", "htm"}
 OFFICE_FORMATS = {"docx", "pptx", "xlsx"}
 DOCUMENT_FORMATS = TEXT_FORMATS | HTML_FORMATS | OFFICE_FORMATS | {"pdf"}
+IMAGE_FORMATS = {"png", "jpg", "jpeg", "tif", "tiff", "bmp"}  # read with OCR (ael.ocr.IMAGE_FORMATS)
 # An Office file is a zip of XML parts. A part may expand to at most this much, all parts together to
 # OFFICE_TOTAL, and to no more than OFFICE_RATIO times its compressed size: a zip bomb stops at a limit.
 OFFICE_PART, OFFICE_TOTAL, OFFICE_RATIO = 32 * 1024 * 1024, 128 * 1024 * 1024, 200
@@ -80,8 +82,26 @@ def extract_text(args: dict, ctx) -> dict:
         return _pdf(path, shown, args.get("max_pages", 200), ctx)
     if ext in OFFICE_FORMATS:
         return _office(path, shown, ext, args.get("max_pages", 200), ctx)
-    raise CapabilityError(f"cannot extract text from .{ext} files; supported: {', '.join(sorted(DOCUMENT_FORMATS))}",
+    if ext in IMAGE_FORMATS:
+        return _image(path, shown, ext, ctx)
+    raise CapabilityError(f"cannot extract text from .{ext} files; supported: "
+                          f"{', '.join(sorted(DOCUMENT_FORMATS | IMAGE_FORMATS))}",
                           type="UnsupportedFormat", retryable=False)
+
+
+def _ocr_failure(exc) -> CapabilityError:
+    return CapabilityError(exc.message, type=exc.type, retryable=exc.type == "Timeout")
+
+
+def _image(path: str, shown: str, ext: str, ctx) -> dict:
+    from ... import ocr
+
+    try:
+        text = ocr.recognize_image(path)
+    except ocr.OcrError as exc:
+        raise _ocr_failure(exc) from None
+    ctx.log("OCR", engine=ocr.status()["engine"], pages=1)
+    return {"path": shown, "content": text, "pages": 1, "format": ext}
 
 
 def _pdf(path: str, shown: str, max_pages: int, ctx) -> dict:
@@ -94,13 +114,27 @@ def _pdf(path: str, shown: str, max_pages: int, ctx) -> dict:
     try:
         reader = PdfReader(path)
         total = len(reader.pages)
-        pages = reader.pages[:max_pages]
-        text = "\n\n".join((page.extract_text() or "").strip() for page in pages)
+        texts = [(page.extract_text() or "").strip() for page in reader.pages[:max_pages]]
     except PdfReadError as exc:
         raise CapabilityError(f"{shown} is not a readable PDF: {exc}", type="InvalidDocument",
                               retryable=False) from None
     if total > max_pages:
         ctx.log(f"read the first {max_pages} of {total} pages", pages=total)
+    scanned = [i for i, text in enumerate(texts) if not text]
+    if scanned:
+        from ... import ocr
+
+        if ocr.engine() is None:
+            ctx.log(f"{len(scanned)} of {len(texts)} pages have no text layer, and there is no OCR here: "
+                    f"{ocr.status()['reason']}", pages=len(scanned))
+        else:
+            try:
+                for i, text in zip(scanned, ocr.recognize_pdf_pages(path, scanned)):
+                    texts[i] = text
+            except ocr.OcrError as exc:
+                raise _ocr_failure(exc) from None
+            ctx.log("OCR", engine=ocr.status()["engine"], pages=len(scanned))
+    text = "\n\n".join(texts)
     return {"path": shown, "content": text.strip(), "pages": total, "format": "pdf"}
 
 

@@ -51,6 +51,10 @@ jobs:
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine
         run: python -m pip install -e ".[test,pdf,serve,anthropic]"
+      # OCR: macOS and Windows have their own (Vision, Windows OCR); Linux gets the RapidOCR module.
+      - name: Install the OCR module
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: python -m pip install -e ".[ocr]"
       # The code.python sandbox tests run only when the image is already
       # present (the engine never pulls). Linux runners have Docker, so pull
       # it there; elsewhere those tests skip themselves.
@@ -58,6 +62,9 @@ jobs:
         if: runner.os == 'Linux'
         run: docker pull python:3.12-slim
       - name: Test
+        env:
+          # the OCR tests fail, rather than skip, where an engine must be present
+          AEL_OCR_REQUIRED: ${{ (runner.os != 'Linux' || matrix.python == '3.12') && '1' || '' }}
         run: python -m pytest -q -rs
 
   engine-postgres:
@@ -91,10 +98,10 @@ jobs:
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine
         run: python -m pip install -e ".[test,postgres,serve]"
-      - name: Test the Postgres run store
+      - name: Test the Postgres run store and the pgvector memory index
         env:
           AEL_TEST_POSTGRES: postgresql://postgres:postgres@localhost:5432/ael_test
-        run: python -m pytest -q -rs tests/test_persistence.py
+        run: python -m pytest -q -rs tests/test_persistence.py tests/test_memory.py
 
   bundle:
     # The relocatable engine folder for the desktop app (M1c spike; docs/engine-bundle.md).

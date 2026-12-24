@@ -101,13 +101,32 @@ again: all three were unchanged.
 
 Older binary formats (`.doc`, `.xls`, `.ppt`) and OpenDocument files are not read.
 
-## Decision 7: OCR waits for the owner (open)
+## Decision 7: OCR uses the OS where it has one, and RapidOCR on Linux
 
-OCR for scanned PDFs and images is not built. The candidate is RapidOCR (Apache-2.0) on ONNX
-Runtime, as an optional module, because Tesseract would be a native program to ship per platform.
-It needs `onnxruntime` and `opencv-python-headless`, whose wheels include FFmpeg (LGPL), so the
-download is large. The handoff asks the owner first, with the size, before anything large is
-downloaded, so this waits for the owner's answer.
+The owner chose this on 2026-12-24.
+
+- **macOS:** Apple's Vision framework, through a fixed JavaScript for Automation script run by
+  `osascript`. It is part of macOS 10.15 and later, so there is nothing to download, Intel Macs
+  included.
+- **Windows:** Windows.Media.Ocr, through a fixed Windows PowerShell 5.1 script passed as an
+  encoded command, so no script file and no execution policy is involved. It reads the languages
+  installed in Windows. After rendering PDF pages, PowerShell can crash while it shuts down
+  (0xC0000005, seen as exit code 5 through WSL), after the answer is written. The script therefore
+  ends with `[Environment]::Exit(0)`.
+- **Linux, and anywhere it is installed:** RapidOCR 3.10.1 (Apache-2.0) with ONNX Runtime 1.32
+  (MIT), OpenCV headless 5.1 (Apache-2.0; its wheels include FFmpeg, LGPL) and pypdfium2 5.16
+  (Apache-2.0 or BSD-3-Clause) to render scanned pages. The `ocr` extra is about 146 MB of wheels
+  on Linux x64, and the dev venv grew by 378 MB. The models are in the RapidOCR wheel. AEL refuses
+  RapidOCR's attempt to download them again if one is damaged.
+
+RapidOCR is not used on macOS and Windows: their own OCR needs no download, and ONNX Runtime has
+had no Intel macOS wheel since 1.24. Tesseract was not chosen because it is a native program to
+build or fetch for each platform. The app's installer for the Linux module comes with the Modules
+screen (M8), which also has to add the module's licence notices.
+
+Measured: RapidOCR read the test scan exactly, offline, in 1.3 s after a 1.2 s start on the Ryzen 9
+5900HS. Windows OCR read it exactly in 1.3 s on the owner's Windows, through WSL. Vision is checked
+in CI on Intel macOS, and on the owner's Mac.
 
 ## Decision 8: the planner's prompt shows the capabilities a task needs
 

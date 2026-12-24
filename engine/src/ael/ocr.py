@@ -1,0 +1,395 @@
+"""Local OCR: text from images and from PDF pages that have no text layer (scans), for document.extract_text.
+
+Engines, in order of preference (decision 0009):
+
+- **vision** (macOS 10.15 and later): Apple's Vision framework, through `osascript` (JavaScript for
+  Automation). It is part of macOS, so there is nothing to install, Intel Macs included.
+- **windows** (Windows 10 and 11): Windows.Media.Ocr, through Windows PowerShell 5.1. It is part of
+  Windows and reads the languages the user has installed.
+- **rapidocr**: RapidOCR (Apache-2.0) on ONNX Runtime, with its bundled models, wherever it is installed:
+  `pip install 'ael[ocr]'`. The desktop app offers it on Linux as an optional module.
+
+`AEL_OCR` (`vision`, `windows`, `rapidocr` or `none`) picks one, for tests and for people who prefer
+another. Everything runs on this machine: no engine downloads anything or sends anything anywhere. One
+recognition runs at a time per process, because each already uses every CPU core it is given.
+"""
+from __future__ import annotations
+
+import base64
+import functools
+import importlib.util
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import threading
+
+ENGINES = ("vision", "windows", "rapidocr")
+IMAGE_FORMATS = {"png", "jpg", "jpeg", "tif", "tiff", "bmp"}
+DPI = 200  # PDF pages are rendered at this resolution before recognition
+SCRIPT_TIMEOUT_S, PAGE_TIMEOUT_S = 60, 30
+_lock = threading.Lock()
+
+
+class OcrError(Exception):
+    def __init__(self, message: str, type: str = "OcrFailed"):
+        super().__init__(message)
+        self.message, self.type = message, type
+
+
+class Engine:
+    name = ""
+
+    def image(self, path: str) -> str:
+        """The text of an image file, line by line, top to bottom."""
+        raise NotImplementedError
+
+    def pdf_pages(self, path: str, pages: list[int]) -> list[str]:
+        """The text of these pages of a PDF (0-based), one string per page."""
+        raise NotImplementedError
+
+
+# ------------------------------------------------------------ macOS: Vision through osascript
+VISION_JS = r"""
+ObjC.import('Foundation');
+ObjC.import('AppKit');
+ObjC.import('Vision');
+ObjC.import('PDFKit');
+
+function recognize(handler) {
+  const request = $.VNRecognizeTextRequest.alloc.init;
+  request.recognitionLevel = 0;  // VNRequestTextRecognitionLevelAccurate
+  request.usesLanguageCorrection = true;
+  if (request.respondsToSelector('setAutomaticallyDetectsLanguage:')) request.automaticallyDetectsLanguage = true;
+  const error = Ref();
+  if (!handler.performRequestsError($.NSArray.arrayWithObject(request), error)) {
+    const e = error[0];
+    throw new Error('Vision could not read the image' + (e && e.localizedDescription ? ': ' + e.localizedDescription.js : ''));
+  }
+  const found = [];
+  const results = request.results;
+  for (let i = 0; i < results.count; i++) {
+    const observation = results.objectAtIndex(i);
+    const top = observation.topCandidates(1);
+    if (top.count === 0) continue;
+    const box = observation.boundingBox;  // normalised, origin at the bottom left
+    found.push({ y: box.origin.y + box.size.height, x: box.origin.x, text: top.objectAtIndex(0).string.js });
+  }
+  found.sort((a, b) => (Math.abs(a.y - b.y) > 0.01 ? b.y - a.y : a.x - b.x));
+  return found.map((f) => f.text).join('\n');
+}
+
+function run(argv) {
+  const mode = argv[0], path = argv[1];
+  const url = $.NSURL.fileURLWithPath(path);
+  if (mode === 'image') {
+    return JSON.stringify([recognize($.VNImageRequestHandler.alloc.initWithURLOptions(url, $.NSDictionary.dictionary))]);
+  }
+  const doc = $.PDFDocument.alloc.initWithURL(url);
+  if (!doc || doc.isNil()) throw new Error('not a readable PDF');
+  const texts = [];
+  for (const part of (argv[2] || '').split(',').filter((p) => p !== '')) {
+    const page = doc.pageAtIndex(Number(part));
+    const bounds = page.boundsForBox(0);  // kPDFDisplayBoxMediaBox
+    const scale = DPI / 72;
+    const size = { width: Math.round(bounds.size.width * scale), height: Math.round(bounds.size.height * scale) };
+    const picture = page.thumbnailOfSizeForBox(size, 0);
+    texts.push(recognize($.VNImageRequestHandler.alloc.initWithDataOptions(picture.TIFFRepresentation, $.NSDictionary.dictionary)));
+  }
+  return JSON.stringify(texts);
+}
+""".replace("DPI", str(DPI))
+
+
+def _mac_version() -> tuple[int, ...]:
+    try:
+        return tuple(int(p) for p in platform.mac_ver()[0].split(".") if p.isdigit())
+    except ValueError:  # pragma: no cover - an odd version string
+        return ()
+
+
+class Vision(Engine):
+    name = "vision"
+
+    def __init__(self, osascript: str):
+        self.osascript = osascript
+
+    def _run(self, args: list[str], pages: int) -> list[str]:
+        try:
+            done = subprocess.run([self.osascript, "-l", "JavaScript", "-e", VISION_JS, *args], capture_output=True,
+                                  text=True, encoding="utf-8", timeout=SCRIPT_TIMEOUT_S + PAGE_TIMEOUT_S * pages)
+        except subprocess.TimeoutExpired:
+            raise OcrError("macOS Vision took too long to read the file", "Timeout") from None
+        if done.returncode != 0:
+            raise OcrError("macOS Vision could not read the file: " + (done.stderr.strip() or "no reason given")[-500:])
+        return _texts(done.stdout)
+
+    def image(self, path):
+        return self._run(["image", os.path.abspath(path)], 1)[0]
+
+    def pdf_pages(self, path, pages):
+        return self._run(["pdf", os.path.abspath(path), ",".join(str(p) for p in pages)], len(pages))
+
+
+# ------------------------------------------------------------ Windows: Windows.Media.Ocr through PowerShell 5.1
+WINDOWS_PS = r"""
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+trap { [Console]::Error.WriteLine($_.Exception.GetBaseException().Message); exit 1 }
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$methods = [System.WindowsRuntimeSystemExtensions].GetMethods()
+$asTaskOp = $methods | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+$asTaskAction = $methods | Where-Object { $_.Name -eq 'AsTask' -and -not $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
+function Await($op, [Type]$type) { $task = $asTaskOp.MakeGenericMethod($type).Invoke($null, @($op)); [void]$task.Wait(-1); $task.Result }
+function AwaitAction($op) { $task = $asTaskAction.Invoke($null, @($op)); [void]$task.Wait(-1) }
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
+$null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) { [Console]::Error.WriteLine('Windows has no OCR language installed (Settings, Time and language, Language)'); exit 3 }
+$max = [double][Windows.Media.Ocr.OcrEngine]::MaxImageDimension
+function Recognize($stream) {
+  $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+  $scale = [Math]::Min(1.0, $max / [Math]::Max($decoder.PixelWidth, $decoder.PixelHeight))
+  $transform = New-Object Windows.Graphics.Imaging.BitmapTransform
+  $transform.ScaledWidth = [uint32][Math]::Max(1, [Math]::Floor($decoder.PixelWidth * $scale))
+  $transform.ScaledHeight = [uint32][Math]::Max(1, [Math]::Floor($decoder.PixelHeight * $scale))
+  $bitmap = Await ($decoder.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $transform, [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+  $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+  ($result.Lines | ForEach-Object { $_.Text }) -join "`n"
+}
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Path)) ([Windows.Storage.StorageFile])
+$texts = New-Object 'System.Collections.Generic.List[string]'
+if ($Mode -eq 'image') {
+  $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+  $texts.Add((Recognize $stream))
+} else {
+  $pdf = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+  foreach ($n in $Pages) {
+    $page = $pdf.GetPage([uint32]$n)
+    $long = [Math]::Max($page.Size.Width, $page.Size.Height)
+    $scale = [Math]::Min($long * DPI / 96, $max) / $long
+    $options = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+    $options.DestinationWidth = [uint32][Math]::Max(1, [Math]::Floor($page.Size.Width * $scale))
+    $options.DestinationHeight = [uint32][Math]::Max(1, [Math]::Floor($page.Size.Height * $scale))
+    $stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+    AwaitAction ($page.RenderToStreamAsync($stream, $options))
+    $texts.Add((Recognize $stream))
+    $stream.Dispose()
+    $page.Dispose()
+  }
+}
+[Console]::Out.Write((ConvertTo-Json -InputObject $texts.ToArray() -Compress))
+[Console]::Out.Flush()
+# Exit at once: after the PDF objects are used, PowerShell's own shutdown can crash (0xC0000005) once the
+# answer is written, which would turn a good result into a failure.
+[Environment]::Exit(0)
+""".replace("DPI", str(DPI))
+
+
+def _ps_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def windows_command(powershell: str, mode: str, path: str, pages: list[int]) -> list[str]:
+    """The command line: the script with its arguments as variables, passed as -EncodedCommand (UTF-16LE,
+    base64), so no script file is written and the execution policy for script files does not apply."""
+    header = (f"$Mode = {_ps_quote(mode)}\n$Path = {_ps_quote(path)}\n"
+              f"$Pages = @({', '.join(str(int(p)) for p in pages)})\n")
+    encoded = base64.b64encode((header + WINDOWS_PS).encode("utf-16-le")).decode("ascii")
+    return [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+
+
+class WindowsOcr(Engine):
+    name = "windows"
+
+    def __init__(self, powershell: str):
+        self.powershell = powershell
+
+    def _run(self, mode: str, path: str, pages: list[int]) -> list[str]:
+        command = windows_command(self.powershell, mode, os.path.abspath(path), pages)
+        try:
+            done = subprocess.run(command, capture_output=True, timeout=SCRIPT_TIMEOUT_S + PAGE_TIMEOUT_S * max(1, len(pages)),
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired:
+            raise OcrError("Windows OCR took too long to read the file", "Timeout") from None
+        err = done.stderr.decode("utf-8", "replace").strip()
+        if done.returncode == 3:
+            raise OcrError(err or "Windows has no OCR language installed", "OcrUnavailable")
+        if done.returncode != 0:
+            raise OcrError("Windows OCR could not read the file: " + (err or "no reason given")[-500:])
+        return _texts(done.stdout.decode("utf-8", "replace"))
+
+    def image(self, path):
+        return self._run("image", path, [])[0]
+
+    def pdf_pages(self, path, pages):
+        return self._run("pdf", path, pages)
+
+
+# ------------------------------------------------------------ RapidOCR (any OS where it is installed)
+def _no_downloads() -> None:
+    """RapidOCR downloads a model again when the bundled one is missing or fails its checksum. AEL downloads
+    nothing at run time, so that request becomes an error that says to reinstall the module."""
+    try:
+        from rapidocr.utils.download_file import DownloadFile
+    except ImportError:  # pragma: no cover - another layout: the version is pinned below 4
+        return
+
+    def refuse(cls, url, logger):
+        raise OcrError("a model of the OCR module (RapidOCR) is missing or damaged, and AEL does not download at "
+                       "run time: install the module again", "OcrUnavailable")
+
+    if hasattr(DownloadFile, "_make_http_request"):
+        DownloadFile._make_http_request = classmethod(refuse)
+
+
+
+class Rapid(Engine):
+    name = "rapidocr"
+
+    def __init__(self):
+        self._ocr = None
+
+    def _engine(self):
+        if self._ocr is None:
+            import logging
+
+            from rapidocr import RapidOCR
+
+            _no_downloads()
+            try:
+                self._ocr = RapidOCR(params={"Global.log_level": "error"})
+            except OcrError:
+                raise
+            except Exception as exc:
+                raise OcrError(f"RapidOCR could not start: {exc}", "OcrUnavailable") from None
+            logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+        return self._ocr
+
+    def _text(self, image) -> str:
+        try:
+            out = self._engine()(image)
+        except OcrError:
+            raise
+        except Exception as exc:  # the library raises its own and OpenCV's errors
+            raise OcrError(f"RapidOCR could not read the image: {exc}") from None
+        return "\n".join(t for t in (getattr(out, "txts", None) or ()) if t)
+
+    def image(self, path):
+        if not os.path.isfile(path):
+            raise OcrError(f"no such image: {path}")
+        return self._text(path)
+
+    def pdf_pages(self, path, pages):
+        try:
+            import pypdfium2
+        except ImportError:
+            raise OcrError("reading scanned PDF pages needs pypdfium2: pip install 'ael[ocr]'",
+                           "MissingDependency") from None
+        doc = pypdfium2.PdfDocument(path)
+        try:
+            texts = []
+            for n in pages:
+                page = doc[n]
+                try:
+                    picture = page.render(scale=DPI / 72).to_pil()
+                finally:
+                    page.close()
+                texts.append(self._text(picture))
+            return texts
+        finally:
+            doc.close()
+
+
+# ------------------------------------------------------------ choosing an engine
+def _texts(stdout: str) -> list[str]:
+    try:
+        value = json.loads(stdout.strip() or "[]")
+    except ValueError:
+        raise OcrError("the OCR engine gave an answer that is not JSON") from None
+    if isinstance(value, str):  # PowerShell can unwrap an array of one
+        value = [value]
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise OcrError("the OCR engine gave an unexpected answer")
+    return [v.replace("\r\n", "\n").strip() for v in value]
+
+
+def _powershell() -> str | None:
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    path = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return path if os.path.isfile(path) else shutil.which("powershell.exe")
+
+
+def _probe(name: str) -> tuple[Engine | None, str]:
+    if name == "vision":
+        if sys.platform != "darwin":
+            return None, "macOS Vision is only on macOS"
+        if _mac_version() < (10, 15):
+            return None, "macOS Vision reads text from macOS 10.15 on"
+        osascript = shutil.which("osascript") or "/usr/bin/osascript"
+        return (Vision(osascript), "") if os.path.exists(osascript) else (None, "osascript is missing")
+    if name == "windows":
+        if sys.platform != "win32":
+            return None, "Windows OCR is only on Windows"
+        if sys.getwindowsversion().major < 10:  # type: ignore[attr-defined]
+            return None, "Windows OCR needs Windows 10 or later"
+        ps = _powershell()
+        return (WindowsOcr(ps), "") if ps else (None, "Windows PowerShell is missing")
+    if name == "rapidocr":
+        if importlib.util.find_spec("rapidocr") is None or importlib.util.find_spec("onnxruntime") is None:
+            return None, "the OCR module (RapidOCR) is not installed: pip install 'ael[ocr]'"
+        return Rapid(), ""
+    return None, f"unknown OCR engine {name!r}; AEL_OCR takes {', '.join(ENGINES)} or none"
+
+
+@functools.lru_cache(maxsize=None)
+def _choose(choice: str) -> tuple[Engine | None, str]:
+    if choice == "none":
+        return None, "OCR is turned off (AEL_OCR=none)"
+    if choice:
+        return _probe(choice)
+    reasons = []
+    for name in ENGINES:
+        found, why = _probe(name)
+        if found is not None:
+            return found, ""
+        reasons.append(why)
+    return None, reasons[-1]  # on any OS, the module is the way to get OCR
+
+
+def engine() -> Engine | None:
+    """The OCR engine of this machine, or None."""
+    return _choose(os.environ.get("AEL_OCR", "").strip().lower())[0]
+
+
+def status() -> dict:
+    """{"engine": name or None, "reason": why there is none}."""
+    found, why = _choose(os.environ.get("AEL_OCR", "").strip().lower())
+    return {"engine": found.name if found else None, "reason": None if found else why}
+
+
+def recognize_image(path: str) -> str:
+    found = engine()
+    if found is None:
+        raise OcrError(f"cannot read text from images here: {status()['reason']}", "OcrUnavailable")
+    with _lock:
+        return found.image(path)
+
+
+def recognize_pdf_pages(path: str, pages: list[int]) -> list[str]:
+    found = engine()
+    if found is None:
+        raise OcrError(f"cannot read scanned pages here: {status()['reason']}", "OcrUnavailable")
+    if not pages:
+        return []
+    with _lock:
+        texts = found.pdf_pages(path, pages)
+    if len(texts) != len(pages):
+        raise OcrError(f"the OCR engine read {len(texts)} of {len(pages)} pages")
+    return texts

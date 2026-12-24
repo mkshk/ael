@@ -910,7 +910,10 @@ instruct the agents working on this repository.
   its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
   command rules, the cloud provider switch, and Memory's watched folders. Grants in
   `[permissions]`, such as `memory.read`, are edited in the file.
-- OCR for scanned PDFs and images (plan M6a): text comes only from documents that have a text layer.
+- Installing the OCR module on Linux. On macOS and Windows the engine reads images and scanned PDF
+  pages with the OS's own OCR. On Linux it uses RapidOCR when that is installed, but the app cannot
+  install it yet: that comes with the Modules screen (M8), with its licence notices. Until then,
+  images are skipped in watched folders on Linux, and scanned pages stay empty.
 - Importing into memory from the Memory screen (other than by watching a folder).
 - An OpenAI-compatible provider in Settings (the engine supports one through the policy), and a
   setting for the coding agent's containers.

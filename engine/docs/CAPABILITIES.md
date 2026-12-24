@@ -200,8 +200,20 @@ formats `.docx`, `.pptx` (one page per slide) and `.xlsx` (one page per sheet,
 cells separated by tabs). Office files are zip packages: a part larger than 32 MB,
 more than 128 MB in all, a compression ratio above 200, or an XML part with a DTD
 or entity declaration is refused (`InvalidDocument`), and a sheet stops at
-20,000 rows. Scanned PDFs (images with no text layer) give no text: OCR is not
-built yet. `document.chunk` splits text into overlapping chunks for
+20,000 rows.
+
+Images (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.bmp`), and PDF pages that have
+no text layer (scans), are read with this machine's OCR, all of it on the machine:
+
+- macOS 10.15 and later: Apple's Vision framework, through `osascript`. Nothing to install.
+- Windows 10 and 11: Windows.Media.Ocr, through Windows PowerShell, in the languages installed in Windows.
+- Elsewhere, Linux especially: RapidOCR (Apache-2.0) with its bundled models, when it is installed (`pip install 'ael[ocr]'`: RapidOCR, ONNX Runtime, OpenCV and pypdfium2, about 146 MB of wheels on Linux x64).
+
+`AEL_OCR` (`vision`, `windows`, `rapidocr` or `none`) chooses the engine. PDF
+pages are rendered at 200 dpi. Without an engine, an image fails with
+`OcrUnavailable`, which says how to get one, and a scanned page stays empty (the
+step's log says so). OCR takes about a second or two a page, so the step's
+default timeout is 10 minutes. `document.chunk` splits text into overlapping chunks for
 `vector.index`, preferring paragraph, line and sentence breaks. Each `Chunk
 {text, source?, index, start, end}` keeps character offsets into the text.
 

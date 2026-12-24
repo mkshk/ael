@@ -108,10 +108,12 @@ class MemoryConfig:
 
 
 def supported(name: str) -> bool:
-    from .capabilities.impl.document import DOCUMENT_FORMATS
+    """A document format, or an image when this machine has OCR."""
+    from . import ocr
+    from .capabilities.impl.document import DOCUMENT_FORMATS, IMAGE_FORMATS
 
     ext = os.path.splitext(name)[1].lower().lstrip(".")
-    return ext in DOCUMENT_FORMATS
+    return ext in DOCUMENT_FORMATS or (ext in IMAGE_FORMATS and ocr.engine() is not None)
 
 
 class WatchState:

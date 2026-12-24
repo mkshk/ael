@@ -85,6 +85,7 @@ inputs are relative to the directory `ael run` is started in.
   - Missing parent directories of a granted target are created.
 - **`filesystem.delete`** is `irreversible`, so it needs approval by default. It removes files only, never directories.
 - **Reads** are capped by `max_file_bytes`.
+- **OCR** (images and scanned PDF pages in `document.extract_text`) runs on this machine and sends nothing anywhere. On macOS it runs a fixed script through `osascript`, and on Windows a fixed script through Windows PowerShell, passed as an encoded command. In both, the file's path is the only thing that varies, and it is passed as data, never as code. RapidOCR runs in the engine's process with the models in its package. If one is missing or damaged, AEL refuses RapidOCR's attempt to download it again (`OcrUnavailable`).
 
 ## Implementations
 
