@@ -230,6 +230,15 @@ describe('registerInvokeHandlers', () => {
       'cloud:set-key': () => unavailable,
       'cloud:remove-key': () => unavailable,
       'cloud:use-role': () => unavailable,
+      'memory:view': () => unavailable,
+      'memory:items': () => unavailable,
+      'memory:search': () => unavailable,
+      'memory:edit': () => unavailable,
+      'memory:delete': () => unavailable,
+      'memory:drop': () => unavailable,
+      'memory:export': () => unavailable,
+      'memory:add-watch': () => unavailable,
+      'memory:remove-watch': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

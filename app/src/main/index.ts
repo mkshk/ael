@@ -44,6 +44,7 @@ import { commandRunner } from './setup/run';
 import { safeStorageCipher, SecretStore } from './setup/secrets';
 import { CloudManager, withEngineKeys } from './cloud/cloud';
 import { cloudHandlers } from './cloud/handlers';
+import { MemoryManager, memoryHandlers } from './memory';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
 import { editorEnv } from './workspace/env';
@@ -397,6 +398,31 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.cloudChanged, info),
   });
   const cloudIpc = cloudHandlers(cloud, presence, log);
+  // The Memory screen (./memory.ts): the engine's memory index and the watched folders.
+  const memoryIpc = memoryHandlers(
+    new MemoryManager({
+      client,
+      chooseFolder: async () => {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+        const options: Electron.OpenDialogOptions = { title: 'Keep a folder in memory', buttonLabel: 'Keep in memory', properties: ['openDirectory'] };
+        const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        return answer.canceled ? null : (answer.filePaths[0] ?? null);
+      },
+      chooseExportFile: async (suggestedName) => {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+        const options: Electron.SaveDialogOptions = {
+          title: 'Export memory',
+          defaultPath: path.join(app.getPath('documents'), suggestedName),
+          filters: [{ name: 'JSON Lines', extensions: ['jsonl'] }],
+        };
+        const answer = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+        return answer.canceled || !answer.filePath ? null : answer.filePath;
+      },
+      log,
+    }),
+    presence,
+    log,
+  );
   const workspaceIpc = workspaceHandlers(
     workspaceManager,
     workspaceRuntimes,
@@ -721,6 +747,15 @@ async function main(): Promise<void> {
       [Invoke.cloudSetKey]: cloudIpc.cloudSetKey,
       [Invoke.cloudRemoveKey]: cloudIpc.cloudRemoveKey,
       [Invoke.cloudUseRole]: cloudIpc.cloudUseRole,
+      [Invoke.memoryView]: memoryIpc.memoryView,
+      [Invoke.memoryItems]: memoryIpc.memoryItems,
+      [Invoke.memorySearch]: memoryIpc.memorySearch,
+      [Invoke.memoryEdit]: memoryIpc.memoryEdit,
+      [Invoke.memoryDelete]: memoryIpc.memoryDelete,
+      [Invoke.memoryDrop]: memoryIpc.memoryDrop,
+      [Invoke.memoryExport]: memoryIpc.memoryExport,
+      [Invoke.memoryAddWatch]: memoryIpc.memoryAddWatch,
+      [Invoke.memoryRemoveWatch]: memoryIpc.memoryRemoveWatch,
     },
     trustedSender(appOrigins),
     log,

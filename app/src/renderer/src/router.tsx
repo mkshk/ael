@@ -23,6 +23,7 @@ import { SetupScreen } from './screens/setup';
 import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
 import { t } from './i18n';
+import { MemoryScreen } from './screens/memory';
 import { ToolsScreen } from './screens/tools';
 import { WorkspaceScreen } from './screens/workspace';
 import { useWorkspaceEvents } from './lib/workspace';
@@ -132,11 +133,18 @@ const toolsRoute = createRoute({
   component: ToolsScreen,
 });
 
+const memoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/memory',
+  validateSearch: z.object({ collection: z.string().max(128).optional().catch(undefined) }),
+  component: MemoryScreen,
+});
+
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, memoryRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

@@ -103,6 +103,17 @@ const api: AelApi = {
   policy: {
     get: () => ipcRenderer.invoke(Invoke.policyGet),
   },
+  memory: {
+    view: () => ipcRenderer.invoke(Invoke.memoryView),
+    items: (request) => ipcRenderer.invoke(Invoke.memoryItems, request),
+    search: (request) => ipcRenderer.invoke(Invoke.memorySearch, request),
+    edit: (request) => ipcRenderer.invoke(Invoke.memoryEdit, request),
+    remove: (request) => ipcRenderer.invoke(Invoke.memoryDelete, request),
+    drop: (collection) => ipcRenderer.invoke(Invoke.memoryDrop, collection),
+    export: (collection) => ipcRenderer.invoke(Invoke.memoryExport, collection),
+    addWatch: () => ipcRenderer.invoke(Invoke.memoryAddWatch),
+    removeWatch: (key) => ipcRenderer.invoke(Invoke.memoryRemoveWatch, key),
+  },
   cloud: {
     info: () => ipcRenderer.invoke(Invoke.cloudInfo),
     setKey: (request) => ipcRenderer.invoke(Invoke.cloudSetKey, request),

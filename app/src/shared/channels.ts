@@ -83,6 +83,15 @@ export const Invoke = {
   cloudSetKey: 'cloud:set-key',
   cloudRemoveKey: 'cloud:remove-key',
   cloudUseRole: 'cloud:use-role',
+  memoryView: 'memory:view',
+  memoryItems: 'memory:items',
+  memorySearch: 'memory:search',
+  memoryEdit: 'memory:edit',
+  memoryDelete: 'memory:delete',
+  memoryDrop: 'memory:drop',
+  memoryExport: 'memory:export',
+  memoryAddWatch: 'memory:add-watch',
+  memoryRemoveWatch: 'memory:remove-watch',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */

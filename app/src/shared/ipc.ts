@@ -34,6 +34,19 @@ import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, Reset
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import {
+  CollectionNameSchema,
+  MemoryDeleteSchema,
+  MemoryEditSchema,
+  MemoryExportedSchema,
+  MemoryHitSchema,
+  MemoryItemSchema,
+  MemoryItemsRequestSchema,
+  MemoryItemsSchema,
+  MemorySearchSchema,
+  MemoryViewSchema,
+  WatchKeySchema,
+} from './memory';
+import {
   AgentCommandSchema,
   AgentInfoSchema,
   AgentRequestSchema,
@@ -211,6 +224,20 @@ export const invokeContract = {
   [Invoke.cloudSetKey]: { args: z.tuple([CloudKeySchema]), result: resultOf(CloudInfoSchema) },
   [Invoke.cloudRemoveKey]: { args: z.tuple([CloudProviderSchema]), result: resultOf(CloudInfoSchema) },
   [Invoke.cloudUseRole]: { args: z.tuple([CloudUseSchema]), result: resultOf(CloudInfoSchema) },
+  // The Memory screen (main/memory.ts). Adding and removing a watched folder change the policy's
+  // [[memory.watch]] tables, so they need a click or key press in the app just before; the folder
+  // comes from the system's folder dialog, never from the renderer.
+  [Invoke.memoryView]: { args: noArgs, result: resultOf(MemoryViewSchema) },
+  [Invoke.memoryItems]: { args: z.tuple([MemoryItemsRequestSchema]), result: resultOf(MemoryItemsSchema) },
+  [Invoke.memorySearch]: { args: z.tuple([MemorySearchSchema]), result: resultOf(z.array(MemoryHitSchema)) },
+  [Invoke.memoryEdit]: { args: z.tuple([MemoryEditSchema]), result: resultOf(MemoryItemSchema) },
+  [Invoke.memoryDelete]: { args: z.tuple([MemoryDeleteSchema]), result: resultOf(z.number().int()) },
+  [Invoke.memoryDrop]: { args: z.tuple([CollectionNameSchema]), result: resultOf(z.null()) },
+  // null: the person cancelled the save dialog.
+  [Invoke.memoryExport]: { args: z.tuple([CollectionNameSchema]), result: resultOf(MemoryExportedSchema.nullable()) },
+  // null: the person cancelled the folder dialog.
+  [Invoke.memoryAddWatch]: { args: noArgs, result: resultOf(MemoryViewSchema.nullable()) },
+  [Invoke.memoryRemoveWatch]: { args: z.tuple([WatchKeySchema]), result: resultOf(MemoryViewSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

@@ -2,6 +2,7 @@
 // It is the renderer's only way to reach the main process.
 import type { AuthView, SitePage } from './auth';
 import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
+import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
 import type {
@@ -161,6 +162,22 @@ export interface AelApi {
     get(): Promise<IpcResult<Policy>>;
   };
   /** Cloud model providers with the person's own key (docs/desktop-app.md, "Cloud providers"). */
+  memory: {
+    /** The memory index (open or not, and why), its collections and the watched folders. */
+    view(): Promise<IpcResult<MemoryView>>;
+    items(request: MemoryItemsRequest): Promise<IpcResult<MemoryItems>>;
+    search(request: MemorySearch): Promise<IpcResult<MemoryHit[]>>;
+    edit(request: MemoryEdit): Promise<IpcResult<MemoryItem>>;
+    /** How many items were deleted. */
+    remove(request: MemoryDelete): Promise<IpcResult<number>>;
+    drop(collection: string): Promise<IpcResult<null>>;
+    /** Saves the collection's items as JSON Lines where the person picks; null if they cancel. */
+    export(collection: string): Promise<IpcResult<MemoryExported | null>>;
+    /** The folder dialog, then the folder is kept indexed. Needs a click just before; null if cancelled. */
+    addWatch(): Promise<IpcResult<MemoryView | null>>;
+    /** Stops keeping a folder indexed (its collection stays). Needs a click just before. */
+    removeWatch(key: string): Promise<IpcResult<MemoryView>>;
+  };
   cloud: {
     /** Which keys are saved (never the keys), the roles, and which of them send data off this machine. */
     info(): Promise<IpcResult<CloudInfo>>;
