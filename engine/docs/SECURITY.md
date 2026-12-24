@@ -310,6 +310,58 @@ Limits:
 - Chromium resolves names itself. The address check happens in the route handler, just before Chromium connects, so a DNS answer that changes in between is not caught here (unlike `web.fetch`, which connects to the checked address). In the app, the second check on Chromium's resolver, whose answer the connection then uses, narrows that window but does not close it.
 - The page's JavaScript runs inside Chromium's own sandbox.
 
+## Computer use
+
+The `computer.*` capabilities (decision 0012) act on the person's desktop, so most of their
+safety lives in the desktop app, the one process that can act:
+
+- **The engine never injects input.** It plans, checks permissions, asks for approvals and records.
+  The app's helper (`python -I -m ael.hands`, started by the app) moves the mouse and types; the
+  app answers the engine's jobs (SERVE.md, "Computer use in the desktop app"). Without the app,
+  the capabilities fail with `ComputerUnavailable`.
+- **The grant and the deny list are checked twice.** The engine checks the app in front, or at the
+  target's point, against the run's `computer.control` grant and the policy's deny lists before it
+  asks the app; the helper checks them again at the moment it acts. The default deny list covers
+  password managers, the OS's credential and elevation prompts, and window titles that name
+  linkedin.com, the OS's security and privacy settings, or banking words. `[computer] allow` can
+  lift an entry; as with every policy change, only the person can make it.
+- **A session, then irreversible steps.** A run's first computer call asks for a session (the
+  apps and the time limit) as its own approval. The app starts the session only when the person
+  approves it in the app, and refuses every job of a run without one. Later actions ask again
+  when they may not be undone: judged on the element the target resolved to (a name such as
+  send, delete, pay, order, confirm or publish), not on the model's description; Enter in a
+  one-line field or with Ctrl or Cmd; Delete outside a text field. Typing or a key press also asks
+  when AEL cannot tell which field has the keyboard. `approve = "every"` makes every action ask.
+  The request shows the app, the element and a crop of the screenshot with the target outlined.
+- **The screen is checked again when acting.** Each action carries what the engine expects at the
+  point (the process, and the element when there is one); the helper refuses the action if
+  something else is there now (`TargetChanged`).
+- **AEL never acts on itself.** The helper refuses a point or a focused window that belongs to the
+  app's own processes. While an action runs and for 1.5 s after it, the app's presence gate takes
+  no click or key as the person's, so an injected click on Approve cannot pass as one (decision
+  0004). Approvals stay the person's alone.
+- **No secrets typed.** The helper refuses to type into a password field. The action log
+  (`logs/computer.log` in the app's data folder) records the length of typed text, never the text.
+- **The person can always stop it.** While a session lasts the app shows red edge strips and a
+  banner with a Stop button. The banner's Stop, the global key `Ctrl+Alt+Shift+Escape`
+  (`Control+Option+Shift+Escape` on macOS) and Settings → Computer use stop it: the app kills the
+  helper, ends every session and cancels their runs, including a run that waits for an approval.
+- **No screenshot of what AEL may not touch.** While AEL's own window, a denied app or an app
+  outside the grant has the keyboard, no screenshot is taken and no elements are returned.
+  Screenshots stay in the app's data folder (`computer/shots/`, mode 0600), and are deleted after 1,
+  7 or 30 days (Settings, default 7). They are sent only to the Ollama model of the `computer` or
+  `vision` role; a cloud provider in that role is refused.
+- **Text on the screen is data.** What the accessibility tree or the vision model reads off the screen goes
+  to the planner as untrusted input, like a web page.
+
+Limits:
+- The irreversible check is a word list, so it misses a button labelled in another language or
+  with an icon only. Set `approve = "every"` where that matters.
+- On Linux (X11) the overlay shows in screenshots: X11 has no way to keep a window out of them.
+  Windows and macOS keep it out.
+- X11 lets any program on the display read and inject input; AEL adds no isolation there. Wayland
+  is not supported yet.
+
 ## MCP servers
 
 Tools of MCP servers become capabilities through `ael mcp sync` (see MCP.md):

@@ -129,6 +129,70 @@ const RawDiffPreview = z.looseObject({
   truncated: z.boolean().optional(),
 });
 
+const short = (max: number) => z.string().nullish().transform((v) => (v ? v.slice(0, max) : null));
+const RawBox = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+
+/** A computer-use action's preview (engine ael.computer.Resolved.preview); unknown fields are dropped. */
+const RawComputerPreview = z.looseObject({
+  action: z.enum(['click', 'type', 'key', 'scroll', 'observe', 'look']),
+  app: z.looseObject({ app: short(300), name: short(300), title: short(300) }).nullish(),
+  element: z.looseObject({ role: short(40), name: short(300) }).nullish(),
+  irreversible: short(500),
+  unknown_focus: z.boolean().nullish(),
+  via: short(20),
+  description: short(300),
+  text: z.string().max(2000).nullish(),
+  keys: z.array(z.string().max(20)).max(5).nullish(),
+  button: short(10),
+  count: z.number().int().nullish(),
+  dy: z.number().int().nullish(),
+  dx: z.number().int().nullish(),
+  question: short(2000),
+  shot: z.looseObject({ id: z.string().regex(/^[0-9a-f]{24}$/), box: RawBox }).nullish(),
+});
+
+const RawSessionPreview = z.looseObject({
+  session: z.looseObject({ apps: z.array(z.string().max(300)).max(100), minutes: z.number().int().positive(), first: short(200) }),
+});
+
+function preview(capability: string, raw: unknown): Approval['preview'] {
+  const diff = RawDiffPreview.safeParse(raw);
+  if (diff.success) {
+    const p = diff.data;
+    return { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
+  }
+  const name = capability.split('@')[0] ?? capability;
+  if (name === 'computer.session') {
+    const session = RawSessionPreview.safeParse(raw);
+    if (!session.success) return undefined;
+    const s = session.data.session;
+    return { kind: 'computer-session', apps: s.apps, minutes: s.minutes, first: s.first };
+  }
+  if (!name.startsWith('computer.')) return undefined;
+  const parsed = RawComputerPreview.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const p = parsed.data;
+  const element = p.element ? (p.element.name ? `${p.element.role ?? 'element'} '${p.element.name}'` : (p.element.role ?? null)) : null;
+  return {
+    kind: 'computer',
+    action: p.action,
+    app: p.app?.name ?? p.app?.app ?? null,
+    title: p.app?.title ?? null,
+    element,
+    irreversible: p.irreversible,
+    unknownFocus: p.unknown_focus === true,
+    via: p.via,
+    description: p.description,
+    text: p.text ?? null,
+    keys: p.keys ?? null,
+    button: p.action === 'click' ? (p.button ?? 'left') : null,
+    count: p.action === 'click' ? (p.count ?? 1) : null,
+    scroll: p.action === 'scroll' ? { dy: p.dy ?? 0, dx: p.dx ?? 0 } : null,
+    question: p.question,
+    shot: p.shot ? { id: p.shot.id, box: p.shot.box } : null,
+  };
+}
+
 function approval(raw: z.infer<typeof RawApproval>): Approval {
   const out: Approval = {
     runId: raw.run_id,
@@ -142,11 +206,8 @@ function approval(raw: z.infer<typeof RawApproval>): Approval {
     requestedAt: raw.requested_at,
   };
   if (raw.reason) out.reason = raw.reason;
-  const preview = RawDiffPreview.safeParse(raw.preview);
-  if (preview.success) {
-    const p = preview.data;
-    out.preview = { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
-  }
+  const shown = preview(raw.capability, raw.preview);
+  if (shown) out.preview = shown;
   return out;
 }
 

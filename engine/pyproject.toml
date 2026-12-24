@@ -25,6 +25,9 @@ anthropic = ["anthropic>=2.25,<3"]
 # only for OCR where the OS has none (Linux): RapidOCR with its bundled models, and pypdfium2 to render scanned
 # PDF pages. macOS and Windows use their own OCR. See docs/CAPABILITIES.md and src/ael/ocr.py
 ocr = ["rapidocr>=3.10.1,<4", "onnxruntime>=1.32,<2", "pypdfium2>=5.16,<6", "pypdf>=4"]
+# only for computer use on Linux: the accessibility tree over AT-SPI2 (D-Bus). Input and the macOS and Windows
+# backends use ctypes alone. See src/ael/hands/ and docs/decisions/0012-computer-use.md
+computer = ["jeepney>=0.9,<1; sys_platform == 'linux'"]
 
 [project.urls]
 Homepage = "https://github.com/mkshk/ael"

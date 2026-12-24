@@ -22,16 +22,14 @@ The result says how many requests were blocked. Limits: `[browser]` in the polic
 """
 from __future__ import annotations
 
-import asyncio
-import concurrent.futures
-import json
 import secrets
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from . import web
+from .appjobs import AppJobs
 from .runtime.errors import AELRuntimeError, CapabilityError, PermissionDenied
 
 KEYS = {"timeout", "max_bytes", "wait_until"}
@@ -134,146 +132,49 @@ class Gate:
 APP_ENV = "AEL_APP_RENDERER"  # "1" when the desktop app starts `ael serve`: the app renders pages itself
 ATTACH_WAIT_S = 15.0  # how long a call waits for the app's renderer to connect after the engine starts
 MARGIN_S = 30.0  # added to the page timeout: the app renders one page at a time
-HEARTBEAT_S = 15.0
 WAIT_UNTIL = {"load", "domcontentloaded", "networkidle"}
 
 
-@dataclass
-class _Job:
-    id: str
-    gate_id: str
-    public: dict
-    future: concurrent.futures.Future = field(default_factory=concurrent.futures.Future)
-
-    def fail(self, message: str) -> None:
-        if not self.future.done():
-            self.future.set_result({"error": {"code": "gone", "message": message}})
-
-
-class AppRenderer:
+class AppRenderer(AppJobs):
     """Pages rendered by the desktop app's own Chromium (docs/decisions/0011).
 
-    The app follows `GET /v1/browser/jobs`, a server-sent event stream; each `browser.fetch` call becomes one
-    `job` event there. For every request of the page the app asks `POST /v1/browser/gate`, which this call's
-    `Gate` answers, and it sends the page back with `POST /v1/browser/jobs/{id}`. A gate id is random and
-    exists only while its call runs, so the gate answers nothing outside a `browser.fetch` call. One app
-    connection at a time: a newer one replaces the older.
+    The app follows `GET /v1/browser/jobs` (ael.appjobs); each `browser.fetch` call becomes one `job` event
+    there. For every request of the page the app asks `POST /v1/browser/gate`, which this call's `Gate`
+    answers, and it sends the page back with `POST /v1/browser/jobs/{id}`. A gate id is random and exists only
+    while its call runs, so the gate answers nothing outside a `browser.fetch` call.
     """
 
+    what = "the app's browser"
+    unavailable = "BrowserUnavailable"
+    capability = "browser.fetch"
+
     def __init__(self, expected: bool = False):
-        self.expected = expected  # the app said it renders (APP_ENV): wait for it rather than use Playwright
-        self.lock = threading.Lock()
-        self.connected = threading.Condition(self.lock)
-        self.loop: asyncio.AbstractEventLoop | None = None
-        self.queue: asyncio.Queue | None = None  # the current connection's jobs
-        self.jobs: dict[str, _Job] = {}
+        super().__init__(expected)
         self.gates: dict[str, Gate] = {}
-        self.closing = False  # the engine is stopping
 
     @property
-    def attached(self) -> bool:
-        with self.lock:
-            return self.queue is not None
+    def attach_wait_s(self) -> float:  # read when used, so tests can shorten it
+        return ATTACH_WAIT_S
 
-    @property
-    def active(self) -> bool:
-        """Whether browser.fetch goes to the app: it is connected, or said it would be."""
-        return self.expected or self.attached
-
-    async def follow(self):
-        """The job stream of one app connection (text/event-stream chunks)."""
-        queue: asyncio.Queue = asyncio.Queue()
-        with self.lock:
-            if self.closing:
-                return
-            self.loop = asyncio.get_running_loop()
-            old, self.queue = self.queue, queue
-            self.connected.notify_all()
-        if old is not None:
-            old.put_nowait(None)  # ends the older stream; it hands its waiting jobs to this one
-        delivered: list[_Job] = []
-        try:
-            yield ": connected\n\n"
-            while True:
-                try:
-                    job = await asyncio.wait_for(queue.get(), HEARTBEAT_S)
-                except asyncio.TimeoutError:
-                    yield ": keep-alive\n\n"
-                    continue
-                if job is None:
-                    return
-                delivered.append(job)
-                yield f"event: job\ndata: {json.dumps(job.public)}\n\n"
-        finally:
-            waiting = []
-            while not queue.empty():
-                item = queue.get_nowait()
-                if item is not None:
-                    waiting.append(item)
-            with self.lock:
-                if self.queue is queue:
-                    self.queue = None
-                current = self.queue
-            for job in delivered:
-                job.fail("the app's browser went away before it sent the page")
-            for job in waiting:
-                if current is not None:
-                    current.put_nowait(job)
-                else:
-                    job.fail("the app's browser went away before it took the page")
-
-    def close(self) -> None:
-        """The engine is stopping: end the app's job stream now, so the server need not wait it out. (uvicorn
-        waits up to 5 s for open responses before it stops, and the app's stream never ends by itself.)"""
-        with self.lock:
-            self.closing = True
-            loop, queue = self.loop, self.queue
-            self.connected.notify_all()
-        if loop is not None and queue is not None:
-            try:
-                loop.call_soon_threadsafe(queue.put_nowait, None)
-            except RuntimeError:  # the loop has closed already
-                pass
-
-    def _enqueue(self, job: _Job) -> None:  # on the event loop
-        with self.lock:
-            queue = self.queue
-        if queue is None:
-            job.fail("the app's browser is not connected")
-        else:
-            queue.put_nowait(job)
+    @attach_wait_s.setter
+    def attach_wait_s(self, value: float) -> None:
+        pass
 
     def render(self, url: str, config: BrowserConfig, web_config: web.WebConfig, gate: Gate) -> dict:
         """Sends one page to the app and waits for it (from a worker thread). The app's answer, unchecked."""
+        gate_id = secrets.token_urlsafe(24)
         with self.lock:
-            if self.queue is None and self.expected:
-                self.connected.wait_for(lambda: self.queue is not None or self.closing, ATTACH_WAIT_S)
-            if self.closing:
-                raise CapabilityError("browser.fetch: the engine is stopping", type="BrowserUnavailable",
-                                      retryable=True)
-            if self.queue is None or self.loop is None:
-                raise CapabilityError("browser.fetch: the app's browser is not connected; try again when the app "
-                                      "has started", type="BrowserUnavailable", retryable=True)
-            job = _Job(secrets.token_urlsafe(16), secrets.token_urlsafe(24), {})
-            job.public = {"id": job.id, "gate": job.gate_id, "url": url, "timeout_ms": config.timeout_ms,
-                          "max_bytes": config.max_bytes, "wait_until": config.wait_until,
-                          "user_agent": web_config.user_agent, "allow_private": web_config.allow_private}
-            self.jobs[job.id] = job
-            self.gates[job.gate_id] = gate
-            loop = self.loop
+            self.gates[gate_id] = gate
         try:
-            loop.call_soon_threadsafe(self._enqueue, job)
-            return job.future.result(timeout=config.timeout_ms / 1000 + MARGIN_S)
-        except concurrent.futures.TimeoutError:
-            raise CapabilityError(f"{url}: the app's browser did not send the page in time", type="FetchFailed",
-                                  retryable=True) from None
-        except RuntimeError:  # the event loop has closed: the engine is stopping
-            raise CapabilityError("browser.fetch: the engine is stopping", type="BrowserUnavailable",
-                                  retryable=True) from None
+            return self.submit({"gate": gate_id, "url": url, "timeout_ms": config.timeout_ms,
+                                "max_bytes": config.max_bytes, "wait_until": config.wait_until,
+                                "user_agent": web_config.user_agent, "allow_private": web_config.allow_private},
+                               config.timeout_ms / 1000 + MARGIN_S,
+                               CapabilityError(f"{url}: the app's browser did not send the page in time",
+                                               type="FetchFailed", retryable=True))
         finally:
             with self.lock:
-                self.jobs.pop(job.id, None)
-                self.gates.pop(job.gate_id, None)
+                self.gates.pop(gate_id, None)
 
     def decide(self, gate_id: str, url: str, method: str, navigation: bool) -> str | None:
         """Why the app must refuse this request of the page, or None to let it through."""
@@ -282,15 +183,6 @@ class AppRenderer:
         if gate is None:
             return "no browser.fetch call is running for this page"
         return gate.check(url, method, navigation)
-
-    def complete(self, job_id: str, result: dict) -> bool:
-        with self.lock:
-            job = self.jobs.get(job_id)
-        if job is None:
-            return False
-        if not job.future.done():
-            job.future.set_result(result)
-        return True
 
 
 _APP: AppRenderer | None = None

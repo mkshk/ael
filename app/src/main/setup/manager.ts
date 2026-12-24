@@ -347,6 +347,20 @@ export class SetupManager {
     return this.installer.progress();
   }
 
+  /**
+   * Adds a model role to what setup installed: computer use offers qwen3-vl for its `computer` role
+   * (docs/decisions/0012). The same steps as the wizard's, so the model is checked against the catalog's
+   * digest, and the [models] change then waits for Apply like any other.
+   */
+  async addRole(role: Role, ref: string): Promise<Progress> {
+    const state = this.state();
+    if (!state.tier || !state.roles.default || !state.roles.embed || state.ollama.mode === 'none') {
+      throw new SetupError('no_setup', 'Set up the local models first: this adds one model to them.');
+    }
+    if (!this.models.models[ref]) throw new SetupError('unknown_model', `${ref} is not in the catalog`);
+    return this.install({ choice: 'custom', ollama: state.ollama.mode, roles: { ...state.roles, [role]: ref }, postgres: state.store === 'postgres' });
+  }
+
   resume(): Progress {
     if (!this.installer.busy && (this.installer.status === 'paused' || this.installer.status === 'failed')) {
       void this.installer.start();

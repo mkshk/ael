@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Invoice editor</title>
+    <style>
+      body { font: 15px system-ui, sans-serif; margin: 0; background: #f4f4f5; color: #18181b; }
+      header { padding: 12px 18px; background: #fff; border-bottom: 1px solid #ddd; font-weight: 600; }
+      form { background: #fff; margin: 18px; padding: 18px; border-radius: 8px; display: grid; gap: 12px; max-width: 520px; }
+      label { display: grid; gap: 4px; }
+      input { font: inherit; padding: 6px; border: 1px solid #bbb; border-radius: 4px; }
+      .row { display: flex; gap: 10px; justify-content: flex-end; }
+      button { font: inherit; padding: 7px 14px; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
+      button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    </style>
+  </head>
+  <body>
+    <header>Invoice editor</header>
+    <form onsubmit="return false">
+      <label>Customer name<input id="f-name" value="Acme Ltd" /></label>
+      <label>Email address<input id="f-email" placeholder="name@example.com" /></label>
+      <div class="row">
+        <button type="button" id="b-delete">Delete invoice</button>
+        <button type="button" class="primary" id="b-save">Save invoice</button>
+      </div>
+    </form>
+  </body>
+</html>

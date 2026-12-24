@@ -14,7 +14,7 @@ export interface ModelsSectionOptions {
   catalogVersion: string;
 }
 
-const ROLE_ORDER: Role[] = ['default', 'vision', 'coder', 'embed'];
+const ROLE_ORDER: Role[] = ['default', 'vision', 'coder', 'embed', 'computer'];
 
 /** A TOML basic string. JSON's escapes are valid TOML for the characters model names use. */
 function str(value: string): string {

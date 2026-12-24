@@ -589,6 +589,24 @@ def test_decide_without_resuming_then_resume(serve):
     assert (client.profile.workdir / "out" / "hello.txt").read_text(encoding="utf-8") == "later"
 
 
+def test_cancel_a_waiting_run_then_resume(serve):
+    client = serve(SAVE_POLICY)
+    run_id = start_run(client, {"source": SAVE, "inputs": {"text": "stop"}})
+    wait_for_approval(client, run_id)
+    status, _, data = client.post(f"/v1/runs/{run_id}/cancel")
+    assert status == 200 and data["status"] == "cancelled"
+    run = client.get(f"/v1/runs/{run_id}")[2]["run"]
+    assert run["status"] == "cancelled" and run["error"]["type"] == "Cancelled"
+    assert not [a for a in client.get("/v1/approvals")[2]["approvals"] if a["run_id"] == run_id]
+    assert client.post(f"/v1/runs/{run_id}/cancel")[2]["error"]["code"] == "not_active"
+    # a resume reaches the same request and waits for it again
+    assert client.post(f"/v1/runs/{run_id}/resume")[0] == 202
+    client.wait_status(run_id, "waiting")
+    pending = [a for a in client.get("/v1/approvals")[2]["approvals"] if a["run_id"] == run_id]
+    assert [a["path"] for a in pending] == ["saved"]
+    assert not (client.profile.workdir / "out" / "hello.txt").exists()
+
+
 def test_cancel_and_resume(client):
     slow = {**SUMMARIZE_MOCKS, "filesystem.scan": {**SUMMARIZE_MOCKS["filesystem.scan"], "delay_ms": 60000}}
     run_id = start_run(client, {"source": SUMMARIZE, "mode": "mock", "mocks": slow, "inputs": {"directory": "/docs"}})
@@ -843,3 +861,26 @@ def test_doctor_is_for_the_app_only(client):
     assert status == 403, data
     status, _, data = client.get("/v1/doctor?" + "&".join(["ollama=127.0.0.1:1"] * 5))
     assert status == 400 and data["error"]["code"] == "bad_request"
+
+
+# ------------------------------------------------------------------ computer use (ael.computer)
+
+def test_computer_status_reaches_the_roster_and_only_the_app_may_post_it(client):
+    status, _, data = client.get("/v1/capabilities/computer.observe")
+    assert status == 200 and data["status"]["state"] == "needs_setup"
+    assert "desktop app" in " ".join(data["status"]["reasons"])
+    assert client.post("/v1/computer/status", {"backend": "x11"}, token="editor")[0] == 403
+    assert client.get("/v1/computer/jobs", token="editor")[0] == 403
+    status, _, _ = client.post("/v1/computer/status", {"backend": "mac", "accessibility": True,
+                                                      "permissions": {"accessibility": True, "screen_recording": False,
+                                                                      "evil": "x"}, "extra": 1})
+    assert status == 200
+    hub = client.manager.computer
+    assert hub.status == {"backend": "mac", "accessibility": True,
+                          "permissions": {"accessibility": True, "screen_recording": False}}
+
+
+def test_computer_answers_for_unknown_jobs_are_refused(client):
+    assert client.post("/v1/computer/jobs/not-a-job-id-at-all", {"screen": {}})[0] == 404
+    assert client.post("/v1/computer/jobs/!!", {})[0] == 404
+    assert client.post("/v1/computer/jobs/abcdefgh12345678", {"error": "nope"})[0] == 400

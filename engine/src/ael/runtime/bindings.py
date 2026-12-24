@@ -47,6 +47,7 @@ class CallContext:
     models: Any = None  # ael.models.ModelConfig from the policy; None when no models are configured
     policy: Any = None  # the trusted ael.policy.Policy (sandbox and web settings); None outside a run
     memory: Any = None  # the ael.memory.MemoryIndex the run may use (memory.* scopes); None: no index is open
+    preview: Any = None  # computer.* actions: the preview the engine computed (and the person approved, if asked)
 
     def log(self, message: str, **data: Any) -> None:
         self.emit("capability_log", {"node": self.node, "message": message, **data})

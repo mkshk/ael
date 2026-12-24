@@ -11,6 +11,10 @@ Modules, checked against the policy and this machine:
 - `docker`: the sandbox's container command (`sandbox.docker`, by default `docker`) is on PATH;
 - `git`: git is on PATH;
 - `search`: the policy names a web.search provider (`[web.search]`);
+- `computer`: the desktop app does computer use here (decision 0012): it is connected, this is not a Wayland
+  session (X11 only for now), and the OS has given the app what it needs (macOS: Accessibility and Screen
+  Recording), as the app reports;
+- `vision`: the policy has a `computer` or `vision` model role;
 - any other module is not known here and counts as missing.
 
 Only cheap checks (no network, no processes started): the roster asks for every capability. Hardware keys other than
@@ -19,6 +23,7 @@ Only cheap checks (no network, no processes started): the roster asks for every 
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import sys
 from typing import Any, Callable
@@ -35,7 +40,8 @@ class Machine:
     """What the checks look at; tests replace it."""
 
     def __init__(self, platform: str = sys.platform, which: Callable[[str], str | None] = shutil.which,
-                 has_module: Callable[[str], bool] | None = None, app_renders: Callable[[], bool] | None = None):
+                 has_module: Callable[[str], bool] | None = None, app_renders: Callable[[], bool] | None = None,
+                 computer: Callable[[], Any] | None = None, environ: dict | None = None):
         self.platform = platform
         self.which = which
         self.has_module = has_module or (lambda name: importlib.util.find_spec(name) is not None)
@@ -45,6 +51,13 @@ class Machine:
 
                 return app_renderer() is not None
         self.app_renders = app_renders
+        if computer is None:
+            def computer():
+                from .computer import app_computer
+
+                return app_computer()
+        self.computer = computer  # the app's computer-use hub, or None
+        self.environ = os.environ if environ is None else environ
 
 
 def _models(policy: Any, machine: Machine) -> str | None:
@@ -76,8 +89,35 @@ def _search(policy: Any, machine: Machine) -> str | None:
     return "no search provider: choose one in Settings → Web search, or set [web.search] in the policy"
 
 
+def _computer(policy: Any, machine: Machine) -> str | None:
+    if this_system(machine.platform) == "linux" and (
+            machine.environ.get("XDG_SESSION_TYPE") == "wayland"
+            or (machine.environ.get("WAYLAND_DISPLAY") and not machine.environ.get("DISPLAY"))):
+        return "not supported yet on Wayland: computer use works in X11 sessions (log in to an \"on Xorg\" session)"
+    hub = machine.computer()
+    if hub is None:
+        return "runs only in the desktop app, which holds the overlay, the stop key and your consent"
+    status = hub.status or {}
+    if status.get("error"):
+        return str(status["error"])[:300]
+    missing = [name for name, ok in (status.get("permissions") or {}).items() if ok is False]
+    if missing:
+        names = {"accessibility": "Accessibility", "screen_recording": "Screen Recording"}
+        return ("macOS has not given AEL " + " and ".join(names.get(m, m) for m in missing)
+                + ": System Settings → Privacy & Security")
+    return None
+
+
+def _vision(policy: Any, machine: Machine) -> str | None:
+    models = policy.models if policy is not None else None
+    if models is not None and ("computer" in models.roles or "vision" in models.roles):
+        return None
+    return "no vision model: Setup offers one, or add a computer or vision role to the policy's [models]"
+
+
 MODULES: dict[str, Callable[[Any, Machine], str | None]] = {
-    "models": _models, "browser": _browser, "docker": _docker, "git": _git, "search": _search}
+    "models": _models, "browser": _browser, "docker": _docker, "git": _git, "search": _search,
+    "computer": _computer, "vision": _vision}
 
 
 def status(requirements: dict | None, policy: Any, machine: Machine | None = None) -> dict:

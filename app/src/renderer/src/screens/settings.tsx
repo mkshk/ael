@@ -1,7 +1,7 @@
 // Settings (plan section 7.1): appearance, the engine, models and roles, the policy (read
 // only: the policy file is the only place permissions come from), data location, and about
 // with credits and the third-party licences.
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { CircleCheck, CircleHelp, CircleX, FolderOpen, LogOut, RefreshCw, ScrollText, Sparkles, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Page } from '../components/page';
@@ -12,7 +12,7 @@ import { Card, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
-import { t } from '../i18n';
+import { t, tn } from '../i18n';
 import { ApiError, useAppInfo, useModels, usePolicy } from '../lib/api';
 import { useCloudInfo, useCloudRole, useRemoveCloudKey, useSetCloudKey } from '../lib/cloud';
 import { densities, themes, useAppearance } from '../lib/appearance';
@@ -24,6 +24,8 @@ import type { ResetResult, ServiceState } from '../../../shared/setup';
 import { ANTHROPIC_MODELS, type CloudRole, type CloudUse } from '../../../shared/cloud';
 import { SEARCH_LABELS, type SearchKeyProvider, type SearchProvider } from '../../../shared/search';
 import { useRemoveSearchKey, useSearchInfo, useSearchUse, useSetSearchKey } from '../lib/search';
+import { useAddComputerModel, useComputerInfo, useComputerStop, useRetention } from '../lib/computer';
+import type { ComputerInfo, Retention } from '../../../shared/computer';
 
 function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -168,6 +170,130 @@ const selectClass =
 
 function errorText(error: unknown): string | null {
   return error ? (error instanceof Error ? error.message : String(error)) : null;
+}
+
+/** The stop key as people read it on this platform (Electron accelerator syntax in). */
+export function keyLabel(accelerator: string, platform: string): string {
+  const mac = platform === 'darwin';
+  const names: Record<string, string> = mac ? { Control: '⌃', Alt: '⌥', Shift: '⇧', Escape: 'Esc' } : { Control: 'Ctrl', Escape: 'Esc' };
+  return accelerator
+    .split('+')
+    .map((k) => names[k] ?? k)
+    .join(mac ? '' : '+');
+}
+
+function computerStatus(info: ComputerInfo): { text: string; ok: boolean } {
+  if (info.problem) return { text: info.problem, ok: false };
+  if (!info.backend) return { text: t('settings.computer.unknown'), ok: false };
+  if (info.accessibility) return { text: t('settings.computer.ready', { backend: info.backend }), ok: true };
+  return { text: t('settings.computer.readyNoTree', { backend: info.backend, note: info.accessibilityNote ?? '' }), ok: true };
+}
+
+/** Settings → Computer use (docs/decisions/0012): status, sessions and Stop, the model, screenshots. */
+function ComputerUse(): React.JSX.Element {
+  const info = useComputerInfo();
+  const stop = useComputerStop();
+  const retention = useRetention();
+  const addModel = useAddComputerModel();
+  const navigate = useNavigate();
+  const data = info.data;
+  const status = data ? computerStatus(data) : null;
+  const error = errorText(stop.error ?? retention.error ?? addModel.error);
+  return (
+    <Card aria-labelledby="settings-computer" id="computer-card" data-testid="settings-computer">
+      <CardHeader id="settings-computer" title={t('settings.computer')} />
+      <p className="px-4 pt-3 text-sm text-fg-muted">{t('settings.computer.intro')}</p>
+      {data && status && (
+        <>
+          <Row label={t('settings.computer.status')}>
+            <p className={`text-sm ${status.ok ? 'text-fg-muted' : 'text-warning'}`} data-testid="computer-status" data-backend={data.backend ?? ''}>
+              {status.text}
+            </p>
+          </Row>
+          {data.platform === 'darwin' && (
+            <Row label={t('settings.computer.permissions')}>
+              <div className="flex flex-col gap-2">
+                {(['accessibility', 'screen'] as const).map((pane) => {
+                  const granted = data.permissions?.[pane === 'screen' ? 'screen_recording' : 'accessibility'];
+                  return (
+                    <div key={pane} className="flex flex-wrap items-center gap-2 text-sm">
+                      {granted ? <CircleCheck aria-hidden="true" className="size-4 text-success" /> : <CircleX aria-hidden="true" className="size-4 text-warning" />}
+                      <span>{t(pane === 'screen' ? 'settings.computer.screen' : 'settings.computer.accessibility')}</span>
+                      {!granted && (
+                        <Button size="sm" variant="ghost" onClick={() => void window.ael.computer.openPermission(pane)}>
+                          {t('settings.computer.openSettings')}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Row>
+          )}
+          <Row label={t('settings.computer.sessions')}>
+            {data.sessions.length === 0 ? (
+              <p className="text-sm text-fg-muted" data-testid="computer-sessions" data-count={0}>
+                {t('settings.computer.noSessions')}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3" data-testid="computer-sessions" data-count={data.sessions.length}>
+                <ul className="text-sm">
+                  {data.sessions.map((s) => (
+                    <li key={s.runId}>
+                      {t('settings.computer.session', { run: s.runId.slice(0, 8), apps: s.apps.includes('*') ? t('settings.computer.anyApp') : s.apps.join(', '), time: timeAgo(new Date(s.endsAt).toISOString()) })}
+                    </li>
+                  ))}
+                </ul>
+                <Button variant="danger" onClick={() => stop.mutate()} disabled={stop.isPending}>
+                  {t('settings.computer.stop')}
+                </Button>
+              </div>
+            )}
+          </Row>
+          <Row label={t('settings.computer.hotkey')}>
+            <p className="text-sm">
+              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-xs">{keyLabel(data.hotkey, data.platform)}</kbd>{' '}
+              <span className="text-fg-muted">{data.hotkeyRegistered ? t('settings.computer.hotkeyHelp') : t('settings.computer.hotkeyTaken')}</span>
+            </p>
+          </Row>
+          <Row label={t('settings.computer.model')}>
+            <div className="flex flex-col gap-2 text-sm">
+              <p className={data.model ? '' : 'text-warning'} data-testid="computer-model">
+                {data.model ? t(data.model.role === 'computer' ? 'settings.computer.modelComputer' : 'settings.computer.modelVision', { model: data.model.model }) : t('settings.computer.modelNone')}
+              </p>
+              {data.offer && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-fg-muted">{t('settings.computer.offer', { model: data.offer.model, size: bytes(data.offer.sizeBytes) })}</span>
+                  <Button size="sm" onClick={() => addModel.mutate(undefined, { onSuccess: () => void navigate({ to: '/setup' }) })} disabled={addModel.isPending} data-testid="computer-add-model">
+                    {t('settings.computer.download')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Row>
+          <Row label={t('settings.computer.every')}>
+            <p className="text-sm text-fg-muted">{t('settings.computer.everyHelp')}</p>
+          </Row>
+          <Row label={t('settings.computer.shots')}>
+            <div className="flex flex-col gap-1">
+              <Segmented
+                label={t('settings.computer.shots')}
+                value={String(data.retentionDays)}
+                options={(['1', '7', '30'] as const).map((v) => ({ value: v, label: tn('settings.computer.days', Number(v)) }))}
+                onChange={(v) => retention.mutate(Number(v) as Retention)}
+              />
+              <p className="text-xs text-fg-subtle">{t('settings.computer.shotsHelp')}</p>
+            </div>
+          </Row>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="px-4 pb-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </Card>
+  );
 }
 
 /** Settings → Models → "Cloud providers (optional)" (plan D8): the person's own key, role by role. */
@@ -900,6 +1026,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#account')) document.getElementById('account-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#cloud')) document.getElementById('cloud-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#search')) document.getElementById('search-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#computer')) document.getElementById('computer-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -911,6 +1038,7 @@ export function SettingsScreen(): React.JSX.Element {
         <Models />
         <CloudProviders />
         <WebSearch />
+        <ComputerUse />
         <Policy />
         <DataLocation />
         <About />

@@ -6,6 +6,7 @@ import type { AelApi } from '../shared/api';
 import type { AuthView } from '../shared/auth';
 import type { CloudInfo } from '../shared/cloud';
 import type { SearchInfo } from '../shared/search';
+import type { ComputerInfo } from '../shared/computer';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -128,6 +129,15 @@ const api: AelApi = {
     removeKey: (provider) => ipcRenderer.invoke(Invoke.searchRemoveKey, provider),
     use: (request) => ipcRenderer.invoke(Invoke.searchUse, request),
     onChange: (listener) => subscribe<SearchInfo>(Events.searchChanged, listener),
+  },
+  computer: {
+    info: () => ipcRenderer.invoke(Invoke.computerInfo),
+    stop: () => ipcRenderer.invoke(Invoke.computerStop),
+    shot: (request) => ipcRenderer.invoke(Invoke.computerShot, request),
+    setRetention: (days) => ipcRenderer.invoke(Invoke.computerSetRetention, days),
+    openPermission: (pane) => ipcRenderer.invoke(Invoke.computerOpenPermission, pane),
+    addModel: () => ipcRenderer.invoke(Invoke.computerAddModel),
+    onChange: (listener) => subscribe<ComputerInfo>(Events.computerChanged, listener),
   },
   setup: {
     view: () => ipcRenderer.invoke(Invoke.setupView),

@@ -36,9 +36,10 @@ embed = { model = "qwen3-embedding:0.6b", options = {} }
 extract = { model = "qwen3:8b", think = false }
 ```
 
-- A role is a model name, or a table with `model` plus any of `provider`, `url`, `options`, `think`, `max_input_chars`, `timeout`, `api_key_env` and `allow_remote`. Its keys override the shared ones. A role's `options` **replace** the shared `options` rather than merging with them. A role on another provider than the shared one does not take the shared `url`: it gets its own provider's default unless it names one.
+- A role is a model name, or a table with `model` plus any of `provider`, `url`, `options`, `think`, `max_input_chars`, `timeout`, `api_key_env`, `allow_remote` and `coords`. Its keys override the shared ones. A role's `options` **replace** the shared `options` rather than merging with them. A role on another provider than the shared one does not take the shared `url`: it gets its own provider's default unless it names one.
 - `allow_remote = true` on a role lets that role, and no other, use a server outside this machine and private networks.
 - `llm.generate`, `llm.classify` and `data.extract` use the role `default` unless the step passes `role:`. `llm.embed` uses `embed`.
+- Computer use (CAPABILITIES.md) asks the role `computer`, else `vision`, which must be on Ollama. `coords` says how that model gives a point: `norm1000` (0 to 1000 of the image's width and height: Qwen3-VL, Qwen3.5) or `pixels` (in the image it was given: Qwen2.5-VL). Without it, AEL goes by the model's name: `qwen2.5vl` is `pixels`, everything else `norm1000`.
 - `api_key_env` names an environment variable holding a key, for a server that wants one. Keys never go in the policy or the workflow.
 - `ael models` lists the roles. `ael models --check` asks each server whether it has the model. That request loads nothing.
 - Without a `[models]` section, model capabilities fail with `ModelUnavailable` and nothing is called.

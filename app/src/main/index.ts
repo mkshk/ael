@@ -6,7 +6,27 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, WebContentsView, type BaseWindow, type Session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  desktopCapturer,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  protocol,
+  safeStorage,
+  screen,
+  session,
+  shell,
+  webContents,
+  WebContentsView,
+  type BaseWindow,
+  type NativeImage,
+  type Session,
+} from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
 import { findDeepLink, parseDeepLink } from './auth/callback';
@@ -43,6 +63,14 @@ import { cleanupAfterExit } from './setup/reset';
 import { commandRunner } from './setup/run';
 import { safeStorageCipher, SecretStore } from './setup/secrets';
 import { PageRenderer } from './browser/renderer';
+import { HandsHelper, HelperError, resolveHelperCommand } from './computer/helper';
+import { ComputerManager, computerHandlers } from './computer/manager';
+import { Overlay } from './computer/overlay';
+import { ComputerService } from './computer/service';
+import { SessionStore } from './computer/sessions';
+import { ShotStore, type Frame, type StoredImage } from './computer/shots';
+import { childEnv } from './engine/supervisor';
+import { modelCatalog } from './setup/catalog';
 import { CloudManager, withEngineKeys } from './cloud/cloud';
 import { cloudHandlers } from './cloud/handlers';
 import { SearchManager, searchHandlers } from './search';
@@ -213,10 +241,16 @@ async function main(): Promise<void> {
    * The engine's environment: the app's, plus where the coding agent's commands find the
    * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
    * plus the cloud and search keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped),
-   * and AEL_APP_RENDERER: browser.fetch pages render in the app (./browser/renderer.ts, decision 0011).
+   * AEL_APP_RENDERER: browser.fetch pages render in the app (./browser/renderer.ts, decision 0011),
+   * and AEL_APP_COMPUTER: computer use acts through the app (./computer/manager.ts, decision 0012).
    */
   function engineEnv(): Record<string, string | undefined> {
-    const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes'), AEL_APP_RENDERER: '1' };
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes'),
+      AEL_APP_RENDERER: '1',
+      AEL_APP_COMPUTER: '1',
+    };
     try {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
       const rg = path.join(bundle.root, 'lib', 'backend', 'native', process.platform === 'win32' ? 'rg.exe' : 'rg');
@@ -275,7 +309,77 @@ async function main(): Promise<void> {
       throw error;
     }
   };
-  const engine = engineHandlers(client, presence, watches, log, workdirOf);
+  // Computer use (./computer/manager.ts, docs/decisions/0012): the helper acts, only within a session the
+  // person approved, with the overlay up and the stop key held.
+  const computerLog = new RotatingLog(path.join(paths.logsDir, 'computer.log'));
+  const engineCommand = () =>
+    resolveEngineCommand({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
+  const hands = new HandsHelper({
+    command: () => resolveHelperCommand({ packaged: app.isPackaged, env: process.env, engine: engineCommand }),
+    spawn: (command, args, options) => spawn(command, args, options),
+    env: () => childEnv(process.env),
+    log,
+    // AEL's own processes (the app, its renderers, GPU and utility processes): never acted on.
+    protectedPids: () => [...new Set([process.pid, ...app.getAppMetrics().map((m) => m.pid)])],
+  });
+  const sessions = new SessionStore();
+  const wrapImage = (image: NativeImage): StoredImage => ({
+    width: image.getSize().width,
+    height: image.getSize().height,
+    crop: (rect) => wrapImage(image.crop(rect)),
+    resize: (width, height) => wrapImage(image.resize({ width, height, quality: 'good' })),
+    toJPEG: (quality) => image.toJPEG(quality),
+  });
+  const shots = new ShotStore(path.join(paths.dataDir, 'computer', 'shots'), (file) => {
+    const image = nativeImage.createFromPath(file);
+    return image.isEmpty() ? null : wrapImage(image);
+  });
+  /** The primary display, at its full resolution. */
+  const grab = async (): Promise<Frame> => {
+    const display = screen.getPrimaryDisplay();
+    const width = Math.round(display.size.width * display.scaleFactor);
+    const height = Math.round(display.size.height * display.scaleFactor);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
+    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    if (!source || source.thumbnail.isEmpty()) {
+      throw new HelperError('permission', process.platform === 'darwin' ? 'AEL may not record the screen: allow it in System Settings → Privacy & Security → Screen Recording' : 'the screen could not be captured');
+    }
+    const image = source.thumbnail;
+    const size = image.getSize();
+    return {
+      width: size.width,
+      height: size.height,
+      jpeg: (w, h, quality) => (w === size.width && h === size.height ? image : image.resize({ width: w, height: h, quality: 'good' })).toJPEG(quality),
+    };
+  };
+  const computerService = new ComputerService({ client, helper: hands, sessions, grab, shots, presence, log, actions: computerLog });
+  const overlay = new Overlay({
+    create: (options) => new BrowserWindow(options),
+    display: () => screen.getPrimaryDisplay(),
+    bannerUrl: dev ? new URL('overlay.html', dev.url).href : `${APP_ORIGIN}/overlay.html`,
+    preload: path.join(__dirname, '../preload/index.js'),
+  });
+  const computer = new ComputerManager({
+    client,
+    helper: hands,
+    sessions,
+    service: computerService,
+    shots,
+    overlay,
+    hotkey: { register: (accelerator, fn) => globalShortcut.register(accelerator, fn), unregister: (accelerator) => globalShortcut.unregister(accelerator) },
+    settingsFile: path.join(paths.settingsDir, 'computer.json'),
+    broadcast: (info) => broadcast(Events.computerChanged, info),
+    log,
+    platform: process.platform,
+    openExternal: (url) => shell.openExternal(url),
+    addRole: (role, ref) => {
+      if (!manager) throw new EngineRequestError('no_setup', 'Setup is not ready yet.');
+      return manager.addRole(role, ref);
+    },
+    modelSize: (ref) => modelCatalog.models[ref]?.size_bytes ?? null,
+  });
+  const computerIpc = computerHandlers(computer);
+  const engine = engineHandlers(client, presence, watches, log, workdirOf, computer);
   const editor = editorHandlers(documents, dialogsFor);
 
   // The Workspace: the code editor for a folder (./workspace/manager.ts; docs/desktop-app.md).
@@ -655,6 +759,7 @@ async function main(): Promise<void> {
   await app.whenReady();
   pages.start();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
+  computer.startCleanup();
   auth = makeAuth();
   const signIn = auth;
   const authIpc = authHandlers({
@@ -793,6 +898,12 @@ async function main(): Promise<void> {
       [Invoke.memoryExport]: memoryIpc.memoryExport,
       [Invoke.memoryAddWatch]: memoryIpc.memoryAddWatch,
       [Invoke.memoryRemoveWatch]: memoryIpc.memoryRemoveWatch,
+      [Invoke.computerInfo]: computerIpc.computerInfo,
+      [Invoke.computerStop]: computerIpc.computerStop,
+      [Invoke.computerShot]: computerIpc.computerShot,
+      [Invoke.computerSetRetention]: computerIpc.computerSetRetention,
+      [Invoke.computerOpenPermission]: computerIpc.computerOpenPermission,
+      [Invoke.computerAddModel]: computerIpc.computerAddModel,
     },
     trustedSender(appOrigins),
     log,
@@ -802,6 +913,9 @@ async function main(): Promise<void> {
     broadcast(Events.engineStatus, status);
     // The editor's AEL commands use the engine's URL and editor token, both new at every start.
     if (status.state === 'ready' || status.state === 'stopped' || status.state === 'restarting' || status.state === 'failed') workspaceManager.engineChanged();
+    // Computer use follows each engine's jobs; an engine that stops takes its runs' sessions with it.
+    if (status.state === 'ready') void computer.engineReady().catch((error: unknown) => log.warn('computer', String(error)));
+    else if (status.state === 'stopped' || status.state === 'restarting' || status.state === 'failed') computer.engineStopped();
   });
 
   const createWindow = (): BrowserWindow => {
@@ -889,6 +1003,7 @@ async function main(): Promise<void> {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     watches.stopAll();
     pages.stop();
+    computer.dispose();
     workspaceRuntimes.stopAll();
     auth?.stop();
     void workspaceManager

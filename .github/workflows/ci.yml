@@ -258,8 +258,9 @@ jobs:
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine, and point the app at it
         run: |
-          python -m pip install -e "engine[serve,anthropic]"
+          python -m pip install -e "engine[serve,anthropic,computer]"
           echo "AEL_ENGINE_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-m", "ael"]))')" >> "$GITHUB_ENV"
+          echo "AEL_HANDS_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-I", "-m", "ael.hands"]))')" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ael/app typecheck
       - run: pnpm --filter @ael/app test
@@ -281,10 +282,23 @@ jobs:
           if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
             sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
           fi
+          # Computer use: the accessibility bus (at-spi2-core), and gdbus to turn it on.
+          if ! command -v gdbus >/dev/null || [ ! -x /usr/libexec/at-spi-bus-launcher ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q at-spi2-core libglib2.0-bin dbus
+          fi
       - name: End-to-end tests
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a pnpm --filter @ael/app test:e2e
           else pnpm --filter @ael/app test:e2e; fi
+      - name: Computer use end to end (X11, with the accessibility bus on)
+        # tests/e2e/computer.spec.ts: the helper's real X11 input into another app, in a D-Bus session of
+        # its own with accessibility on, as an app would find it on a desktop with a screen reader.
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- bash -c '
+            gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+              --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>" >/dev/null
+            cd app && AEL_E2E_COMPUTER=1 xvfb-run -a -s "-screen 0 1280x800x24" npx playwright test tests/e2e/computer.spec.ts'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

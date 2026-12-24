@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__, browser, readiness
+from .. import __version__, browser, computer, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
@@ -25,6 +25,7 @@ from ..plan import render_plan
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
 from .browser_api import browser_routes
+from .computer_api import computer_routes
 from .memory_api import memory_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
@@ -142,6 +143,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     manager = RunManager(profile, store, manifests, memory)
     manager.memory_error = memory_error
     renderer = browser.AppRenderer(expected=os.environ.get(browser.APP_ENV) == "1")
+    hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
+    manager.computer = hands
     ingest = None
     if memory is not None:
         from ..ingest import INTERVAL_S, Ingest
@@ -417,7 +420,10 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
 
     async def approvals(request: Request):
         require(request, app_only=True)
-        return JSONResponse({"approvals": store.approvals()})
+        pending = store.approvals()
+        # a cancelled run's requests wait for a resume, not for a decision
+        cancelled = {r for r in {a["run_id"] for a in pending} if (store.get_run(r) or {}).get("status") == "cancelled"}
+        return JSONResponse({"approvals": [a for a in pending if a["run_id"] not in cancelled]})
 
     async def get_policy(request: Request):
         require(request, app_only=True)
@@ -508,6 +514,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def lifespan(app):
         manager.loop = asyncio.get_running_loop()
         browser.install(renderer)
+        computer.install(hands)
         if ingest is not None:
             ingest.start()
         if on_ready is not None:
@@ -516,6 +523,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             yield
         finally:
             browser.install(None, renderer)
+            computer.install(None, hands)
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
@@ -546,11 +554,13 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/doctor", doctor),
         *memory_routes(manager, ingest),
         *browser_routes(renderer),
+        *computer_routes(hands),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
     guarded = Guard(app, tokens, allow_origins)
     guarded.manager = manager  # for tests and the CLI
     guarded.renderer = renderer  # for tests
-    guarded.on_stop = (renderer.close,)  # serve.server.Server calls these first when it stops
+    guarded.computer = hands  # for tests
+    guarded.on_stop = (renderer.close, hands.close)  # serve.server.Server calls these first when it stops
     return guarded

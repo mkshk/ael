@@ -1,7 +1,8 @@
 # 0012. Computer use: the engine decides, the app acts, every action is a step (M6c)
 
-- Status: proposed, from the M6c spike. Items 9 and 10 are the owner's to decide; the rest follows
-  the plan's M6c or is an implementation choice recorded here for review.
+- Status: items 9 and 10 decided by the owner (2026-12-24); items 1–8 proposed, from the M6c spike,
+  for the owner to confirm (they follow the plan's M6c or are implementation choices). M6c is built
+  on them; items 11–19 record what the build added or changed, also for the owner to confirm.
 - Date: 2026-12-24
 
 ## Context
@@ -106,16 +107,77 @@ is a small test: real desktops, dark themes and small text are not covered yet.
    agent never types a secret. Screenshots and the action log stay in the data folder, kept for 7
    days by default (a Settings value).
 
-## Owner's decisions
+## Owner's decisions (2026-12-24)
 
-9. **Wayland.** The plan's route is the RemoteDesktop portal with libei. GNOME 46+ and KDE 6 ship
-   it, and others may not. There is no Wayland desktop to test on: not in CI, and not the dev box
-   (WSLg). Options: (a) X11 sessions in M6c, and Wayland reported as "not supported yet" with the
-   reason, until there is a machine to test on; (b) build the portal route now, untested.
-10. **The computer-use model on T1.** T1's vision role is `qwen3.5:9b`, which T1 already has
-    (9 of 10, about 3 s a question). `qwen3-vl:8b` did better (10 of 10, 0.5 s) but is 6.2 GB more.
-    Options: (a) offer `qwen3-vl:8b` when the person first turns computer use on, with its size;
-    (b) always use the vision role; (c) add `qwen3-vl:8b` to T1's recommended setup for everyone.
+9. **Wayland: X11 now, Wayland later.** The plan's route is the RemoteDesktop portal with libei,
+   which GNOME 46+ and KDE 6 ship and others may not, and there is no Wayland desktop to test on (not
+   in CI, not the dev box). M6c supports X11 sessions; on Wayland the Tools roster says "not
+   supported yet" with the reason. The portal route is built when there is a machine to test it on.
+   (The other option was to build the portal route now, untested.)
+10. **The computer-use model: offered on first use.** A new model role, `computer`, falls back to
+    the vision role. When the person first turns computer use on, the app offers `qwen3-vl:8b`
+    (6.2 GB) with its size; if they decline, computer use runs on the vision role (`qwen3.5:9b` on
+    T1: 9 of 10, about 3 s a question). (The other options were: always the vision role; or
+    `qwen3-vl:8b` in T1's setup for everyone.)
+
+## What the build added or changed (M6c, proposed)
+
+11. **The session is its own approval.** A run's first computer call files a separate request
+    (path `<node>@session<n>`, capability `computer.session`, arguments `{apps, minutes}`), shown in
+    the app as "computer use" with the apps and the time limit. When it is approved, the call that
+    asked goes on without a second question unless it is irreversible. A denied session fails the
+    call. `[computer] session` sets the limit (default 30 minutes).
+12. **The app starts the session before it sends the decision.** Approving in the app first
+    records the session in the app, then posts the decision; if the engine does not record an
+    approval, the app takes the session back. So the first job never reaches an app that has no
+    session yet. The app refuses every job of a run that has no active session (`no_session`,
+    `expired` or `stopped`).
+13. **When AEL cannot tell where typing would go, it asks.** Typing or a key press asks first
+    when the app shows no element with the keyboard focus (an app with no accessibility tree), in
+    addition to the irreversible cases of item 5. Enter with Ctrl or Cmd also counts as
+    irreversible (it sends in many apps).
+14. **No screenshot of what AEL may not touch.** When AEL's own window, a denied app or an app
+    outside the grant has the keyboard, `computer.observe` returns no elements and no screenshot,
+    with a note saying why; `computer.look` and grounding fail the same way.
+15. **One display for now.** The screenshot is the primary display at its full resolution. When
+    the desktop spans more than that display, a description cannot be grounded (`unsupported`) and
+    `computer.observe` says so in its note; element ids from the tree still work.
+16. **Screenshots go to Ollama only.** The `computer` role, or the vision role it falls back to,
+    must be an Ollama model; a cloud provider in that role fails with `ModelUnavailable`. Sending
+    screenshots of the desktop to a cloud provider would need its own decision, with the cloud
+    banner (plan section 4).
+17. **Stop also ends runs that wait for an approval.** Stop kills the helper, ends every session
+    and cancels each run that had one. A run can be waiting for an approval at that moment, and the
+    engine used to refuse to cancel a run with no task (`409 not_active`). Now
+    `POST /v1/runs/{id}/cancel` ends a waiting run as `cancelled`, its pending requests leave
+    `GET /v1/approvals`, and resuming it asks again. This changes the serve API for every
+    capability, not only computer use.
+18. **Chromium-based apps on Linux mostly go through vision.** Chromium and Electron apps (Chrome,
+    VS Code, Slack and others) build their AT-SPI tree only when a screen reader such as Orca is
+    detected or the app asks for it itself, and every app reads the desktop's accessibility switch
+    (`org.a11y.Status IsEnabled`) only when it starts. Such apps show few or no elements, and AEL
+    finds targets in them with the vision role. The helper says which case applies in
+    `computer.observe`'s note. The E2E test's target app turns its own accessibility on.
+19. **What is kept, and where.** Screenshots are JPEG files with a small JSON record under the
+    data folder's `computer/shots/` (mode 0600), deleted after 1, 7 or 30 days (Settings, default
+    7). The approval card shows a crop around the target, with the target outlined. The action log,
+    `logs/computer.log`, records each action and its result but never the typed text, only its
+    length. A development-only variable, `AEL_HANDS_COMMAND` (a JSON array), replaces the helper's
+    command line; packaged builds ignore it.
+
+## Not built yet
+
+- Launching or focusing an app, and the clipboard (the plan's M6c lists both). An agent works in
+  the app that is in front; the person brings it forward.
+- OCR as a third way to find a target (the tree and the vision role are built; OCR stays in
+  `vision.ocr` for documents).
+- More than one display; Wayland (item 9).
+- A configurable stop hotkey: it is `Ctrl+Alt+Shift+Escape` (`Control+Option+Shift+Escape` on
+  macOS), and Settings shows it.
+- End-to-end tests on Windows and macOS. The Linux E2E test (X11 under Xvfb, with the
+  accessibility bus on) runs in CI. The Windows and macOS helpers ran in the spike's CI rounds, and
+  their unit tests run everywhere, but nothing drives them end to end in CI, and a real Mac asks
+  for Accessibility and Screen Recording.
 
 ## Trade-offs
 

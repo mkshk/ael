@@ -10,6 +10,7 @@
 "code.python"      = ["*"]             # runs in the Docker sandbox ([sandbox] below)
 "memory.read"      = ["notes", "agent.*"]   # memory collections: remember_documents.ael, agents' memory
 "memory.write"     = ["notes", "agent.*"]
+# "computer.control" = ["org.gnome.texteditor", "gedit", "kate", "notepad.exe"]   # note_in_editor.ael, in the desktop app
 
 [approvals]
 effects = ["irreversible", "external"]

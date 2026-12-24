@@ -22,6 +22,8 @@ The layout follows the plan's section 5.1:
 | Renderer | `app/src/renderer/` | React UI. Sandboxed, context-isolated, no Node.js. Treated as untrusted by the main process |
 | Engine | `ael serve` ([engine/docs/SERVE.md](../engine/docs/SERVE.md)) | Child process of the main process, on `127.0.0.1` with a random port |
 | Page renderer | `app/src/main/browser/` | An offscreen view in no window, for `browser.fetch` pages. Untrusted web content, sandboxed, in its own in-memory session ([below](#rendering-pages-for-workflows)) |
+| Computer-use helper | `python -I -m ael.hands`, run by `app/src/main/computer/helper.ts` | Child process of the main process, only while a computer-use session lasts. Injects input and reads accessibility trees; killed to stop ([below](#computer-use)) |
+| Overlay | `app/src/main/computer/overlay.ts`, `app/src/renderer/overlay.html` | Four red edge strips and a banner with Stop, always on top while a session lasts. The banner is a sandboxed renderer page with the same bridge |
 
 The renderer never talks to the engine. Its requests go to the main process over IPC, and the
 main process calls the engine with the app token. The renderer's network requests are limited to
@@ -280,6 +282,54 @@ app's own Chromium, so nothing is downloaded for it (`main/browser/`;
   answer again (the final URL must be granted).
 - The log says how long each page took and how many requests the app refused, never the URL.
 
+## Computer use
+
+The engine's `computer.*` capabilities see the screen and act on it with the mouse and keyboard
+([decision 0012](decisions/0012-computer-use.md); [engine/docs/SECURITY.md](../engine/docs/SECURITY.md),
+"Computer use"). The engine plans and asks; the app acts (`main/computer/`). The engine is started
+with `AEL_APP_COMPUTER=1`, and the main process follows its job stream (`GET /v1/computer/jobs`,
+[engine/docs/SERVE.md](../engine/docs/SERVE.md), "Computer use in the desktop app").
+
+- **Sessions.** A run's first computer call asks for a session on the Approvals screen: the apps
+  and the time limit. Approving it (a real click, as for every approval) starts the session in
+  the app before the decision goes to the engine, and the app takes it back if the engine does
+  not record it. The app refuses every job of a run without an active session. A session ends
+  with its run, at its time limit, or with Stop.
+- **The helper** is the engine's own Python (`python -I -m ael.hands`), started when a session
+  begins and killed when the last one ends or the person presses Stop. It talks JSON lines on
+  stdin and stdout: XTest and AT-SPI (jeepney) on Linux X11, `SendInput` and UI Automation on
+  Windows, `CGEventPost` and the AX API on macOS. The app gives it its own process ids, which it
+  never acts on.
+- **Seeing.** `observe` asks the helper for the app in front and its accessibility tree, and takes a
+  screenshot of the primary display with `desktopCapturer`. Nothing is captured while AEL, a
+  denied app or an app outside the grant has the keyboard. Screenshots are saved under
+  `<data folder>/computer/shots/` (JPEG, owner-only) and sent to the engine scaled, only when it
+  asks for the vision role.
+- **Acting.** Each action goes to the helper with what must still be at the point; the helper
+  refuses it if something else is there, if the app is denied or outside the grant, or if typing
+  would go into a password field. While an action runs and for 1.5 s after, the presence gate
+  ignores input, so injected clicks never count as the person's.
+- **Approval cards.** An action that asks shows why (it may not be undone, or AEL cannot tell
+  where typing goes), the app and window, the element, the text to type, and a crop of the
+  screenshot with the target outlined (`computer:shot`, read from the saved file).
+- **The overlay and Stop.** While a session lasts, four red strips frame the screen and a banner
+  at the top says "AEL is controlling this computer", for how many runs and until when, with Stop. The windows are always on top,
+  never take focus, and are kept out of screenshots where the OS can (not on X11). Stop (the
+  banner, the global key `Ctrl+Alt+Shift+Escape`, `Control+Option+Shift+Escape` on macOS, or
+  Settings) kills the helper, ends every session and cancels their runs. The key is registered
+  only while a session lasts.
+- **Settings → Computer use** shows whether computer use works here (the helper's backend, and
+  whether apps expose their accessibility trees), the macOS permissions with buttons to their
+  System Settings panes, the active sessions with Stop, the stop key, the model, and how long
+  screenshots are kept: 1, 7 or 30 days (default 7, in `<settings>/computer.json`). When
+  computer use would run on the general vision role, the card offers `qwen3-vl:8b` (6.2 GB) as
+  the `computer` role, through Setup.
+- **The log** `logs/computer.log` records sessions and each action with its result, never typed
+  text (only its length).
+- On Linux, only X11 sessions are supported. Apps show their accessibility tree only if the
+  desktop's accessibility switch was on when they started, and Chromium-based apps rarely show
+  one; AEL then finds targets with the vision model.
+
 ## Memory
 
 The Memory screen (`main/memory.ts`, `screens/memory.tsx`) shows the engine's memory index
@@ -362,6 +412,7 @@ These protections are in place now. The "Tested by" column names the test.
 | The app carries only the Supabase publishable key: the build and `check-package.mjs` refuse secret and `service_role` keys | `main/auth/config.ts`, `electron.vite.config.ts`, `scripts/secret-scan.mjs` | unit: `config.test.ts`, `secret-scan.test.ts`; CI: app package |
 | Deleting the account needs the presence token's real click, and the account's email typed out | `main/auth/handlers.ts`, `screens/settings.tsx` | unit: `handlers.test.ts`; e2e: "deleting the account needs a real click" |
 | `browser.fetch` pages: an offscreen view in its own in-memory session, every request decided by the engine's gate, other schemes and service workers refused, a CSP `sandbox` on every document, no dialogs, WebRTC through proxies only, no client certificates | `main/browser/` | unit: `browser.test.ts`; e2e: `browser.spec.ts` |
+| Computer use acts only in a session approved in the app; injected input never counts as the person's (the presence gate holds during and 1.5 s after each action); the helper refuses AEL's own windows, denied apps, apps outside the grant and password fields; nothing is captured while those have the keyboard; typed text is never logged | `main/computer/`, `main/presence.ts`, `engine/src/ael/hands/` | unit: `computer.test.ts`, engine `test_hands.py`, `test_computer.py`; e2e: `computer.spec.ts` |
 | No policy exceptions: the build inlines no assets as `data:` URLs (fonts would be blocked), the editor's styles are constructed stylesheets, and any violation fails the end-to-end tests | `electron.vite.config.ts`, `renderer/src/editor/`, `tests/e2e/helpers.ts` | every e2e test |
 
 ## IPC contract
@@ -435,7 +486,13 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `memory:edit`, `memory:delete`, `memory:drop` | renderer → main | collection (and item and text, or ids or a source) | the edited item, the number deleted, or the deleted collection |
 | `memory:export` | renderer → main | collection | shows a save dialog and writes JSON Lines; the path and count, or nothing if cancelled |
 | `memory:add-watch`, `memory:remove-watch` | renderer → main | none, or a watch's key | shows a folder dialog, or stops that watch: the policy change; `presence_required` without a real click; `too_wide`, `already_watched`, `not_watched` |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed` | main → renderer | | the matching view, on every change |
+| `computer:info` | renderer → main | none | the helper's status (backend, accessibility, macOS permissions), the active sessions, the stop key, the model role, screenshot retention |
+| `computer:stop` | renderer → main | none | Stop: kills the helper, ends every session, cancels their runs. Needs no click: it only takes permission away |
+| `computer:shot` | renderer → main | screenshot id and a box | a crop of that screenshot as a `data:` URL, with the box to outline |
+| `computer:set-retention` | renderer → main | 1, 7 or 30 | the new view; deletes older screenshots |
+| `computer:open-permission` | renderer → main | `accessibility` or `screen` | opens that macOS System Settings pane |
+| `computer:add-model` | renderer → main | none | adds `qwen3-vl:8b` as the `computer` role through Setup; `no_setup` before setup |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `computer:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -782,7 +839,9 @@ is `<data folder>/profiles/<user id>`, and its editor documents and drafts are i
 are in `<settings>/auth.json`, and the cloud model keys in `<settings>/cloud-keys.json`. Each
 profile also has `workspace/` (recent folders, the coding agent's conversations, the editor's
 secrets) and `cloud.json` (the roles' lines from before a switch to a cloud model). The
-Workspace runtimes are in `<data folder>/runtimes/`.
+Workspace runtimes are in `<data folder>/runtimes/`. Computer use keeps its screenshots in
+`<data folder>/computer/shots/`, its retention setting in `<settings>/computer.json`, and its
+action log in `logs/computer.log`.
 
 ## Packaging and fuses
 
@@ -946,6 +1005,15 @@ instruct the agents working on this repository.
   `print()`, `alert()`, a pop-up and WebRTC. Only the `/ok/` paths are granted, and the site's own
   log shows that nothing else was asked for. It also checks a page that redirects out of the grant
   (refused), one that never answers (timed out), and that the next page renders.
+  `computer.spec.ts` runs only on Linux with `AEL_E2E_COMPUTER=1`, in an X11 session whose
+  accessibility switch is on (CI: `xvfb-run` inside `dbus-run-session`). A second Electron app
+  (`tests/e2e/fixtures/computer-target/`) shows an invoice form and logs every click and key that
+  reaches it. One workflow looks at it: the session is asked once, with its card, and the
+  elements come back. Another clicks the email field, types an address, saves, and clicks
+  Delete invoice: the session is asked once, only Delete asks again (its card shows the crop),
+  the target app saw trusted events with the right text, and the log has the text's length but
+  not the text. A third run is stopped from Settings while it waits: its session ends, the run is
+  cancelled, the overlay goes, and nothing more reaches the target.
 
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile
@@ -984,6 +1052,9 @@ instruct the agents working on this repository.
   install it yet: that comes with the Modules screen (M8), with its licence notices. Until then,
   images are skipped in watched folders on Linux, and scanned pages stay empty.
 - Importing into memory from the Memory screen (other than by watching a folder).
+- In computer use: launching or focusing an app, the clipboard, more than one display, Wayland, a
+  configurable stop key, and end-to-end tests on Windows and macOS
+  ([decision 0012](decisions/0012-computer-use.md), "Not built yet").
 - An OpenAI-compatible provider in Settings (the engine supports one through the policy), and a
   setting for the coding agent's containers.
 - A cloud role per workspace: a role switched to a cloud model serves every workspace and run of

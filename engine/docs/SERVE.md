@@ -253,8 +253,10 @@ the run is executing and `409 not_resumable` when it succeeded or is a replay. A
 `running` that this server is not executing (its process died) answers `409 marked_running`; resume
 it with `{"force": true}` only if no other process runs it.
 
-**Cancel** stops an executing run. It ends `cancelled`, and its checkpoints stay, so it can be
-resumed.
+**Cancel** stops an executing run, or ends a `waiting` one (the desktop app's Stop for computer use
+cancels the runs it stopped). It ends `cancelled`, and its checkpoints stay, so it can be resumed. A
+cancelled run's pending approvals are no longer listed by `GET /approvals`; a resume reaches them and
+waits for them again.
 
 ### Policy and models
 
@@ -333,6 +335,39 @@ browser"); then it sends the page back. Every endpoint needs the app token.
 - When the engine stops (stdin closed, SIGTERM or Ctrl+C), it ends the job stream first. The stream
   never ends by itself, and the server would otherwise wait out its 5 s graceful timeout at every
   stop and restart.
+
+### Computer use in the desktop app
+
+When the desktop app starts `ael serve`, it sets `AEL_APP_COMPUTER=1` and does the `computer.*`
+capabilities' work (docs/decisions/0012, SECURITY.md, "Computer use"). The app follows a job
+stream like the page renderer's, with the same rules: one connection at a time, and a job sent to
+a connection that closes fails (`ComputerUnavailable`, retryable). Every endpoint needs the app
+token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /computer/jobs` | app | | a server-sent event stream: `event: job` with `{id, op, run_id, ...}`, and a keep-alive comment every 15 s |
+| `POST /computer/jobs/{id}` | app | the answer, or `{error: {code, message}}` | `{ok: true}` |
+| `POST /computer/status` | app | `{backend, accessibility, accessibility_note, permissions, note, error, platform, size}` | `{ok: true}` |
+
+The jobs:
+- `observe` (`scope`, `tree`, `image`): the app in front, its accessibility tree and a screenshot
+  the app keeps, and with `image` the screenshot scaled to that size too, for the vision role;
+- `target` (`x`, `y`, `scope`): who is at a point, or with no point who has the keyboard;
+- `act` (`action`, `expect`, `scope`): one click, typing, key combination or scroll;
+- `end`: the run is over, and so is its session (no answer).
+
+`scope` holds the run's `computer.control` grant and the policy's deny lists, which the app's
+helper checks again when it acts. The engine checks every field of an answer before it uses it.
+`error.code` is `protected`, `password`, `denied` or `outside` (`PermissionDenied`), `changed`
+(`TargetChanged`), `no_session` or `expired` (`SessionEnded`), `stopped` (`Stopped`),
+`off_screen` or `bad_request` (`InputError`), or `permission`, `unsupported`, `failed` or `gone`
+(`ComputerUnavailable`).
+
+The app posts its helper's status when the engine starts; the Tools roster reads it (the backend,
+whether accessibility is on, and on macOS whether Accessibility and Screen Recording are granted).
+A run's session is an approval of its own, capability `computer.session`, path
+`<node>@session<n>`, with the preview `{session: {apps, minutes, first}}`.
 
 ## Not built yet
 

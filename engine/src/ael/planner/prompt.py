@@ -173,7 +173,9 @@ def wanted(registry: Registry, task: str | None) -> list[str]:
 
 def system_prompt(registry: Registry, task: str | None = None) -> str:
     names = wanted(registry, task)
-    scopes = ", ".join(sorted(s for s in registry.scopes() if not s.startswith(CODING_AGENT)))
+    # the scopes of the capabilities shown: the prompt stays small however many capabilities there are
+    shown = {p.scope for n in names for p in registry.resolve(n).permissions}
+    scopes = ", ".join(sorted(s for s in shown if not s.startswith(CODING_AGENT)))
     return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n\n"
             f"Capabilities:\n{catalog(registry, names)}\n\n{builtins_line()}\n")
 

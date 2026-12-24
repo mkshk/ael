@@ -30,12 +30,22 @@ const run = (id: string): string => `/v1/runs/${encodeURIComponent(id)}`;
 /** Where a real run of an editor document works (main/editor/documents.ts); undefined for none. */
 export type WorkdirOf = (documentId: string) => string | undefined;
 
+/**
+ * Computer use's sessions (main/computer/manager.ts): approving a run's `computer.session` request
+ * begins its session before the decision goes to the engine; the returned function takes it back if
+ * the engine does not record an approval.
+ */
+export interface SessionHook {
+  beginFromApproval(runId: string, node: string, decision: 'approve' | 'deny'): Promise<(approved: boolean) => void>;
+}
+
 export function engineHandlers(
   client: EngineClient,
   presence: PresenceGate,
   watches: RunWatches,
   log: RotatingLog,
   workdirOf: WorkdirOf = () => undefined,
+  sessions?: SessionHook,
 ) {
   return {
     runsList: () => result(async () => views.toRunList(await client.request('GET', '/v1/runs', { query: { limit: '200' } }))),
@@ -68,11 +78,20 @@ export function engineHandlers(
           throw new EngineRequestError('presence_required', 'Decide with a click or a key press on Approve or Deny.');
         }
         log.info('approvals', `${decision.decision} ${target}, decided in the app`);
-        const answer = await client.request('POST', `${run(decision.runId)}/approvals/${encodeURIComponent(decision.node)}`, {
-          body: { decision: decision.decision, args_hash: decision.argsHash, resume: true },
-          presence: grant,
-        });
-        return views.toDecision(answer);
+        const settle = sessions ? await sessions.beginFromApproval(decision.runId, decision.node, decision.decision) : () => {};
+        let result: ReturnType<typeof views.toDecision>;
+        try {
+          const answer = await client.request('POST', `${run(decision.runId)}/approvals/${encodeURIComponent(decision.node)}`, {
+            body: { decision: decision.decision, args_hash: decision.argsHash, resume: true },
+            presence: grant,
+          });
+          result = views.toDecision(answer);
+        } catch (error) {
+          settle(false);
+          throw error;
+        }
+        settle(result.decision === 'approved');
+        return result;
       }),
     capabilitiesList: () => result(async () => views.toCapabilities(await client.request('GET', '/v1/capabilities'))),
     modelsList: () =>

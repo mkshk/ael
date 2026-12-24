@@ -3,6 +3,7 @@
 import type { AuthView, SitePage } from './auth';
 import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
 import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './search';
+import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
@@ -199,6 +200,22 @@ export interface AelApi {
     /** Chooses the provider workflows search with, or none. Needs a click just before. */
     use(request: SearchUse): Promise<IpcResult<SearchInfo>>;
     onChange(listener: (info: SearchInfo) => void): () => void;
+  };
+  /** Computer use (Settings → Computer use, the overlay, the approval card; docs/decisions/0012). */
+  computer: {
+    /** The helper's backend and permissions, the active sessions, the stop key and the model. */
+    info(): Promise<IpcResult<ComputerInfo>>;
+    /** Ends every session, stops the helper and cancels the runs. Needs no click first. */
+    stop(): Promise<IpcResult<null>>;
+    /** The part of a saved screenshot an approval targets; null when it has been deleted. */
+    shot(request: ShotRequest): Promise<IpcResult<ShotView | null>>;
+    /** How many days screenshots are kept. */
+    setRetention(days: Retention): Promise<IpcResult<ComputerInfo>>;
+    /** macOS: opens the System Settings pane for a permission. */
+    openPermission(pane: PermissionPane): Promise<IpcResult<null>>;
+    /** Downloads the offered model for the computer role (setup's steps; then Apply in Setup). */
+    addModel(): Promise<IpcResult<Progress>>;
+    onChange(listener: (info: ComputerInfo) => void): () => void;
   };
   /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
   setup: {

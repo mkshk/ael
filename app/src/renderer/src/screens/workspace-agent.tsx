@@ -57,12 +57,13 @@ function InlineApproval({ approval, info, onDecided, onError }: { approval: Appr
   let title: string;
   let body: React.ReactNode;
   if (name === 'workspace.edit') {
-    const path = approval.preview?.path ?? String(approval.args.path ?? '');
-    title = t(approval.preview?.created ? 'workspace.agent.approve.create' : 'workspace.agent.approve.edit', { path });
-    body = approval.preview ? (
+    const diff = approval.preview?.kind === 'diff' ? approval.preview : undefined;
+    const path = diff?.path ?? String(approval.args.path ?? '');
+    title = t(diff?.created ? 'workspace.agent.approve.create' : 'workspace.agent.approve.edit', { path });
+    body = diff ? (
       <>
-        <DiffView diff={approval.preview.diff} path={path} />
-        {approval.preview.truncated && <p className="text-xs text-fg-subtle">{t('workspace.agent.approve.truncated')}</p>}
+        <DiffView diff={diff.diff} path={path} />
+        {diff.truncated && <p className="text-xs text-fg-subtle">{t('workspace.agent.approve.truncated')}</p>}
       </>
     ) : (
       <ValueTable values={approval.args} label={t('approvals.args')} />

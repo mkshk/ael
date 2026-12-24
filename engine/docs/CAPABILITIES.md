@@ -162,6 +162,9 @@ not known until then. See SECURITY.md.
 | `web.fetch` | read | web.fetch (`url`) |
 | `web.search` | read, idempotent | web.search (the provider's endpoint) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
+| `computer.observe` | read, resource `computer` | computer.control (the app in front) |
+| `computer.look` | read, resources `computer`, `gpu` | computer.control |
+| `computer.click`, `computer.type`, `computer.key`, `computer.scroll` | external, resource `computer`, a session approval | computer.control |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
 | `workspace.list` | read | workspace.read |
 | `workspace.read` | read | workspace.read |
@@ -320,6 +323,55 @@ it needs Playwright (`pip install 'ael[browser]' && playwright install
 chromium`); without it the error is `BrowserUnavailable`. Its grants are the `web.browse` scope, which
 uses the same URL patterns as `web.fetch`, and every request the page makes
 must match them. See SECURITY.md, "The browser".
+
+The `computer.*` capabilities see the screen and act on it with the mouse and
+keyboard (decision 0012). They run only when the desktop app starts `ael
+serve`: the app acts, through its helper process, and holds the overlay, the
+Stop key and the person's consent. Elsewhere they fail with
+`ComputerUnavailable`, and the Tools roster says they need the desktop app.
+On Linux they need an X11 session; Wayland is not supported yet.
+
+- `computer.observe` returns `ComputerScreen {app, title, width, height,
+  elements, note}`: the app in front, its window's title, the screen size, and
+  up to 400 elements of its accessibility tree, `ComputerElement {id, role,
+  name, box, focused}`, with boxes in screen pixels. `note` says why there are
+  none (no accessibility tree in this app, accessibility off in the desktop
+  session, a denied app in front).
+- `computer.look` asks the `computer` model role, else `vision`, one question
+  about a fresh screenshot and returns `ComputerAnswer {answer}`.
+- `computer.click` (`target`, `button`, `count`), `computer.type` (`text`, at
+  most 2000 characters), `computer.key` (`keys`, one to five names pressed
+  together) and `computer.scroll` (`dy`, `dx`, `target`) return
+  `ComputerAction {action, app, element, x, y}`. A `target` is an element id
+  from the run's last `computer.observe` (`e12`), or a short description that
+  the vision role finds on a fresh screenshot.
+
+The `computer.control` grant names apps by their bundle id, executable or
+window class, or `"*"`. A run's first computer call asks for a session (these
+apps, for up to `[computer] session` minutes); after that, an action asks
+again only when it may not be undone or AEL cannot tell where typing would go,
+or for every action with `approve = "every"`:
+
+```toml
+[permissions]
+"computer.control" = ["org.gnome.TextEditor", "invoice-app"]
+
+[computer]
+approve = "irreversible"   # or "every"
+session = "30m"            # 1 minute to 24 hours
+deny_apps = ["signal"]     # added to the default deny list
+deny_titles = ["payroll"]  # window-title words, added to the default list
+allow = ["bank"]           # entries of the default lists to lift
+```
+
+Grounding a description needs the `computer` or `vision` role on Ollama: a
+cloud provider in that role fails with `ModelUnavailable`. Each model's
+coordinate convention (`coords`: `norm1000` or `pixels`) comes from its family,
+or from the role's `coords` key (MODELS.md). The errors are `PermissionDenied`
+(AEL's own window, a denied app or title, an app outside the grant, a password
+field), `TargetChanged` (the screen changed: observe again), `SessionEnded`
+(the session is over: the next call asks again), `Stopped` (the person pressed
+Stop), `ComputerUnavailable` and `InputError`. See SECURITY.md, "Computer use".
 
 ## Saved tools
 

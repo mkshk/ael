@@ -243,6 +243,12 @@ describe('registerInvokeHandlers', () => {
       'memory:export': () => unavailable,
       'memory:add-watch': () => unavailable,
       'memory:remove-watch': () => unavailable,
+      'computer:info': () => unavailable,
+      'computer:stop': () => unavailable,
+      'computer:shot': () => unavailable,
+      'computer:set-retention': () => unavailable,
+      'computer:open-permission': () => unavailable,
+      'computer:add-model': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

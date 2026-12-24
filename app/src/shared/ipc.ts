@@ -34,6 +34,7 @@ import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, Reset
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
+import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
 import {
   CollectionNameSchema,
   MemoryDeleteSchema,
@@ -243,6 +244,14 @@ export const invokeContract = {
   // null: the person cancelled the folder dialog.
   [Invoke.memoryAddWatch]: { args: noArgs, result: resultOf(MemoryViewSchema.nullable()) },
   [Invoke.memoryRemoveWatch]: { args: z.tuple([WatchKeySchema]), result: resultOf(MemoryViewSchema) },
+  // Computer use (main/computer/manager.ts). Stop needs no click first: it only takes permission away.
+  // A shot is the part of a saved screenshot an approval shows; null when it has been deleted.
+  [Invoke.computerInfo]: { args: noArgs, result: resultOf(ComputerInfoSchema) },
+  [Invoke.computerStop]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.computerShot]: { args: z.tuple([ShotRequestSchema]), result: resultOf(ShotViewSchema.nullable()) },
+  [Invoke.computerSetRetention]: { args: z.tuple([RetentionSchema]), result: resultOf(ComputerInfoSchema) },
+  [Invoke.computerOpenPermission]: { args: z.tuple([PermissionPaneSchema]), result: resultOf(z.null()) },
+  [Invoke.computerAddModel]: { args: noArgs, result: resultOf(ProgressSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

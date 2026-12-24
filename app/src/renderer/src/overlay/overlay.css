@@ -1,0 +1,70 @@
+/* The computer-use banner (../../overlay.html). It stays dark in both themes so it reads as a warning
+   over any app, and uses the system font: it loads no font files. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1f1f23;
+  color: #f4f4f5;
+  font: 13px/1.2 system-ui, -apple-system, 'Segoe UI', Ubuntu, sans-serif;
+  user-select: none;
+}
+#banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 10px 0 14px;
+  box-sizing: border-box;
+  border: 2px solid #e5484d;
+  border-radius: 0;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5484d;
+  flex: none;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+#text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#stop {
+  flex: none;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: #e5484d;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+#stop:hover {
+  background: #dc3e42;
+}
+#stop:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#hotkey {
+  flex: none;
+  color: #a1a1aa;
+  font-size: 11px;
+}

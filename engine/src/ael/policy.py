@@ -28,6 +28,10 @@ Without a policy file nothing that needs a permission scope can run.
     folders = ["~/code/site"]                     # the coding agent may work here (WORKSPACE_SCOPES)
     allow = ["npm run lint"]                      # more command rules, as in [terminal]
 
+    [computer]                                    # computer use (see ael.computer, decision 0012)
+    approve = "irreversible"                      # or "every"
+    session = "30m"
+
     [[memory.watch]]                              # written by the desktop app (see ael.ingest)
     folder = "~/Notes"                            # `ael serve` keeps this folder indexed
     collection = "notes"                          # into this memory collection
@@ -92,6 +96,7 @@ class Policy:
     workspace_allow: list[str] = field(default_factory=list)  # [workspace] command rules, as written
     base: str | None = None  # the policy file's directory (where `.ael/mcp` manifests live)
     memory: Any = None  # ael.ingest.MemoryConfig: the watched folders from [[memory.watch]]
+    computer: Any = None  # ael.computer.ComputerConfig (defaults unless [computer] changes them)
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -117,6 +122,10 @@ class Policy:
             from .ingest import MemoryConfig
 
             self.memory = MemoryConfig()
+        if self.computer is None:
+            from .computer import ComputerConfig
+
+            self.computer = ComputerConfig()
 
     @classmethod
     def deny_all(cls) -> "Policy":
@@ -149,7 +158,7 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser", "terminal", "workspace", "memory"}
+                               "browser", "terminal", "workspace", "memory", "computer"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -214,6 +223,10 @@ class Policy:
                 from .ingest import MemoryConfig
 
                 policy.memory = MemoryConfig.from_dict(data["memory"], where, base)
+            if "computer" in data:
+                from .computer import ComputerConfig
+
+                policy.computer = ComputerConfig.from_dict(data["computer"], where, section_duration)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 
@@ -284,6 +297,8 @@ class Policy:
             lines.append(f"  {search.describe()}" if search is not None else
                          "  web.search: no provider ([web.search] is not set), so searches fail")
         lines.extend(f"  {line}" for line in self.mcp.describe())
+        if self.permissions.has("computer.control"):
+            lines.extend(f"  {line}" for line in self.computer.describe())
         return "\n".join(lines)
 
 

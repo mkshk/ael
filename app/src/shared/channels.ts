@@ -96,6 +96,12 @@ export const Invoke = {
   memoryExport: 'memory:export',
   memoryAddWatch: 'memory:add-watch',
   memoryRemoveWatch: 'memory:remove-watch',
+  computerInfo: 'computer:info',
+  computerStop: 'computer:stop',
+  computerShot: 'computer:shot',
+  computerSetRetention: 'computer:set-retention',
+  computerOpenPermission: 'computer:open-permission',
+  computerAddModel: 'computer:add-model',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -109,6 +115,7 @@ export const Events = {
   workspaceAgentChanged: 'workspace:agent-changed',
   cloudChanged: 'cloud:changed',
   searchChanged: 'search:changed',
+  computerChanged: 'computer:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;
