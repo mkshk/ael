@@ -263,3 +263,13 @@ def test_wayland_sessions_are_refused(monkeypatch):
     with pytest.raises(Refused) as info:
         X11()
     assert info.value.code == "unsupported"
+
+
+def test_atspi_roles_by_number_and_by_name_in_any_spelling():
+    from ael.hands.x11 import role_of
+
+    assert role_of(43, None) == "button" and role_of(79, None) == "textbox" and role_of(116, None) == "text"
+    for spelling in ("push button", "push-button", "Push_Button"):
+        assert role_of(None, spelling) == "button"
+    assert role_of(999, "check-box") == "checkbox"
+    assert role_of(None, "a new role") == "other" and role_of(None, None) == "other"

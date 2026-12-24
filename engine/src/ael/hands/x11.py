@@ -18,6 +18,23 @@ ROLES = {"push button": "button", "toggle button": "button", "link": "link", "en
          "label": "text", "static": "text", "heading": "heading", "image": "image", "frame": "window",
          "dialog": "window", "spin button": "textbox", "menu": "menu", "tree item": "listitem",
          "table cell": "cell", "document web": "document", "paragraph": "text"}
+# AtspiRole numbers (atspi-constants.h), which do not change between versions. Role names can: on CI's at-spi2-core
+# 2.60 a button's role name was one the name table did not know. 23, 43, 79, 95 and 116 were checked on a live tree.
+ROLE_NUMBERS = {43: "button", 62: "button", 88: "link", 79: "textbox", 61: "textbox", 52: "textbox",
+                40: "password", 7: "checkbox", 44: "radio", 11: "combobox", 35: "menuitem", 8: "menuitem",
+                45: "menuitem", 37: "tab", 32: "listitem", 91: "listitem", 51: "slider", 29: "text", 116: "text",
+                73: "text", 83: "heading", 27: "image", 23: "window", 16: "window", 33: "menu", 56: "cell",
+                95: "document"}
+
+
+def role_of(number, name) -> str:
+    """AEL's role for an AT-SPI element: by its role number, else by its role name in any spelling."""
+    if isinstance(number, int) and number in ROLE_NUMBERS:
+        return ROLE_NUMBERS[number]
+    key = " ".join(str(name or "").lower().replace("-", " ").replace("_", " ").split())
+    return ROLES.get(key, "other")
+
+
 INTERACTIVE = {"button", "link", "textbox", "password", "checkbox", "radio", "combobox", "menuitem", "tab",
                "listitem", "slider"}
 CONTAINERS = {"other", "document", "window", "menu"}  # what hit testing may stop at without naming a target
@@ -335,8 +352,10 @@ class Atspi:
         return None
 
     def _describe(self, name, path) -> dict | None:
-        raw = self._call(name, path, "org.a11y.atspi.Accessible", "GetRoleName")[0]
-        role = ROLES.get(raw, "other")
+        number = self._call(name, path, "org.a11y.atspi.Accessible", "GetRole")[0]
+        role = role_of(number, None)
+        if role == "other":
+            role = role_of(None, self._call(name, path, "org.a11y.atspi.Accessible", "GetRoleName")[0])
         label = self._prop(name, path, "Name")
         try:
             x, y, w, h = self._call(name, path, "org.a11y.atspi.Component", "GetExtents", "u", (0,))[0]
