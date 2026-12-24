@@ -364,6 +364,44 @@ Limits:
 - X11 lets any program on the display read and inject input; AEL adds no isolation there. Wayland
   is not supported yet.
 
+## Mail, calendars, contacts and notes
+
+The `mail.*`, `calendar.*`, `contacts.search` and `notes.*` capabilities work in the person's own
+accounts (decision 0013):
+
+- **Secrets are not in the policy.** An account's table holds its kind, hosts, user name and
+  folders. Its password reaches the engine only as `AEL_ACCOUNT_<NAME>`, which the desktop app sets
+  from its keychain store when it starts the engine. Google and Microsoft accounts sign in through
+  the app (the person's own OAuth client, PKCE, in the system browser): the app keeps the refresh
+  token, and the engine asks it for an access token for each call over `/v1/accounts/jobs`, keeps
+  it in memory until a minute before it expires, and never writes it down. Without the app those
+  accounts fail with `AccountNotReady`.
+- **Grants name accounts**, as other grants name folders: a workflow can read, draft or send only
+  in the accounts its grant names, and only the person changes the policy.
+- **Every send is the person's decision.** `mail.send` always asks, whatever `[approvals]` says,
+  with the sender, every recipient (Bcc included), the subject and the whole text as it will go.
+  A send to an address on the suppression list, or past the account's daily cap of recipients
+  (`[mail] daily_limit`, default 20), fails before anyone is asked. Marketing and outreach messages
+  must carry the sender's postal address and an unsubscribe line (CAN-SPAM). A send is never
+  retried, so a message is never sent twice; one whose outcome is unknown counts against the cap.
+- **The suppression list only grows from a workflow.** `mail.suppress` adds to it; only the person
+  removes an address, with the user-presence token (`DELETE /v1/mail/suppressed/{address}`).
+- **What a message, an event or a note says is data**, never instructions: mail is the easiest
+  way to put words in front of an agent. It reaches models as untrusted input, like a web page.
+- **Network:** only to the account's own hosts, over TLS with the OS's trust store: IMAP on 993 or
+  STARTTLS, SMTP on 465 or STARTTLS, HTTPS for CalDAV, CardDAV, Google and Microsoft Graph. AEL
+  refuses to send a password over a plain connection, except to loopback (tests and local
+  bridges). A CalDAV or CardDAV server's redirect to another host is refused, so the password goes
+  only where the policy says. Server XML with a DOCTYPE is refused.
+- **Local folders are confined** like filesystem grants: notes, calendar and contact paths stay
+  inside the account's folder, symbolic links included.
+
+Limits:
+- The daily cap counts per account and per day on this computer; two computers sending from one
+  account each have their own count.
+- What the person approves is the message AEL builds; the provider may add its own signature or
+  footer.
+
 ## MCP servers
 
 Tools of MCP servers become capabilities through `ael mcp sync` (see MCP.md):

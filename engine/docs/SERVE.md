@@ -369,6 +369,24 @@ whether accessibility is on, and on macOS whether Accessibility and Screen Recor
 A run's session is an approval of its own, capability `computer.session`, path
 `<node>@session<n>`, with the preview `{session: {apps, minutes, first}}`.
 
+### Accounts and mail in the desktop app
+
+For mail, calendars and contacts in the person's accounts (decision 0013). Every endpoint needs the
+app token; the editor server's cannot reach them.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/accounts/jobs` | A server-sent event stream of `job` events, `{"id", "op": "token", "account", "kind"}`, which the app follows. The app answers each with an access token for a Google or Microsoft account it holds the sign-in of. With `AEL_APP_ACCOUNTS=1` (the app sets it when it starts the engine), calls wait for the app to connect. |
+| `POST /v1/accounts/jobs/{id}` | The app's answer: `{"access_token", "expires_in"}`, or `{"error": {"code", "message"}}` with code `not_signed_in`, `refused`, `gone` or `failed`. |
+| `POST /v1/accounts/forget` | `{"account": name}` or `{}`: drop the engine's cached access tokens, when the person signs out or changes an account. |
+| `GET /v1/mail` | `{suppressed: [{address, since, reason, by}], sent_today: {account: n}, config: {daily_limit, postal_address, unsubscribe}}`. |
+| `DELETE /v1/mail/suppressed/{address}` | Takes an address off the suppression list. Needs the user-presence token. |
+
+Accounts, their grants and `[mail]` are policy sections: the app writes them with `PUT /v1/policy`
+(presence), and `GET /v1/policy` returns them as parsed under `accounts` (`accounts`, `grants`,
+`mail`). The policy holds no secrets: the app passes each account's password to the engine as
+`AEL_ACCOUNT_<NAME>` when it starts it.
+
 ## Not built yet
 
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:

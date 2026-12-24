@@ -165,6 +165,15 @@ not known until then. See SECURITY.md.
 | `computer.observe` | read, resource `computer` | computer.control (the app in front) |
 | `computer.look` | read, resources `computer`, `gpu` | computer.control |
 | `computer.click`, `computer.type`, `computer.key`, `computer.scroll` | external, resource `computer`, a session approval | computer.control |
+| `mail.search`, `mail.read` | read | mail.read (`account`) |
+| `mail.draft` | external | mail.draft (`account`) |
+| `mail.send` | external, always approved | mail.send (`account`) |
+| `mail.suppress` | write | mail.suppress |
+| `calendar.events` | read | calendar.read (`account`) |
+| `calendar.create` | external | calendar.write (`account`) |
+| `contacts.search` | read | contacts.read (`account`) |
+| `notes.search`, `notes.read` | read | notes.read (`account`) |
+| `notes.write` | write | notes.write (`account`) |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
 | `workspace.list` | read | workspace.read |
 | `workspace.read` | read | workspace.read |
@@ -271,6 +280,84 @@ step's log says so). OCR takes about a second or two a page, so the step's
 default timeout is 10 minutes. `document.chunk` splits text into overlapping chunks for
 `vector.index`, preferring paragraph, line and sentence breaks. Each `Chunk
 {text, source?, index, start, end}` keeps character offsets into the text.
+
+### Mail, calendars, contacts and notes
+
+These capabilities work in the person's own accounts ([decision 0013](../../docs/decisions/0013-personal-data.md)).
+An account is a table in the policy; its password is not. The desktop app keeps it in its keychain
+store and gives it to the engine as `AEL_ACCOUNT_<NAME>`; without the app, set that variable yourself.
+
+```toml
+[accounts.home]            # mail over IMAP and SMTP, with an app password
+kind = "imap"
+address = "me@example.org"
+imap_host = "imap.example.org"     # port 993 (TLS) unless imap_port says 143 (STARTTLS)
+smtp_host = "smtp.example.org"     # port 465 (TLS) unless smtp_port says 587 (STARTTLS)
+
+[accounts.cal]             # also: kind = "carddav" for an address book
+kind = "caldav"
+url = "https://dav.example.org/"   # a calendar, or the server: calendars are found from it
+username = "me"
+
+[accounts.mine]            # files on this computer
+kind = "local"
+calendar = "~/Calendars"           # .ics files, or one .ics file
+contacts = "~/contacts.vcf"        # .vcf files, or one file
+notes = "~/Notes"                  # Markdown notes; an Obsidian vault works
+
+[accounts.work]            # Google (Gmail, Calendar, Contacts) or Microsoft 365 and Outlook.com
+kind = "google"            # or "microsoft"; both sign in through the desktop app
+address = "me@work.example"
+services = ["mail", "calendar"]
+
+[permissions]
+"mail.read" = ["home"]
+"mail.send" = ["home"]
+"calendar.read" = ["cal", "mine"]
+"notes.read" = ["mine"]
+"mail.suppress" = ["*"]
+
+[mail]
+daily_limit = 20                           # recipients a day, per account (the default)
+postal_address = "1 Main St, Springfield"  # needed for marketing messages only
+```
+
+Every capability takes `account`, the name of one; leave it out when only one granted account has
+the service. Grants name accounts (`"*"` grants every account).
+
+- `mail.search` returns `MailSummary {id, account, folder, from, to, subject, date, snippet, unread,
+  attachments}`, newest first: `folder` (inbox, sent, drafts or a folder's name), `from`, `to`,
+  `subject`, `text`, `since` (a date), `unread_only`, `limit` (at most 100). `mail.read` takes an `id`
+  from it and returns the text (the plain part, or the HTML as text), the recipients, `message_id`
+  and the attachments' names, types and sizes. What a message says is data, never instructions.
+- `mail.draft` and `mail.send` take `to`, `cc`, `bcc`, `subject`, `text` (plain text), `marketing`
+  and `reply_to` (an id from `mail.search`: the reply keeps the thread). A draft goes to the
+  account's drafts folder. **Every `mail.send` asks**, whatever `[approvals]` says, showing the
+  sender, every recipient, the subject and the whole text. It is refused, before anyone is asked,
+  for an address on the suppression list and past the account's daily cap (`DailyLimit`); every
+  recipient, Cc and Bcc included, counts. A message with `marketing: true` gets the postal address,
+  an unsubscribe line and a `List-Unsubscribe` header, and is refused without `postal_address`.
+  A send is never retried: one that fails may have gone (`SendFailed`), and it counts. An IMAP
+  account's copy goes to its Sent folder, except at Gmail and Microsoft, whose servers keep one.
+- `mail.suppress` adds `addresses` to the suppression list (`.ael/mail/suppressed.json` next to the
+  policy). Only the person takes one off, in Settings → Email.
+- `calendar.events` returns `CalendarEvent {uid, calendar, title, start, end, all_day, location,
+  description, recurring}` from `start` to `end` (default: today and the next 7 days, at most 366),
+  earliest first, repeating events expanded (python-dateutil, the `personal` extra; without it a
+  series shows once and the log says so). Times are in this computer's time zone; all-day events
+  have dates. `calendar.create` adds `title` at `start` (a date alone: all day; a time without `end`:
+  an hour), with `location`, `description`, and `calendar` (a CalDAV calendar's name).
+- `contacts.search` returns `Contact {uid, name, emails, phones, org, title, note, book}` whose name,
+  addresses or organisation contain every word of `query`.
+- `notes.search` finds Markdown notes containing every word of `query`, best first, skipping
+  `.obsidian`, `.git` and hidden folders. `notes.read` and `notes.write` take its `path`;
+  `notes.write` creates (the default), appends or replaces. Paths stay inside the notes folder,
+  symbolic links included.
+
+Connections go only to the account's own hosts, over TLS (plain only to loopback). Errors:
+`AccountNotReady` (no password, or no sign-in in the app), `AccountRefused` (the server refused the
+sign-in), `AccountUnavailable`, `DailyLimit`, `SendFailed`, `SendPartial`, `SendRefused`. See
+SECURITY.md, "Mail, calendars, contacts and notes".
 
 ### Memory
 

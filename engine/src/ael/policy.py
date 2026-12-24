@@ -57,13 +57,14 @@ from .types import EFFECTS
 
 DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
 # D9: the coding agent's changes are approved one by one, whatever [approvals] says.
-ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit"})
+ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit", "mail.send"})
 COMMANDS = "terminal.run"
 # Why the person is asked (the approval request's `reason`), in their words.
 D9_REASONS = {
     "workspace.edit": "The coding agent's changes to files always wait for your approval.",
     "git.commit": "The coding agent's commits always wait for your approval.",
     COMMANDS: "The coding agent's commands wait for your approval unless one of your allow rules covers them.",
+    "mail.send": "Every email AEL sends waits for your approval.",  # decision 0013, item 6
 }
 # What a [workspace] folder grants: the coding agent's scopes, each change still approved (above).
 WORKSPACE_SCOPES = ("workspace.read", "workspace.write", "terminal.run", "git.commit")
@@ -97,6 +98,8 @@ class Policy:
     base: str | None = None  # the policy file's directory (where `.ael/mcp` manifests live)
     memory: Any = None  # ael.ingest.MemoryConfig: the watched folders from [[memory.watch]]
     computer: Any = None  # ael.computer.ComputerConfig (defaults unless [computer] changes them)
+    accounts: dict = field(default_factory=dict)  # ael.personal.accounts.Account by name, from [accounts.*]
+    mail: Any = None  # ael.personal.accounts.MailConfig (defaults unless [mail] changes them)
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -118,6 +121,10 @@ class Policy:
             from .terminal import TerminalConfig
 
             self.terminal = TerminalConfig()
+        if self.mail is None:
+            from .personal.accounts import MailConfig
+
+            self.mail = MailConfig()
         if self.memory is None:
             from .ingest import MemoryConfig
 
@@ -158,7 +165,7 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser", "terminal", "workspace", "memory", "computer"}
+                               "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -227,6 +234,14 @@ class Policy:
                 from .computer import ComputerConfig
 
                 policy.computer = ComputerConfig.from_dict(data["computer"], where, section_duration)
+            if "accounts" in data:
+                from .personal.accounts import parse_accounts
+
+                policy.accounts = parse_accounts(data["accounts"], where, base)
+            if "mail" in data:
+                from .personal.accounts import MailConfig
+
+                policy.mail = MailConfig.from_dict(data["mail"], where)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 
@@ -299,6 +314,9 @@ class Policy:
         lines.extend(f"  {line}" for line in self.mcp.describe())
         if self.permissions.has("computer.control"):
             lines.extend(f"  {line}" for line in self.computer.describe())
+        lines.extend(f"  {a.describe()}" for _, a in sorted(self.accounts.items()))
+        if self.permissions.has("mail.send"):
+            lines.append(f"  {self.mail.describe()}")
         return "\n".join(lines)
 
 

@@ -21,9 +21,12 @@ from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
 from ..parser import parse
+from ..personal import tokens as tokens_mod
+from ..personal.accounts import PERSONAL_SCOPES
 from ..plan import render_plan
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
+from .accounts_api import accounts_routes
 from .browser_api import browser_routes
 from .computer_api import computer_routes
 from .memory_api import memory_routes
@@ -145,6 +148,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     renderer = browser.AppRenderer(expected=os.environ.get(browser.APP_ENV) == "1")
     hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
     manager.computer = hands
+    signins = tokens_mod.AppAccounts(expected=os.environ.get(tokens_mod.APP_ENV) == "1")
     ingest = None
     if memory is not None:
         from ..ingest import INTERVAL_S, Ingest
@@ -428,7 +432,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def get_policy(request: Request):
         require(request, app_only=True)
         text = profile.policy_path.read_text(encoding="utf-8")
-        workspace = memory_section = web_section = None
+        workspace = memory_section = web_section = accounts_section = None
         try:
             policy = profile.policy()
             described = policy.describe()
@@ -443,11 +447,18 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             web_section = {"search": search.to_dict() if search is not None else None,
                            "search_grants": policy.permissions.grants.get("web.search", []),
                            "search_granted": granted}
+            # the accounts as parsed (no secrets are in the policy) and their grants, for Settings → Accounts
+            accounts_section = {
+                "accounts": {n: {"kind": a.kind, "services": list(a.services), **a.settings}
+                             for n, a in sorted(policy.accounts.items())},
+                "grants": {s: policy.permissions.grants.get(s, []) for s in PERSONAL_SCOPES},
+                "mail": {"daily_limit": policy.mail.daily_limit, "postal_address": policy.mail.postal_address,
+                         "unsubscribe": policy.mail.unsubscribe}}
         except PolicyError as exc:
             described, problem = None, str(exc)
         return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
                              "problem": problem, "workspace": workspace, "memory": memory_section,
-                             "web": web_section})
+                             "web": web_section, "accounts": accounts_section})
 
     async def put_policy(request: Request):
         require(request, presence=True)
@@ -515,6 +526,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         manager.loop = asyncio.get_running_loop()
         browser.install(renderer)
         computer.install(hands)
+        tokens_mod.install(signins)
         if ingest is not None:
             ingest.start()
         if on_ready is not None:
@@ -524,6 +536,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         finally:
             browser.install(None, renderer)
             computer.install(None, hands)
+            tokens_mod.install(None, signins)
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
@@ -555,6 +568,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *memory_routes(manager, ingest),
         *browser_routes(renderer),
         *computer_routes(hands),
+        *accounts_routes(signins, profile),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
@@ -562,5 +576,6 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     guarded.manager = manager  # for tests and the CLI
     guarded.renderer = renderer  # for tests
     guarded.computer = hands  # for tests
-    guarded.on_stop = (renderer.close, hands.close)  # serve.server.Server calls these first when it stops
+    guarded.accounts = signins  # for tests
+    guarded.on_stop = (renderer.close, hands.close, signins.close)  # serve.server.Server calls these first when it stops
     return guarded

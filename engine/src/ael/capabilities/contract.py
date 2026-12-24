@@ -36,7 +36,7 @@ CATEGORIES = {
     "browser": "a headless browser",
     "code": "running code in a sandbox",
     "computer": "using the desktop (computer use)",
-    "personal": "mail, calendar and contacts",
+    "personal": "mail, calendars, contacts and notes",
     "http": "HTTP requests and webhooks",
     "mcp": "tools from MCP servers",
     "media": "images, audio and video",

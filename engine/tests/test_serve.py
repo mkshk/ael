@@ -884,3 +884,68 @@ def test_computer_answers_for_unknown_jobs_are_refused(client):
     assert client.post("/v1/computer/jobs/not-a-job-id-at-all", {"screen": {}})[0] == 404
     assert client.post("/v1/computer/jobs/!!", {})[0] == 404
     assert client.post("/v1/computer/jobs/abcdefgh12345678", {"error": "nope"})[0] == 400
+
+
+# ------------------------------------------------------------------ accounts and mail (decision 0013)
+
+ACCOUNTS_POLICY = """\
+[permissions]
+"mail.send" = ["home"]
+"calendar.read" = ["cal"]
+
+[accounts.home]
+kind = "imap"
+address = "me@example.org"
+imap_host = "imap.example.org"
+smtp_host = "smtp.example.org"
+
+[accounts.cal]
+kind = "local"
+calendar = "cal"
+
+[mail]
+daily_limit = 7
+postal_address = "1 Main St, Springfield"
+"""
+
+
+def test_the_policy_shows_accounts_grants_and_mail_settings(serve):
+    client = serve(ACCOUNTS_POLICY)
+    status, _, data = client.get("/v1/policy")
+    assert status == 200 and data["problem"] is None
+    section = data["accounts"]
+    assert section["accounts"]["home"]["kind"] == "imap" and section["accounts"]["home"]["smtp_port"] == 465
+    assert section["accounts"]["cal"]["calendar"].endswith("cal") and section["grants"]["mail.send"] == ["home"]
+    assert section["mail"]["daily_limit"] == 7
+    bad = ACCOUNTS_POLICY.replace('kind = "local"', 'kind = "pop3"')
+    status, _, data = client.request("PUT", "/v1/policy", {"text": bad}, presence=True)
+    assert status == 422 and "kind must be" in data["error"]["message"]
+
+
+def test_the_suppression_list_is_read_by_the_app_and_only_the_person_takes_an_address_off(serve):
+    from ael.personal.mail import MailState
+
+    client = serve(ACCOUNTS_POLICY)
+    state = MailState(client.profile.root / ".ael" / "mail")
+    state.suppress(["ada@example.org"], "unsubscribed", "run r1")
+    state.count("home", 3)
+    status, _, data = client.get("/v1/mail")
+    assert status == 200 and data["suppressed"][0]["address"] == "ada@example.org"
+    assert data["sent_today"] == {"home": 3} and data["config"]["daily_limit"] == 7
+    assert client.get("/v1/mail", token="editor")[0] == 403
+    path = "/v1/mail/suppressed/ada%40example.org"
+    assert client.request("DELETE", path)[2]["error"]["code"] == "presence_required"
+    assert client.request("DELETE", path, presence=True)[0] == 200
+    assert client.request("DELETE", path, presence=True)[0] == 404
+    assert state.suppressed() == {}
+
+
+def test_account_tokens_reach_the_engine_only_from_the_app(client):
+    assert client.get("/v1/accounts/jobs", token="editor")[0] == 403
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"access_token": "x" * 20}, token="editor")[0] == 403
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"access_token": "x" * 20})[0] == 404
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"token": "x"})[0] == 400
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"error": "nope"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"account": "Bad Name"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"account": "home"})[0] == 200
+    assert client.post("/v1/accounts/forget", {})[0] == 200

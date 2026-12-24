@@ -144,9 +144,18 @@ CATEGORY_WORDS = {
     "browser": ("browser", "javascript", "render", "screenshot", "page", "site"),
     "code": ("python", "code", "script", "comput", "calculat", "program"),
     "computer": ("computer", "desktop", "screen", "click", "app", "window"),
-    "personal": ("mail", "email", "inbox", "calendar", "event", "meeting", "contact", "address book", "imap"),
+    "personal": (),  # by service: SERVICE_WORDS
     "http": ("http", "api", "webhook", "request", "endpoint", "rest"),
     "media": ("image", "photo", "picture", "audio", "video", "ocr", "scan"),
+}
+
+
+# The personal capabilities, one service at a time: a task about mail sees mail.*, not the calendar's.
+SERVICE_WORDS = {
+    "mail.": ("mail", "email", "inbox", "imap", "draft", "reply", "unsubscrib", "newsletter"),
+    "calendar.": ("calendar", "event", "meeting", "agenda", "appointment", "schedul"),
+    "contacts.": ("contact", "address book", "phone number"),
+    "notes.": ("obsidian", "vault", "note "),
 }
 
 
@@ -162,11 +171,15 @@ def wanted(registry: Registry, task: str | None) -> list[str]:
     def says(stem: str) -> bool:
         return (" " in stem and stem in text) or any(w.startswith(stem) for w in starts)
 
+    def says_service(name: str) -> bool:
+        prefix = next((p for p in SERVICE_WORDS if name.startswith(p)), None)
+        return prefix is not None and any((" " in w and w in text + " ") or says(w) for w in SERVICE_WORDS[prefix])
+
     out = []
     for name in names:
         category = (registry.resolve(name).ui or {}).get("category")
         if category in CORE_CATEGORIES or name in found or category not in CATEGORY_WORDS \
-                or any(says(stem) for stem in CATEGORY_WORDS[category]):
+                or any(says(stem) for stem in CATEGORY_WORDS[category]) or says_service(name):
             out.append(name)
     return out
 

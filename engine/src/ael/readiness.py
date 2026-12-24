@@ -15,6 +15,8 @@ Modules, checked against the policy and this machine:
   session (X11 only for now), and the OS has given the app what it needs (macOS: Accessibility and Screen
   Recording), as the app reports;
 - `vision`: the policy has a `computer` or `vision` model role;
+- `mail`, `calendar`, `contacts`, `notes`: the policy has an account with that service (`[accounts.*]`,
+  decision 0013). Whether its server answers, or the app has its sign-in, is not checked;
 - any other module is not known here and counts as missing.
 
 Only cheap checks (no network, no processes started): the roster asks for every capability. Hardware keys other than
@@ -115,9 +117,19 @@ def _vision(policy: Any, machine: Machine) -> str | None:
     return "no vision model: Setup offers one, or add a computer or vision role to the policy's [models]"
 
 
+def _service(service: str) -> Callable[[Any, Machine], str | None]:
+    def check(policy: Any, machine: Machine) -> str | None:
+        accounts = getattr(policy, "accounts", None) or {}
+        if any(service in a.services for a in accounts.values()):
+            return None
+        return f"no account with {service}: add one in Settings → Accounts, or in the policy's [accounts]"
+
+    return check
+
+
 MODULES: dict[str, Callable[[Any, Machine], str | None]] = {
     "models": _models, "browser": _browser, "docker": _docker, "git": _git, "search": _search,
-    "computer": _computer, "vision": _vision}
+    "computer": _computer, "vision": _vision, **{s: _service(s) for s in ("mail", "calendar", "contacts", "notes")}}
 
 
 def status(requirements: dict | None, policy: Any, machine: Machine | None = None) -> dict:

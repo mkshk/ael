@@ -214,9 +214,9 @@ def test_warnings():
 def test_retry_of_non_idempotent_write_warns(tmp_path):
     reg = Registry.default()
     reg.add_manifest({"manifest_version": 1, "capabilities": [{
-        "name": "mail.send", "version": "1.0.0", "input": {"to": "String"}, "output": "Bool",
-        "effect": "external", "idempotent": False, "permissions": [{"scope": "mail.send"}]}]}, "test")
-    r = check_source('workflow w { permissions { mail.send: ["*"] } step m { use mail.send to: "a" retry: 3 } }', reg)
+        "name": "chat.post", "version": "1.0.0", "input": {"to": "String"}, "output": "Bool",
+        "effect": "external", "idempotent": False, "permissions": [{"scope": "chat.post"}]}]}, "test")
+    r = check_source('workflow w { permissions { chat.post: ["*"] } step m { use chat.post to: "a" retry: 3 } }', reg)
     assert r.ok and [d.code for d in r.diagnostics.warnings] == ["W0201"]
 
 

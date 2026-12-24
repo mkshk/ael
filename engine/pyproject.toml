@@ -28,6 +28,10 @@ ocr = ["rapidocr>=3.10.1,<4", "onnxruntime>=1.32,<2", "pypdfium2>=5.16,<6", "pyp
 # only for computer use on Linux: the accessibility tree over AT-SPI2 (D-Bus). Input and the macOS and Windows
 # backends use ctypes alone. See src/ael/hands/ and docs/decisions/0012-computer-use.md
 computer = ["jeepney>=0.9,<1; sys_platform == 'linux'"]
+# only for calendars: repeating events (RRULE) in calendar.events, and on Windows the time-zone database for
+# events in a named zone. The rest of mail, calendars, contacts and notes uses the standard library.
+# See docs/decisions/0013-personal-data.md
+personal = ["python-dateutil>=2.9,<3", "tzdata; sys_platform == 'win32'"]
 
 [project.urls]
 Homepage = "https://github.com/mkshk/ael"

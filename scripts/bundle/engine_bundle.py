@@ -391,6 +391,7 @@ import ael, ael.serve, pypdf, psycopg, starlette, uvicorn, anthropic
 import ael.hands.common  # the computer-use helper; its backends need only ctypes, and jeepney on Linux
 if sys.platform == "linux":
     import jeepney
+import dateutil.rrule  # repeating calendar events (decision 0013)
 from ael.capabilities import Registry
 stats = ssl.create_default_context().cert_store_stats()
 paths = ssl.get_default_verify_paths()
