@@ -395,7 +395,9 @@ accounts (decision 0013):
   STARTTLS, SMTP on 465 or STARTTLS, HTTPS for CalDAV, CardDAV, Google and Microsoft Graph. AEL
   refuses to send a password over a plain connection, except to loopback (tests and local
   bridges). A CalDAV or CardDAV server's redirect to another host is refused, so the password goes
-  only where the policy says. Server XML with a DOCTYPE is refused.
+  only where the policy says. Server XML with a DOCTYPE is refused. AEL greets SMTP servers with
+  the address literal `[127.0.0.1]` and puts the sender's domain in Message-IDs, never the
+  computer's name.
 - **Local folders are confined** like filesystem grants: notes, calendar and contact paths stay
   inside the account's folder, symbolic links included.
 

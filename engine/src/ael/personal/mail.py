@@ -150,7 +150,8 @@ def build(account: Account, config: MailConfig, to: list[str], cc: list[str], bc
         msg["Cc"] = ", ".join(cc)
     msg["Subject"] = subject
     msg["Date"] = email.utils.formatdate(localtime=True)
-    msg["Message-ID"] = email.utils.make_msgid(domain=sender.rpartition("@")[2] or None)
+    # Without a domain, make_msgid would put the computer's name in the message.
+    msg["Message-ID"] = email.utils.make_msgid(domain=sender.rpartition("@")[2] or "localhost")
     if reply and reply.get("message_id"):
         msg["In-Reply-To"] = reply["message_id"]
         refs = " ".join(r for r in (reply.get("references"), reply["message_id"]) if r)

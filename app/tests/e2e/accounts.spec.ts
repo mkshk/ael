@@ -79,7 +79,9 @@ async function until(page: Page, id: string, statuses: string[]): Promise<Awaite
     if (statuses.includes(r.status)) return r;
     await sleep(200);
   }
-  throw new Error(`run ${id} did not reach ${statuses.join(' or ')}`);
+  // Say where it stopped: the run's state and its steps.
+  const detail = await page.evaluate((runId) => window.ael.runs.get(runId), id);
+  throw new Error(`run ${id} did not reach ${statuses.join(' or ')}: ${JSON.stringify(detail).slice(0, 2000)}`);
 }
 
 const policyText = async (page: Page): Promise<string> => ((await page.evaluate(() => window.ael.policy.get())) as { ok: true; value: { text: string } }).value.text;

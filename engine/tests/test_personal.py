@@ -427,6 +427,8 @@ def test_send_counts_saves_to_sent_and_hides_bcc(tmp_path, mailserver):
     [sent] = smtp_.sent
     assert sent["to"] == ["ada@example.org", "boss@example.org"] and b"boss@example.org" not in sent["data"]
     assert b"Bcc" not in imap_.folders["Sent"]["messages"][0]["raw"]
+    # EHLO names no computer, and needs no lookup of the computer's name (slow on macOS).
+    assert smtp_.greetings and set(smtp_.greetings) == {"[127.0.0.1]"}
 
 
 def test_a_refused_send_fails_before_anyone_is_asked(tmp_path, mailserver):

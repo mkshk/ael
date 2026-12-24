@@ -181,6 +181,7 @@ class FakeSMTP:
     def __init__(self, user="me@example.org", password="app-pass", refuse=()):
         self.user, self.password, self.refuse = user, password, set(refuse)
         self.sent: list[dict] = []
+        self.greetings: list[str] = []  # what each client said in EHLO or HELO
         fake = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -207,6 +208,7 @@ class FakeSMTP:
                 return
             verb = line.split(" ", 1)[0].upper()
             if verb in ("EHLO", "HELO"):
+                self.greetings.append(line.split(" ", 1)[1] if " " in line else "")
                 send("250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n")
             elif verb == "AUTH":
                 _, mech, *rest = line.split(" ")

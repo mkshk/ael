@@ -20,6 +20,10 @@ from . import mail as m
 from .accounts import Account, is_loopback
 
 TIMEOUT_S = 30
+# The name AEL gives in SMTP's EHLO: an address literal (RFC 5321, 4.1.4), as smtplib falls back to. Not the
+# computer's name: that would tell every mail server what the computer is called, and looking it up
+# (socket.getfqdn) can block for a minute on macOS.
+EHLO_NAME = "[127.0.0.1]"
 MAX_FETCH_BYTES = 512 * 1024  # a search reads whole messages up to this size, for the snippet
 SPECIAL = {"drafts": ("\\Drafts", ("Drafts", "[Gmail]/Drafts", "INBOX.Drafts", "Draft")),
            "sent": ("\\Sent", ("Sent", "[Gmail]/Sent Mail", "INBOX.Sent", "Sent Items", "Sent Messages"))}
@@ -247,9 +251,10 @@ def send(account: Account, msg: EmailMessage, recipients: list[str]) -> None:
                               retryable=False)
     try:
         if port == 465:
-            server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT_S, context=_context())
+            server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, local_hostname=EHLO_NAME, timeout=TIMEOUT_S,
+                                                    context=_context())
         else:
-            server = smtplib.SMTP(host, port, timeout=TIMEOUT_S)
+            server = smtplib.SMTP(host, port, local_hostname=EHLO_NAME, timeout=TIMEOUT_S)
             server.ehlo()
             if server.has_extn("starttls"):
                 server.starttls(context=_context())

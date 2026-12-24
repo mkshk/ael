@@ -52,7 +52,9 @@ What the providers allow today (read 2026-12-24):
 5. **Network:** AEL connects only to the hosts of the person's own accounts, over TLS (IMAP on 993
    or STARTTLS, SMTP on 465 or STARTTLS on 587, HTTPS), with the OS's trust store. Plain connections
    are refused except to loopback (for tests and local bridges). Nothing is cached outside the run
-   record and the person's own folders.
+   record and the person's own folders. The computer's name goes to no server: SMTP's EHLO says
+   `[127.0.0.1]`, and Message-IDs use the sender's domain (found by CI: looking the name up blocked
+   sends for over a minute on macOS).
 6. **Every send asks, counts and checks; the footer is for marketing** (owner, 2026-12-24). Every
    `mail.send` asks for approval, with the recipients, the subject and the text. It counts against
    a daily cap per account (`[mail] daily_limit`, default 20), and is refused for an address on the
