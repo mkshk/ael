@@ -655,6 +655,7 @@ Every capability gets a contract and manifest, an effect class, scopes, `ui` and
     - denied by default: password managers, banking, OS security settings, linkedin.com;
     - agents never type secrets;
     - screenshots stay local, in an action log with a retention setting.
+  - Spike done: screenshots, injected input, accessibility trees and a global stop key work on X11, Windows and macOS from the app with a Python helper. Injected input passes as the person's, so AEL must never act on its own windows. Design: [decision 0012](../decisions/0012-computer-use.md) (proposed).
 - **M6d: personal data.**
   - **Mail:** IMAP/SMTP with app passwords.
   - **Calendar and contacts:** CalDAV/CardDAV, plus local ICS, vCard and Markdown notes.
