@@ -88,8 +88,19 @@ are not part of the contract that a compiled workflow pins: `ael capabilities
 them.
 
 The built-in requirement module names are `docker` (for `code.python`),
-`browser` (for `browser.fetch`) and `models` (a local model server, for `llm.*`
-and `data.extract`).
+`browser` (for `browser.fetch`), `models` (a local model server, for `llm.*`
+and `data.extract`), `git` (for `git.*`) and `search` (for `web.search`).
+
+**Readiness.** `ael serve` says, for each capability, whether it can run here
+now (`status` in `GET /v1/capabilities`; `ael/readiness.py`): `ready`,
+`needs_setup` with the reasons and how to fix them, or `unsupported` when
+`hardware.os` does not list this system. `models` and `search` are ready when
+the policy names models or a search provider; `docker` and `git` when their
+command is on PATH (`sandbox.docker` names the container command); `browser`
+when the desktop app renders pages or Playwright is installed. The checks are
+cheap: the model server is not asked, so `ready` means that what the
+capability needs is in place, not that a call will succeed. Hardware keys other
+than `os` are not checked yet.
 
 `types` declares record types (CamelCase) that capabilities and workflows can
 use. A type may refer to types declared before it, including types from

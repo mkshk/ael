@@ -193,6 +193,8 @@ export const CapabilitySchema = z
     resources: z.array(z.string()),
     /** Optional modules it needs (models, browser, docker, ...). */
     modules: z.array(z.string()),
+    /** Whether it can run here now (engine ael/readiness.py); `unknown` if the engine did not say. */
+    status: z.object({ state: z.enum(['ready', 'needs_setup', 'unsupported', 'unknown']), reasons: z.array(z.string()) }).strict(),
     inputs: z.array(
       z
         .object({ name: z.string(), type: z.string(), required: z.boolean(), description: z.string().optional() })

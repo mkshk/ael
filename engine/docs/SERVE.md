@@ -144,8 +144,8 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
 | `GET /health` | both | | `{ok, version, ir_version, pid, profile, role}` |
-| `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them; saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
-| `GET /capabilities/{name}` | both | | one contract, with `ui` and `requirements`; `name` may carry a pin, e.g. `filesystem.scan@1` |
+| `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them, and a `status`: `{state, reasons}`, where `state` is `ready`, `needs_setup` or `unsupported` (CAPABILITIES.md, "Readiness"); saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
+| `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |

@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__, browser
+from .. import __version__, browser, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
@@ -153,20 +153,30 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         return JSONResponse({"ok": True, "version": __version__, "ir_version": IR_VERSION, "pid": os.getpid(),
                              "profile": profile.name, "role": role(request)})
 
+    def roster_entry(spec, policy) -> dict:
+        return {**spec.roster_dict(), "status": readiness.status(spec.requirements, policy)}
+
+    def roster_policy():
+        try:
+            return profile.policy()
+        except PolicyError:
+            return None  # a broken policy: what needs it shows as needing setup
+
     async def capabilities(request: Request):
         category = request.query_params.get("category")
         if category is not None and category not in CATEGORIES:
             raise ServeError(400, "bad_query", f"category must be one of {', '.join(CATEGORIES)}")
         specs = [s for s in manager.registry().all()
                  if category is None or (s.ui or {}).get("category") == category]
-        return JSONResponse({"capabilities": [s.roster_dict() for s in specs]})
+        policy = roster_policy()
+        return JSONResponse({"capabilities": [roster_entry(s, policy) for s in specs]})
 
     async def capability(request: Request):
         name, _, pin = request.path_params["name"].partition("@")
         spec = manager.registry().resolve(name, pin or None)
         if spec is None:
             raise ServeError(404, "no_capability", f"unknown capability {request.path_params['name']}")
-        return JSONResponse(spec.roster_dict())
+        return JSONResponse(roster_entry(spec, roster_policy()))
 
     async def list_tools(request: Request):
         registry, tools = manager.registry(), manager.tools()

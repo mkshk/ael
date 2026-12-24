@@ -329,8 +329,17 @@ const RawCapability = z.looseObject({
   resources: z.array(z.string()).nullish(),
   ui: z.looseObject({ display_name: optStr, category: optStr, icon: optStr, summary: optStr }).nullish(),
   requirements: z.looseObject({ modules: z.array(z.string()).nullish() }).nullish(),
+  status: z.looseObject({ state: z.unknown(), reasons: z.array(z.string()).nullish() }).nullish(),
   tool: z.boolean().nullish(),
 });
+
+const READINESS = new Set(['ready', 'needs_setup', 'unsupported']);
+
+function readiness(raw: z.infer<typeof RawCapability>['status']): Capability['status'] {
+  const state = raw?.state;
+  if (typeof state !== 'string' || !READINESS.has(state)) return { state: 'unknown', reasons: [] };
+  return { state: state as Capability['status']['state'], reasons: (raw?.reasons ?? []).slice(0, 10) };
+}
 
 export function toCapabilities(body: unknown): Capability[] {
   const parsed = parse(z.looseObject({ capabilities: z.array(RawCapability) }), body, 'a capability list');
@@ -346,6 +355,7 @@ export function toCapabilities(body: unknown): Capability[] {
       scopes: [...new Set((raw.permissions ?? []).map((p) => p.scope))],
       resources: raw.resources ?? [],
       modules: raw.requirements?.modules ?? [],
+      status: readiness(raw.status),
       inputs: Object.entries(raw.input ?? {}).map(([name, p]) => {
         const input: Capability['inputs'][number] = { name, type: printType(p.type), required: p.required ?? false };
         if (p.description) input.description = p.description;

@@ -78,6 +78,27 @@ describe('engine views (from real engine answers)', () => {
     expect(policy.problem).toBeUndefined();
   });
 
+  it("maps each capability's readiness, and anything unexpected to unknown", () => {
+    const base = { version: '1.0.0', effect: 'read' };
+    const caps = views.toCapabilities({
+      capabilities: [
+        { ...base, name: 'a.ready', status: { state: 'ready', reasons: [] } },
+        { ...base, name: 'b.setup', requirements: { modules: ['search'] }, status: { state: 'needs_setup', reasons: ['no search provider'] } },
+        { ...base, name: 'c.elsewhere', status: { state: 'unsupported', reasons: ['runs on macos, not on linux'] } },
+        { ...base, name: 'd.older' },
+        { ...base, name: 'e.odd', status: { state: 'on_fire', reasons: ['x'] } },
+      ],
+    });
+    expect(caps.map((c) => c.status)).toEqual([
+      { state: 'ready', reasons: [] },
+      { state: 'needs_setup', reasons: ['no search provider'] },
+      { state: 'unsupported', reasons: ['runs on macos, not on linux'] },
+      { state: 'unknown', reasons: [] },
+      { state: 'unknown', reasons: [] },
+    ]);
+    expect(invokeContract['capabilities:list'].result.parse(ok(caps))).toBeTruthy();
+  });
+
   it('maps model roles and their problems', () => {
     const models = views.toModels({
       roles: [

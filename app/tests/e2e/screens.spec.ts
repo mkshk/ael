@@ -140,13 +140,17 @@ test('Deny from the keyboard stops the run at that step', async () => {
   expect(fs.existsSync(path.join(workDir, 'out', 'reviewed'))).toBe(false);
 });
 
-test('Tools lists the capabilities by category, with search', async () => {
+test('Tools lists the capabilities by category, with search and what is ready here', async () => {
   const { app, page } = await launchDemo();
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await nav(page).getByRole('link', { name: 'Tools' }).click();
   await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible();
   await expect(page.locator('[data-tool="filesystem.delete"] [data-effect="irreversible"]')).toContainText('Irreversible');
-  await expect(page.locator('[data-tool="llm.generate"]')).toContainText('Needs: models');
+  // the demo profile names no models: what needs them says so, and why
+  const generate = page.locator('[data-tool="llm.generate"]');
+  await expect(generate.getByTestId('tool-status')).toHaveAttribute('data-state', 'needs_setup');
+  await expect(generate.getByTestId('tool-status-reasons')).toContainText('Setup installs them');
+  await expect(page.locator('[data-tool="filesystem.copy"] [data-testid="tool-status"]')).toHaveText('Ready');
   await screenshots(app, page, 'tools');
   // Search matches names and descriptions: "filesystem.co" only filesystem.copy.
   await page.getByRole('searchbox', { name: 'Search tools' }).fill('filesystem.co');
@@ -155,10 +159,14 @@ test('Tools lists the capabilities by category, with search', async () => {
   await page.getByRole('searchbox', { name: 'Search tools' }).fill('');
   await page.getByRole('button', { name: /^Web/ }).click();
   await expect(page.getByTestId('tool-card')).toHaveCount(2);
-  await expect(page.locator('[data-tool="web.search"]')).toContainText('Needs: search');
+  await expect(page.locator('[data-tool="web.search"]')).toContainText('Needs setup');
+  await expect(page.locator('[data-tool="web.search"]')).toContainText('Settings → Web search');
   const fetchCard = page.locator('[data-tool="web.fetch"]');
   await fetchCard.getByRole('button', { name: 'Show details' }).click();
   await expect(fetchCard).toContainText('Returns');
+  // browser.fetch renders in the app's own Chromium, so it is ready with nothing to install
+  await page.getByRole('button', { name: /^Browser/ }).click();
+  await expect(page.locator('[data-tool="browser.fetch"] [data-testid="tool-status"]')).toHaveAttribute('data-state', 'ready');
 });
 
 test('Settings shows models, policy and data folder; theme and density apply', async () => {
