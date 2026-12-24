@@ -97,7 +97,7 @@ async function asked(page: Page, runId: string, node: RegExp): Promise<void> {
     const list = (await page.evaluate(() => window.ael.approvals.list())) as { ok: boolean; value?: { runId: string; node: string; status: string }[] };
     if (list.value?.some((a) => a.runId === runId && node.test(a.node) && a.status === 'pending')) return;
     const r = await run(page, runId);
-    if (['failed', 'cancelled', 'succeeded'].includes(r.status)) throw new Error(`run ${runId} ended (${r.status}) before it asked: ${JSON.stringify(r.error)}`);
+    if (['failed', 'cancelled', 'succeeded'].includes(r.status)) throw new Error(`run ${runId} ended (${r.status}) before it asked: ${JSON.stringify(r.error ?? r.outputs)}`);
     await sleep(200);
   }
   throw new Error(`run ${runId} did not ask at ${node}`);
@@ -116,13 +116,17 @@ const overlayTitles = (app: import('@playwright/test').ElectronApplication) =>
 test('computer use: a session asked once, actions in another app, an irreversible one approved with its picture, and Stop', async () => {
   test.setTimeout(240_000);
   const target = await startTarget();
+  let dataDir: string | undefined;
+  let passed = false;
   try {
     const python = baseEngineCommand()[0] as string;
-    const { app, page, dataDir } = await launchDemo({
+    const launched = await launchDemo({
       // The policy grants computer use in any app but the denied ones; each workflow asks for it too.
       policyEdit: (policy) => policy.replace('[permissions]\n', '[permissions]\n"computer.control" = ["*"]\n'),
       env: { AEL_HANDS_COMMAND: JSON.stringify([python, '-I', '-m', 'ael.hands']) },
     });
+    const { app, page } = launched;
+    dataDir = launched.dataDir;
     await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
 
     // Settings: the helper said hello on X11, with the accessibility tree.
@@ -148,8 +152,9 @@ test('computer use: a session asked once, actions in another app, an irreversibl
     // The run is over: so is its session, and the overlay is gone.
     await expect.poll(() => overlayTitles(app)).not.toContain('AEL is controlling this computer');
 
-    // A new run asks again. Clicking, typing and a harmless click run without asking; Delete asks.
-    const fillId = await start(page, FILL, 'fill', { email: id('Email address'), save: id('Save invoice'), remove: id('Delete invoice') });
+    // A new run asks again. Clicking, typing and a harmless click run without asking; Delete asks. The targets
+    // are names, which the run finds in its own observation (ids belong to the observation that gave them).
+    const fillId = await start(page, FILL, 'fill', { email: 'Email address', save: 'Save invoice', remove: 'Delete invoice' });
     await asked(page, fillId, /@session1$/);
     approval = await openApproval(page, fillId);
     await target.focus();
@@ -183,7 +188,7 @@ test('computer use: a session asked once, actions in another app, an irreversibl
     expect(actions).not.toContain('ada@example.com');
 
     // Stop: while a run waits inside its session, Stop in Settings ends the session and cancels the run.
-    const haltId = await start(page, FILL.replace('workflow fill', 'workflow halt'), 'halt', { email: id('Email address'), save: id('Save invoice'), remove: id('Delete invoice') });
+    const haltId = await start(page, FILL.replace('workflow fill', 'workflow halt'), 'halt', { email: 'Email address', save: 'Save invoice', remove: 'Delete invoice' });
     await asked(page, haltId, /@session1$/);
     approval = await openApproval(page, haltId);
     await target.focus();
@@ -200,7 +205,18 @@ test('computer use: a session asked once, actions in another app, an irreversibl
     expect((await until(page, haltId, ['cancelled', 'failed'])).status).toBe('cancelled');
     await expect.poll(() => overlayTitles(app)).not.toContain('AEL is controlling this computer');
     expect(target.events().filter((e) => e.type === 'click' && e.id === 'b-delete').length).toBe(1);
+    passed = true;
   } finally {
+    if (!passed) keepLogs(dataDir, target);
     target.close();
   }
 });
+
+/** After a failure: the app's logs (computer.log has each job and action, never typed text) and what the
+ * target app saw, into test-results/, which CI uploads. */
+function keepLogs(dataDir: string | undefined, target: Target): void {
+  const out = path.join(__dirname, '..', '..', 'test-results', 'computer-logs');
+  fs.mkdirSync(out, { recursive: true });
+  if (dataDir && fs.existsSync(path.join(dataDir, 'logs'))) fs.cpSync(path.join(dataDir, 'logs'), path.join(out, 'logs'), { recursive: true });
+  fs.writeFileSync(path.join(out, 'target-events.json'), JSON.stringify(target.events(), null, 1));
+}

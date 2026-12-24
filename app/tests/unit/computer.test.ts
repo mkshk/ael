@@ -464,7 +464,7 @@ describe('ShotStore', () => {
     const store = new ShotStore(dir, () => fakeImage(2560, 1600, crops), () => now);
     const id = store.save(frame(), { width: 1280, height: 800 }, 'r1');
     expect(id).toMatch(/^[0-9a-f]{24}$/);
-    expect(fs.statSync(path.join(dir, `${id}.jpg`)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(fs.statSync(path.join(dir, `${id}.jpg`)).mode & 0o777).toBe(0o600); // Windows has no POSIX modes
     const shot = store.crop(id, [600, 400, 80, 30]);
     expect(shot).toMatchObject({ url: 'data:image/jpeg;base64,anBlZw==', width: 640, height: 380, mark: { x: 240, y: 160, width: 160, height: 60 } });
     expect(store.crop('../../etc/passwd', [0, 0, 1, 1])).toBeNull();

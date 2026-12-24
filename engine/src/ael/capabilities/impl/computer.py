@@ -118,10 +118,12 @@ def look_preview(args: dict, ctx) -> dict:
 # ---------------------------------------------------------------- finding the target
 
 def _resolve(target, ctx, action: str) -> cu.Resolved:
-    """A point, and who is there now: an element of the last observation, or a description the vision role
-    finds on a fresh screenshot."""
+    """A point, and who is there now: an element of the last observation, by its id or its exact name, or else a
+    description the vision role finds on a fresh screenshot."""
     hub = cu.hub_or_fail()
     ref = cu.element_ref(target)
+    if ref is None and isinstance(target, str) and target.strip():
+        ref = cu.named(hub.observations.get(ctx.run_id), target.strip()[:300])
     if ref is not None:
         element, seen = hub.element(ctx.run_id, ref)
         point = cu.centre(element["box"])

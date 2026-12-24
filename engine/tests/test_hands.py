@@ -199,8 +199,9 @@ def test_mac_bundle_reads_the_app_bundle(tmp_path):
     (app / "MacOS").mkdir(parents=True)
     with open(app / "Info.plist", "wb") as fh:
         plistlib.dump({"CFBundleIdentifier": "com.apple.mail", "CFBundleName": "Mail"}, fh)
-    assert mac_bundle(str(app / "MacOS" / "Mail")) == ("com.apple.mail", "Mail")
-    assert mac_bundle(str(tmp_path / "Other.app" / "Contents" / "MacOS" / "x")) == (None, "Other")
+    # macOS paths use /; as_posix() keeps the test the same on Windows
+    assert mac_bundle((app / "MacOS" / "Mail").as_posix()) == ("com.apple.mail", "Mail")
+    assert mac_bundle((tmp_path / "Other.app" / "Contents" / "MacOS" / "x").as_posix()) == (None, "Other")
     assert mac_bundle("/usr/bin/python3") == ("python3", "python3")
     assert mac_bundle(None) == (None, None)
 

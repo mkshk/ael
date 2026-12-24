@@ -342,6 +342,30 @@ ROLES = {"button", "link", "textbox", "password", "checkbox", "radio", "combobox
          "slider", "text", "heading", "image", "window", "document", "menu", "cell", "other"}
 
 
+ACTIONABLE = {"button", "link", "textbox", "password", "checkbox", "radio", "combobox", "menuitem", "tab", "listitem",
+              "slider", "cell"}
+
+
+def named(observation: dict | None, description: str) -> int | None:
+    """The number of the element of the run's last observation whose name is `description`, case and spacing
+    aside (decision 0012, item 4: the tree before the vision model), or None. When several have that name, only
+    those that can be acted on (a button, a field, a link...) count, if any; when that still leaves several, an
+    InputError names their ids, so the caller picks one."""
+    if not observation:
+        return None
+    want = " ".join(description.lower().split())
+    elements = observation.get("elements") or []
+    hits = [i for i, e in enumerate(elements, 1) if e.get("name") and " ".join(e["name"].lower().split()) == want]
+    if len(hits) > 1:
+        actionable = [i for i in hits if elements[i - 1].get("role") in ACTIONABLE]
+        hits = actionable or hits
+    if len(hits) > 1:
+        ids = ", ".join(f"e{i}" for i in hits[:8])
+        raise CapabilityError(f"computer use: {len(hits)} elements are named {description!r} ({ids}): use an id",
+                              type="InputError", retryable=False)
+    return hits[0] if hits else None
+
+
 def _int(v: Any) -> int | None:
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e6 else None
 

@@ -62,9 +62,9 @@
     {
       "name": "computer.click",
       "version": "1.0.0",
-      "description": "Click an element: its id from computer.observe (e12), or a short description the vision model finds on the screen (\"the blue Save button\"). Clicking something named send, submit, delete, pay, order and the like asks first.",
+      "description": "Click an element: its id from computer.observe (e12) or its exact name there (\"Save invoice\"), or a short description the vision model finds on the screen (\"the blue Save button\"). Clicking something named send, submit, delete, pay, order and the like asks first.",
       "input": {
-        "target": {"type": "String", "description": "an element id from computer.observe (e12), or a short description"},
+        "target": {"type": "String", "description": "an element id from computer.observe (e12), its exact name there, or a short description"},
         "button": {"type": "String", "default": "left", "description": "left, right or middle"},
         "count": {"type": "Int", "default": 1, "description": "1, 2 (double click) or 3"}
       },
@@ -116,7 +116,7 @@
       "input": {
         "dy": {"type": "Int", "default": 0, "description": "notches down; negative scrolls up"},
         "dx": {"type": "Int", "default": 0, "description": "notches right; negative scrolls left"},
-        "target": {"type": "String?", "description": "an element id or a description; empty: the middle of the screen"}
+        "target": {"type": "String?", "description": "an element id or name from computer.observe, or a description; empty: the middle of the screen"}
       },
       "output": "ComputerAction",
       "effect": "external",

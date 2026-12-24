@@ -343,8 +343,11 @@ On Linux they need an X11 session; Wayland is not supported yet.
   most 2000 characters), `computer.key` (`keys`, one to five names pressed
   together) and `computer.scroll` (`dy`, `dx`, `target`) return
   `ComputerAction {action, app, element, x, y}`. A `target` is an element id
-  from the run's last `computer.observe` (`e12`), or a short description that
-  the vision role finds on a fresh screenshot.
+  from the run's last `computer.observe` (`e12`), an element's exact name
+  there (case and spacing aside; when several share it, only those that can
+  be acted on count, and if that leaves several, the call fails and names
+  their ids), or a short description that the vision role finds on a fresh
+  screenshot.
 
 The `computer.control` grant names apps by their bundle id, executable or
 window class, or `"*"`. A run's first computer call asks for a session (these

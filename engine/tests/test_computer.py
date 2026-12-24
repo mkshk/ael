@@ -308,6 +308,38 @@ def test_a_description_is_found_by_the_vision_model(desktop, store, monkeypatch)
     assert ask["preview"]["element"]["name"] == "Delete invoice" and ask["preview"]["description"] == "the save button"
 
 
+def test_a_name_from_the_observation_is_found_in_the_tree_before_the_vision_model(desktop, store, monkeypatch):
+    from ael.models import client
+
+    def chat(*a, **kw):
+        raise AssertionError("the tree names it: no vision model")
+
+    monkeypatch.setattr(client, "chat", chat)
+    doc = compile_src('''
+step seen { use computer.observe }
+step saved { use computer.click target: "save  INVOICE" }
+step gone { use computer.click target: "Delete invoice" }
+output { o = gone }
+''')
+    pol = policy()
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.pending_approvals == ["gone"]  # judged on the element, as for an id
+    [save] = desktop.acts
+    assert save["action"]["x"] == 160 and save["expect"]["element"]["name"] == "Save invoice"
+    ask = next(a for a in store.approvals(r.run_id) if a["path"] == "gone")
+    assert ask["preview"]["element"]["name"] == "Delete invoice" and ask["preview"]["via"] == "tree"
+    assert not any(j["op"] == "observe" and j.get("image") for j in desktop.jobs)  # no screenshot for the model
+
+    # two elements with the name: the one that can be acted on, or else ask for an id
+    desktop.elements.append({"role": "text", "name": "Save invoice", "box": [100, 600, 120, 20]})
+    doc = compile_src('step seen { use computer.observe }\nstep saved { use computer.click target: "Save invoice" }')
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.ok and desktop.acts[-1]["action"]["y"] == 215
+    desktop.elements.append({"role": "button", "name": "Save invoice", "box": [400, 600, 120, 30]})
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.status == "failed" and r.error["type"] == "InputError" and "e3, e7" in r.error["message"]
+
+
 def test_without_the_desktop_app_computer_use_is_unavailable(store):
     doc = compile_src('step seen { use computer.observe }')
     pol = policy()
