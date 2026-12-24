@@ -39,6 +39,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64 at-spi2-core dbus-x11
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           python -m pip install -q jeepney==0.9.0
       - name: Run the spike
         working-directory: spike/computer-use
