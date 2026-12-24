@@ -552,4 +552,5 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     guarded = Guard(app, tokens, allow_origins)
     guarded.manager = manager  # for tests and the CLI
     guarded.renderer = renderer  # for tests
+    guarded.on_stop = (renderer.close,)  # serve.server.Server calls these first when it stops
     return guarded

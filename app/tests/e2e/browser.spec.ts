@@ -4,7 +4,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
-import { engineState, launchDemo, sleep } from './helpers';
+import { engineState, engineStatus, launchDemo, sleep } from './helpers';
 
 const SOURCE = `workflow page {
   input { url: String }
@@ -151,6 +151,15 @@ test('browser.fetch renders in the app, and nothing the gate refuses leaves the 
     const again = await runToEnd(page, `${base}/ok/frame`);
     expect(again.status, JSON.stringify(again.error)).toBe('succeeded');
     expect(again.outputs.text).toContain('cross-origin frame');
+
+    // after an engine restart the renderer follows the new engine, with its new port and token
+    const before = await engineStatus(page);
+    await page.evaluate(() => window.ael.engine.restart());
+    await expect.poll(async () => (await engineStatus(page)).pid, { timeout: 60_000 }).not.toBe(before.pid);
+    await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    const restarted = await runToEnd(page, `${base}/ok/page`);
+    expect(restarted.status, JSON.stringify(restarted.error)).toBe('succeeded');
+    expect(restarted.outputs.text).toContain('Rendered by JavaScript');
     expect(web.log.join('\n')).not.toContain('/secret');
   } finally {
     await web.close();

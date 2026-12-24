@@ -46,7 +46,7 @@ export function allowCspViolations(launched: Launched): void {
 /** Removed after the test, unless AEL_E2E_KEEP=1 (to read the app's logs after a failure). */
 function removeLater(dir: string): void {
   if (process.env.AEL_E2E_KEEP === '1') return;
-  cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
 }
 
 /**

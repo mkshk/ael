@@ -13,7 +13,7 @@ import os
 import socket
 import sys
 import threading
-from typing import IO
+from typing import IO, Callable
 
 import uvicorn
 
@@ -43,12 +43,26 @@ def bind(host: str, port: int) -> socket.socket:
     return sock
 
 
-def make_server(app) -> uvicorn.Server:
+class Server(uvicorn.Server):
+    """uvicorn that first ends the app's endless streams when it stops (`on_stop`), however the stop came:
+    stdin closed, SIGTERM or Ctrl+C. Otherwise it would wait out its graceful timeout for each restart."""
+
+    on_stop: tuple[Callable[[], None], ...] = ()
+
+    async def shutdown(self, sockets=None) -> None:
+        for hook in self.on_stop:
+            hook()
+        await super().shutdown(sockets)
+
+
+def make_server(app) -> Server:
     """uvicorn with h11 only, no websockets, no access log, no Server header, and no trust in proxy headers."""
     config = uvicorn.Config(app, interface="asgi3", http="h11", ws="none", lifespan="on", log_level="warning",
                             access_log=False, server_header=False, proxy_headers=False,
                             timeout_graceful_shutdown=5, timeout_keep_alive=5)
-    return uvicorn.Server(config)
+    server = Server(config)
+    server.on_stop = tuple(getattr(app, "on_stop", ()))
+    return server
 
 
 def watch_stdin(server: uvicorn.Server, stream: IO[bytes]) -> None:

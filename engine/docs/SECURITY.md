@@ -258,7 +258,7 @@ grants and the sites' wishes:
   - any other 4xx means there are no rules;
   - 5xx or no answer means nothing is fetched until it can be read.
 - Requests to the same host are spaced at least `web.min_interval` apart (1 s by default) within one AEL process.
-- **Private and local addresses** (loopback, RFC 1918, link-local, ...) are refused unless the policy sets `web.allow_private = true`. This keeps a workflow from reaching services on your machine or network, such as a model server, a router or cloud metadata. The host is resolved once, every address it returns is checked, and the connection goes to the checked address, so DNS rebinding cannot switch it.
+- **Private and local addresses** (loopback, RFC 1918, link-local, ...) are refused unless the policy sets `web.allow_private = true`. This keeps a workflow from reaching services on your machine or network, such as a model server, a router or cloud metadata. The host is resolved once and every address it returns is checked. The connection goes only to those checked addresses, so DNS rebinding cannot switch it. They are tried in the resolver's order, so a host whose IPv6 address this network cannot reach still answers on IPv4.
 - Only GET over http(s), at most 5 redirects, text content only, a capped body (`web.max_bytes`). TLS certificates are verified. Proxy variables are ignored.
 - The user agent is `ael-runtime/<version>`, without contact details. Set `web.user_agent` to add one if you fetch at volume.
 

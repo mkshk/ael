@@ -168,6 +168,7 @@ class AppRenderer:
         self.queue: asyncio.Queue | None = None  # the current connection's jobs
         self.jobs: dict[str, _Job] = {}
         self.gates: dict[str, Gate] = {}
+        self.closing = False  # the engine is stopping
 
     @property
     def attached(self) -> bool:
@@ -183,6 +184,8 @@ class AppRenderer:
         """The job stream of one app connection (text/event-stream chunks)."""
         queue: asyncio.Queue = asyncio.Queue()
         with self.lock:
+            if self.closing:
+                return
             self.loop = asyncio.get_running_loop()
             old, self.queue = self.queue, queue
             self.connected.notify_all()
@@ -219,6 +222,19 @@ class AppRenderer:
                 else:
                     job.fail("the app's browser went away before it took the page")
 
+    def close(self) -> None:
+        """The engine is stopping: end the app's job stream now, so the server need not wait it out. (uvicorn
+        waits up to 5 s for open responses before it stops, and the app's stream never ends by itself.)"""
+        with self.lock:
+            self.closing = True
+            loop, queue = self.loop, self.queue
+            self.connected.notify_all()
+        if loop is not None and queue is not None:
+            try:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+            except RuntimeError:  # the loop has closed already
+                pass
+
     def _enqueue(self, job: _Job) -> None:  # on the event loop
         with self.lock:
             queue = self.queue
@@ -231,7 +247,10 @@ class AppRenderer:
         """Sends one page to the app and waits for it (from a worker thread). The app's answer, unchecked."""
         with self.lock:
             if self.queue is None and self.expected:
-                self.connected.wait_for(lambda: self.queue is not None, ATTACH_WAIT_S)
+                self.connected.wait_for(lambda: self.queue is not None or self.closing, ATTACH_WAIT_S)
+            if self.closing:
+                raise CapabilityError("browser.fetch: the engine is stopping", type="BrowserUnavailable",
+                                      retryable=True)
             if self.queue is None or self.loop is None:
                 raise CapabilityError("browser.fetch: the app's browser is not connected; try again when the app "
                                       "has started", type="BrowserUnavailable", retryable=True)

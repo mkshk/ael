@@ -138,3 +138,42 @@ def test_the_browser_endpoints_need_the_app_token_and_a_running_call(serve):
     for bad in ({"error": {"code": "explode"}}, {"final_url": "https://example.com/", "blocked": [1]},
                 {"final_url": "https://example.com/", "status": "200"}):
         assert client.post("/v1/browser/jobs/" + "j" * 22, bad)[0] == 400, bad
+
+
+def test_the_engine_stops_at_once_while_the_app_follows_its_jobs(tmp_path):
+    """The app's job stream never ends by itself; uvicorn would wait 5 s for it at each stop or restart."""
+    import time
+
+    from ael.serve.app import build_app
+    from ael.serve.profile import Profile
+    from ael.serve.security import Tokens
+    from ael.serve.server import bind, make_server
+    from ael.store import open_store
+
+    tokens = Tokens.generate()
+    profile = Profile.open(tmp_path / "data")
+    store = open_store(profile.store_url)
+    sock = bind("127.0.0.1", 0)
+    server = make_server(build_app(profile, store, tokens))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not server.started:
+            assert thread.is_alive() and time.monotonic() < deadline, "the server did not start"
+            time.sleep(0.01)
+        conn = http.client.HTTPConnection("127.0.0.1", sock.getsockname()[1], timeout=10)
+        conn.request("GET", "/v1/browser/jobs", headers={"Authorization": f"Bearer {tokens.app}"})
+        resp = conn.getresponse()
+        assert resp.status == 200 and resp.readline() == b": connected\n"
+        started = time.monotonic()
+        server.should_exit = True  # what a closed stdin or SIGTERM does
+        thread.join(10)
+        assert not thread.is_alive() and time.monotonic() - started < 3
+        assert resp.read() == b"\n"  # the rest of the stream: it ended cleanly
+        conn.close()
+    finally:
+        server.should_exit = True
+        thread.join(10)
+        sock.close()
+        store.close()

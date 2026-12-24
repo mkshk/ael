@@ -330,6 +330,9 @@ browser"); then it sends the page back. Every endpoint needs the app token.
 - With `AEL_APP_RENDERER=1`, a call waits up to 15 s for the app to connect (after an engine
   restart) and never falls back to Playwright. Without it, `browser.fetch` uses Playwright unless an
   app is connected.
+- When the engine stops (stdin closed, SIGTERM or Ctrl+C), it ends the job stream first. The stream
+  never ends by itself, and the server would otherwise wait out its 5 s graceful timeout at every
+  stop and restart.
 
 ## Not built yet
 

@@ -325,6 +325,24 @@ def test_a_newer_app_connection_replaces_the_older():
         second.stop()
 
 
+def test_closing_ends_the_app_stream_at_once():
+    """When the engine stops, the app's endless job stream ends first, so the server need not wait it out."""
+    hub = browser.AppRenderer(expected=True)
+    app = FakeApp(hub, answer=page())
+    hub.close()
+    app.task.result(timeout=2)  # the stream ended by itself
+    assert not hub.attached
+    with pytest.raises(CapabilityError, match="the engine is stopping") as e:
+        in_app(hub)
+    assert e.value.type == "BrowserUnavailable" and e.value.retryable
+
+    async def chunks():
+        return [chunk async for chunk in hub.follow()]
+
+    assert asyncio.run(chunks()) == []  # a connection that comes after gets nothing
+    app.loop.call_soon_threadsafe(app.loop.stop)
+
+
 def test_which_renderer_is_used(monkeypatch):
     hub = browser.AppRenderer()
     assert browser.app_renderer() is None

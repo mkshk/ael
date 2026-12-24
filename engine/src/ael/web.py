@@ -9,8 +9,9 @@
   It is cached for 24 hours. `Crawl-delay` is honoured.
 - **Rate limit:** at least `web.min_interval` (default 1 s) between requests to the same host, from this process.
 - **Private addresses** (loopback, private ranges, link-local, ...) are refused unless the policy sets
-  `web.allow_private`. The address is resolved once, checked, and connected to directly, so a DNS answer
-  cannot change between the check and the connection.
+  `web.allow_private`. The host is resolved once, all its addresses are checked, and only those addresses
+  are connected to, in the resolver's order, so a DNS answer cannot change between the check and the
+  connection. (A host may have an IPv6 address this network cannot reach: the next address is tried.)
 - Only GET, http and https; at most 5 redirects; the body is capped (`web.max_bytes`) and the result says
   when it was cut; text-like content only (HTML is converted to text). Proxy variables are ignored.
 """
@@ -91,8 +92,9 @@ def _origin(parts) -> tuple[str, str, int]:
     return scheme, (parts.hostname or "").lower(), parts.port or (443 if scheme == "https" else 80)
 
 
-def resolve(host: str, port: int, allow_private: bool) -> str:
-    """One address for `host`, after checking that none of its addresses is private (unless allowed)."""
+def resolve(host: str, port: int, allow_private: bool) -> list[str]:
+    """The addresses of `host`, in the resolver's order, after checking that none of them is private (unless
+    allowed)."""
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
@@ -106,28 +108,42 @@ def resolve(host: str, port: int, allow_private: bool) -> str:
                                   or ip.is_reserved or ip.is_unspecified):
             raise PermissionDenied(f"{host} resolves to {ip}, a private or local address; web.fetch refuses those "
                                    "unless the policy sets web.allow_private = true", type="PrivateAddressRefused")
-        addresses.append(str(ip))
+        if str(ip) not in addresses:
+            addresses.append(str(ip))
     if not addresses:
         raise CapabilityError(f"{host} has no address", type="FetchFailed", retryable=True)
-    return addresses[0]
+    return addresses
+
+
+def _connect(ips: list[str], port: int, timeout: float) -> socket.socket:
+    """A connection to the first of the checked addresses `ips` that takes it: `localhost`, for instance, is
+    often ::1 first, and a server may listen on 127.0.0.1 only."""
+    failure: OSError | None = None
+    for ip in ips:
+        try:
+            return socket.create_connection((ip, port), timeout)
+        except OSError as exc:
+            failure = exc
+    assert failure is not None
+    raise failure
 
 
 class _HTTP(http.client.HTTPConnection):
-    def __init__(self, host, port, ip, timeout):
+    def __init__(self, host, port, ips, timeout):
         super().__init__(host, port, timeout=timeout)
-        self.ip = ip
+        self.ips = ips
 
     def connect(self):
-        self.sock = socket.create_connection((self.ip, self.port), self.timeout)
+        self.sock = _connect(self.ips, self.port, self.timeout)
 
 
 class _HTTPS(http.client.HTTPSConnection):
-    def __init__(self, host, port, ip, timeout):
+    def __init__(self, host, port, ips, timeout):
         super().__init__(host, port, timeout=timeout, context=ssl.create_default_context())
-        self.ip = ip
+        self.ips = ips
 
     def connect(self):
-        sock = socket.create_connection((self.ip, self.port), self.timeout)
+        sock = _connect(self.ips, self.port, self.timeout)
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
@@ -139,9 +155,9 @@ def request(url: str, config: WebConfig, max_bytes: int, headers: dict | None = 
     errors name `shown` instead of `url` (for a URL that carries a key)."""
     parts = urlsplit(url)
     scheme, host, port = _origin(parts)
-    ip = resolve(host, port, config.allow_private if allow_private is None else allow_private)
+    ips = resolve(host, port, config.allow_private if allow_private is None else allow_private)
     conn_type = _HTTPS if scheme == "https" else _HTTP
-    conn = conn_type(host, port, ip, config.timeout_ms / 1000)
+    conn = conn_type(host, port, ips, config.timeout_ms / 1000)
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     sent = {"User-Agent": config.user_agent, "Accept-Encoding": "identity",
             "Accept": "text/html,text/plain,application/json,*/*;q=0.5", **(headers or {})}
