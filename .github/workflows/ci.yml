@@ -1,507 +1,61 @@
 name: CI
 
+# Spike branch (M6c computer use): only the spike runs. Not for merging.
 on:
-  push:
-    branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: spike-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 defaults:
   run:
     shell: bash
 
-env:
-  # Next.js (web/) reports anonymous build telemetry unless this is set. AEL ships no telemetry.
-  NEXT_TELEMETRY_DISABLED: "1"
-
 jobs:
-  engine:
-    name: engine (${{ matrix.os }}, Python ${{ matrix.python }})
+  spike:
+    name: computer-use spike (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on GitHub's Intel pool only. Apple Silicon is verified on the
-        # owner's Mac before each merge (docs/decisions/0001-apple-silicon-verification.md).
         os: [ubuntu-latest, windows-latest, macos-26-intel]
-        python: ["3.12"]
-        include:
-          # The oldest Python that engine/pyproject.toml declares.
-          - os: ubuntu-latest
-            python: "3.11"
-    defaults:
-      run:
-        working-directory: engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: engine/pyproject.toml
-      - name: Install the engine
-        run: python -m pip install -e ".[test,pdf,serve,anthropic]"
-      # The code.python sandbox tests run only when the image is already
-      # present (the engine never pulls). Linux runners have Docker, so pull
-      # it there; elsewhere those tests skip themselves.
-      - name: Pull the sandbox image
-        if: runner.os == 'Linux'
-        run: docker pull python:3.12-slim
-      - name: Test
-        run: python -m pytest -q -rs
-
-  engine-postgres:
-    name: engine (Postgres store)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_PASSWORD: postgres  # throwaway CI database
-          POSTGRES_DB: ael_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d ael_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: engine/pyproject.toml
-      - name: Install the engine
-        run: python -m pip install -e ".[test,postgres,serve]"
-      - name: Test the Postgres run store
-        env:
-          AEL_TEST_POSTGRES: postgresql://postgres:postgres@localhost:5432/ael_test
-        run: python -m pytest -q -rs tests/test_persistence.py
-
-  bundle:
-    # The relocatable engine folder for the desktop app (M1c spike; docs/engine-bundle.md).
-    name: engine bundle (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: linux-x64, os: ubuntu-latest, smoke: true }
-          - { target: win-x64, os: windows-latest, smoke: true }
-          - { target: mac-x64, os: macos-26-intel, smoke: true }
-          # Cross-built on Intel (no native code is compiled); the owner runs it on their Mac
-          # (docs/decisions/0001-apple-silicon-verification.md).
-          - { target: mac-arm64, os: macos-26-intel, smoke: false }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: engine/pyproject.toml
-      - name: Install uv (the pinned version) and the engine's test dependencies
-        run: |
-          python -m pip install "uv==$(python -c 'import json; print(json.load(open("scripts/bundle/pins.json"))["uv"])')"
-          python -m pip install -e "engine[test,serve,anthropic]"
-      - name: Build the bundle
-        id: build
-        run: python scripts/bundle/engine_bundle.py build --target ${{ matrix.target }}
-      - name: Move it, run it, and run the ael serve acceptance test against it
-        if: matrix.smoke
-        run: python scripts/bundle/engine_bundle.py smoke "${{ steps.build.outputs.archive }}" --serve-test
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.build.outputs.name }}
-          path: ${{ steps.build.outputs.archive }}
-          # A zip holding the tar.gz, so `gh run download` works; the tar.gz keeps modes and symlinks.
-          compression-level: 0
-          retention-days: 14
-          if-no-files-found: error
-
-  pgvector:
-    # pgvector for the PostgreSQL that setup installs (docs/decisions/0006): built from the
-    # pinned commit against the pinned PostgreSQL archive of each target (catalog/runtimes.json).
-    name: pgvector (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The oldest glibc GitHub offers, so the library runs wherever the PostgreSQL build does.
-          - { target: linux-x64, os: ubuntu-22.04 }
-          - { target: win-x64, os: windows-latest }
-          - { target: mac-x64, os: macos-26-intel }
-          # Cross-compiled on Intel; the owner runs it on their Mac (docs/decisions/0001-apple-silicon-verification.md).
-          - { target: mac-arm64, os: macos-26-intel }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Build
-        id: build
-        run: python scripts/pgvector/build.py --target ${{ matrix.target }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.build.outputs.name }}
-          path: ${{ steps.build.outputs.archive }}
-          compression-level: 0
-          retention-days: 14
-          if-no-files-found: error
-
-  provision:
-    # Real first-run setup on each OS (app/tests/integration/provision.test.ts): the pinned
-    # Ollama and PostgreSQL are downloaded and started, pgvector from the job above is added, a
-    # model is pulled and checked against its pin, setup runs again (nothing may change), and
-    # Reset removes it all. Apple Silicon: on the owner's Mac.
-    name: provision (${{ matrix.target }})
-    needs: pgvector
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: linux-x64, os: ubuntu-latest }
-          - { target: win-x64, os: windows-latest }
-          - { target: mac-x64, os: macos-26-intel }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: pgvector-*-${{ matrix.target }}.tar.gz
-          path: pgvector-artifact
-          merge-multiple: true
-      - name: Unpack pgvector into app/build/pgvector
-        run: |
-          mkdir -p app/build
-          tar -xzf pgvector-artifact/pgvector-*-${{ matrix.target }}.tar.gz -C app/build
-          cat app/build/pgvector/PGVECTOR.json
-      - name: Provision, run setup again, reset
-        working-directory: app
-        env:
-          AEL_PROVISION_TEST: "1"
-        run: pnpm exec vitest run -c vitest.integration.config.mts
-
-  app:
-    # The desktop app (docs/desktop-app.md): typecheck, unit tests, then Electron end-to-end
-    # tests that start the real engine. Playwright drives Electron and downloads no browser.
-    name: app (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        # Intel macOS here; Apple Silicon on the owner's Mac (see the engine job).
-        os: [ubuntu-latest, windows-latest, macos-26-intel]
-        include:
-          # The Workspace editor bundle for the runner's own platform.
-          - { os: ubuntu-latest, editor: linux-x64 }
-          - { os: windows-latest, editor: win-x64 }
-          - { os: macos-26-intel, editor: mac-x64 }
-    env:
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: .node-version matches the Node pin in scripts/bootstrap-dev.sh
-        run: grep -q "^NODE_VERSION=\"$(tr -d '\r\n' < .node-version)\"" scripts/bootstrap-dev.sh
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+          node-version: 24
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: engine/pyproject.toml
-      - name: Install the engine, and point the app at it
-        run: |
-          python -m pip install -e "engine[serve,anthropic]"
-          echo "AEL_ENGINE_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-m", "ael"]))')" >> "$GITHUB_ENV"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ael/app typecheck
-      - run: pnpm --filter @ael/app test
-      - run: pnpm --filter @ael/app build
-      - name: Download Electron (checked against the checksums in the locked package)
-        run: pnpm --filter @ael/app exec install-electron
-      - name: Build the Workspace editor, and run the end-to-end tests on its bundle (its own Node.js)
-        run: |
-          pnpm --filter "@ael/theia-ael" test
-          pnpm --filter "@ael/workspace..." build
-          node editor/workspace/scripts/fetch-plugins.mjs
-          node editor/workspace/scripts/bundle.mjs --target ${{ matrix.editor }}
-          echo "AEL_EDITOR_DIR=$GITHUB_WORKSPACE/app/build/editor" >> "$GITHUB_ENV"
-      - name: Linux display and libraries for Electron
+      - name: Electron 45.8.2
+        working-directory: spike/computer-use
+        run: npm install --no-save --no-package-lock --no-audit --no-fund electron@45.8.2
+      - name: Linux packages
         if: runner.os == 'Linux'
         run: |
-          # Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium's sandbox uses.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
-            sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64 at-spi2-core dbus-x11
+          python -m pip install -q jeepney==0.9.0
+      - name: Run the spike
+        working-directory: spike/computer-use
+        run: |
+          PY="$(python -c 'import sys; print(sys.executable)')"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -c \
+              "gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null; npx electron main.js '$PY'"
+          else
+            npx electron main.js "$PY"
           fi
-      - name: End-to-end tests
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a pnpm --filter @ael/app test:e2e
-          else pnpm --filter @ael/app test:e2e; fi
+          cat results.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: app-test-results-${{ matrix.os }}
-          path: app/test-results/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  app-package:
-    # The unpacked app with the engine and editor bundles inside and the Electron fuses set, for
-    # each target; launched where the runner can run it. Installers and signing come in M9.
-    name: app package (${{ matrix.target }})
-    needs: [bundle, pgvector]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: linux-x64, os: ubuntu-latest, launch: true, dir: linux-unpacked }
-          - { target: win-x64, os: windows-latest, launch: true, dir: win-unpacked }
-          - { target: mac-x64, os: macos-26-intel, launch: true, dir: mac }
-          # Packaged on Intel; the owner runs it on their Mac (docs/decisions/0001-apple-silicon-verification.md).
-          - { target: mac-arm64, os: macos-26-intel, launch: false, dir: mac-arm64 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ael/app build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: ael-engine-*-${{ matrix.target }}.tar.gz
-          path: engine-artifact
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: pgvector-*-${{ matrix.target }}.tar.gz
-          path: pgvector-artifact
-          merge-multiple: true
-      - name: Unpack the engine bundle into app/build/engine, and pgvector into app/build/pgvector
-        run: |
-          mkdir -p app/build/engine
-          tar -xzf engine-artifact/ael-engine-*-${{ matrix.target }}.tar.gz -C app/build/engine --strip-components=1
-          tar -xzf pgvector-artifact/pgvector-*-${{ matrix.target }}.tar.gz -C app/build
-      - name: Build the Workspace editor and assemble its bundle for the target
-        run: |
-          pnpm --filter "@ael/workspace..." build
-          node editor/workspace/scripts/fetch-plugins.mjs
-          node editor/workspace/scripts/bundle.mjs --target ${{ matrix.target }}
-      - name: Package
-        working-directory: app
-        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --editor-dir build/editor --pgvector-dir build/pgvector
-      - name: Linux display and libraries for Electron
-        if: runner.os == 'Linux'
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
-            sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
-          fi
-      - name: Check the layout and fuses, and launch it
-        working-directory: app
-        run: |
-          args="--target ${{ matrix.target }}"
-          if [ "${{ matrix.launch }}" = true ]; then args="$args --launch"; fi
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/check-package.mjs $args
-          else node scripts/check-package.mjs $args; fi
-      - name: Archive it (a tar.gz keeps symlinks and file modes)
-        id: archive
-        working-directory: app/release
-        run: |
-          name="ael-app-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
-          tar -czf "$name" "${{ matrix.dir }}"
-          ls -l "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.archive.outputs.name }}
-          path: app/release/${{ steps.archive.outputs.name }}
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-  app-package-signin:
-    # The same packages with the sign-in project built in, for trying sign-in through the
-    # ael:// link. Runs only once the repository has the variables from supabase/SETUP.md,
-    # step 6. They are variables, not secrets: the URL and the publishable key ship in the app,
-    # and the build refuses a secret key. No launch check here: a build with sign-in starts no
-    # engine until someone signs in.
-    name: app package with sign-in (${{ matrix.target }})
-    if: vars.AEL_SUPABASE_URL != ''
-    needs: [bundle, pgvector]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: linux-x64, os: ubuntu-latest, dir: linux-unpacked }
-          - { target: win-x64, os: windows-latest, dir: win-unpacked }
-          - { target: mac-arm64, os: macos-26-intel, dir: mac-arm64 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build with the sign-in project
-        env:
-          AEL_SUPABASE_URL: ${{ vars.AEL_SUPABASE_URL }}
-          AEL_SUPABASE_PUBLISHABLE_KEY: ${{ vars.AEL_SUPABASE_PUBLISHABLE_KEY }}
-          AEL_SITE_URL: ${{ vars.AEL_SITE_URL }}
-        run: pnpm --filter @ael/app build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: ael-engine-*-${{ matrix.target }}.tar.gz
-          path: engine-artifact
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: pgvector-*-${{ matrix.target }}.tar.gz
-          path: pgvector-artifact
-          merge-multiple: true
-      - name: Unpack the engine bundle into app/build/engine, and pgvector into app/build/pgvector
-        run: |
-          mkdir -p app/build/engine
-          tar -xzf engine-artifact/ael-engine-*-${{ matrix.target }}.tar.gz -C app/build/engine --strip-components=1
-          tar -xzf pgvector-artifact/pgvector-*-${{ matrix.target }}.tar.gz -C app/build
-      - name: Build the Workspace editor and assemble its bundle for the target
-        run: |
-          pnpm --filter "@ael/workspace..." build
-          node editor/workspace/scripts/fetch-plugins.mjs
-          node editor/workspace/scripts/bundle.mjs --target ${{ matrix.target }}
-      - name: Package
-        working-directory: app
-        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --editor-dir build/editor --pgvector-dir build/pgvector
-      - name: Check the layout, the fuses and that no secret key is inside
-        working-directory: app
-        run: node scripts/check-package.mjs --target ${{ matrix.target }}
-      - name: Archive it
-        id: archive
-        working-directory: app/release
-        run: |
-          name="ael-app-signin-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
-          tar -czf "$name" "${{ matrix.dir }}"
-          ls -l "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.archive.outputs.name }}
-          path: app/release/${{ steps.archive.outputs.name }}
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-  web:
-    # The website (web/, docs/website.md): typecheck, unit tests and a production build, then
-    # the built pages in Electron's Chromium: the sign-in hand-off page, and screenshots.
-    name: website
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ael/web typecheck
-      - run: pnpm --filter @ael/web test
-      - run: pnpm --filter @ael/web build
-      - name: Download Electron (checked against the checksums in the locked package)
-        run: pnpm --filter @ael/web exec install-electron
-      - name: Linux display and libraries for Electron
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
-            sudo apt-get update -q && sudo apt-get install -y -q xvfb libnss3 libasound2t64
-          fi
-      - name: Check the pages in a browser
-        run: xvfb-run -a pnpm --filter @ael/web check:pages --shots shots
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: web-screenshots
-          path: web/shots/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  dev-env:
-    name: dev environment (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        # Intel macOS here; Apple Silicon on the owner's Mac (see the engine job).
-        os: [ubuntu-latest, macos-26-intel]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Bootstrap (pinned, checksum-verified downloads into .tools/)
-        run: scripts/bootstrap-dev.sh
-      - name: Bootstrap again (must not download anything)
-        run: scripts/bootstrap-dev.sh 2>&1 | tee second-run.log && ! grep -q 'installing' second-run.log
-      - name: Check the tools and run the engine tests from .venv
-        run: |
-          . scripts/dev-env.sh
-          node --version
-          pnpm --version
-          rg --version
-          uv --version
-          python --version
-          cd engine && python -m pytest -q
+          name: spike-${{ matrix.os }}
+          path: |
+            spike/computer-use/results.json
+            spike/computer-use/screen.png
+          if-no-files-found: warn
