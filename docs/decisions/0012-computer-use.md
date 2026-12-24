@@ -2,7 +2,7 @@
 
 - Status: items 9 and 10 decided by the owner (2026-12-24); items 1–8 proposed, from the M6c spike,
   for the owner to confirm (they follow the plan's M6c or are implementation choices). M6c is built
-  on them; items 11–19 record what the build added or changed, also for the owner to confirm.
+  on them; items 11–20 record what the build added or changed, also for the owner to confirm.
 - Date: 2026-12-24
 
 ## Context
@@ -158,7 +158,13 @@ is a small test: real desktops, dark themes and small text are not covered yet.
     (`org.a11y.Status IsEnabled`) only when it starts. Such apps show few or no elements, and AEL
     finds targets in them with the vision role. The helper says which case applies in
     `computer.observe`'s note. The E2E test's target app turns its own accessibility on.
-19. **What is kept, and where.** Screenshots are JPEG files with a small JSON record under the
+19. **Irreversible is judged on every element at the target.** The click's check looks at the
+    element the run observed (or the vision model found) and at the one the helper finds at the
+    point now, and asks if either has such a name. In CI, the hit test at the centre of "Delete
+    invoice" returned an unnamed part of the button, and the first build, which preferred the hit,
+    let the click through without asking. The X11 helper's hit test now also falls back to the
+    tree for unnamed elements that cannot be acted on.
+20. **What is kept, and where.** Screenshots are JPEG files with a small JSON record under the
     data folder's `computer/shots/` (mode 0600), deleted after 1, 7 or 30 days (Settings, default
     7). The approval card shows a crop around the target, with the target outlined. The action log,
     `logs/computer.log`, records each action and its result but never the typed text, only its

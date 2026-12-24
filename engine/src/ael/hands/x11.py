@@ -369,8 +369,9 @@ class Atspi:
         return out
 
     def element_at(self, pid: int, x: int, y: int) -> dict | None:
-        """The element at a point: hit testing first; when that stops at a container (Chromium's does),
-        the smallest element of the tree whose box holds the point, interactive ones first."""
+        """The element at a point: hit testing first; when that stops at a container (Chromium's does) or at
+        something unnamed that cannot be acted on, the smallest element of the tree whose box holds the point,
+        interactive ones first."""
         app = self._app(pid)
         if app is None:
             return None
@@ -390,8 +391,9 @@ class Atspi:
                 hit = self._describe(*found)
                 hit.pop("showing", None)
                 break
-        if hit and hit["role"] not in CONTAINERS:
+        if hit and hit["role"] not in CONTAINERS and (hit.get("name") or hit["role"] in INTERACTIVE):
             return hit
+        # a container, or an unnamed part of something (a button's text run): the tree names what is there
         return smallest_at(self.tree(pid, 400), x, y) or hit
 
     def focused(self, pid: int) -> dict | None:

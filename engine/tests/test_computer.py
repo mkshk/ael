@@ -187,6 +187,16 @@ def test_a_run_asks_for_the_session_first_then_only_for_irreversible_actions(des
     assert desktop.acts[-1]["action"]["x"] == 300 and desktop.acts[-1]["expect"]["element"]["name"] == "Delete invoice"
 
 
+def test_an_unnamed_element_at_the_point_does_not_hide_the_name_of_what_was_observed(desktop, store):
+    # The hit test stops at an unnamed part of Delete invoice (CI's Chromium did): the click still asks.
+    desktop.there = {"element": {"role": "other", "name": None, "box": [250, 205, 60, 20]}}
+    doc, pol = compile_src(SAVE_THEN_DELETE), policy()
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.pending_approvals == ["gone"] and len(desktop.acts) == 1  # Save ran; Delete waits
+    asks = [a for a in store.approvals(r.run_id) if a["status"] == "pending"]
+    assert [a["path"] for a in asks] == ["gone"] and "Delete invoice" in asks[0]["preview"]["irreversible"]
+
+
 def test_a_denied_session_fails_the_call(desktop, store):
     doc, pol = compile_src(SAVE_THEN_DELETE), policy()
     first = run(doc, store, pol)

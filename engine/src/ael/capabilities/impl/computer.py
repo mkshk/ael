@@ -173,8 +173,11 @@ def _focus(ctx) -> dict:
 def click_preview(args: dict, ctx) -> dict:
     _button_and_count(args)
     r = _resolve(args["target"], ctx, "click")
-    why = cu.irreversible("click", r.target["element"] or r.element, r.target["focus"]["element"], args,
-                          r.description)
+    # Judged on every element known at the point: what the helper hits there now, and what the observation (or
+    # the vision model) named. A hit test can stop at an unnamed part of a button; that must not hide its name.
+    why = None
+    for element in (r.target["element"], r.element):
+        why = why or cu.irreversible("click", element, r.target["focus"]["element"], args, r.description)
     r.extra.update({"button": args.get("button") or "left", "count": args.get("count") or 1})
     return r.preview(why)
 

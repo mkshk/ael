@@ -328,8 +328,10 @@ safety lives in the desktop app, the one process that can act:
 - **A session, then irreversible steps.** A run's first computer call asks for a session (the
   apps and the time limit) as its own approval. The app starts the session only when the person
   approves it in the app, and refuses every job of a run without one. Later actions ask again
-  when they may not be undone: judged on the element the target resolved to (a name such as
-  send, delete, pay, order, confirm or publish), not on the model's description; Enter in a
+  when they may not be undone: judged on the elements at the target, both the one observed (or
+  found by the vision model) and the one the helper finds at the point now, so an unnamed part
+  of a button cannot hide its name (a name such as send, delete, pay, order, confirm or
+  publish), not on the model's description; Enter in a
   one-line field or with Ctrl or Cmd; Delete outside a text field. Typing or a key press also asks
   when AEL cannot tell which field has the keyboard. `approve = "every"` makes every action ask.
   The request shows the app, the element and a crop of the screenshot with the target outlined.
