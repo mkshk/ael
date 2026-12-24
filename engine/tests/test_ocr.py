@@ -194,4 +194,5 @@ def test_the_real_engine_reads_a_scanned_pdf(tmp_path):
     engine = real_engine()
     pytest.importorskip("pypdf")
     out = extract_text({"path": str(FIXTURES / "scan.pdf")}, ctx(tmp_path)[0])
-    assert SCAN_TEXT in out["content"] and "31 January" in out["content"], (engine.name, out)
+    # The page is a 200 dpi scan, the resolution pages are rendered at, so OCR sees it as it was scanned.
+    assert SCAN_TEXT in out["content"] and "312.50" in out["content"], (engine.name, out)
