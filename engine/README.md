@@ -59,8 +59,9 @@ This is v0.7, an early release. What exists:
   with effects you decide and schemas pinned against drift. See
   [MCP.md](docs/MCP.md);
 - `ael watch DIR FILE`, which runs a workflow for each new or changed file, and
-  an optional headless browser (`browser.fetch`) that applies the web rules to
-  every request a page makes;
+  a browser for pages that need JavaScript (`browser.fetch`: the desktop app's
+  own Chromium, or else optional Playwright) that applies the web rules to every
+  request a page makes;
 - `ael serve`, an optional local HTTP and SSE API over all of the above, for the
   desktop app. It listens on loopback only, needs a token for every request,
   checks the Host and Origin headers, and decides approvals only with a separate

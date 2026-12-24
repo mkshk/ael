@@ -21,6 +21,7 @@ The layout follows the plan's section 5.1:
 | Preload | `app/src/preload/` | Runs sandboxed before the page. Exposes `window.ael` and nothing else |
 | Renderer | `app/src/renderer/` | React UI. Sandboxed, context-isolated, no Node.js. Treated as untrusted by the main process |
 | Engine | `ael serve` ([engine/docs/SERVE.md](../engine/docs/SERVE.md)) | Child process of the main process, on `127.0.0.1` with a random port |
+| Page renderer | `app/src/main/browser/` | An offscreen view in no window, for `browser.fetch` pages. Untrusted web content, sandboxed, in its own in-memory session ([below](#rendering-pages-for-workflows)) |
 
 The renderer never talks to the engine. Its requests go to the main process over IPC, and the
 main process calls the engine with the app token. The renderer's network requests are limited to
@@ -256,6 +257,29 @@ How it works:
 - **The banner** "Data leaves this machine" says "What workflows search for goes to …" while
   the policy names a granted provider, however it came to say so.
 
+## Rendering pages for workflows
+
+The engine's `browser.fetch` renders pages that need JavaScript. In the app it renders them in the
+app's own Chromium, so nothing is downloaded for it (`main/browser/`;
+[decision 0011](decisions/0011-browser-rendering.md)). The engine is started with
+`AEL_APP_RENDERER=1`, and the main process follows its job stream (`GET /v1/browser/jobs`,
+[engine/docs/SERVE.md](../engine/docs/SERVE.md), "Rendering pages in the desktop app").
+
+- One page at a time, in an offscreen `WebContentsView` that is in no window, in the in-memory
+  session `ael-render`, cleared before and after each page.
+- Every request of that session goes through `main/browser/gate.ts`, which asks the engine's gate
+  (`POST /v1/browser/gate`): the rules of `web.fetch` and the policy's `web.browse` grants. This
+  side refuses other schemes (WebSockets included) and service workers itself, and, unless
+  `web.allow_private`, a host that Chromium resolves to a private or local address.
+- Every document gets `Content-Security-Policy: sandbox allow-scripts allow-same-origin`, so
+  `print()`, `alert()` and `confirm()` do nothing: `print()` would open the system print dialog.
+  WebRTC sends no UDP outside a proxy; no client certificate is offered.
+- The app's hardening applies as to any web contents (permissions, downloads, new windows,
+  `<webview>`); the view may navigate over http(s), and the gate decides each navigation.
+- The text is read in an isolated world and cut to `browser.max_bytes`; the engine checks the
+  answer again (the final URL must be granted).
+- The log says how long each page took and how many requests the app refused, never the URL.
+
 ## Memory
 
 The Memory screen (`main/memory.ts`, `screens/memory.tsx`) shows the engine's memory index
@@ -337,6 +361,7 @@ These protections are in place now. The "Tested by" column names the test.
 | The loopback listener binds `127.0.0.1` only, answers only `/auth/callback` with a matching `Host`, serves a self-contained page with `default-src 'none'` and no referrer, and stops after the sign-in or an hour | `main/auth/loopback.ts` | unit: `loopback.test.ts` |
 | The app carries only the Supabase publishable key: the build and `check-package.mjs` refuse secret and `service_role` keys | `main/auth/config.ts`, `electron.vite.config.ts`, `scripts/secret-scan.mjs` | unit: `config.test.ts`, `secret-scan.test.ts`; CI: app package |
 | Deleting the account needs the presence token's real click, and the account's email typed out | `main/auth/handlers.ts`, `screens/settings.tsx` | unit: `handlers.test.ts`; e2e: "deleting the account needs a real click" |
+| `browser.fetch` pages: an offscreen view in its own in-memory session, every request decided by the engine's gate, other schemes and service workers refused, a CSP `sandbox` on every document, no dialogs, WebRTC through proxies only, no client certificates | `main/browser/` | unit: `browser.test.ts`; e2e: `browser.spec.ts` |
 | No policy exceptions: the build inlines no assets as `data:` URLs (fonts would be blocked), the editor's styles are constructed stylesheets, and any violation fails the end-to-end tests | `electron.vite.config.ts`, `renderer/src/editor/`, `tests/e2e/helpers.ts` | every e2e test |
 
 ## IPC contract
@@ -916,6 +941,11 @@ instruct the agents working on this repository.
   banner, never the key), refuses to remove the key in use, chooses a fake SearXNG on loopback and
   runs the workflow against it for real, then turns search off and checks the policy is as it was.
   No search leaves the computer: no workflow runs while Brave is the provider.
+  `browser.spec.ts` renders a page from a local site that tries what pages try: a cross-origin
+  frame, a worker, a service worker, a WebSocket, POSTs, a beacon, a redirect out of the grant,
+  `print()`, `alert()`, a pop-up and WebRTC. Only the `/ok/` paths are granted, and the site's own
+  log shows that nothing else was asked for. It also checks a page that redirects out of the grant
+  (refused), one that never answers (timed out), and that the next page renders.
 
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile

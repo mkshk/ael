@@ -1,6 +1,6 @@
 # 0011. Rendering pages in the desktop app: Electron's own Chromium, gated by `webRequest` (M6b)
 
-- Status: proposed (the agent, from the M6b browser spike), for the owner to accept or refuse
+- Status: accepted (owner, 2026-12-24), from the M6b browser spike; built in M6b
 - Date: 2026-12-24
 
 ## Context
@@ -50,10 +50,21 @@ Other findings:
   if CDP is not used.
 - `session.resolveHost` answers with Chromium's own resolver.
 
-Not tested yet: macOS and Windows (the app E2E tests in CI would cover them), and pages that
-take a long time or a lot of memory.
+While building it, two more findings:
+- `window.print()` in an offscreen view opens the system print dialog on the person's screen
+  (a "Print" window appeared on the dev box), and stalls the page; `alert()` stalls it too unless
+  dialogs are off. Electron has no hook on printing. A `Content-Security-Policy: sandbox
+  allow-scripts allow-same-origin` response header on every document fixes both: without
+  `allow-modals`, Chromium ignores `print()`, `alert()` and `confirm()`, in the page and in the
+  frames it creates, and `localStorage` and cookies still work. A page cannot loosen it: policies
+  combine, and the flags come from a header, not from an attribute the page could remove.
+- By default Electron answers a site's request for a client certificate with the first one in the
+  store; the renderer offers rendered pages none.
 
-## Proposal
+Not tested yet: pages that take a lot of memory. macOS and Windows are covered by the app E2E
+test in CI.
+
+## Decision
 
 1. **In the desktop app, `browser.fetch` renders in Electron**, not in Playwright's Chromium. The
    CLI keeps Playwright as it is.
@@ -79,6 +90,9 @@ take a long time or a lot of memory.
    refused; WebRTC limited to proxied UDP; no preload, no Node, sandboxed; the page text read in an
    isolated world; the policy's user agent, timeout, `max_bytes` and `wait_until` (`load`,
    `domcontentloaded`, or `networkidle` counted from `webRequest` completions).
+
+6. **Every document is sandboxed** by a CSP `sandbox` header without `allow-modals`, and no client
+   certificate is offered (the two later findings above).
 
 ## Trade-offs
 

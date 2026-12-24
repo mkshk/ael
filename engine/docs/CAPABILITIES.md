@@ -301,11 +301,12 @@ A person can also keep folders in memory, through the policy's
 `[[memory.watch]]` tables: `ael serve` indexes the documents in them as they
 change. See SECURITY.md, "Memory".
 
-`browser.fetch` renders a page in headless Chromium for pages that need
-JavaScript, and returns `BrowserPage {url, final_url, status, title, text,
-truncated, blocked, blocked_requests}`. It is optional
-(`pip install 'ael[browser]' && playwright install chromium`); without it the
-error is `BrowserUnavailable`. Its grants are the `web.browse` scope, which
+`browser.fetch` renders a page in a browser for pages that need JavaScript,
+and returns `BrowserPage {url, final_url, status, title, text, truncated,
+blocked, blocked_requests}`. Under the desktop app the page renders in the
+app's own Chromium (SERVE.md, "Rendering pages in the desktop app"). Elsewhere
+it needs Playwright (`pip install 'ael[browser]' && playwright install
+chromium`); without it the error is `BrowserUnavailable`. Its grants are the `web.browse` scope, which
 uses the same URL patterns as `web.fetch`, and every request the page makes
 must match them. See SECURITY.md, "The browser".
 

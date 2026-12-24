@@ -276,8 +276,10 @@ grants and the sites' wishes:
 
 ## The browser
 
-`browser.fetch` runs a page's JavaScript in headless Chromium, so the web
-rules apply to every request the page makes, not only the first one:
+`browser.fetch` runs a page's JavaScript in a browser: the desktop app's own
+Chromium when `ael serve` runs under the app, otherwise Playwright's headless
+Chromium. The same gate decides for both, so the web rules apply to every
+request the page makes, not only the first one:
 
 - the page URL needs a `web.browse` grant, and robots.txt, pacing and the private-address rule apply as for `web.fetch`;
 - a route handler sees every request (scripts, styles, images, XHR, frames). It aborts any request that:
@@ -290,10 +292,22 @@ rules apply to every request the page makes, not only the first one:
 - a fresh profile is used for each call, with no downloads, no service workers and no permission prompts. WebSockets are closed when the installed Playwright can intercept them;
 - `data:` and `blob:` URLs never leave the browser and are allowed.
 
+In the desktop app (docs/decisions/0011), the gate is the render session's `webRequest` hook,
+which sees every request of the session: cross-origin frames in their own process, workers and
+each redirect hop included. A spike showed that a CDP hook on the page misses the first two. The
+app also:
+- refuses every scheme but http(s), `data:`, `blob:` and `about:`, WebSockets included, and service-worker scripts (by their `Service-Worker: script` header);
+- unless `web.allow_private`, refuses a host whose answer from Chromium's own resolver holds a private or local address, a second check after the gate's;
+- adds `Content-Security-Policy: sandbox allow-scripts allow-same-origin` to every document, so `print()`, `alert()` and `confirm()` do nothing (`print()` would open the system print dialog on the person's screen), and frames inherit it. Dialogs are also off;
+- limits WebRTC to proxied UDP (it would otherwise send STUN packets that carry local addresses), mutes audio and offers no client certificate;
+- renders one page at a time in an offscreen view in no window, in an in-memory session cleared before and after each page, and reads the text in an isolated world, where the page cannot redefine `innerText`.
+
+The gate's endpoints need the app token, and a gate id exists only while its call runs.
+
 The result counts the blocked requests and lists the first 50, with reasons.
 
 Limits:
-- Chromium resolves names itself. The address check happens in the route handler, just before Chromium connects, so a DNS answer that changes in between is not caught here (unlike `web.fetch`, which connects to the checked address).
+- Chromium resolves names itself. The address check happens in the route handler, just before Chromium connects, so a DNS answer that changes in between is not caught here (unlike `web.fetch`, which connects to the checked address). In the app, the second check on Chromium's resolver, whose answer the connection then uses, narrows that window but does not close it.
 - The page's JavaScript runs inside Chromium's own sandbox.
 
 ## MCP servers

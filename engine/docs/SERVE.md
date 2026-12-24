@@ -306,6 +306,31 @@ are unchanged are not embedded again, and the items of files deleted in the mean
 collection of a watched folder is deleted, the folder is indexed again. These are not runs:
 nothing appears in `GET /runs`.
 
+### Rendering pages in the desktop app
+
+When the desktop app starts `ael serve`, it sets `AEL_APP_RENDERER=1` and renders `browser.fetch`
+pages in its own Chromium (docs/decisions/0011). The app follows a job stream; for every request
+of the page it asks the call's gate, which applies the rules of `web.fetch` (SECURITY.md, "The
+browser"); then it sends the page back. Every endpoint needs the app token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /browser/jobs` | app | | a server-sent event stream: `event: job` with `{id, gate, url, timeout_ms, max_bytes, wait_until, user_agent, allow_private}`, and a keep-alive comment every 15 s |
+| `POST /browser/gate` | app | `{gate, url, method, navigation?}` | `{allow: true}`, or `{allow: false, reason}` |
+| `POST /browser/jobs/{id}` | app | `{final_url, status, title, text, truncated, blocked, blocked_count}`, or `{error: {code, message}}` | `{ok: true}` |
+
+- One app connection at a time: a newer one replaces the older, and jobs still waiting move to it.
+  A job that was sent to a connection that closes fails (`FetchFailed`, retryable).
+- A gate id is random and exists only while its `browser.fetch` call runs; afterwards the gate
+  answers `{allow: false}` and the job's endpoint `404 no_job`.
+- `error.code` is `blocked` (the page itself was refused: `PermissionDenied`), `timeout`,
+  `load_failed` or `gone` (`FetchFailed`).
+- What the app sends back is checked like any input: the final URL must still be granted, a
+  non-2xx status fails as `HTTPError`, and the text is cut to the policy's `browser.max_bytes`.
+- With `AEL_APP_RENDERER=1`, a call waits up to 15 s for the app to connect (after an engine
+  restart) and never falls back to Playwright. Without it, `browser.fetch` uses Playwright unless an
+  app is connected.
+
 ## Not built yet
 
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:

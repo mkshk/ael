@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__
+from .. import __version__, browser
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
@@ -24,6 +24,7 @@ from ..parser import parse
 from ..plan import render_plan
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
+from .browser_api import browser_routes
 from .memory_api import memory_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
@@ -140,6 +141,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
               memory=None, memory_error: str | None = None, watch_interval_s: float | None = None) -> Guard:
     manager = RunManager(profile, store, manifests, memory)
     manager.memory_error = memory_error
+    renderer = browser.AppRenderer(expected=os.environ.get(browser.APP_ENV) == "1")
     ingest = None
     if memory is not None:
         from ..ingest import INTERVAL_S, Ingest
@@ -495,6 +497,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     @contextlib.asynccontextmanager
     async def lifespan(app):
         manager.loop = asyncio.get_running_loop()
+        browser.install(renderer)
         if ingest is not None:
             ingest.start()
         if on_ready is not None:
@@ -502,6 +505,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         try:
             yield
         finally:
+            browser.install(None, renderer)
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
@@ -531,9 +535,11 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/models", models),
         Route("/v1/doctor", doctor),
         *memory_routes(manager, ingest),
+        *browser_routes(renderer),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
     guarded = Guard(app, tokens, allow_origins)
     guarded.manager = manager  # for tests and the CLI
+    guarded.renderer = renderer  # for tests
     return guarded

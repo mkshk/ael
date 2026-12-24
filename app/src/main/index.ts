@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, type BaseWindow, type Session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, WebContentsView, type BaseWindow, type Session } from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
 import { findDeepLink, parseDeepLink } from './auth/callback';
@@ -42,6 +42,7 @@ import { PostgresService } from './setup/postgres';
 import { cleanupAfterExit } from './setup/reset';
 import { commandRunner } from './setup/run';
 import { safeStorageCipher, SecretStore } from './setup/secrets';
+import { PageRenderer } from './browser/renderer';
 import { CloudManager, withEngineKeys } from './cloud/cloud';
 import { cloudHandlers } from './cloud/handlers';
 import { SearchManager, searchHandlers } from './search';
@@ -211,10 +212,11 @@ async function main(): Promise<void> {
   /**
    * The engine's environment: the app's, plus where the coding agent's commands find the
    * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
-   * plus the cloud and search keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped).
+   * plus the cloud and search keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped),
+   * and AEL_APP_RENDERER: browser.fetch pages render in the app (./browser/renderer.ts, decision 0011).
    */
   function engineEnv(): Record<string, string | undefined> {
-    const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes') };
+    const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes'), AEL_APP_RENDERER: '1' };
     try {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
       const rg = path.join(bundle.root, 'lib', 'backend', 'native', process.platform === 'win32' ? 'rg.exe' : 'rg');
@@ -246,6 +248,12 @@ async function main(): Promise<void> {
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
   const presence = new PresenceGate();
   const watches = new RunWatches(client, log);
+  const pages = new PageRenderer({
+    client,
+    log,
+    fromPartition: (partition) => session.fromPartition(partition),
+    createView: (options) => new WebContentsView(options),
+  });
   // Each profile has its own editor documents; "default" keeps the folder it had before M4.
   const documentsByProfile = new Map<string, EditorDocuments>();
   const documents = (): EditorDocuments => {
@@ -615,8 +623,19 @@ async function main(): Promise<void> {
   };
   app.on('session-created', harden);
   app.on('web-contents-created', (_event, contents) =>
-    hardenWebContents(contents, appOrigins, log, (url, mainFrame) => workspaceView.allowsNavigation(contents, url) || previews.allowsNavigation(contents, url, mainFrame)),
+    hardenWebContents(
+      contents,
+      appOrigins,
+      log,
+      (url, mainFrame) => workspaceView.allowsNavigation(contents, url) || previews.allowsNavigation(contents, url, mainFrame) || pages.allowsNavigation(contents, url),
+    ),
   );
+  // Electron offers a site that asks for a client certificate the first one in the store; a rendered page gets none.
+  app.on('select-client-certificate', (event, contents, _url, _certificates, callback) => {
+    if (!pages.renders(contents)) return;
+    event.preventDefault();
+    callback();
+  });
   app.on('second-instance', (_event, argv) => {
     log.info('app', 'another instance was started; focusing this one');
     const link = findDeepLink(argv);
@@ -626,12 +645,15 @@ async function main(): Promise<void> {
     mainWindow.show();
     mainWindow.focus();
   });
-  app.on('render-process-gone', (_event, _contents, details) =>
-    log.error('app', `renderer process gone: ${details.reason} (exit code ${details.exitCode})`),
+  app.on('render-process-gone', (_event, contents, details) =>
+    pages.owns(contents)
+      ? log.info('browser', `a page's renderer stopped: ${details.reason}`)
+      : log.error('app', `renderer process gone: ${details.reason} (exit code ${details.exitCode})`),
   );
   app.on('child-process-gone', (_event, details) => log.warn('app', `${details.type} process gone: ${details.reason}`));
 
   await app.whenReady();
+  pages.start();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
   auth = makeAuth();
   const signIn = auth;
@@ -866,6 +888,7 @@ async function main(): Promise<void> {
   const stopAll = (): void => {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     watches.stopAll();
+    pages.stop();
     workspaceRuntimes.stopAll();
     auth?.stop();
     void workspaceManager
