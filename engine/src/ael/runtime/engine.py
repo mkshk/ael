@@ -78,6 +78,8 @@ class RunOptions:
     # dry run: every implementation must be synthesized (ael.planner.synth); argument values are not checked
     # against grants, because they are samples. A real implementation is refused.
     dry_run: bool = False
+    # the memory index (ael.memory) that vector.index, vector.search and agent memory use; None: none is open
+    memory: Any = None
 
 
 @dataclass
@@ -664,7 +666,7 @@ class _Run:
             return None
         ctx = CallContext(self.run_id, path, call["ref"], 0, self.emit, self.doc["capabilities"].get(call["ref"], {}),
                           perms, self.opts.workdir, {"max_file_bytes": self.policy.max_file_bytes}, "",
-                          self.policy.models, self.policy)
+                          self.policy.models, self.policy, self.opts.memory)
         return await invoke(show, args, ctx)  # a CapabilityError fails the step: there is nothing to approve
 
     def check_grants(self, call: dict, args: dict, requirements: list[dict], perms: PermissionSet) -> None:
@@ -836,7 +838,8 @@ class _Run:
         ctx = CallContext(self.run_id, path, call["ref"], attempt, self.emit,
                           self.doc["capabilities"].get(call["ref"], {}), perms, self.opts.workdir,
                           {"max_file_bytes": self.policy.max_file_bytes},
-                          f"{self.run_id}:{path}:{args_hash(args)[:16]}", self.policy.models, self.policy)
+                          f"{self.run_id}:{path}:{args_hash(args)[:16]}", self.policy.models, self.policy,
+                          self.opts.memory)
         sems = [self.resources.setdefault(r, asyncio.Semaphore(self.opts.resources.get(r, 1)))
                 for r in sorted(resources)]
         async with self.workers:

@@ -292,6 +292,19 @@ def _approver(args: argparse.Namespace):
     return ask
 
 
+def _memory(args: argparse.Namespace):
+    """The memory index that goes with the run store (ael.memory), or None with a warning: a run without it
+    still runs, and only vector.index, vector.search and agent memory fail."""
+    from .memory import MemoryError_, memory_url, open_memory
+
+    url = getattr(args, "store", None) or os.environ.get("AEL_STORE") or DEFAULT_STORE
+    try:
+        return open_memory(memory_url(url))
+    except (MemoryError_, OSError) as exc:
+        print(f"ael: the memory index is not available: {exc}", file=sys.stderr)
+        return None
+
+
 def _store(args: argparse.Namespace, create: bool = True):
     from .store import StoreError, open_store
 
@@ -428,6 +441,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
     store = _store(args)
     if bindings is None or store is None:
         return EXIT_USAGE
+    memory = _memory(args)
     interval = max(0.2, args.interval)
     watcher = Watcher(directory, state_path(Path.cwd(), directory, args.file, name, args.file_input), args.pattern,
                       args.recursive, settle_s=interval)
@@ -444,7 +458,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
             for path, fingerprint in ready:
                 options = RunOptions(max_workers=policy.max_workers, timeout_ms=policy.timeout_ms,
                                      max_iterations=policy.max_iterations, resources=policy.resources,
-                                     policy=policy, approver=_approver(args), store=store,
+                                     policy=policy, approver=_approver(args), store=store, memory=memory,
                                      on_event=None if args.quiet else _progress)
                 inputs = {**base_inputs, args.file_input: str(path)}
                 result = asyncio.run(Runtime(doc, bindings, options).run(name, inputs))
@@ -460,6 +474,8 @@ def cmd_watch(args: argparse.Namespace) -> int:
         print("stopped", file=sys.stderr)
     finally:
         store.close()
+        if memory is not None:
+            memory.close()
     return EXIT_INVALID if failures else EXIT_OK
 
 
@@ -535,21 +551,24 @@ def cmd_run(args: argparse.Namespace) -> int:
     policy = _policy(args)
     if policy is None:
         return EXIT_USAGE
-    store = None
+    store = memory = None
     if not args.no_store:
         store = _store(args)
         if store is None:
             return EXIT_USAGE
+        memory = _memory(args)
     quiet = args.quiet or args.json
     options = RunOptions(max_workers=args.max_workers or policy.max_workers,
                          timeout_ms=args.timeout_ms or policy.timeout_ms, max_iterations=policy.max_iterations,
                          resources=policy.resources, policy=policy, approver=_approver(args),
-                         on_event=None if quiet else _progress, store=store)
+                         on_event=None if quiet else _progress, store=store, memory=memory)
     try:
         result = asyncio.run(Runtime(doc, bindings, options).run(name, inputs))
     finally:
         if store is not None:
             store.close()
+        if memory is not None:
+            memory.close()
     return _report_result(result, policy, args.json, store is not None)
 
 

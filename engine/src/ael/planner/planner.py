@@ -90,7 +90,7 @@ def draft(task: str, registry: Registry, models: ModelConfig, *, role: str = "de
     if not task.strip():
         raise ValueError("the task is empty")
     spec = models.role(role)
-    system = system_prompt(registry)
+    system = system_prompt(registry, task)
     user = task_prompt(task, policy_hint)
     result = DraftResult(task, False, None, model=spec.model)
 

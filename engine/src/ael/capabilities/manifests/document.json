@@ -1,19 +1,26 @@
 {
   "manifest_version": 1,
-  "description": "Document text extraction (plain text, Markdown, HTML; PDF when pypdf is installed).",
+  "description": "Document text: extraction (plain text, Markdown, HTML, Word, PowerPoint and Excel; PDF when pypdf is installed) and chunking.",
   "types": {
     "Document": {
       "path": "Path",
       "content": "String",
       "pages": "Int",
       "format": "String"
+    },
+    "Chunk": {
+      "text": "String",
+      "source": "String?",
+      "index": "Int",
+      "start": "Int",
+      "end": "Int"
     }
   },
   "capabilities": [
     {
       "name": "document.extract_text",
       "version": "1.0.0",
-      "description": "Extract the text of a document.",
+      "description": "Extract the text of a document: plain text, Markdown, HTML, .docx, .pptx (one page per slide), .xlsx (one page per sheet, cells separated by tabs) or PDF.",
       "input": {
         "path": "Path",
         "max_pages": {
@@ -30,8 +37,35 @@
         }
       ],
       "timeout": "60s",
-      "ui": {"display_name": "Extract document text", "category": "documents", "icon": "file-text", "summary": "Get the text of a PDF, Markdown, HTML or plain-text file"},
+      "ui": {"display_name": "Extract document text", "category": "documents", "icon": "file-text", "summary": "Get the text of a PDF, Word, PowerPoint, Excel, HTML or plain-text file"},
       "implementation": "ael.capabilities.impl.document:extract_text"
+    },
+    {
+      "name": "document.chunk",
+      "version": "1.0.0",
+      "description": "Split text into overlapping chunks for vector.index, at paragraph, line or sentence breaks where it can. start and end are character offsets into the text. Pure: no I/O.",
+      "input": {
+        "text": "String",
+        "source": {
+          "type": "String?",
+          "description": "copied into each chunk, e.g. the file's path"
+        },
+        "max_chars": {
+          "type": "Int",
+          "default": 1500
+        },
+        "overlap": {
+          "type": "Int",
+          "default": 200,
+          "description": "characters repeated between neighbouring chunks"
+        }
+      },
+      "output": "List<Chunk>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Split into chunks", "category": "documents", "icon": "scissors", "summary": "Cut long text into pieces sized for memory and search"},
+      "implementation": "ael.capabilities.impl.document:chunk"
     }
   ]
 }

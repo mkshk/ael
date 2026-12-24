@@ -28,6 +28,10 @@ Without a policy file nothing that needs a permission scope can run.
     folders = ["~/code/site"]                     # the coding agent may work here (WORKSPACE_SCOPES)
     allow = ["npm run lint"]                      # more command rules, as in [terminal]
 
+    [[memory.watch]]                              # written by the desktop app (see ael.ingest)
+    folder = "~/Notes"                            # `ael serve` keeps this folder indexed
+    collection = "notes"                          # into this memory collection
+
 Relative paths are relative to the directory of the policy file.
 
 The coding agent's changes always need approval (decision D9): every
@@ -87,6 +91,7 @@ class Policy:
     workspace_folders: list[str] = field(default_factory=list)  # [workspace] folders, as written
     workspace_allow: list[str] = field(default_factory=list)  # [workspace] command rules, as written
     base: str | None = None  # the policy file's directory (where `.ael/mcp` manifests live)
+    memory: Any = None  # ael.ingest.MemoryConfig: the watched folders from [[memory.watch]]
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -108,6 +113,10 @@ class Policy:
             from .terminal import TerminalConfig
 
             self.terminal = TerminalConfig()
+        if self.memory is None:
+            from .ingest import MemoryConfig
+
+            self.memory = MemoryConfig()
 
     @classmethod
     def deny_all(cls) -> "Policy":
@@ -140,7 +149,7 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser", "terminal", "workspace"}
+                               "browser", "terminal", "workspace", "memory"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -201,6 +210,10 @@ class Policy:
                 from .mcp import MCPConfig
 
                 policy.mcp = MCPConfig.from_dict(data["mcp"], where, base, section_duration)
+            if "memory" in data:
+                from .ingest import MemoryConfig
+
+                policy.memory = MemoryConfig.from_dict(data["memory"], where, base)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 
@@ -255,6 +268,8 @@ class Policy:
         if any(self.permissions.has(s) for s in ("workspace.write", "terminal.run", "git.commit")):
             lines.append("  the coding agent's edits, commits and commands need approval, each one")
         lines.extend(self.terminal.describe())
+        for w in self.memory.watches:
+            lines.append(f"  memory: {w.written} is watched into the collection {w.collection}")
         if self.models is None:
             lines.append("  models: none configured (llm.* and data.extract cannot run)")
         else:

@@ -67,7 +67,7 @@ def fenced(src):
 # ------------------------------------------------------------------ prompts
 
 
-def test_system_prompt_lists_every_capability_and_fits_a_small_context():
+def test_system_prompt_lists_every_capability_without_a_task():
     text = system_prompt(REG)
     for name in REG.names():
         if name.startswith(("workspace.", "terminal.", "git.", "preview.")):  # the coding agent's own tools
@@ -75,8 +75,21 @@ def test_system_prompt_lists_every_capability_and_fits_a_small_context():
         else:
             assert f"- {name}(" in text
     assert "record File {" in text and "len(List|Map|String) -> Int" in text
-    assert len(text) < 10_000  # ~2.5k tokens: leaves room in an 8k context
     assert "filesystem.scan(path: Path, pattern: String = \"*\"" in catalog(REG)
+
+
+@pytest.mark.parametrize("task,shown,hidden", [
+    ("Summarise every PDF in a folder into a report", ["filesystem.scan", "document.extract_text", "llm.generate"],
+     ["vector.search", "web.fetch", "browser.fetch", "code.python"]),
+    ("Index my notes folder so I can search it later", ["vector.index", "vector.search", "document.chunk"],
+     ["code.python"]),
+    ("Download the page at a URL and summarise it", ["web.fetch", "browser.fetch"], ["vector.index"]),
+    ("Use code.python to add the numbers", ["code.python"], ["web.fetch"]),
+])
+def test_a_task_sees_the_capabilities_it_may_need_in_a_small_context(task, shown, hidden):
+    text = system_prompt(REG, task)
+    assert all(f"- {n}(" in text for n in shown) and not any(f"- {n}(" in text for n in hidden)
+    assert len(text) < 10_000  # ~2.5k tokens: leaves room in an 8k context
 
 
 def test_the_reference_example_compiles():

@@ -250,11 +250,9 @@ def test_agent_timeout(server):
     assert r.error["type"] == "Timeout" and "agent reader timed out after 100 ms" in r.error["message"]
 
 
-def test_without_models_or_with_memory_the_agent_fails_clearly(server):
+def test_without_models_the_agent_fails_clearly(server):
     r = go(agent_doc(), server, policy=policy(server, models=False))
     assert r.error["type"] == "ModelUnavailable" and "[models]" in r.error["message"]
-    r = go(agent_doc("", (ITER, ITER + "\n  memory: read")), server)
-    assert r.error["type"] == "ImplementationMissing" and "memory is not implemented" in r.error["message"]
     assert server.bodies("/api/chat") == []
 
 

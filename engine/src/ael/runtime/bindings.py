@@ -46,6 +46,7 @@ class CallContext:
     idempotency_key: str = ""
     models: Any = None  # ael.models.ModelConfig from the policy; None when no models are configured
     policy: Any = None  # the trusted ael.policy.Policy (sandbox and web settings); None outside a run
+    memory: Any = None  # the ael.memory.MemoryIndex the run may use (memory.* scopes); None: no index is open
 
     def log(self, message: str, **data: Any) -> None:
         self.emit("capability_log", {"node": self.node, "message": message, **data})

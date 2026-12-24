@@ -91,18 +91,35 @@ def import_profile_runs(profile: Profile, store, err: IO[str] = sys.stderr) -> d
     return copied
 
 
+def open_profile_memory(store_url: str, err: IO[str] = sys.stderr):
+    """(index, None), or (None, why) for the memory index next to the run store. Without it the engine still
+    serves: only vector.index, vector.search, agent memory and the Memory screen are unavailable, and say why."""
+    from ..memory import MemoryError_, memory_url, open_memory
+
+    try:
+        return open_memory(memory_url(store_url)), None
+    except (MemoryError_, OSError) as exc:
+        err.write(f"ael serve: the memory index is not available: {exc}\n")
+        err.flush()
+        return None, str(exc)
+
+
 def run_server(*, data_dir: str, tokens: Tokens, profile_name: str = "default", host: str = "127.0.0.1",
                port: int = 0, store_url: str | None = None, manifests: list[str] | None = None,
                allow_origins: tuple[str, ...] = (), stdin: IO[bytes] | None = None,
                out: IO[str] = sys.stdout) -> None:
     profile = Profile.open(data_dir, profile_name)
     store = open_store(store_url or profile.store_url)
+    memory = memory_error = None
     try:
         if store_url and store_url != profile.store_url:
             import_profile_runs(profile, store)
+        memory, memory_error = open_profile_memory(store_url or profile.store_url)
         sock = bind(host, port)
     except BaseException:
         store.close()
+        if memory is not None:
+            memory.close()
         raise
     port = sock.getsockname()[1]
     url = f"http://{'[::1]' if host == '::1' else host}:{port}"
@@ -114,7 +131,7 @@ def run_server(*, data_dir: str, tokens: Tokens, profile_name: str = "default", 
         out.flush()
 
     server = make_server(build_app(profile, store, tokens, manifests=manifests, allow_origins=allow_origins,
-                                   on_ready=ready))
+                                   on_ready=ready, memory=memory, memory_error=memory_error))
     if stdin is not None:
         threading.Thread(target=watch_stdin, args=(server, stdin), name="ael-stdin", daemon=True).start()
     try:
@@ -122,3 +139,5 @@ def run_server(*, data_dir: str, tokens: Tokens, profile_name: str = "default", 
     finally:
         sock.close()
         store.close()
+        if memory is not None:
+            memory.close()

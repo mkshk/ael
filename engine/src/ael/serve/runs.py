@@ -64,9 +64,11 @@ def scopes_of(doc: dict) -> set[str]:
 
 
 class RunManager:
-    def __init__(self, profile: Profile, store, manifests: list[str] | None = None):
+    def __init__(self, profile: Profile, store, manifests: list[str] | None = None, memory=None):
         self.profile = profile
         self.store = store
+        self.memory = memory  # ael.memory.MemoryIndex, or None when it could not be opened
+        self.memory_error: str | None = None  # why it could not be opened
         self.manifests = list(manifests or [])
         self.tasks: dict[str, asyncio.Task] = {}
         self.watchers: dict[str, set[asyncio.Event]] = {}
@@ -218,7 +220,8 @@ class RunManager:
         return bindings, RunOptions(max_workers=policy.max_workers, timeout_ms=policy.timeout_ms,
                                     max_iterations=policy.max_iterations, resources=policy.resources,
                                     policy=policy, approver=None, on_event=on_event, store=self.store,
-                                    run_id=run_id, workdir=spec.get("workdir") or str(self.profile.workdir))
+                                    run_id=run_id, workdir=spec.get("workdir") or str(self.profile.workdir),
+                                    memory=self.memory)
 
     async def _launch(self, run_id: str, coro_factory, bindings_and_options) -> None:
         started = asyncio.Event()

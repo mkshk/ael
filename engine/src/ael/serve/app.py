@@ -24,6 +24,7 @@ from ..parser import parse
 from ..plan import render_plan
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
+from .memory_api import memory_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
@@ -135,8 +136,16 @@ def stream(gen) -> StreamingResponse:
 # ---------------------------------------------------------------- the app
 
 def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] | None = None,
-              allow_origins: tuple[str, ...] = (), on_ready: Callable[[], None] | None = None) -> Guard:
-    manager = RunManager(profile, store, manifests)
+              allow_origins: tuple[str, ...] = (), on_ready: Callable[[], None] | None = None,
+              memory=None, memory_error: str | None = None, watch_interval_s: float | None = None) -> Guard:
+    manager = RunManager(profile, store, manifests, memory)
+    manager.memory_error = memory_error
+    ingest = None
+    if memory is not None:
+        from ..ingest import INTERVAL_S, Ingest
+
+        ingest = Ingest(memory, profile.policy, profile.root / "memory" / "watch",
+                        interval_s=watch_interval_s or INTERVAL_S)
 
     async def health(request: Request):
         return JSONResponse({"ok": True, "version": __version__, "ir_version": IR_VERSION, "pid": os.getpid(),
@@ -401,17 +410,18 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def get_policy(request: Request):
         require(request, app_only=True)
         text = profile.policy_path.read_text(encoding="utf-8")
-        workspace = None
+        workspace = memory_section = None
         try:
             policy = profile.policy()
             described = policy.describe()
             problem = None
-            # the app's own section, as written, so the app can rewrite it (docs/SECURITY.md, D9)
+            # the app's own sections, as written, so the app can rewrite them (docs/SECURITY.md, D9)
             workspace = {"folders": policy.workspace_folders, "allow": policy.workspace_allow}
+            memory_section = {"watch": [w.to_dict() for w in policy.memory.watches]}
         except PolicyError as exc:
             described, problem = None, str(exc)
         return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
-                             "problem": problem, "workspace": workspace})
+                             "problem": problem, "workspace": workspace, "memory": memory_section})
 
     async def put_policy(request: Request):
         require(request, presence=True)
@@ -477,11 +487,15 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     @contextlib.asynccontextmanager
     async def lifespan(app):
         manager.loop = asyncio.get_running_loop()
+        if ingest is not None:
+            ingest.start()
         if on_ready is not None:
             on_ready()
         try:
             yield
         finally:
+            if ingest is not None:
+                await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
 
     routes = [
@@ -508,6 +522,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/policy", put_policy, methods=["PUT"]),
         Route("/v1/models", models),
         Route("/v1/doctor", doctor),
+        *memory_routes(manager, ingest),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
