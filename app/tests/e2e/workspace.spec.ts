@@ -208,8 +208,11 @@ test('a folder opens in the Workspace editor: AEL checks, a terminal, git, the a
   await command(editor, 'Terminal: Create New Terminal');
   await expect(editor.locator('.terminal-container .xterm').first()).toBeVisible({ timeout: 30_000 });
   await sleep(2000);
+  // Theia's terminal on Windows is cmd.exe (it has no default profile), so the check uses node there.
   await editor.keyboard.type(
-    process.platform === 'win32' ? '"ael-" + (40+2) | Out-File -Encoding ascii terminal-check.txt' : 'echo ael-$((40+2)) > terminal-check.txt',
+    process.platform === 'win32'
+      ? `node -e "require('fs').writeFileSync('terminal-check.txt', 'ael-' + (40 + 2))"`
+      : 'echo ael-$((40+2)) > terminal-check.txt',
   );
   await editor.keyboard.press('Enter');
   const check = path.join(folder, 'terminal-check.txt');

@@ -1,7 +1,7 @@
 # The engine bundle
 
 The desktop app ships the engine as one relocatable folder: a standalone CPython 3.12 with
-`ael[serve,pdf,postgres]` installed into it. This page describes that folder, how it is built and
+`ael[serve,pdf,postgres,anthropic]` installed into it. This page describes that folder, how it is built and
 tested, what it costs in size, and what is left for M9. It is the result of the M1c packaging spike
 ([plan, M1c](plan/DESKTOP_PLAN.md)).
 
@@ -86,7 +86,7 @@ spaces in it (`…/moved here/ael engine`) and deletes the original. Then it che
 - `bin/ael --version` works;
 - with `PYTHONPATH` and `PYTHONHOME` pointing at junk, the bundled interpreter imports the
   standard library (`ssl`, `sqlite3`, `ctypes`, `decimal`, `lzma`, `bz2`, `zlib`, `zoneinfo`), the
-  engine, `ael.serve`, pypdf and psycopg;
+  engine, `ael.serve`, pypdf, psycopg and the Anthropic SDK;
 - the interpreter, `sys.prefix` and the engine all resolve inside the moved folder;
 - psycopg uses its bundled libpq;
 - the 19 built-in contracts load;
@@ -107,14 +107,17 @@ every build.
 
 | Target | Archive (tar.gz) | Extracted | Python as downloaded | Removed by trimming | site-packages |
 |---|---|---|---|---|---|
-| linux-x64 | 27.1 MB | 76.8 MB | 91.6 MB | 48.0 MB | 16.3 MB |
-| win-x64 | 22.8 MB | 64.7 MB | 64.5 MB | 26.0 MB | 13.4 MB |
-| mac-x64 | 23.5 MB | 64.5 MB | 61.8 MB | 30.4 MB | 16.2 MB |
-| mac-arm64 | 23.8 MB | 65.4 MB | 63.0 MB | 30.1 MB | 15.7 MB |
+| linux-x64 | 36.0 MB | 110.1 MB | 91.6 MB | 48.0 MB | 36.9 MB |
+| win-x64 | 31.7 MB | 98.4 MB | 64.5 MB | 26.0 MB | 34.5 MB |
+| mac-x64 | 32.4 MB | 97.8 MB | 61.8 MB | 30.4 MB | 36.8 MB |
+| mac-arm64 | 32.6 MB | 98.1 MB | 63.0 MB | 30.1 MB | 35.7 MB |
 
 "Extracted" includes the precompiled bytecode. On Linux the statically linked interpreter is
 21 MB, the extension modules 10 MB, and psycopg with its vendored libraries 12.6 MB. pypdf is
 4.3 MB, and the engine 1.8 MB.
+
+The `anthropic` extra (M5) is most of site-packages: on Linux it grew from 16.3 MB to 36.9 MB, and
+the archive from 27.1 MB to 36.0 MB.
 
 **What is trimmed**, and why it is safe:
 

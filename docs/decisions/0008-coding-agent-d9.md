@@ -115,10 +115,20 @@ Offering it in Settings now would make the most obvious choice fail. Such a serv
 through the policy file. A proper OpenAI client, then the Settings option, is a follow-up for the
 owner to schedule.
 
+## Decision 9 (proposed): a cloud role is switched for the profile, not per workspace
+
+D8 says BYOK is opt-in per model role and per workspace. It is per role: Settings switches one
+role, such as `coder`, to a cloud model, and that role then sends data off the machine in every
+workspace and run of the profile, which the banner shows on every screen. A per-workspace switch
+would need the engine to pick a role's model by folder, which the policy cannot express yet. If
+the owner wants it, the smallest form is a `[workspace]` entry that names the folders a cloud role
+may serve, with the agent refused elsewhere.
+
 ## Consequences
 
 - The engine bundle grows by the SDK and its dependencies (pydantic-core and jiter are compiled
-  wheels per target).
+  wheels per target): about 9 MB per archive, and about 33 MB unpacked, bytecode included
+  ([engine-bundle.md, "Size"](../engine-bundle.md#size)).
 - A change of the Anthropic API that the SDK hides behind a version bump needs a pin bump and a
   new lock (`python scripts/bundle/engine_bundle.py lock`).
 - The coding agent works from the workspace alone. Docs it needs come from the person.

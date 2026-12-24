@@ -872,6 +872,8 @@ instruct the agents working on this repository.
   command rules, and the cloud provider switch.
 - An OpenAI-compatible provider in Settings (the engine supports one through the policy), and a
   setting for the coding agent's containers.
+- A cloud role per workspace: a role switched to a cloud model serves every workspace and run of
+  the profile ([decision 0008](decisions/0008-coding-agent-d9.md), 9).
 - "Approve similar requests": the engine has no such rule yet, so each request is decided on its own.
 - A main-process egress allowlist and the Network activity panel (plan section 4, item 1). Today
   only renderer requests are restricted; the main process itself calls only the engine on loopback.

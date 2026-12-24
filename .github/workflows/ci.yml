@@ -251,7 +251,7 @@ jobs:
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine, and point the app at it
         run: |
-          python -m pip install -e "engine[serve]"
+          python -m pip install -e "engine[serve,anthropic]"
           echo "AEL_ENGINE_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-m", "ael"]))')" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ael/app typecheck
