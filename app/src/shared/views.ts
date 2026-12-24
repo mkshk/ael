@@ -81,6 +81,17 @@ export const ApprovalSchema = z
     reason: z.string().optional(),
     status: z.string(),
     requestedAt: z.string(),
+    /** What the call would change, from the capability itself (workspace.edit's diff). */
+    preview: z
+      .object({
+        kind: z.literal('diff'),
+        path: z.string(),
+        created: z.boolean(),
+        diff: z.string(),
+        truncated: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type Approval = z.infer<typeof ApprovalSchema>;

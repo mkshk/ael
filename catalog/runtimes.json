@@ -94,5 +94,179 @@
     "tag": "v1.0.0",
     "commit": "5ffa949c3f286ec8fe3b37ec4c17dd24d2522afc",
     "note": "Built from source in CI against the PostgreSQL archive above, for each target, and shipped inside the app (scripts/pgvector/build.py)."
+  },
+  "workspace": {
+    "note": "Runtimes the Workspace terminals can use, installed on request into runtimes/ and put first on the editor's PATH only (docs/desktop-app.md, \"Workspace\"). Node.js is the editor server's own release (editor/workspace/node.json); CPython is the engine bundle's (scripts/bundle/pins.json).",
+    "node": {
+      "version": "24.24.0",
+      "licence": "MIT",
+      "page": "https://nodejs.org/en/blog/release/v24.24.0",
+      "checksums": "https://nodejs.org/dist/v24.24.0/SHASUMS256.txt",
+      "targets": {
+        "linux-x64": {
+          "asset": "node-v24.24.0-linux-x64.tar.gz",
+          "format": "tar.gz",
+          "root": "node-v24.24.0-linux-x64",
+          "path": [
+            "bin"
+          ],
+          "binary": "bin/node",
+          "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz",
+          "size_bytes": 58536341,
+          "sha256": "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+        },
+        "win-x64": {
+          "asset": "node-v24.24.0-win-x64.zip",
+          "format": "zip",
+          "root": "node-v24.24.0-win-x64",
+          "path": [
+            "."
+          ],
+          "binary": "node.exe",
+          "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+          "size_bytes": 37858374,
+          "sha256": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+        },
+        "mac-x64": {
+          "asset": "node-v24.24.0-darwin-x64.tar.gz",
+          "format": "tar.gz",
+          "root": "node-v24.24.0-darwin-x64",
+          "path": [
+            "bin"
+          ],
+          "binary": "bin/node",
+          "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-x64.tar.gz",
+          "size_bytes": 54598457,
+          "sha256": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272"
+        },
+        "mac-arm64": {
+          "asset": "node-v24.24.0-darwin-arm64.tar.gz",
+          "format": "tar.gz",
+          "root": "node-v24.24.0-darwin-arm64",
+          "path": [
+            "bin"
+          ],
+          "binary": "bin/node",
+          "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz",
+          "size_bytes": 53188409,
+          "sha256": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"
+        }
+      }
+    },
+    "uv": {
+      "version": "0.14.0",
+      "licence": "MIT OR Apache-2.0",
+      "page": "https://github.com/astral-sh/uv/releases/tag/0.14.0",
+      "repo": "astral-sh/uv",
+      "tag": "0.14.0",
+      "targets": {
+        "linux-x64": {
+          "asset": "uv-x86_64-unknown-linux-gnu.tar.gz",
+          "format": "tar.gz",
+          "root": "uv-x86_64-unknown-linux-gnu",
+          "path": [
+            "."
+          ],
+          "binary": "uv",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "size_bytes": 17300110,
+          "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+        },
+        "win-x64": {
+          "asset": "uv-x86_64-pc-windows-msvc.zip",
+          "format": "zip",
+          "root": ".",
+          "path": [
+            "."
+          ],
+          "binary": "uv.exe",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+          "size_bytes": 15809813,
+          "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+        },
+        "mac-x64": {
+          "asset": "uv-x86_64-apple-darwin.tar.gz",
+          "format": "tar.gz",
+          "root": "uv-x86_64-apple-darwin",
+          "path": [
+            "."
+          ],
+          "binary": "uv",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-apple-darwin.tar.gz",
+          "size_bytes": 17705571,
+          "sha256": "07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45"
+        },
+        "mac-arm64": {
+          "asset": "uv-aarch64-apple-darwin.tar.gz",
+          "format": "tar.gz",
+          "root": "uv-aarch64-apple-darwin",
+          "path": [
+            "."
+          ],
+          "binary": "uv",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz",
+          "size_bytes": 14761448,
+          "sha256": "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
+        }
+      }
+    },
+    "python": {
+      "version": "3.12.16",
+      "licence": "PSF-2.0",
+      "page": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261215",
+      "repo": "astral-sh/python-build-standalone",
+      "tag": "20261215",
+      "targets": {
+        "linux-x64": {
+          "asset": "cpython-3.12.16+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+          "format": "tar.gz",
+          "root": "python",
+          "path": [
+            "bin"
+          ],
+          "binary": "bin/python3",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+          "size_bytes": 31010528,
+          "sha256": "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad"
+        },
+        "win-x64": {
+          "asset": "cpython-3.12.16+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+          "format": "tar.gz",
+          "root": "python",
+          "path": [
+            ".",
+            "Scripts"
+          ],
+          "binary": "python.exe",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+          "size_bytes": 22404750,
+          "sha256": "51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da"
+        },
+        "mac-x64": {
+          "asset": "cpython-3.12.16+20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+          "format": "tar.gz",
+          "root": "python",
+          "path": [
+            "bin"
+          ],
+          "binary": "bin/python3",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz",
+          "size_bytes": 22298272,
+          "sha256": "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995"
+        },
+        "mac-arm64": {
+          "asset": "cpython-3.12.16+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+          "format": "tar.gz",
+          "root": "python",
+          "path": [
+            "bin"
+          ],
+          "binary": "bin/python3",
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+          "size_bytes": 22754654,
+          "sha256": "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"
+        }
+      }
+    }
   }
 }

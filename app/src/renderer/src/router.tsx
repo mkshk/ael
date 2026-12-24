@@ -9,6 +9,8 @@ import { runStatuses } from '../../shared/views';
 import { CommandPalette } from './components/command-palette';
 import { AccountBanner } from './components/account-banner';
 import { EngineBanner } from './components/engine-banner';
+import { RemoteBanner } from './components/remote-banner';
+import { useCloudEvents } from './lib/cloud';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ApprovalsScreen } from './screens/approvals';
@@ -22,6 +24,8 @@ import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
 import { t } from './i18n';
 import { ToolsScreen } from './screens/tools';
+import { WorkspaceScreen } from './screens/workspace';
+import { useWorkspaceEvents } from './lib/workspace';
 
 /** Once per app start: a fresh install opens on the setup wizard instead of Home. */
 let firstRunChecked = false;
@@ -58,6 +62,8 @@ function Shell(): React.JSX.Element {
 
 function AppShell(): React.JSX.Element {
   useFirstRunSetup();
+  useWorkspaceEvents();
+  useCloudEvents();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">
@@ -65,6 +71,7 @@ function AppShell(): React.JSX.Element {
         <main id="main" className="flex min-w-0 flex-1 flex-col">
           <AccountBanner />
           <EngineBanner />
+          <RemoteBanner />
           <div className="min-h-0 flex-1">
             <Outlet />
           </div>
@@ -85,6 +92,8 @@ const editorRoute = createRoute({
   validateSearch: z.object({ doc: DocumentIdSchema.optional().catch(undefined) }),
   component: EditorScreen,
 });
+
+const workspaceRoute = createRoute({ getParentRoute: () => rootRoute, path: '/workspace', component: WorkspaceScreen });
 
 const runsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -127,7 +136,7 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/set
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

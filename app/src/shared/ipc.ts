@@ -32,6 +32,24 @@ import {
 } from './editor';
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
+import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
+import {
+  AgentCommandSchema,
+  AgentInfoSchema,
+  AgentRequestSchema,
+  AgentTurnIdSchema,
+  FolderPathSchema,
+  PlacementSchema,
+  PreviewActionSchema,
+  PreviewAddressSchema,
+  PreviewIdSchema,
+  RuntimeIdSchema,
+  RuntimesViewSchema,
+  ThemeChoiceSchema,
+  WorkspaceInfoSchema,
+  WorkspaceServerSchema,
+  WorkspaceTabSchema,
+} from './workspace';
 
 export const engineStates = ['stopped', 'starting', 'ready', 'restarting', 'failed', 'stopping'] as const;
 export const EngineStateSchema = z.enum(engineStates);
@@ -155,6 +173,44 @@ export const invokeContract = {
   // Needs a click or key press in the app just before (docs/decisions/0004).
   [Invoke.authDeleteAccount]: { args: noArgs, result: resultOf(AuthViewSchema) },
   [Invoke.authOpenSite]: { args: z.tuple([SitePageSchema]), result: resultOf(z.null()) },
+  [Invoke.appSetTheme]: { args: z.tuple([ThemeChoiceSchema]), result: z.void() },
+  [Invoke.workspaceInfo]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
+  // null: the person cancelled the dialog.
+  [Invoke.workspaceOpenFolder]: { args: noArgs, result: resultOf(WorkspaceInfoSchema.nullable()) },
+  // Only a folder from the recent list opens (main/workspace/manager.ts).
+  [Invoke.workspaceOpenRecent]: { args: z.tuple([FolderPathSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceForgetRecent]: { args: z.tuple([FolderPathSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceClose]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceRestart]: { args: noArgs, result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePlace]: { args: z.tuple([PlacementSchema]), result: z.void() },
+  [Invoke.workspaceSelect]: { args: z.tuple([WorkspaceTabSchema]), result: resultOf(WorkspaceInfoSchema) },
+  // Previews show local addresses only (main/workspace/previews.ts checks them again).
+  [Invoke.workspacePreviewOpen]: { args: z.tuple([PreviewAddressSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePreviewNavigate]: { args: z.tuple([PreviewIdSchema, PreviewAddressSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePreviewAction]: { args: z.tuple([PreviewIdSchema, PreviewActionSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspacePreviewClose]: { args: z.tuple([PreviewIdSchema]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceServers]: { args: noArgs, result: resultOf(z.array(WorkspaceServerSchema)) },
+  // Only a process that is one of the workspace's servers at that moment is stopped.
+  [Invoke.workspaceStopServer]: { args: z.tuple([z.number().int().positive()]), result: resultOf(z.array(WorkspaceServerSchema)) },
+  [Invoke.workspaceShowServerOutput]: { args: z.tuple([z.number().int().nonnegative()]), result: resultOf(WorkspaceInfoSchema) },
+  [Invoke.workspaceRuntimes]: { args: z.tuple([z.boolean()]), result: resultOf(RuntimesViewSchema) },
+  [Invoke.workspaceInstallRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
+  [Invoke.workspaceCancelRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
+  [Invoke.workspaceRemoveRuntime]: { args: z.tuple([RuntimeIdSchema]), result: resultOf(RuntimesViewSchema) },
+  // Opens Git for Windows' download page in the system browser; the address is fixed in main.
+  [Invoke.workspaceGetGit]: { args: noArgs, result: z.void() },
+  // The coding agent (main/workspace/agent.ts). The two "allow" calls change the policy's
+  // [workspace] section, so they need a click or key press in the app just before.
+  [Invoke.workspaceAgent]: { args: noArgs, result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentSend]: { args: z.tuple([AgentRequestSchema]), result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentStop]: { args: z.tuple([AgentTurnIdSchema]), result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentClear]: { args: noArgs, result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentAllowFolder]: { args: noArgs, result: resultOf(AgentInfoSchema) },
+  [Invoke.workspaceAgentAllowCommand]: { args: z.tuple([AgentCommandSchema]), result: resultOf(AgentInfoSchema) },
+  [Invoke.cloudInfo]: { args: noArgs, result: resultOf(CloudInfoSchema) },
+  [Invoke.cloudSetKey]: { args: z.tuple([CloudKeySchema]), result: resultOf(CloudInfoSchema) },
+  [Invoke.cloudRemoveKey]: { args: z.tuple([CloudProviderSchema]), result: resultOf(CloudInfoSchema) },
+  [Invoke.cloudUseRole]: { args: z.tuple([CloudUseSchema]), result: resultOf(CloudInfoSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

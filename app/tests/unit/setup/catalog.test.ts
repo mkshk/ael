@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import editorNode from '../../../../editor/workspace/node.json';
+import enginePins from '../../../../scripts/bundle/pins.json';
 import { chatOptions, modelCatalog, modelsOf, rolesFor, runtimeCatalog, TARGETS, targetOf, unpackedSize } from '../../../src/main/setup/catalog';
 
 describe('the bundled catalogs', () => {
@@ -32,6 +34,29 @@ describe('the bundled catalogs', () => {
       }
     }
     expect(runtimeCatalog.pgvector.commit).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it('pin the Workspace runtimes for every target: Node.js from nodejs.org, uv and CPython from GitHub releases', () => {
+    const { node, uv, python } = runtimeCatalog.workspace;
+    for (const target of TARGETS) {
+      expect(node.targets[target].url).toBe(`https://nodejs.org/dist/v${node.version}/${node.targets[target].asset}`);
+      for (const spec of [uv.targets[target], python.targets[target]]) expect(spec.url).toMatch(/^https:\/\/github\.com\/astral-sh\/[^/]+\/releases\/download\//);
+      for (const spec of [node.targets[target], uv.targets[target], python.targets[target]]) {
+        expect(spec.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(spec.size_bytes).toBeGreaterThan(1_000_000);
+      }
+    }
+  });
+
+  it('use the same Node.js as the editor server, and the same CPython as the engine', () => {
+    const { node, python } = runtimeCatalog.workspace;
+    expect(node.version).toBe(editorNode.version);
+    for (const target of TARGETS) {
+      expect(node.targets[target].sha256).toBe(editorNode.archives[target].sha256);
+      expect(node.targets[target].size_bytes).toBe(editorNode.archives[target].size_bytes);
+      expect(python.targets[target].sha256).toBe(enginePins.targets[target].sha256);
+    }
+    expect([python.version, python.tag]).toEqual([enginePins.python.version, enginePins.python.release]);
   });
 });
 

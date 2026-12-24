@@ -1,0 +1,308 @@
+{
+  "schema": "ael-editor-plugins/1",
+  "note": "VS Code built-in extensions bundled with the Workspace editor (docs/decisions/0002-editor-integration.md). Each .vsix is checked against the SHA-256 GitHub publishes for the release asset; editor/scripts/fetch-plugins.mjs downloads, checks and unpacks them.",
+  "source": {
+    "repo": "eclipse-theia/vscode-builtin-extensions",
+    "tag": "1.108.2",
+    "page": "https://github.com/eclipse-theia/vscode-builtin-extensions/releases/tag/1.108.2",
+    "licence": "MIT (the extensions come from microsoft/vscode)",
+    "published": "2026-03-25T12:38:07Z"
+  },
+  "left_out": "Extensions that sign in to or send data to online services (github, github-authentication, microsoft-authentication, tunnel-forwarding), the in-editor web browser (simple-browser: AEL has its own previews), chat and notebook extras, and less common languages.",
+  "plugins": [
+    {
+      "id": "ms-vscode.js-debug",
+      "asset": "ms-vscode.js-debug.vsix",
+      "size_bytes": 1314222,
+      "sha256": "0c45b90342e8aafd4ff2963b4006de64208ca58c2fd01fea7a710fe61dcfd12a"
+    },
+    {
+      "id": "vscode.bat",
+      "asset": "vscode.bat.vsix",
+      "size_bytes": 8116,
+      "sha256": "1c3ebe597986b356ebeeac769dece98e9d6a455c1afdeb55f6a001c99a9a8548"
+    },
+    {
+      "id": "vscode.configuration-editing",
+      "asset": "vscode.configuration-editing.vsix",
+      "size_bytes": 238685,
+      "sha256": "f032cfdb08e2c7a5cd5aec94eefbfa98cdb4cd8fe55d9057d4bf49f7cbdf514b"
+    },
+    {
+      "id": "vscode.cpp",
+      "asset": "vscode.cpp.vsix",
+      "size_bytes": 298442,
+      "sha256": "bee1b6c0bab4c3cc1442c26c19dba85c1f6c60c56e2305a90b56eb163fdb7a6e"
+    },
+    {
+      "id": "vscode.csharp",
+      "asset": "vscode.csharp.vsix",
+      "size_bytes": 16177,
+      "sha256": "56236529cd274b264fcc2772c83dada6049e675ca91f6e0e8cef344e74491d26"
+    },
+    {
+      "id": "vscode.css",
+      "asset": "vscode.css.vsix",
+      "size_bytes": 19062,
+      "sha256": "3a1be6b1bbf70090f677d3c560d997f11f8ec57a70ac5189d9cea73dc2359aa6"
+    },
+    {
+      "id": "vscode.css-language-features",
+      "asset": "vscode.css-language-features.vsix",
+      "size_bytes": 2241547,
+      "sha256": "a52e4d7414bec10b3f3c1dd36d09e980c1722e89953e1d25efe93b4c31998182"
+    },
+    {
+      "id": "vscode.debug-auto-launch",
+      "asset": "vscode.debug-auto-launch.vsix",
+      "size_bytes": 22312,
+      "sha256": "f817183e1b464f536765434db22532d73a40e8681f2200281eb571e6c641bf0d"
+    },
+    {
+      "id": "vscode.debug-server-ready",
+      "asset": "vscode.debug-server-ready.vsix",
+      "size_bytes": 23367,
+      "sha256": "33eaf2cd0bbdba5f9bb507f31e1c03d9225193f15691b7543310e437c8ee07fc"
+    },
+    {
+      "id": "vscode.diff",
+      "asset": "vscode.diff.vsix",
+      "size_bytes": 5107,
+      "sha256": "d3c814f9a98feb15a153e405bafd8ee931b9a30d4fcbe118629491f3326a3449"
+    },
+    {
+      "id": "vscode.docker",
+      "asset": "vscode.docker.vsix",
+      "size_bytes": 5176,
+      "sha256": "7dad5a4d9794badd39147972b21230130f501c51986ac782557ed50673b195d9"
+    },
+    {
+      "id": "vscode.dotenv",
+      "asset": "vscode.dotenv.vsix",
+      "size_bytes": 5049,
+      "sha256": "e697d1d8ea8257efb6ec7545dc8ed70033d2bb4de479fe0a58ded4494b46a3a8"
+    },
+    {
+      "id": "vscode.emmet",
+      "asset": "vscode.emmet.vsix",
+      "size_bytes": 693864,
+      "sha256": "1cc4cc1461f284105a80548e298dc99a7ff0853169fb88b77d483418b11b8578"
+    },
+    {
+      "id": "vscode.git",
+      "asset": "vscode.git.vsix",
+      "size_bytes": 1002128,
+      "sha256": "99750e0905b13db132ed8c60d887c81806d6250da7ba51413095df0c97ee176b"
+    },
+    {
+      "id": "vscode.git-base",
+      "asset": "vscode.git-base.vsix",
+      "size_bytes": 37601,
+      "sha256": "125b5871f050caff28ed2ee95940aefb6d740c6de43cf7d21fdae7c8747cecb3"
+    },
+    {
+      "id": "vscode.go",
+      "asset": "vscode.go.vsix",
+      "size_bytes": 11080,
+      "sha256": "7fc6f9a38d95808ee9102069731dcf70c983f05c5e321ec738acadf888ff4e90"
+    },
+    {
+      "id": "vscode.html",
+      "asset": "vscode.html.vsix",
+      "size_bytes": 18308,
+      "sha256": "e98a3af3c3c01fa44b790ec4adb5a16e6bc9e1594bf47b01f668efc1aa083ad8"
+    },
+    {
+      "id": "vscode.html-language-features",
+      "asset": "vscode.html-language-features.vsix",
+      "size_bytes": 10656484,
+      "sha256": "b207c989067762b213e4f01c2aecee35c741a2fb5a932cc512d35a35ea9614f9"
+    },
+    {
+      "id": "vscode.ini",
+      "asset": "vscode.ini.vsix",
+      "size_bytes": 5421,
+      "sha256": "b98c11f10842100159e8b6074b1abc214b540c086cddfae62266d4774a332a7e"
+    },
+    {
+      "id": "vscode.java",
+      "asset": "vscode.java.vsix",
+      "size_bytes": 9639,
+      "sha256": "2c4466b974a91e517abdbcb706c112feb4e3afd59c2629e06628ab7af6c1036c"
+    },
+    {
+      "id": "vscode.javascript",
+      "asset": "vscode.javascript.vsix",
+      "size_bytes": 43189,
+      "sha256": "22cce50bcce5af634f120cd45cb2b67ae8a603044523055e4b1ac37555041259"
+    },
+    {
+      "id": "vscode.json",
+      "asset": "vscode.json.vsix",
+      "size_bytes": 21408,
+      "sha256": "12ea6e358033b3b86a0e456a1c6362fab1d116ff4e24cbd12a1549699acf89d4"
+    },
+    {
+      "id": "vscode.json-language-features",
+      "asset": "vscode.json-language-features.vsix",
+      "size_bytes": 1950574,
+      "sha256": "61ced0c93e8fd19152caaa15725a10593decd4efa25c35f7afc589cd2e515863"
+    },
+    {
+      "id": "vscode.less",
+      "asset": "vscode.less.vsix",
+      "size_bytes": 20228,
+      "sha256": "51c5d68df74f8a70bb1acd281f2f4d9d6839190c8145d96a9ddf7e3fc13be409"
+    },
+    {
+      "id": "vscode.log",
+      "asset": "vscode.log.vsix",
+      "size_bytes": 4945,
+      "sha256": "f2cb8d913115d0b82c33491b80f4bfd6355adc17fb422dc06f490bcb9869d62a"
+    },
+    {
+      "id": "vscode.lua",
+      "asset": "vscode.lua.vsix",
+      "size_bytes": 7680,
+      "sha256": "4520f19d447ebdec5f2f714b86530e2b5765f48ea394af63abf885ee2c522cc4"
+    },
+    {
+      "id": "vscode.make",
+      "asset": "vscode.make.vsix",
+      "size_bytes": 6284,
+      "sha256": "ba98b9b4c29658121f9d4253df0602cbc83db9814c19d2e6d22eeca951d27648"
+    },
+    {
+      "id": "vscode.markdown",
+      "asset": "vscode.markdown.vsix",
+      "size_bytes": 11783,
+      "sha256": "f1253537b6f33df4e8c685fd864bb7d72b98b63934fb4d395b50358e60b5b328"
+    },
+    {
+      "id": "vscode.markdown-language-features",
+      "asset": "vscode.markdown-language-features.vsix",
+      "size_bytes": 4226649,
+      "sha256": "edd2ed15ba0cdb837075e72196823aa4b5912a6e300bbc0d69eb93fd62d11b95"
+    },
+    {
+      "id": "vscode.media-preview",
+      "asset": "vscode.media-preview.vsix",
+      "size_bytes": 72309,
+      "sha256": "d92238c1ac3e4167e77373d7215d9262b8a7a9adc60038f195ca32eda4daf75c"
+    },
+    {
+      "id": "vscode.merge-conflict",
+      "asset": "vscode.merge-conflict.vsix",
+      "size_bytes": 882203,
+      "sha256": "20a8b989b5a809c9b694487cb3eee27d5e33ba7fb766fcb0cc787ea67deceee1"
+    },
+    {
+      "id": "vscode.npm",
+      "asset": "vscode.npm.vsix",
+      "size_bytes": 459015,
+      "sha256": "ca4026e93e878c37f9ad1d06432040adb4e365da8f98c620ec87d2f431f33384"
+    },
+    {
+      "id": "vscode.php",
+      "asset": "vscode.php.vsix",
+      "size_bytes": 37560,
+      "sha256": "5cbd6b1571e212f3ce2cc335d8c4ed97d41d7ec93d30b0b699b81735fac69669"
+    },
+    {
+      "id": "vscode.powershell",
+      "asset": "vscode.powershell.vsix",
+      "size_bytes": 9299,
+      "sha256": "f171376dbd17c2300cab9f3a0855b924225903ec4170c9bdd2e1819ae4c9bf4f"
+    },
+    {
+      "id": "vscode.python",
+      "asset": "vscode.python.vsix",
+      "size_bytes": 17770,
+      "sha256": "e986d6621abbba525f6eb7fc58a8da75bc1cd63b9e19edb0e4e89518b380917e"
+    },
+    {
+      "id": "vscode.references-view",
+      "asset": "vscode.references-view.vsix",
+      "size_bytes": 437579,
+      "sha256": "c9f2adde5a810974c67d159b6fb16e41448cd6e8a0c2e775a164f646b62c7eb3"
+    },
+    {
+      "id": "vscode.ruby",
+      "asset": "vscode.ruby.vsix",
+      "size_bytes": 11860,
+      "sha256": "94f90d6f06e2f0ec27ce4d84ba445cd37cf37512cbe9338e119c363e28988a7c"
+    },
+    {
+      "id": "vscode.rust",
+      "asset": "vscode.rust.vsix",
+      "size_bytes": 7975,
+      "sha256": "7f8ac38e089b704390cc2ae4fdb58e60716a9969742027dba20437c67a13209d"
+    },
+    {
+      "id": "vscode.scss",
+      "asset": "vscode.scss.vsix",
+      "size_bytes": 11361,
+      "sha256": "113e2c36f31451957a7a7e8f2586aa94eb23bc045b59facfe3f3566ca1da8c74"
+    },
+    {
+      "id": "vscode.search-result",
+      "asset": "vscode.search-result.vsix",
+      "size_bytes": 20162,
+      "sha256": "b78821165426892d0bb31c0610ffba5ad5efec85d3247fbb9a3e0df240ed1feb"
+    },
+    {
+      "id": "vscode.shellscript",
+      "asset": "vscode.shellscript.vsix",
+      "size_bytes": 11318,
+      "sha256": "d0b39991b7f3f298b54b8df489206440a6c8883b122bee902768b68174e64f45"
+    },
+    {
+      "id": "vscode.sql",
+      "asset": "vscode.sql.vsix",
+      "size_bytes": 12197,
+      "sha256": "dbc3633b527ad6c66cc2b3d7d2b438bc0737268df54ff8d20926ef81846d4a75"
+    },
+    {
+      "id": "vscode.swift",
+      "asset": "vscode.swift.vsix",
+      "size_bytes": 23534,
+      "sha256": "dab3716f17a91d9d3774971e629007520fbaa6cdabc059b21c883e4f7d96954c"
+    },
+    {
+      "id": "vscode.theme-defaults",
+      "asset": "vscode.theme-defaults.vsix",
+      "size_bytes": 22561,
+      "sha256": "4020454d3a7b3308e5bc6d0ecb035f20a261837ec1a24983af7b48eb8655fda0"
+    },
+    {
+      "id": "vscode.typescript",
+      "asset": "vscode.typescript.vsix",
+      "size_bytes": 41948,
+      "sha256": "efae51165edddf8bbd2269d4daee0fded26f0d49b4670fa7526a4cbff913f1f6"
+    },
+    {
+      "id": "vscode.typescript-language-features",
+      "asset": "vscode.typescript-language-features.vsix",
+      "size_bytes": 11931970,
+      "sha256": "616bdc301fd96b060081f5d9c303b39ee032dbd00b89b55c212dffe3e68807a9"
+    },
+    {
+      "id": "vscode.vscode-theme-seti",
+      "asset": "vscode.vscode-theme-seti.vsix",
+      "size_bytes": 55113,
+      "sha256": "87f5b4ec47485caec24a3e68dbd444f7bdfb45c88547a1fed605a53cf8d35a8b"
+    },
+    {
+      "id": "vscode.xml",
+      "asset": "vscode.xml.vsix",
+      "size_bytes": 7486,
+      "sha256": "a9c8f66349a95f98e107f96376dd0aa33a1d56c2dc35bc6a36ffcdb473b025b7"
+    },
+    {
+      "id": "vscode.yaml",
+      "asset": "vscode.yaml.vsix",
+      "size_bytes": 22980,
+      "sha256": "d187dfe253e01ab812ca343d3c660c9c85a9073b991666af0e915abdac385571"
+    }
+  ]
+}

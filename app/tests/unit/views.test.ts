@@ -97,6 +97,15 @@ describe('engine views (from real engine answers)', () => {
     });
     expect(approval!.effect).toBe('irreversible');
   });
+
+  it("keeps a workspace.edit approval's diff preview, and drops a preview it does not understand", () => {
+    const base = { run_id: 'r', path: 'work/tool2', capability: 'workspace.edit@1.0.0', effect: 'write', args_hash: 'a'.repeat(64), status: 'pending', requested_at: 'now' };
+    const diff = { kind: 'diff', path: 'src/a.ts', created: false, diff: '--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-x\n+y\n', truncated: false };
+    const [withDiff, strange] = views.toApprovals({ approvals: [{ ...base, preview: diff }, { ...base, path: 'work/tool3', preview: { kind: 'image', data: 'x' } }] });
+    expect(withDiff!.preview).toEqual(diff);
+    expect(strange!.preview).toBeUndefined();
+    expect(invokeContract['approvals:list'].result.parse(ok([withDiff, strange]))).toBeTruthy();
+  });
 });
 
 describe('editor views (from real engine answers)', () => {

@@ -41,8 +41,14 @@ export const useAppearance = create<AppearanceStore>()(
 /** Keeps <html data-theme data-density> in step with the store and the system theme. */
 export function applyAppearance(): () => void {
   const media = window.matchMedia('(prefers-color-scheme: dark)');
+  let sentTheme: Theme | null = null;
   const apply = (): void => {
     const { theme, density } = useAppearance.getState();
+    // The main process applies the choice to every page, so the Workspace editor follows it.
+    if (theme !== sentTheme) {
+      sentTheme = theme;
+      void window.ael?.app.setTheme(theme);
+    }
     const resolved = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme;
     const root = document.documentElement;
     root.dataset.theme = resolved;

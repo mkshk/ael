@@ -7,7 +7,8 @@
 //   main process, in their own milestone.
 // - <webview> is refused, downloads are cancelled, and the spellchecker is off: on Windows
 //   and Linux it downloads dictionaries from Google, which plan section 4 does not allow.
-// - Renderer requests may only reach the app's own origins; everything else is cancelled.
+// - Renderer requests may only reach the app's own origins; everything else is cancelled. The
+//   Workspace editor's own partition may also reach the editor server on localhost.
 //   The renderer reaches the engine through the main process, never directly.
 import type { Session, WebContents } from 'electron';
 import type { RotatingLog } from './log';
@@ -68,7 +69,16 @@ type SessionLike = Pick<
   'setPermissionRequestHandler' | 'setPermissionCheckHandler' | 'setDevicePermissionHandler' | 'setSpellCheckerEnabled' | 'on'
 > & { webRequest: Pick<Session['webRequest'], 'onBeforeRequest'> };
 
-export function hardenSession(session: SessionLike, appOrigins: ReadonlySet<string>, log: RotatingLog): void {
+/**
+ * `alsoAllowed` admits more URLs for this session: the Workspace editor's partition may reach
+ * the editor server (main/workspace/view.ts). Everything else stays as strict as the app's own.
+ */
+export function hardenSession(
+  session: SessionLike,
+  appOrigins: ReadonlySet<string>,
+  log: RotatingLog,
+  alsoAllowed: (url: string) => boolean = () => false,
+): void {
   session.setPermissionRequestHandler((_contents, permission, callback) => {
     log.warn('security', `denied a permission request: ${permission}`);
     callback(false);
@@ -81,7 +91,7 @@ export function hardenSession(session: SessionLike, appOrigins: ReadonlySet<stri
     log.warn('security', `cancelled a download from ${describe(item.getURL())}`);
   });
   session.webRequest.onBeforeRequest((details, callback) => {
-    const allowed = isAllowedRendererRequest(details.url, appOrigins);
+    const allowed = isAllowedRendererRequest(details.url, appOrigins) || alsoAllowed(details.url);
     if (!allowed) log.warn('security', `blocked a renderer request to ${describe(details.url)}`);
     callback({ cancel: !allowed });
   });
@@ -89,8 +99,18 @@ export function hardenSession(session: SessionLike, appOrigins: ReadonlySet<stri
 
 type ContentsLike = Pick<WebContents, 'setWindowOpenHandler' | 'on'>;
 
-export function hardenWebContents(contents: ContentsLike, appOrigins: ReadonlySet<string>, log: RotatingLog): void {
-  const isAppUrl = (url: string): boolean => appOrigins.has(originOf(url) ?? '');
+/**
+ * `alsoAllowed` admits more navigation targets for these contents: the Workspace editor's page,
+ * and preview tabs (whose own frames may load what the person's app loads). `mainFrame` says
+ * whether the page itself navigates, or one of its frames.
+ */
+export function hardenWebContents(
+  contents: ContentsLike,
+  appOrigins: ReadonlySet<string>,
+  log: RotatingLog,
+  alsoAllowed: (url: string, mainFrame: boolean) => boolean = () => false,
+): void {
+  const isAppUrl = (url: string, mainFrame = true): boolean => appOrigins.has(originOf(url) ?? '') || alsoAllowed(url, mainFrame);
   contents.setWindowOpenHandler(({ url }) => {
     log.warn('security', `refused a new window for ${describe(url)}`);
     return { action: 'deny' };
@@ -102,13 +122,13 @@ export function hardenWebContents(contents: ContentsLike, appOrigins: ReadonlySe
     }
   });
   contents.on('will-frame-navigate', (event) => {
-    if (!isAppUrl(event.url)) {
+    if (!isAppUrl(event.url, event.isMainFrame)) {
       event.preventDefault();
       log.warn('security', `blocked frame navigation to ${describe(event.url)}`);
     }
   });
   contents.on('will-redirect', (event) => {
-    if (!isAppUrl(event.url)) {
+    if (!isAppUrl(event.url, event.isMainFrame)) {
       event.preventDefault();
       log.warn('security', `blocked a redirect to ${describe(event.url)}`);
     }

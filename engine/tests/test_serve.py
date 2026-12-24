@@ -629,7 +629,7 @@ def test_policy_needs_presence_to_change(client):
 
 
 def test_models_and_draft_without_models(client):
-    assert client.get("/v1/models")[2] == {"roles": [], "allow_remote": False}
+    assert client.get("/v1/models")[2] == {"roles": [], "allow_remote": False, "remote": []}
     status, _, data = client.post("/v1/draft", {"objective": "list my files"}, token="editor")
     assert status == 409 and data["error"]["code"] == "no_models"
     assert client.post("/v1/draft", {"objective": "  "})[0] == 400
@@ -643,6 +643,17 @@ def test_models_check_reports_an_unreachable_server(client):
     assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
     status, _, data = client.get("/v1/models?check=1")
     assert status == 200 and data["roles"][0]["model"] == "m" and data["roles"][0]["available"] is False
+
+
+def test_models_name_the_roles_that_send_data_off_this_machine(client):
+    text = ('[models]\nurl = "http://127.0.0.1:11434"\n\n[models.roles]\ndefault = "m"\n'
+            'coder = { model = "claude-opus-5-5", provider = "anthropic", url = "https://8.8.8.8", '
+            'api_key_env = "AEL_KEY_ANTHROPIC", allow_remote = true, options = {} }\n'
+            'later = { model = "gpt", provider = "openai", url = "https://8.8.4.4" }\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    data = client.get("/v1/models")[2]
+    assert data["remote"] == ["coder"]  # "later" is not allowed to leave, so nothing does through it
+    assert [r["remote"] for r in data["roles"]] == [False, True, False]
 
 
 def test_draft_streams_attempts_and_the_result(client):

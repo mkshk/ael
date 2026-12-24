@@ -1,0 +1,42 @@
+{
+  "name": "@ael/theia-ael",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AEL support for the Workspace editor: the .ael language, diagnostics from the engine, and the desktop app's rules",
+  "license": "UNLICENSED",
+  "author": "mkshk",
+  "files": [
+    "lib",
+    "src"
+  ],
+  "theiaExtensions": [
+    {
+      "frontend": "lib/browser/ael-frontend-module",
+      "backend": "lib/node/ael-backend-module"
+    }
+  ],
+  "dependencies": {
+    "@theia/ai-core": "1.78.1",
+    "@theia/core": "1.78.1",
+    "@theia/editor": "1.78.1",
+    "@theia/markers": "1.78.1",
+    "@theia/monaco": "1.78.1",
+    "@theia/monaco-editor-core": "1.144.1",
+    "@theia/navigator": "1.78.1",
+    "@theia/output": "1.78.1",
+    "@theia/process": "1.78.1",
+    "@theia/telemetry": "1.78.1",
+    "@theia/terminal": "1.78.1"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "@types/node": "24.19.5"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  }
+}

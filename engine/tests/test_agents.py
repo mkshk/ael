@@ -142,6 +142,14 @@ def test_agent_calls_a_tool_then_finishes(server):
     turns = [e for e in r.events if e["event"] == "agent_turn"]
     assert [(t["action"], t.get("tool")) for t in turns] == [("call", "filesystem.read"), ("finish", None)]
     assert turns[-1]["tokens"] == 34
+    assert turns[0]["args"]["path"] == "/d/a.txt"
+
+
+def test_agent_turn_events_shorten_long_arguments():
+    from ael.runtime.agent import brief
+    assert brief({"path": "a", "n": 3, "content": "x" * 1000}) == {"path": "a", "n": 3, "content": "x" * 300 + "[... 700 more characters]"}
+    assert brief(list(range(12))) == list(range(10)) + ["[... 2 more]"]
+    assert brief({"edits": [{"old": "y" * 301}]}) == {"edits": [{"old": "y" * 300 + "[... 1 more characters]"}]}
 
 
 def test_the_last_turn_and_a_spent_tool_budget_offer_only_finish(server):

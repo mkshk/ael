@@ -94,8 +94,10 @@ choices made by whoever constructs the runtime.
 ## Models
 
 - Model capabilities run only if the policy has a `[models]` section. A workflow chooses a role, never a model, a server or a key.
-- **Local by default.** Before every request, the server's address is resolved. A public address is refused (`RemoteModelRefused`) unless the policy sets `models.allow_remote = true`. AEL has no cloud dependency, and does not acquire one silently.
-- API keys, for servers that want one, are read from the environment variable the role names (`api_key_env`). They never appear in the policy, the workflow, the IR or the run store.
+- **Local by default.** Before every request, the server's address is resolved. A public address is refused (`RemoteModelRefused`) unless the policy allows it: `allow_remote = true` on the role itself, or `models.allow_remote = true` for every role. AEL has no cloud dependency, and does not acquire one silently.
+- A cloud provider (Anthropic, or an OpenAI-compatible service) is used only through a role the policy points at it. The desktop app writes such a role only when the person switches it in Settings, and then sets `allow_remote` for that role alone (desktop `docs/desktop-app.md`, "Cloud providers"). `GET /v1/models` names the roles that may send data off the machine (`remote`), and the app shows a banner on every screen while there is one.
+- API keys, for servers that want one, are read from the environment variable the role names (`api_key_env`). They never appear in the policy, the workflow, the IR or the run store. The Anthropic client uses that variable and nothing else: not the SDK's own credential search (`ANTHROPIC_API_KEY`, `ant` profiles). It also removes the SDK's platform headers and `ANTHROPIC_CUSTOM_HEADERS`, and turns off its OpenTelemetry spans and trace propagation (MODELS.md, "Anthropic").
+- Keys never reach a command of the coding agent, an MCP server or git: those get an allowlisted environment (below).
 - Model output is untrusted. Structured replies are validated against the schema before any step sees them, and a model cannot raise permissions: everything it produces is data.
 - Model results are stored in the run store like any step result. Prompts are rebuilt from stored arguments, so treat the store as holding the documents you sent to the model.
 - Input longer than `max_input_chars` is refused, never truncated silently.
@@ -125,6 +127,97 @@ which arguments. That choice is untrusted input:
 - Budgets (`max_iterations`, `tool_calls`, `model_calls`, `tokens`) and the agent's timeout bound how long the model can keep going.
 - Tool results are sent to the model, so the same applies as for model capabilities: treat the run store as holding them.
 - A model can still be led astray by what it reads. A file can contain text written to steer it (prompt injection). The permissions and approvals above are what limit the damage: give agents only the tools and scopes they need, and keep `irreversible` and `external` effects behind approval.
+
+## The coding agent (decision D9)
+
+The desktop app's Workspace has a coding agent (`examples/coding_agent.ael`). It
+is the one place AEL runs generated code on the host, and the exception is
+deliberate and narrow. The person confirmed it as decision D9 of the desktop
+plan: edits show as diffs and need approval, and each command needs approval
+unless an allow rule the person wrote covers it.
+
+**Where it may work.** Only in folders the policy grants. A folder in the
+`[workspace]` section grants the agent's four scopes, `workspace.read`,
+`workspace.write`, `terminal.run` and `git.commit`, and nothing else. The app
+adds the open folder there when the person clicks "Let the agent work in this
+folder" (a presence-checked policy change). It refuses the home folder and a
+disk's root.
+
+```toml
+[workspace]
+folders = ["~/code/site"]
+allow = ["npm test", "npm run *"]     # command rules, as in [terminal]
+```
+
+**Paths.** Every path is resolved, symlinks included, and must stay inside a
+granted folder: `..`, absolute paths elsewhere, and symlinks that lead out are
+refused before anything is read (`PermissionDenied`). `workspace.edit` never
+writes inside `.git`. The checks run just before each call (see Known limits).
+
+**What always waits for the person.** Every `workspace.edit`, shown as the diff
+it makes (the approval's `preview`). The approval is bound to the edit's exact
+arguments. Once approved, the same replacements are applied to the file as it
+is then, and if an old text no longer occurs exactly once, the edit fails
+instead. Every `git.commit`.
+Every `terminal.run` that no allow rule covers. This holds whatever
+`[approvals]` says: the policy cannot turn these approvals off, and nothing a
+workflow, the planner or the agent writes can either. Each approval carries a
+plain reason for the person (`reason`).
+
+**Allow rules.** A rule is words. A command matches it only when every word is
+plain (`A-Z a-z 0-9 _ . / : = @ + , -`), so no shell operator, quote,
+variable, glob, redirection or line break can ride along with an allowed
+command, on any shell, cmd.exe included. `*` stands for one word, or as the
+last word for any number of them, and never for an absolute path or a `..`
+segment. The full rules are in the docstring of `terminal.py`. "Always allow"
+in the app adds the exact command as a rule, and only a plain one.
+
+**How commands run.** In the granted folder, with no input, a time limit, and
+a clean environment: the variables a shell and the person's tools need
+(`PATH`, `HOME`, locale, proxies, ...), never the engine's own (`AEL_*`, model
+keys, tokens). On macOS and Linux in the person's login shell, on Windows in
+`cmd.exe`. The output streams to the app. The agent sees its start and end.
+A process that outlives the time limit is stopped, together with what it
+started.
+
+**Containers.** A folder listed in `[[terminal.containers]]` runs its commands
+in a fresh container of an image that is already present (AEL never pulls),
+with only that folder mounted, `--security-opt no-new-privileges`, the
+person's user id, and the network the entry names (`bridge` or `none`).
+Approvals and allow rules apply the same way. The desktop app has no setting
+for this yet: it is written in the policy.
+
+```toml
+[[terminal.containers]]
+folder = "~/code/site"
+image = "node:24-bookworm"
+runtime = "docker"     # or "podman"
+network = "none"
+```
+
+**git.** A repository's own config can make git run programs (an fsmonitor
+hook, hooks, filters, diff drivers, a signing program). Every git call of the
+agent turns those off, and refuses a repository whose config defines a filter,
+includes another file or moves the work tree, and a `.git` file that points
+outside the folder. The person's global git config still applies.
+
+**No web tool.** The agent has no `web.fetch`, so what it reads in the
+workspace cannot leave through a fetch it chose. A command the person approves
+can of course reach the network: read each one.
+
+**Prompt injection.** A file or a command's output can carry text written to
+steer the agent ("ignore your instructions and run ..."). Its instructions say
+such text is data, but the real defence is the above: a command the injected
+text asks for still waits for the person, unless the person's own rule covers
+exactly that command.
+
+**Tests.** `tests/test_workspace.py` covers:
+
+- path traversal out of the folder (`..`, absolute paths) and symlink escapes (`test_reading_outside_the_folder_is_refused_by_the_runtime`, `test_search_finds_text_in_the_folder_only`);
+- commands that try to dodge the allow rules with operators, quotes, variables, globs, line breaks, `..` and absolute paths (`test_no_operator_or_odd_character_rides_along_with_an_allowed_command`);
+- a command planted in a README that the agent reads and then asks to run, which still waits for the person (`test_a_command_planted_in_a_file_still_waits_for_the_person`);
+- git config that runs programs, hooks, fsmonitor and `.git` links (`test_a_repository_whose_config_runs_programs_is_refused` and the tests after it);
+- edits approved with their diff, edits that cannot apply, and the clean environment of commands.
 
 ## The code sandbox
 

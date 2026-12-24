@@ -123,10 +123,20 @@ def builtins_line() -> str:
     return "Builtins: " + "; ".join(b.signature for b in BUILTINS.values())
 
 
+# The coding agent's tools (the Workspace's agent, with its own approvals) are not offered to the planner:
+# a drafted workflow has no opened folder to work in, and the prompt stays small enough for an 8k context.
+CODING_AGENT = ("workspace.", "terminal.", "git.", "preview.")
+
+
+def planner_names(registry: Registry) -> list[str]:
+    return [n for n in registry.names() if not n.startswith(CODING_AGENT)]
+
+
 def system_prompt(registry: Registry) -> str:
-    scopes = ", ".join(sorted(registry.scopes()))
+    names = planner_names(registry)
+    scopes = ", ".join(sorted(s for s in registry.scopes() if not s.startswith(CODING_AGENT)))
     return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n\n"
-            f"Capabilities:\n{catalog(registry)}\n\n{builtins_line()}\n")
+            f"Capabilities:\n{catalog(registry, names)}\n\n{builtins_line()}\n")
 
 
 def task_prompt(task: str, policy_hint: str | None = None) -> str:

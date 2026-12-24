@@ -21,7 +21,19 @@ Without a policy file nothing that needs a permission scope can run.
     [resources]
     gpu = 1
 
+    [terminal]                                    # the coding agent's commands (see ael.terminal)
+    allow = ["npm test", "pytest *"]
+
+    [workspace]                                   # written by the desktop app when the person clicks
+    folders = ["~/code/site"]                     # the coding agent may work here (WORKSPACE_SCOPES)
+    allow = ["npm run lint"]                      # more command rules, as in [terminal]
+
 Relative paths are relative to the directory of the policy file.
+
+The coding agent's changes always need approval (decision D9): every
+`workspace.edit` (the person sees the diff), every `git.commit`, and every
+`terminal.run` whose command matches no `[terminal]` allow rule. A `[terminal]`
+allow rule is the only thing that lets a command run without a click.
 """
 from __future__ import annotations
 
@@ -36,6 +48,17 @@ from .permissions import PermissionSet
 from .types import EFFECTS
 
 DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
+# D9: the coding agent's changes are approved one by one, whatever [approvals] says.
+ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit"})
+COMMANDS = "terminal.run"
+# Why the person is asked (the approval request's `reason`), in their words.
+D9_REASONS = {
+    "workspace.edit": "The coding agent's changes to files always wait for your approval.",
+    "git.commit": "The coding agent's commits always wait for your approval.",
+    COMMANDS: "The coding agent's commands wait for your approval unless one of your allow rules covers them.",
+}
+# What a [workspace] folder grants: the coding agent's scopes, each change still approved (above).
+WORKSPACE_SCOPES = ("workspace.read", "workspace.write", "terminal.run", "git.commit")
 POLICY_FILE = "ael.toml"
 LIMIT_KEYS = {"max_workers", "max_iterations", "max_file_bytes", "timeout"}
 
@@ -60,6 +83,9 @@ class Policy:
     web: Any = None  # ael.web.WebConfig (defaults unless [web] changes them)
     mcp: Any = None  # ael.mcp.MCPConfig: the MCP servers from [mcp.servers.*]
     browser: Any = None  # ael.browser.BrowserConfig (defaults unless [browser] changes them)
+    terminal: Any = None  # ael.terminal.TerminalConfig: allow rules and containers for terminal.run
+    workspace_folders: list[str] = field(default_factory=list)  # [workspace] folders, as written
+    workspace_allow: list[str] = field(default_factory=list)  # [workspace] command rules, as written
     base: str | None = None  # the policy file's directory (where `.ael/mcp` manifests live)
 
     def __post_init__(self) -> None:
@@ -78,6 +104,10 @@ class Policy:
             from .browser import BrowserConfig
 
             self.browser = BrowserConfig()
+        if self.terminal is None:
+            from .terminal import TerminalConfig
+
+            self.terminal = TerminalConfig()
 
     @classmethod
     def deny_all(cls) -> "Policy":
@@ -110,7 +140,7 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser"}
+                               "browser", "terminal", "workspace"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -119,7 +149,13 @@ class Policy:
         for scope, values in raw.items():
             if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
                 raise PolicyError(f"{where}: permissions.{scope} must be a list of strings")
+        folders, extra_rules = _workspace_section(data.get("workspace"), where)
+        if folders:
+            raw = {k: list(v) for k, v in raw.items()}
+            for scope in WORKSPACE_SCOPES:
+                raw[scope] = raw.get(scope, []) + folders
         policy = cls(PermissionSet.from_values(raw, base), source=source, base=base)
+        policy.workspace_folders, policy.workspace_allow = folders, extra_rules
 
         approvals = data.get("approvals", {})
         unknown = set(approvals) - {"effects", "capabilities"}
@@ -165,6 +201,13 @@ class Policy:
                 from .mcp import MCPConfig
 
                 policy.mcp = MCPConfig.from_dict(data["mcp"], where, base, section_duration)
+            if "terminal" in data or extra_rules:
+                from .terminal import TerminalConfig
+
+                section = dict(data.get("terminal") or {})
+                section["allow"] = list(section.get("allow", [])) + extra_rules \
+                    if isinstance(section.get("allow", []), list) else section.get("allow")
+                policy.terminal = TerminalConfig.from_dict(section, where, base)
         except ValueError as exc:
             raise PolicyError(str(exc)) from None
 
@@ -189,8 +232,16 @@ class Policy:
                 raise PolicyError(str(exc)) from None
         return policy
 
-    def needs_approval(self, capability: str, effect: str) -> bool:
+    def needs_approval(self, capability: str, effect: str, args: dict | None = None) -> bool:
+        if capability == COMMANDS:  # D9: a command runs without a click only under one of the person's rules
+            return args is None or self.terminal.allows(args.get("command")) is None
+        if capability in ALWAYS_APPROVED:
+            return True
         return effect in self.approval_effects or capability in self.approval_capabilities
+
+    def approval_reason(self, capability: str) -> str | None:
+        """Why a call that needs approval is asked about, when it is not just [approvals] (D9)."""
+        return D9_REASONS.get(capability)
 
     def describe(self) -> str:
         lines = [f"policy: {self.source or 'none (nothing that needs a permission can run)'}"]
@@ -199,6 +250,11 @@ class Policy:
         lines.append(f"  approval required for effects: {', '.join(sorted(self.approval_effects)) or 'none'}")
         if self.approval_capabilities:
             lines.append(f"  approval required for: {', '.join(sorted(self.approval_capabilities))}")
+        if self.workspace_folders:
+            lines.append(f"  the coding agent may work in: {', '.join(self.workspace_folders)}")
+        if any(self.permissions.has(s) for s in ("workspace.write", "terminal.run", "git.commit")):
+            lines.append("  the coding agent's edits, commits and commands need approval, each one")
+        lines.extend(self.terminal.describe())
         if self.models is None:
             lines.append("  models: none configured (llm.* and data.extract cannot run)")
         else:
@@ -210,6 +266,27 @@ class Policy:
             lines.append(f"  {self.web.describe()}")
         lines.extend(f"  {line}" for line in self.mcp.describe())
         return "\n".join(lines)
+
+
+def _workspace_section(data: Any, where: str) -> tuple[list[str], list[str]]:
+    """[workspace]: the folders the coding agent may work in, and command rules (both as written)."""
+    if data is None:
+        return [], []
+    if not isinstance(data, dict):
+        raise PolicyError(f"{where}: [workspace] must be a table")
+    unknown = set(data) - {"folders", "allow"}
+    if unknown:
+        raise PolicyError(f"{where}: unknown [workspace] keys {', '.join(sorted(unknown))}")
+    out = []
+    for key in ("folders", "allow"):
+        values = data.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+            raise PolicyError(f"{where}: workspace.{key} must be a list of strings")
+        out.append(list(values))
+    for folder in out[0]:
+        if folder.strip() in ("/", "~", "*") or (len(folder) <= 3 and folder.endswith((":\\", ":/"))):
+            raise PolicyError(f"{where}: workspace.folders may not grant a whole disk or home folder ({folder!r})")
+    return out[0], out[1]
 
 
 def _duration(text, where: str, key: str = "limits.timeout") -> int:

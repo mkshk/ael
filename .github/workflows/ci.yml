@@ -50,7 +50,7 @@ jobs:
           cache: pip
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine
-        run: python -m pip install -e ".[test,pdf,serve]"
+        run: python -m pip install -e ".[test,pdf,serve,anthropic]"
       # The code.python sandbox tests run only when the image is already
       # present (the engine never pulls). Linux runners have Docker, so pull
       # it there; elsewhere those tests skip themselves.
@@ -123,7 +123,7 @@ jobs:
       - name: Install uv (the pinned version) and the engine's test dependencies
         run: |
           python -m pip install "uv==$(python -c 'import json; print(json.load(open("scripts/bundle/pins.json"))["uv"])')"
-          python -m pip install -e "engine[test,serve]"
+          python -m pip install -e "engine[test,serve,anthropic]"
       - name: Build the bundle
         id: build
         run: python scripts/bundle/engine_bundle.py build --target ${{ matrix.target }}
@@ -226,6 +226,11 @@ jobs:
       matrix:
         # Intel macOS here; Apple Silicon on the owner's Mac (see the engine job).
         os: [ubuntu-latest, windows-latest, macos-26-intel]
+        include:
+          # The Workspace editor bundle for the runner's own platform.
+          - { os: ubuntu-latest, editor: linux-x64 }
+          - { os: windows-latest, editor: win-x64 }
+          - { os: macos-26-intel, editor: mac-x64 }
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     steps:
@@ -246,7 +251,7 @@ jobs:
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine, and point the app at it
         run: |
-          python -m pip install -e "engine[serve]"
+          python -m pip install -e "engine[serve,anthropic]"
           echo "AEL_ENGINE_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-m", "ael"]))')" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ael/app typecheck
@@ -254,6 +259,13 @@ jobs:
       - run: pnpm --filter @ael/app build
       - name: Download Electron (checked against the checksums in the locked package)
         run: pnpm --filter @ael/app exec install-electron
+      - name: Build the Workspace editor, and run the end-to-end tests on its bundle (its own Node.js)
+        run: |
+          pnpm --filter "@ael/theia-ael" test
+          pnpm --filter "@ael/workspace..." build
+          node editor/workspace/scripts/fetch-plugins.mjs
+          node editor/workspace/scripts/bundle.mjs --target ${{ matrix.editor }}
+          echo "AEL_EDITOR_DIR=$GITHUB_WORKSPACE/app/build/editor" >> "$GITHUB_ENV"
       - name: Linux display and libraries for Electron
         if: runner.os == 'Linux'
         run: |
@@ -275,8 +287,8 @@ jobs:
           if-no-files-found: ignore
 
   app-package:
-    # The unpacked app with the engine bundle inside and the Electron fuses set, for each
-    # target; launched where the runner can run it. Installers and signing come in M9.
+    # The unpacked app with the engine and editor bundles inside and the Electron fuses set, for
+    # each target; launched where the runner can run it. Installers and signing come in M9.
     name: app package (${{ matrix.target }})
     needs: [bundle, pgvector]
     runs-on: ${{ matrix.os }}
@@ -316,9 +328,14 @@ jobs:
           mkdir -p app/build/engine
           tar -xzf engine-artifact/ael-engine-*-${{ matrix.target }}.tar.gz -C app/build/engine --strip-components=1
           tar -xzf pgvector-artifact/pgvector-*-${{ matrix.target }}.tar.gz -C app/build
+      - name: Build the Workspace editor and assemble its bundle for the target
+        run: |
+          pnpm --filter "@ael/workspace..." build
+          node editor/workspace/scripts/fetch-plugins.mjs
+          node editor/workspace/scripts/bundle.mjs --target ${{ matrix.target }}
       - name: Package
         working-directory: app
-        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --pgvector-dir build/pgvector
+        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --editor-dir build/editor --pgvector-dir build/pgvector
       - name: Linux display and libraries for Electron
         if: runner.os == 'Linux'
         run: |
@@ -398,9 +415,14 @@ jobs:
           mkdir -p app/build/engine
           tar -xzf engine-artifact/ael-engine-*-${{ matrix.target }}.tar.gz -C app/build/engine --strip-components=1
           tar -xzf pgvector-artifact/pgvector-*-${{ matrix.target }}.tar.gz -C app/build
+      - name: Build the Workspace editor and assemble its bundle for the target
+        run: |
+          pnpm --filter "@ael/workspace..." build
+          node editor/workspace/scripts/fetch-plugins.mjs
+          node editor/workspace/scripts/bundle.mjs --target ${{ matrix.target }}
       - name: Package
         working-directory: app
-        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --pgvector-dir build/pgvector
+        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --editor-dir build/editor --pgvector-dir build/pgvector
       - name: Check the layout, the fuses and that no secret key is inside
         working-directory: app
         run: node scripts/check-package.mjs --target ${{ matrix.target }}

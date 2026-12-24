@@ -1,8 +1,21 @@
 // The API the preload script exposes to the renderer as `window.ael`.
 // It is the renderer's only way to reach the main process.
 import type { AuthView, SitePage } from './auth';
+import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
+import type {
+  AgentInfo,
+  Navigate,
+  Placement,
+  PreviewAction,
+  RuntimeId,
+  RuntimesView,
+  ThemeChoice,
+  WorkspaceInfo,
+  WorkspaceServer,
+  WorkspaceTab,
+} from './workspace';
 import type { InstallRequest, Plan, Progress, Proposal, ResetResult, SetupView } from './setup';
 import type {
   Approval,
@@ -25,6 +38,64 @@ export interface AelApi {
     openLogs(): Promise<void>;
     /** Opens the data folder (profiles, runs, logs) in the system file manager. */
     openDataFolder(): Promise<void>;
+    /** The theme choice, for every page of the app (the Workspace editor follows it). */
+    setTheme(theme: ThemeChoice): Promise<void>;
+    /** The editor's AEL commands asking for a screen (approvals, a workflow in the AEL editor). */
+    onNavigate(listener: (target: Navigate) => void): () => void;
+  };
+  /**
+   * The Workspace: a folder open in the code editor (docs/desktop-app.md, "Workspace"). Folders
+   * are chosen in a native dialog the main process shows, or picked from the recent list.
+   */
+  workspace: {
+    info(): Promise<IpcResult<WorkspaceInfo>>;
+    /** Asks for a folder and opens it; null if the person cancelled. */
+    openFolder(): Promise<IpcResult<WorkspaceInfo | null>>;
+    openRecent(folder: string): Promise<IpcResult<WorkspaceInfo>>;
+    forgetRecent(folder: string): Promise<IpcResult<WorkspaceInfo>>;
+    /** Closes the folder and stops the editor; unchanged if the person keeps unsaved work. */
+    close(): Promise<IpcResult<WorkspaceInfo>>;
+    restart(): Promise<IpcResult<WorkspaceInfo>>;
+    /** Where the editor (or the preview on show) goes in the window (CSS pixels), or null to hide it. */
+    place(placement: Placement): Promise<void>;
+    /** Shows the editor or a preview tab. */
+    select(tab: WorkspaceTab): Promise<IpcResult<WorkspaceInfo>>;
+    /** A local address ("5173", "localhost:3000/x") in a new preview tab. */
+    openPreview(address: string): Promise<IpcResult<WorkspaceInfo>>;
+    navigatePreview(id: string, address: string): Promise<IpcResult<WorkspaceInfo>>;
+    previewAction(id: string, action: PreviewAction): Promise<IpcResult<WorkspaceInfo>>;
+    closePreview(id: string): Promise<IpcResult<WorkspaceInfo>>;
+    /** Ports that programs started in the editor's terminals listen on. */
+    servers(): Promise<IpcResult<WorkspaceServer[]>>;
+    stopServer(pid: number): Promise<IpcResult<WorkspaceServer[]>>;
+    showServerOutput(terminalId: number): Promise<IpcResult<WorkspaceInfo>>;
+    runtimes(refreshGit: boolean): Promise<IpcResult<RuntimesView>>;
+    installRuntime(id: RuntimeId): Promise<IpcResult<RuntimesView>>;
+    cancelRuntime(id: RuntimeId): Promise<IpcResult<RuntimesView>>;
+    removeRuntime(id: RuntimeId): Promise<IpcResult<RuntimesView>>;
+    /** Opens Git for Windows' download page in the system browser. */
+    getGit(): Promise<void>;
+    onChange(listener: (info: WorkspaceInfo) => void): () => void;
+    onRuntimes(listener: (view: RuntimesView) => void): () => void;
+    /**
+     * The coding agent for the open folder (docs/desktop-app.md, "Coding agent"). Its edits,
+     * commits and commands wait for approval in the engine; the panel decides them like any
+     * approval (`approvals.decide`).
+     */
+    agent: {
+      info(): Promise<IpcResult<AgentInfo>>;
+      /** Starts a run of the agent for `request` in the open folder. */
+      send(request: string): Promise<IpcResult<AgentInfo>>;
+      /** Stops the run of a request. */
+      stop(turnId: string): Promise<IpcResult<AgentInfo>>;
+      /** Forgets this folder's conversation (the runs stay in Runs). */
+      clear(): Promise<IpcResult<AgentInfo>>;
+      /** Adds the open folder to the policy's [workspace] folders. Needs a click just before. */
+      allowFolder(): Promise<IpcResult<AgentInfo>>;
+      /** Adds a plain command to the policy's [workspace] allow rules. Needs a click just before. */
+      allowCommand(command: string): Promise<IpcResult<AgentInfo>>;
+      onChange(listener: (info: AgentInfo) => void): () => void;
+    };
   };
   engine: {
     status(): Promise<EngineStatus>;
@@ -88,6 +159,17 @@ export interface AelApi {
   };
   policy: {
     get(): Promise<IpcResult<Policy>>;
+  };
+  /** Cloud model providers with the person's own key (docs/desktop-app.md, "Cloud providers"). */
+  cloud: {
+    /** Which keys are saved (never the keys), the roles, and which of them send data off this machine. */
+    info(): Promise<IpcResult<CloudInfo>>;
+    /** Saves a key with the OS keychain and restarts the engine with it. */
+    setKey(request: CloudKey): Promise<IpcResult<CloudInfo>>;
+    removeKey(provider: CloudProvider): Promise<IpcResult<CloudInfo>>;
+    /** Switches a role to a cloud model, or back to this computer. Needs a click just before. */
+    useRole(request: CloudUse): Promise<IpcResult<CloudInfo>>;
+    onChange(listener: (info: CloudInfo) => void): () => void;
   };
   /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
   setup: {

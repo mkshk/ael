@@ -3,15 +3,21 @@
 //   node scripts/check-package.mjs --target linux-x64 [--launch]
 //
 // 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine,
-//    pgvector in resources/pgvector.
+//    the Workspace editor bundle in resources/editor (its Node.js and native parts built for
+//    the target's platform and architecture), pgvector in resources/pgvector.
 // 2. app.asar carries no Supabase secret or service_role key (scripts/secret-scan.mjs).
 // 3. The Electron fuses match scripts/package.mjs.
 // 4. With --launch (only for the machine's own platform and architecture): start the
 //    packaged app with an empty data folder, wait until its log says the bundled engine is
 //    ready, kill the app hard, and check that the engine exits on its own because its stdin
-//    closed. On Linux CI, run it under xvfb-run.
-import { spawn } from 'node:child_process';
+//    closed. Then start the bundled editor server on its own Node.js as the app does (config
+//    over the IPC channel), check its access gate, and check that it exits when the channel
+//    closes. On Linux CI, run it under xvfb-run.
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { FuseState, FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
@@ -22,11 +28,30 @@ const appDir = path.resolve(import.meta.dirname, '..');
 const release = path.join(appDir, 'release');
 
 const LAYOUT = {
-  'linux-x64': { dir: 'linux-unpacked', exe: 'ael', resources: 'resources', host: 'linux-x64' },
-  'win-x64': { dir: 'win-unpacked', exe: 'AEL.exe', resources: 'resources', host: 'win32-x64' },
-  'mac-x64': { dir: 'mac', exe: 'AEL.app/Contents/MacOS/AEL', resources: 'AEL.app/Contents/Resources', host: 'darwin-x64', bundle: 'AEL.app' },
-  'mac-arm64': { dir: 'mac-arm64', exe: 'AEL.app/Contents/MacOS/AEL', resources: 'AEL.app/Contents/Resources', host: 'darwin-arm64', bundle: 'AEL.app' },
+  'linux-x64': { dir: 'linux-unpacked', exe: 'ael', resources: 'resources', host: 'linux-x64', native: 'linux-x64', suffix: '' },
+  'win-x64': { dir: 'win-unpacked', exe: 'AEL.exe', resources: 'resources', host: 'win32-x64', native: 'win32-x64', suffix: '.exe' },
+  'mac-x64': { dir: 'mac', exe: 'AEL.app/Contents/MacOS/AEL', resources: 'AEL.app/Contents/Resources', host: 'darwin-x64', native: 'darwin-x64', suffix: '', bundle: 'AEL.app' },
+  'mac-arm64': { dir: 'mac-arm64', exe: 'AEL.app/Contents/MacOS/AEL', resources: 'AEL.app/Contents/Resources', host: 'darwin-arm64', native: 'darwin-arm64', suffix: '', bundle: 'AEL.app' },
 };
+
+/** The platform and architecture a binary (ELF, Mach-O or PE) was built for, as `<platform>-<arch>`. */
+function binaryTarget(file) {
+  const head = Buffer.alloc(4096);
+  const fd = fs.openSync(file, 'r');
+  try {
+    fs.readSync(fd, head, 0, head.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (head.readUInt32BE(0) === 0x7f454c46) return { 0x3e: 'linux-x64', 0xb7: 'linux-arm64' }[head.readUInt16LE(18)] ?? 'linux-other';
+  if (head.readUInt32LE(0) === 0xfeedfacf) return { 0x01000007: 'darwin-x64', 0x0100000c: 'darwin-arm64' }[head.readUInt32LE(4)] ?? 'darwin-other';
+  if (head.readUInt32BE(0) === 0xcafebabe) return 'darwin-universal';
+  if (head.readUInt16LE(0) === 0x5a4d) {
+    const pe = head.readUInt32LE(0x3c);
+    if (pe + 6 <= head.length && head.readUInt32LE(pe) === 0x00004550) return { 0x8664: 'win32-x64', 0xaa64: 'win32-arm64' }[head.readUInt16LE(pe + 4)] ?? 'win32-other';
+  }
+  return 'unknown';
+}
 
 // Must match FUSES in scripts/package.mjs.
 const EXPECTED = {
@@ -102,6 +127,84 @@ async function launch(exe, layout) {
   }
 }
 
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function probe(port, headers) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/', headers: { host: `localhost:${port}`, ...headers }, timeout: 10_000 }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', (error) => resolve(error.message));
+  });
+}
+
+/** Starts the bundled editor server the way the app does (app/src/main/workspace/server.ts). */
+async function launchEditor(editorRoot, layout) {
+  const rg = path.join(editorRoot, 'lib', 'backend', 'native', `rg${layout.suffix}`);
+  let rgVersion = '';
+  try {
+    rgVersion = execFileSync(rg, ['--version'], { encoding: 'utf8' }).split('\n')[0];
+  } catch (error) {
+    rgVersion = error.message;
+  }
+  check('the editor\'s ripgrep runs', rgVersion.startsWith('ripgrep '), rgVersion);
+
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-editor-check-'));
+  const port = await freePort();
+  const token = randomBytes(32).toString('base64url');
+  const env = { ...process.env, THEIA_APP_PROJECT_PATH: editorRoot, THEIA_CONFIG_DIR: configDir };
+  for (const name of Object.keys(env)) if (/^(NODE_OPTIONS|ELECTRON_|AEL_)/i.test(name)) delete env[name];
+  const node = path.join(editorRoot, 'node', `node${layout.suffix}`);
+  const started = Date.now();
+  const server = spawn(node, [path.join(editorRoot, 'lib', 'backend', 'main.js'), '--hostname=127.0.0.1', `--port=${port}`, `--plugins=local-dir:${path.join(editorRoot, 'plugins')}`], {
+    cwd: editorRoot,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    windowsHide: true,
+  });
+  let output = '';
+  server.stdout.on('data', (chunk) => (output += chunk));
+  server.stderr.on('data', (chunk) => (output += chunk));
+  let exited = false;
+  server.on('exit', () => (exited = true));
+  let ready = null;
+  server.on('message', (message) => {
+    if (message?.type === 'ael:ready') ready = message;
+  });
+  try {
+    server.send({ type: 'ael:config', token, port, engine: null });
+    await waitFor(() => ready || exited, 120_000);
+    check('the bundled editor server starts on its own Node.js', ready?.port === port,
+      ready ? `ready in ${((Date.now() - started) / 1000).toFixed(1)} s, IPv6 loopback ${ready.ipv6}` : exited ? 'it exited' : 'no ready message');
+    if (!ready) {
+      console.log(`--- editor server output ---\n${output.slice(-4000)}`);
+      return;
+    }
+    check('the editor server took [::1] as well, or there is none', ready.ipv6 === 'bound' || ready.ipv6 === 'none', ready.ipv6);
+    check('the editor serves its page with the access cookie', (await probe(port, { cookie: `ael-workspace=${token}` })) === 200);
+    check('the editor refuses a request without the access cookie', (await probe(port, {})) === 401);
+    check('the editor refuses another host name', (await probe(port, { host: `attacker.example:${port}`, cookie: `ael-workspace=${token}` })) === 421);
+    server.disconnect();
+    const gone = await waitFor(() => exited, 20_000);
+    check('the editor server exits when its channel to the app closes', gone);
+  } finally {
+    if (!exited) server.kill('SIGKILL');
+    await sleep(500);
+    fs.rmSync(configDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
+}
+
 async function main() {
   const usage = `node scripts/check-package.mjs --target <${Object.keys(LAYOUT).join('|')}> [--launch]`;
   const values = parseCliArgs('check-package', usage, {
@@ -128,6 +231,34 @@ async function main() {
   const manifestPath = path.join(resources, 'engine', 'BUNDLE.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
   check('the engine bundle is in resources/engine', manifest?.target === values.target, manifest ? `${manifest.name} ${manifest.version} ${manifest.target}` : 'missing');
+  const editorRoot = path.join(resources, 'editor');
+  const editorPath = path.join(editorRoot, 'EDITOR.json');
+  const editor = fs.existsSync(editorPath) ? JSON.parse(fs.readFileSync(editorPath, 'utf8')) : null;
+  check('the editor bundle is in resources/editor', editor?.schema === 'ael-editor-bundle/1' && editor?.target === values.target,
+    editor ? `Theia ${editor.theia}, Node.js ${editor.node}, ${editor.target}` : 'missing');
+  if (editor) {
+    check('the editor server is there', fs.existsSync(path.join(editorRoot, 'lib', 'backend', 'main.js')) && fs.existsSync(path.join(editorRoot, 'lib', 'frontend', 'index.html')));
+    const plugins = path.join(editorRoot, 'plugins');
+    const count = fs.existsSync(plugins) ? fs.readdirSync(plugins).filter((d) => fs.existsSync(path.join(plugins, d, 'extension', 'package.json'))).length : 0;
+    check('the built-in extensions are there', count === editor.plugins?.count, `${count} of ${editor.plugins?.count}`);
+    const binaries = [
+      `node/node${layout.suffix}`,
+      `lib/backend/native/rg${layout.suffix}`,
+      'lib/backend/native/watcher.node',
+      // node-pty: ConPTY on Windows (its own conpty.dll and OpenConsole.exe), a pty elsewhere.
+      ...(layout.native.startsWith('win32')
+        ? ['conpty.node', 'conpty_console_list.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe'].map((f) => `lib/prebuilds/${layout.native}/${f}`)
+        : [`lib/prebuilds/${layout.native}/pty.node`]),
+      ...(layout.native.startsWith('darwin') ? [`lib/prebuilds/${layout.native}/spawn-helper`] : []),
+    ];
+    for (const relative of binaries) {
+      const file = path.join(editorRoot, ...relative.split('/'));
+      const built = fs.existsSync(file) ? binaryTarget(file) : 'missing';
+      check(`editor ${relative} is built for ${layout.native}`, built === layout.native, built);
+    }
+    check('the editor carries the licences of what it ships', ['theia-LICENSE-EPL', 'theia-NOTICE.md', 'monaco-editor-core.txt', 'node-pty.txt', 'parcel-watcher.txt', 'ripgrep.txt'].every((f) =>
+      fs.existsSync(path.join(editorRoot, 'licences', f))) && fs.existsSync(path.join(editorRoot, 'node', 'LICENSE')));
+  }
   const pgvectorPath = path.join(resources, 'pgvector', 'PGVECTOR.json');
   const pgvector = fs.existsSync(pgvectorPath) ? JSON.parse(fs.readFileSync(pgvectorPath, 'utf8')) : null;
   check('pgvector for setup is in resources/pgvector', pgvector?.target === values.target,
@@ -143,7 +274,10 @@ async function main() {
   if (values.launch) {
     const host = `${process.platform}-${process.arch}`;
     if (host !== layout.host) check(`--launch needs a ${layout.host} machine`, false, `this is ${host}`);
-    else await launch(exe, layout);
+    else {
+      await launch(exe, layout);
+      if (editor) await launchEditor(editorRoot, layout);
+    }
   }
 
   if (failures) {

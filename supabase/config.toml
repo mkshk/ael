@@ -18,7 +18,9 @@ major_version = 17
 [studio]
 enabled = false
 
-[inbucket]
+# The local stack's mail catcher: emails stay on this machine, in its web inbox on this port.
+# (Older CLI versions called this section [inbucket].)
+[local_smtp]
 enabled = true
 port = 54324
 

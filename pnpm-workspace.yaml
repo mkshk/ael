@@ -1,6 +1,7 @@
 packages:
   - app
   - web
+  - editor/*
 
 # Exact versions in package.json; the lockfile pins every transitive version and integrity hash.
 saveExact: true
@@ -12,9 +13,37 @@ saveExact: true
 # $ELECTRON_CACHE, checked against the checksums.json in the locked package.
 allowBuilds:
   electron-winstaller: false
+  # The Workspace editor (editor/workspace, Theia). None of these scripts is needed:
+  # - node-pty ships N-API prebuilds for every AEL target in the package (its scripts only
+  #   check for them, or compile from source when they are missing);
+  # - @parcel/watcher and esbuild take their binaries from per-platform optional packages;
+  # - msgpackr-extract only speeds up msgpackr, which falls back to JavaScript;
+  # - keytar and drivelist would download binaries from GitHub; the AEL extension replaces
+  #   Theia's keytar service, and drivelist only lists drives in file dialogs;
+  # - puppeteer would download a Chrome for Theia's test runner, which AEL does not use;
+  # - @theia/ffmpeg patches Electron's codecs for Theia's own Electron target, also unused;
+  # - @vscode/windows-ca-certs (Windows only) would compile an addon that lets extensions'
+  #   proxy support read Windows' root certificates; without it they use Node's own list.
+  '@parcel/watcher': false
+  '@theia/ffmpeg': false
+  '@vscode/windows-ca-certs': false
+  drivelist: false
+  esbuild: false
+  keytar: false
+  msgpackr-extract: false
+  node-pty: false
+  puppeteer: false
 
 # Some packages ship "skills" (instructions for AI coding agents) that pnpm can install for
 # agent tools. Third-party packages do not get to instruct the agents working on this repo.
 permissions:
   '@tanstack/react-router':
     skills: false
+
+# One supports-color for every package. `debug` takes it as an optional peer, and two versions
+# in the tree (7.2.0 for chalk 4, 8.1.1 elsewhere) gave Theia's packages two peer contexts, so
+# pnpm installed @theia/core twice and the Workspace bundles would have carried both copies
+# (two dependency-injection containers' worth of symbols). chalk 4 uses only `stdout`/`stderr`,
+# which 8.x keeps.
+overrides:
+  supports-color: 8.1.1

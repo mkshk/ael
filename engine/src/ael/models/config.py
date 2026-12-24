@@ -1,7 +1,8 @@
 """Model roles, from the trusted policy file.
 
     [models]
-    provider = "ollama"                 # or "openai": an OpenAI-compatible local server (llama-server, vLLM, ...)
+    provider = "ollama"                 # or "openai": an OpenAI-compatible server (llama-server, vLLM, ...)
+                                        # or "anthropic": the Anthropic API, with your own key (docs/MODELS.md)
     url = "http://127.0.0.1:11434"
     options = { num_ctx = 8192 }        # sent with every request, verbatim
     seed = 0
@@ -11,10 +12,12 @@
     [models.roles]
     default = "qwen3.5:9b-q4_K_M"
     embed = { model = "qwen3-embedding:0.6b", options = {} }   # own options replace the shared ones
+    coder = { model = "claude-opus-5-5", provider = "anthropic", api_key_env = "AEL_KEY_ANTHROPIC",
+              allow_remote = true, options = { effort = "medium" } }
 
 Workflows name roles (`role: "embed"`), never models or servers: which model
 runs, and where, is the operator's decision. Only local and private-network
-servers are used unless `allow_remote = true`.
+servers are used unless `allow_remote = true`, for one role or for all of them.
 """
 from __future__ import annotations
 
@@ -23,9 +26,11 @@ import socket
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-PROVIDERS = ("ollama", "openai")
-DEFAULT_URLS = {"ollama": "http://127.0.0.1:11434", "openai": "http://127.0.0.1:8080"}
-ROLE_KEYS = {"model", "provider", "url", "options", "think", "max_input_chars", "timeout", "api_key_env"}
+PROVIDERS = ("ollama", "openai", "anthropic")
+DEFAULT_URLS = {"ollama": "http://127.0.0.1:11434", "openai": "http://127.0.0.1:8080",
+                "anthropic": "https://api.anthropic.com"}
+ROLE_KEYS = {"model", "provider", "url", "options", "think", "max_input_chars", "timeout", "api_key_env",
+             "allow_remote"}
 MODEL_KEYS = {"provider", "url", "options", "think", "max_input_chars", "timeout", "api_key_env", "allow_remote",
               "seed", "roles"}
 
@@ -45,10 +50,12 @@ class Role:
     max_input_chars: int = 24000
     timeout_s: float = 300.0
     api_key_env: str | None = None  # an environment variable holding a key, for servers that want one
+    allow_remote: bool = False  # this role may use a server outside this machine and private networks
 
     def describe(self) -> str:
         extra = f", options {self.options}" if self.options else ""
-        return f"{self.name} = {self.model}  ({self.provider} at {self.url}{extra})"
+        remote = ", remote allowed" if self.allow_remote else ""
+        return f"{self.name} = {self.model}  ({self.provider} at {self.url}{extra}{remote})"
 
 
 @dataclass(frozen=True)
@@ -85,11 +92,20 @@ class ModelConfig:
             merged = {**base, **own}  # a role's own options replace the shared ones (they do not merge)
             merged.setdefault("options", {})
             provider = merged.get("provider", "ollama")
-            roles[name] = Role(name=name, model=model, provider=provider,
-                               url=merged.get("url", DEFAULT_URLS[provider]).rstrip("/"),
+            if provider == "anthropic":
+                _check_anthropic(merged, "options" in own, f"{where} role {name}")
+            role_remote = spec.get("allow_remote", False)
+            if not isinstance(role_remote, bool):
+                raise ModelConfigError(f"{where}: role {name}: allow_remote must be true or false")
+            # The shared url is for the shared provider: a role on another provider gets that provider's
+            # own default unless it names a url itself.
+            same = provider == base.get("provider", "ollama")
+            url = own.get("url") or (base.get("url") if same else None) or DEFAULT_URLS[provider]
+            roles[name] = Role(name=name, model=model, provider=provider, url=url.rstrip("/"),
                                options=merged["options"], think=merged.get("think"),
                                max_input_chars=merged.get("max_input_chars", 24000),
-                               timeout_s=merged.get("timeout_s", 300.0), api_key_env=merged.get("api_key_env"))
+                               timeout_s=merged.get("timeout_s", 300.0), api_key_env=merged.get("api_key_env"),
+                               allow_remote=role_remote)
         allow_remote = data.get("allow_remote", False)
         seed = data.get("seed", 0)
         if not isinstance(allow_remote, bool):
@@ -105,6 +121,11 @@ class ModelConfig:
             raise CapabilityError(f"no model role {name!r} in the policy; configured: {', '.join(self.roles)}",
                                   type="ModelUnavailable", retryable=False)
         return self.roles[name]
+
+    def remote_roles(self) -> list[Role]:
+        """The roles that may send data off this machine: a server outside it and private networks, and
+        permission to use it."""
+        return [r for r in self.roles.values() if (self.allow_remote or r.allow_remote) and not is_local(r.url)]
 
     def describe(self) -> list[str]:
         lines = [r.describe() for r in self.roles.values()]
@@ -150,6 +171,40 @@ def _role_fields(data: dict, where: str, parse_duration) -> dict:
     return out
 
 
+def _check_anthropic(merged: dict, own_options: bool, where: str) -> None:
+    from .anthropic_client import EFFORTS, OPTION_KEYS
+
+    if not merged.get("api_key_env"):
+        raise ModelConfigError(f"{where}: provider anthropic needs api_key_env, the environment variable that holds "
+                               "the key")
+    options = merged["options"]
+    unknown = set(options) - OPTION_KEYS
+    if unknown:
+        hint = "" if own_options else " (inherited from [models]: give the role its own options = {})"
+        raise ModelConfigError(f"{where}: provider anthropic takes options effort and fallbacks, not "
+                               f"{', '.join(sorted(unknown))}{hint}")
+    if "effort" in options and options["effort"] not in EFFORTS:
+        raise ModelConfigError(f"{where}: effort must be one of {', '.join(EFFORTS)}")
+    if "fallbacks" in options and not isinstance(options["fallbacks"], bool):
+        raise ModelConfigError(f"{where}: fallbacks must be true or false")
+
+
+def is_local(url: str) -> bool:
+    """Whether every address the server's name resolves to is on this machine or a private network. A name that
+    does not resolve counts as remote."""
+    host = urlparse(url).hostname or ""
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except (socket.gaierror, UnicodeError):
+        return False
+    return all(_private(address) for address in addresses)
+
+
+def _private(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
 def check_local(url: str, allow_remote: bool) -> None:
     """Refuse a model server outside this machine and private networks, unless the policy allows it.
 
@@ -164,8 +219,7 @@ def check_local(url: str, allow_remote: bool) -> None:
     except socket.gaierror as exc:
         raise CapabilityError(f"cannot resolve the model server {host!r}: {exc}", type="ModelUnavailable") from None
     for address in addresses:
-        ip = ipaddress.ip_address(address.split("%")[0])
-        if not (ip.is_loopback or ip.is_private or ip.is_link_local):
+        if not _private(address):
             raise CapabilityError(f"the model server {url} resolves to {address}, which is not local or private; "
-                                  "AEL uses local models only unless the policy sets models.allow_remote = true",
-                                  type="RemoteModelRefused", retryable=False)
+                                  "AEL uses local models only unless the policy sets allow_remote = true, for the "
+                                  "role or in [models]", type="RemoteModelRefused", retryable=False)

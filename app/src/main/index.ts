@@ -4,8 +4,9 @@
 // sandboxed and reaches it only through the typed IPC bridge in ../preload.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, type Session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, session, shell, webContents, type BaseWindow, type Session } from 'electron';
 import { Events, Invoke } from '../shared/channels';
 import type { AppInfo } from '../shared/ipc';
 import { findDeepLink, parseDeepLink } from './auth/callback';
@@ -41,7 +42,22 @@ import { PostgresService } from './setup/postgres';
 import { cleanupAfterExit } from './setup/reset';
 import { commandRunner } from './setup/run';
 import { safeStorageCipher, SecretStore } from './setup/secrets';
+import { CloudManager, withEngineKeys } from './cloud/cloud';
+import { cloudHandlers } from './cloud/handlers';
 import { SetupStateStore } from './setup/state';
+import { resolveEditorBundle } from './workspace/bundle';
+import { editorEnv } from './workspace/env';
+import { detectGit } from './workspace/git';
+import { AgentManager } from './workspace/agent';
+import { agentHandlers, workspaceHandlers } from './workspace/handlers';
+import { WorkspaceManager, workspaceDir } from './workspace/manager';
+import type { OpenTarget } from './workspace/protocol';
+import { PreviewManager } from './workspace/previews';
+import { RuntimeManager } from './workspace/runtimes';
+import { EditorSecrets } from './workspace/secrets';
+import { EditorServer } from './workspace/server';
+import { probeFor, systemKiller } from './workspace/servers';
+import { WorkspaceView } from './workspace/view';
 
 // Must run before the app is ready.
 protocol.registerSchemesAsPrivileged([
@@ -111,6 +127,18 @@ function dialogsFor(sender: SenderLike): Dialogs {
   };
 }
 
+/** Whether nothing listens on `port` of the loopback addresses (127.0.0.1 and, if there is one, ::1). */
+async function portAvailable(port: number): Promise<boolean> {
+  const tryListen = (host: string): Promise<'free' | 'taken' | 'none'> =>
+    new Promise((resolve) => {
+      const server = net.createServer();
+      server.unref();
+      server.once('error', (error: NodeJS.ErrnoException) => resolve(error.code === 'EADDRINUSE' || error.code === 'EACCES' ? 'taken' : 'none'));
+      server.listen({ host, port, exclusive: true, ...(host === '::1' ? { ipv6Only: true } : {}) }, () => server.close(() => resolve('free')));
+    });
+  return (await tryListen('127.0.0.1')) === 'free' && (await tryListen('::1')) !== 'taken';
+}
+
 /** The models folder dialog for setup, over the window that asked. */
 async function chooseModelsFolder(sender: SenderLike, start: string): Promise<string | null> {
   const contents = webContents.fromId(sender.id);
@@ -169,11 +197,30 @@ async function main(): Promise<void> {
   log.info('app', `data folder: ${paths.dataDir}`);
 
   const ollamaLog = new RotatingLog(path.join(paths.logsDir, 'ollama.log'));
+  const workspaceLog = new RotatingLog(path.join(paths.logsDir, 'workspace.log'));
   // Set below; the supervisor asks it for the run store at every engine start.
   let manager: SetupManager | null = null;
   // The open profile (./auth/manager.ts): the signed-in account's, "default" without sign-in, or
   // null while nobody is signed in (the engine then stays stopped).
   let activeProfile: string | null = null;
+  // Set below; the engine gets the saved cloud keys at every start.
+  let cloud: CloudManager | null = null;
+  /**
+   * The engine's environment: the app's, plus where the coding agent's commands find the
+   * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
+   * plus the cloud keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped).
+   */
+  function engineEnv(): Record<string, string | undefined> {
+    const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes') };
+    try {
+      const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
+      const rg = path.join(bundle.root, 'lib', 'backend', 'native', process.platform === 'win32' ? 'rg.exe' : 'rg');
+      if (!env.AEL_RG && fs.existsSync(rg)) env.AEL_RG = rg;
+    } catch {
+      // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
+    }
+    return withEngineKeys(env, cloud?.engineKeys() ?? {});
+  }
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
       resolveEngineCommand({
@@ -190,6 +237,7 @@ async function main(): Promise<void> {
     engineLog,
     launchExtra: () => manager?.engineLaunch() ?? {},
     profile: () => activeProfile,
+    env: engineEnv,
   });
 
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
@@ -219,6 +267,143 @@ async function main(): Promise<void> {
   const engine = engineHandlers(client, presence, watches, log, workdirOf);
   const editor = editorHandlers(documents, dialogsFor);
 
+  // The Workspace: the code editor for a folder (./workspace/manager.ts; docs/desktop-app.md).
+  let mainWindow: BrowserWindow | null = null;
+  const broadcast = (channel: string, payload: unknown): void => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(channel, payload);
+    }
+  };
+  /** The editor's AEL commands: show approvals, or open an .ael file in the app's own editor. */
+  const openFromEditor = (target: OpenTarget): void => {
+    const show = (): void => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      mainWindow.show();
+      mainWindow.webContents.focus();
+    };
+    if (target.target === 'approvals') {
+      broadcast(Events.navigate, { to: 'approvals' });
+      show();
+      return;
+    }
+    try {
+      const opened = documents().openPath(target.path);
+      broadcast(Events.navigate, { to: 'editor', doc: opened.document.id });
+      show();
+    } catch (error) {
+      log.warn('workspace', `could not open a workflow from the editor: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  const workspaceView = new WorkspaceView({
+    log,
+    fromPartition: (partition) => session.fromPartition(partition),
+    openExternal: (url) => void shell.openExternal(url),
+    devTools: !app.isPackaged,
+    platform: process.platform,
+    confirmLeave: (win) => {
+      const options: Electron.MessageBoxSyncOptions = {
+        type: 'question',
+        buttons: ['Close without saving', 'Keep editing'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Unsaved changes',
+        message: 'The editor has unsaved changes.',
+        detail: 'Close it anyway? The changes will be lost.',
+      };
+      return (win && !win.isDestroyed() ? dialog.showMessageBoxSync(win as BrowserWindow, options) : dialog.showMessageBoxSync(options)) === 0;
+    },
+  });
+  let workspace: WorkspaceManager | null = null;
+  // Node.js, Python and uv for the Workspace terminals, installed on request (catalog/runtimes.json).
+  const workspaceRuntimes = new RuntimeManager({
+    dataDir: paths.dataDir,
+    target: targetOf(process.platform, process.arch),
+    platform: process.platform,
+    catalog: runtimeCatalog.workspace,
+    download: (request) => download(request, (url: string, init: Parameters<DownloadFetch>[1]) => fetch(url, init) as unknown as ReturnType<DownloadFetch>),
+    extract: (archive, format, dest, options) => extract(archive, format, dest, options),
+    git: () => detectGit({ platform: process.platform, env: process.env }),
+    emit: (view) => broadcast(Events.workspaceRuntimesChanged, view),
+    log,
+  });
+  /** The runtime folders the editor server was last started with. */
+  let serverPrefix: string[] = [];
+  const previews = new PreviewManager({
+    log,
+    fromPartition: (partition) => session.fromPartition(partition),
+    openExternal: (url) => void shell.openExternal(url),
+    changed: () => workspace?.previewsChanged(),
+  });
+  const editorServer = new EditorServer({
+    spawn: (command, args, options) => spawn(command, args, options),
+    log,
+    serverLog: workspaceLog,
+    engine: () => supervisor.editorAccess(),
+    secrets: (op) => {
+      const profile = activeProfile;
+      if (!profile) throw new Error('no profile is open');
+      const file = path.join(workspaceDir(paths.dataDir, profile), 'secrets.json');
+      return new EditorSecrets(new SecretStore(file, safeStorageCipher(safeStorage, process.platform))).handle(op);
+    },
+    open: openFromEditor,
+    onState: (state, error) => {
+      if (state === 'ready') workspaceRuntimes.serverStarted(serverPrefix);
+      else if (state === 'stopped' || state === 'failed') workspaceRuntimes.serverStopped();
+      if (state === 'failed' && error) workspace?.serverFailed(error);
+    },
+  });
+  workspace = new WorkspaceManager({
+    server: editorServer,
+    view: workspaceView,
+    previews,
+    probe: probeFor(process.platform),
+    killer: systemKiller(process.platform),
+    bundle: () =>
+      resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform }),
+    env: (bundle, configDir) => {
+      serverPrefix = workspaceRuntimes.pathPrefix();
+      return editorEnv(process.env, { platform: process.platform, appRoot: bundle.root, configDir, pathPrefix: serverPrefix });
+    },
+    dataDir: paths.dataDir,
+    profile: () => activeProfile,
+    window: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
+    chooseFolder: async (win: BaseWindow | null) => {
+      const options: Electron.OpenDialogOptions = { title: 'Open folder', buttonLabel: 'Open', properties: ['openDirectory', 'createDirectory'] };
+      const answer = win && !win.isDestroyed() ? await dialog.showOpenDialog(win as BrowserWindow, options) : await dialog.showOpenDialog(options);
+      return answer.canceled ? null : (answer.filePaths[0] ?? null);
+    },
+    portAvailable,
+    freePort,
+    emit: (info) => broadcast(Events.workspaceChanged, info),
+    log,
+  });
+  const workspaceManager = workspace;
+  // The coding agent in the Workspace (./workspace/agent.ts): runs in the engine, under its policy.
+  const agent = new AgentManager({
+    client,
+    folder: () => workspaceManager.info().folder,
+    stateDir: () => (activeProfile ? workspaceDir(paths.dataDir, activeProfile) : null),
+    log,
+    emit: (info) => broadcast(Events.workspaceAgentChanged, info),
+  });
+  const agentIpc = agentHandlers(agent, presence, log);
+  // Cloud model providers with the person's own key (./cloud/cloud.ts).
+  cloud = new CloudManager({
+    client,
+    keys: new SecretStore(path.join(paths.settingsDir, 'cloud-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    profileDir: () => (activeProfile ? path.join(paths.dataDir, 'profiles', activeProfile) : null),
+    restartEngine: () => supervisor.restart(),
+    log,
+    emit: (info) => broadcast(Events.cloudChanged, info),
+  });
+  const cloudIpc = cloudHandlers(cloud, presence, log);
+  const workspaceIpc = workspaceHandlers(
+    workspaceManager,
+    workspaceRuntimes,
+    ({ sender }) => webContents.fromId(sender.id)?.getZoomFactor() ?? 1,
+    (url) => void shell.openExternal(url),
+  );
+
   // First-run setup (docs/desktop-app.md, "Setup"): the managed Ollama and PostgreSQL.
   const target = targetOf(process.platform, process.arch);
   const ollama = new OllamaService({
@@ -230,11 +415,6 @@ async function main(): Promise<void> {
     env: process.env,
   });
   const postgres = new PostgresService({ run: commandRunner(), log, platform: process.platform, env: process.env });
-  const broadcast = (channel: string, payload: unknown): void => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(channel, payload);
-    }
-  };
   /** Restarts the engine and waits until it is ready, or fails if it does not come up. */
   const restartEngine = (): Promise<void> =>
     new Promise<void>((resolve, reject) => {
@@ -306,6 +486,7 @@ async function main(): Promise<void> {
     activeProfile = profile;
     log.info('auth', profile === null ? 'no profile is open' : profile === DEFAULT_PROFILE ? 'profile "default" is open' : "the account's profile is open");
     watches.stopAll();
+    await workspaceManager.profileChanged();
     await supervisor.stop();
     if (profile) {
       await servicesReady;
@@ -352,10 +533,12 @@ async function main(): Promise<void> {
     closing = true;
     try {
       watches.stopAll();
+      workspaceRuntimes.stopAll();
+      await workspaceManager.profileChanged();
       await supervisor.stop();
       await auth?.forReset();
       const result = await setup.reset();
-      for (const l of [log, engineLog, ollamaLog]) l.mute();
+      for (const l of [log, engineLog, ollamaLog, workspaceLog]) l.mute();
       cleanupAfterExit(paths, process.pid, process.platform);
       setTimeout(() => app.quit(), 1_500);
       return result;
@@ -367,8 +550,6 @@ async function main(): Promise<void> {
     }
   };
   const setupIpc = setupHandlers({ manager: setup, presence, log, chooseFolder: chooseModelsFolder, reset });
-
-  let mainWindow: BrowserWindow | null = null;
 
   /** A sign-in link from the OS (./auth/callback.ts): untrusted, so only the one path is accepted. */
   const handleLink = (url: string): void => {
@@ -393,10 +574,12 @@ async function main(): Promise<void> {
   const harden = (s: Session): void => {
     if (hardened.has(s)) return;
     hardened.add(s);
-    hardenSession(s, appOrigins, log);
+    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url));
   };
   app.on('session-created', harden);
-  app.on('web-contents-created', (_event, contents) => hardenWebContents(contents, appOrigins, log));
+  app.on('web-contents-created', (_event, contents) =>
+    hardenWebContents(contents, appOrigins, log, (url, mainFrame) => workspaceView.allowsNavigation(contents, url) || previews.allowsNavigation(contents, url, mainFrame)),
+  );
   app.on('second-instance', (_event, argv) => {
     log.info('app', 'another instance was started; focusing this one');
     const link = findDeepLink(argv);
@@ -504,12 +687,50 @@ async function main(): Promise<void> {
       [Invoke.authSignOut]: authIpc.authSignOut,
       [Invoke.authDeleteAccount]: authIpc.authDeleteAccount,
       [Invoke.authOpenSite]: authIpc.authOpenSite,
+      [Invoke.appSetTheme]: (_context, theme) => {
+        // Every page follows it, the Workspace editor's too (its themes follow prefers-color-scheme).
+        nativeTheme.themeSource = theme;
+      },
+      [Invoke.workspaceInfo]: workspaceIpc.workspaceInfo,
+      [Invoke.workspaceOpenFolder]: workspaceIpc.workspaceOpenFolder,
+      [Invoke.workspaceOpenRecent]: workspaceIpc.workspaceOpenRecent,
+      [Invoke.workspaceForgetRecent]: workspaceIpc.workspaceForgetRecent,
+      [Invoke.workspaceClose]: workspaceIpc.workspaceClose,
+      [Invoke.workspaceRestart]: workspaceIpc.workspaceRestart,
+      [Invoke.workspacePlace]: workspaceIpc.workspacePlace,
+      [Invoke.workspaceSelect]: workspaceIpc.workspaceSelect,
+      [Invoke.workspacePreviewOpen]: workspaceIpc.workspacePreviewOpen,
+      [Invoke.workspacePreviewNavigate]: workspaceIpc.workspacePreviewNavigate,
+      [Invoke.workspacePreviewAction]: workspaceIpc.workspacePreviewAction,
+      [Invoke.workspacePreviewClose]: workspaceIpc.workspacePreviewClose,
+      [Invoke.workspaceServers]: workspaceIpc.workspaceServers,
+      [Invoke.workspaceStopServer]: workspaceIpc.workspaceStopServer,
+      [Invoke.workspaceShowServerOutput]: workspaceIpc.workspaceShowServerOutput,
+      [Invoke.workspaceRuntimes]: workspaceIpc.workspaceRuntimes,
+      [Invoke.workspaceInstallRuntime]: workspaceIpc.workspaceInstallRuntime,
+      [Invoke.workspaceCancelRuntime]: workspaceIpc.workspaceCancelRuntime,
+      [Invoke.workspaceRemoveRuntime]: workspaceIpc.workspaceRemoveRuntime,
+      [Invoke.workspaceGetGit]: workspaceIpc.workspaceGetGit,
+      [Invoke.workspaceAgent]: agentIpc.workspaceAgent,
+      [Invoke.workspaceAgentSend]: agentIpc.workspaceAgentSend,
+      [Invoke.workspaceAgentStop]: agentIpc.workspaceAgentStop,
+      [Invoke.workspaceAgentClear]: agentIpc.workspaceAgentClear,
+      [Invoke.workspaceAgentAllowFolder]: agentIpc.workspaceAgentAllowFolder,
+      [Invoke.workspaceAgentAllowCommand]: agentIpc.workspaceAgentAllowCommand,
+      [Invoke.cloudInfo]: cloudIpc.cloudInfo,
+      [Invoke.cloudSetKey]: cloudIpc.cloudSetKey,
+      [Invoke.cloudRemoveKey]: cloudIpc.cloudRemoveKey,
+      [Invoke.cloudUseRole]: cloudIpc.cloudUseRole,
     },
     trustedSender(appOrigins),
     log,
     () => !closing,
   );
-  supervisor.onStatus((status) => broadcast(Events.engineStatus, status));
+  supervisor.onStatus((status) => {
+    broadcast(Events.engineStatus, status);
+    // The editor's AEL commands use the engine's URL and editor token, both new at every start.
+    if (status.state === 'ready' || status.state === 'stopped' || status.state === 'restarting' || status.state === 'failed') workspaceManager.engineChanged();
+  });
 
   const createWindow = (): BrowserWindow => {
     const win = new BrowserWindow({
@@ -542,6 +763,17 @@ async function main(): Promise<void> {
     win.webContents.on('input-event', (_event, input) => presence.noteInput(contentsId, input));
     win.webContents.once('destroyed', () => presence.forget(contentsId));
     win.once('ready-to-show', () => win.show());
+    // Unsaved work in the Workspace editor: ask before the window (and the editor) closes.
+    let editorConfirmed = false;
+    win.on('close', (event) => {
+      if (editorConfirmed || !workspaceView.isOpen) return;
+      event.preventDefault();
+      void workspaceManager.confirmClose().then((ok) => {
+        if (!ok || win.isDestroyed()) return;
+        editorConfirmed = true;
+        win.close();
+      });
+    });
     win.on('closed', () => {
       if (mainWindow === win) mainWindow = null;
     });
@@ -572,11 +804,23 @@ async function main(): Promise<void> {
     event.preventDefault();
     if (quitting) return;
     quitting = true;
-    log.info('app', 'quitting; stopping the engine, then Ollama and PostgreSQL');
+    void workspaceManager.confirmClose().then((ok) => {
+      if (!ok) {
+        quitting = false;
+        log.info('app', 'quit cancelled: the editor has unsaved changes');
+        return;
+      }
+      stopAll();
+    });
+  });
+  const stopAll = (): void => {
+    log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     watches.stopAll();
+    workspaceRuntimes.stopAll();
     auth?.stop();
-    void supervisor
-      .stop()
+    void workspaceManager
+      .profileChanged()
+      .then(() => supervisor.stop())
       .then(() => setup.stopServices())
       .catch((error: unknown) => log.warn('app', `while stopping: ${String(error)}`))
       .finally(() => {
@@ -584,5 +828,5 @@ async function main(): Promise<void> {
         log.info('app', 'quit');
         app.quit();
       });
-  });
+  };
 }

@@ -70,7 +70,10 @@ def fenced(src):
 def test_system_prompt_lists_every_capability_and_fits_a_small_context():
     text = system_prompt(REG)
     for name in REG.names():
-        assert f"- {name}(" in text
+        if name.startswith(("workspace.", "terminal.", "git.", "preview.")):  # the coding agent's own tools
+            assert f"- {name}(" not in text
+        else:
+            assert f"- {name}(" in text
     assert "record File {" in text and "len(List|Map|String) -> Int" in text
     assert len(text) < 10_000  # ~2.5k tokens: leaves room in an 8k context
     assert "filesystem.scan(path: Path, pattern: String = \"*\"" in catalog(REG)

@@ -4,6 +4,7 @@
 // Content-Security-Policy (style-src 'self') blocks.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { useOverlay } from '../../lib/workspace';
 
 /** Mark the element that should have focus when the dialog opens with `data-autofocus`. */
 export interface ModalProps {
@@ -22,6 +23,8 @@ export interface ModalProps {
 export function Modal({ open, onClose, labelledBy, label, describedBy, className, dismissible = true, children }: ModalProps): React.JSX.Element {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
+  // The Workspace editor is drawn over this page; it steps aside while a dialog is open.
+  useOverlay(open);
 
   useEffect(() => {
     const dialog = ref.current;

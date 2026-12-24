@@ -11,7 +11,11 @@ export type StreamState = 'connecting' | 'live' | 'reconnecting' | 'ended';
 /** Most events kept for one run's timeline; older ones are dropped from the view only. */
 const MAX_EVENTS = 5_000;
 
-export function useRunEvents(runId: string): { events: RunEvent[]; state: StreamState } {
+/**
+ * `epoch`: a new value watches again from the first event (a run resumed after its stream
+ * ended, for example after an approval).
+ */
+export function useRunEvents(runId: string, epoch = 0): { events: RunEvent[]; state: StreamState } {
   const ready = useEngineReady();
   const client = useQueryClient();
   const [events, setEvents] = useState<RunEvent[]>([]);
@@ -78,7 +82,7 @@ export function useRunEvents(runId: string): { events: RunEvent[]; state: Stream
       clearTimeout(refreshTimer.current);
       if (watchId !== null) void window.ael.runs.unwatch(watchId);
     };
-  }, [runId, ready, client]);
+  }, [runId, ready, client, epoch]);
 
   return { events, state };
 }

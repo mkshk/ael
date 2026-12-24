@@ -1,4 +1,4 @@
-# Local models
+# Models
 
 AEL calls language models only through capabilities: `llm.generate`,
 `llm.classify`, `llm.embed` and `data.extract`. A workflow names a **role**
@@ -12,13 +12,16 @@ decision, like permissions.
 >
 > PR 9 added model-backed agents, which use the same roles (see "Agents" below).
 >
+> The desktop app's M5 added the Anthropic provider (bring your own key, below) and `allow_remote` for
+> one role.
+>
 > Not yet: a persistent vector index. `vector.rank` ranks the vectors it is given.
 
 ## Configuration
 
 ```toml
 [models]
-provider = "ollama"               # or "openai": any OpenAI-compatible server
+provider = "ollama"               # or "openai": any OpenAI-compatible server; or "anthropic" (below)
 url = "http://127.0.0.1:11434"
 options = { num_ctx = 8192 }      # sent with every request, as is
 seed = 0                          # decoding seed; a retry adds the attempt number
@@ -32,7 +35,8 @@ embed = { model = "qwen3-embedding:0.6b", options = {} }
 extract = { model = "qwen3:8b", think = false }
 ```
 
-- A role is a model name, or a table with `model` plus any of `provider`, `url`, `options`, `think`, `max_input_chars`, `timeout` and `api_key_env`. Its keys override the shared ones. A role's `options` **replace** the shared `options` rather than merging with them.
+- A role is a model name, or a table with `model` plus any of `provider`, `url`, `options`, `think`, `max_input_chars`, `timeout`, `api_key_env` and `allow_remote`. Its keys override the shared ones. A role's `options` **replace** the shared `options` rather than merging with them. A role on another provider than the shared one does not take the shared `url`: it gets its own provider's default unless it names one.
+- `allow_remote = true` on a role lets that role, and no other, use a server outside this machine and private networks.
 - `llm.generate`, `llm.classify` and `data.extract` use the role `default` unless the step passes `role:`. `llm.embed` uses `embed`.
 - `api_key_env` names an environment variable holding a key, for a server that wants one. Keys never go in the policy or the workflow.
 - `ael models` lists the roles. `ael models --check` asks each server whether it has the model. That request loads nothing.
@@ -56,6 +60,36 @@ size unless `options` sets one.
 asks for a different `num_ctx` than it is loaded with, which costs the next
 user a cold start. On a shared server, set the role's `options` to what the
 other apps send for that model. `ael models` shows the options each role uses.
+
+## Anthropic (bring your own key)
+
+```toml
+[models.roles]
+coder = { model = "claude-opus-5-5", provider = "anthropic", api_key_env = "AEL_KEY_ANTHROPIC",
+          allow_remote = true, options = { effort = "high" } }
+```
+
+The role's data goes to Anthropic, so it needs `allow_remote`, and a key in the
+environment variable `api_key_env` names (the desktop app passes the key it
+keeps in the OS keychain as `AEL_KEY_ANTHROPIC`). `url` defaults to
+`https://api.anthropic.com`. It needs the optional `anthropic` package
+(`pip install 'ael[anthropic]'`; the desktop app's engine includes it), the
+official Anthropic Python SDK (Apache-2.0).
+
+- Current models: `claude-opus-5-5` (the default in the desktop app), `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`. Any model ID the API knows works.
+- `options` takes only `effort` (`low`, `medium`, `high`, `xhigh`, `max`; the model's default if unset) and `fallbacks` (below). A role on Anthropic needs its own `options`, so the shared Ollama options are not inherited by mistake.
+- The model chooses its own sampling and reasoning: `temperature`, `seed` and `think` are not sent. Reasoning counts toward the token limit, so a request asks for at least 16000 tokens whatever the step says. Ask for brevity in the prompt.
+- Structured output: a JSON Schema whose objects are all closed (`additionalProperties: false`) and that has no numeric or length bounds is enforced by the API. Any other schema, and one the API refuses, is given to the model in the system prompt instead, and the reply is checked as usual.
+- An agent's conversation is sent with prompt caching on, so each turn re-reads the earlier ones from Anthropic's cache.
+- **Refusal fallbacks.** For `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`, `claude-fable-5-2` and `claude-fable-5-1`, requests ask for Anthropic's server-side fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): if the model declines a request, Anthropic answers it with a model it picks for that kind of refusal, and the reply's `model` says which. Set `options = { fallbacks = false }` to turn this off. A refusal that stands is `ModelRefused`.
+- No embeddings: keep the `embed` role local.
+- **What is sent:** the model, the system prompt and messages, the token limit, `effort` and the schema, the key as a bearer token, and the SDK's name and version. The SDK's own credential search is not used (not `ANTHROPIC_API_KEY`, not an `ant` profile). Its platform headers (operating system, architecture, Python version), any `ANTHROPIC_CUSTOM_HEADERS`, and its OpenTelemetry spans and trace propagation are turned off.
+- Errors: a refused key (401, 403) is `ModelUnavailable`, an unknown model `ModelNotFound`, 429 and 5xx a retryable `ModelError` (after the SDK's own two retries).
+
+An OpenAI-compatible cloud service works the same way through `provider = "openai"`, `url`,
+`api_key_env` and `allow_remote`, but that client sends `temperature`, `seed`, `max_tokens` and, for
+`think`, `chat_template_kwargs`, which some services refuse. The desktop app's Settings offers
+Anthropic only for now.
 
 ## Determinism and recording
 
@@ -90,6 +124,7 @@ value for a required field.
 | `ModelOutputInvalid` | yes when the reply is not valid JSON or does not fit; no when it was cut off by the token limit | |
 | `InputTooLong` | no | input over `max_input_chars` |
 | `RemoteModelRefused` | no | the server resolves to a public address and `allow_remote` is not set |
+| `ModelRefused` | no | an Anthropic model declined the request (its category, when the API gives one, is in the message) |
 
 `llm.generate` returns text cut off by its token limit with `finished: false`.
 If the model produced no text at all before the limit (for example, it spent

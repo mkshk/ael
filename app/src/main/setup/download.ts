@@ -6,7 +6,8 @@
 // - Checked: the SHA-256 covers the whole file, including bytes kept from an earlier
 //   attempt. A mismatch deletes the part file; nothing unchecked is ever renamed into place.
 // - Pausable: aborting the signal stops the transfer and keeps the part file.
-// - Allowlisted: every hop, redirects included, must be HTTPS to a GitHub release host.
+// - Allowlisted: every hop, redirects included, must be HTTPS to a GitHub release host, or to
+//   nodejs.org/dist/ for the Workspace's Node.js (official binaries are published only there).
 //   Nothing else is fetched (plan section 4: model and module downloads, verified by SHA-256).
 import { createHash, type Hash } from 'node:crypto';
 import fs from 'node:fs';
@@ -17,7 +18,11 @@ export const DOWNLOAD_HOSTS: ReadonlySet<string> = new Set([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   'github-releases.githubusercontent.com',
+  'nodejs.org',
 ]);
+
+/** Hosts that serve downloads under one path only. */
+const HOST_PATHS: Readonly<Record<string, string>> = { 'nodejs.org': '/dist/' };
 
 export type DownloadErrorCode = 'bad_host' | 'http' | 'checksum' | 'size' | 'aborted' | 'network' | 'disk';
 
@@ -63,8 +68,9 @@ export function checkedUrl(raw: string, base?: string): URL {
   } catch {
     throw new DownloadError('bad_host', `not a URL: ${raw}`);
   }
-  if (url.protocol !== 'https:' || !DOWNLOAD_HOSTS.has(url.hostname) || url.username || url.password) {
-    throw new DownloadError('bad_host', `downloads come only from GitHub Releases over HTTPS, not ${url.protocol}//${url.hostname}`);
+  const prefix = HOST_PATHS[url.hostname];
+  if (url.protocol !== 'https:' || !DOWNLOAD_HOSTS.has(url.hostname) || url.username || url.password || (prefix && !url.pathname.startsWith(prefix))) {
+    throw new DownloadError('bad_host', `downloads come only from GitHub Releases and nodejs.org/dist over HTTPS, not ${url.protocol}//${url.hostname}`);
   }
   return url;
 }

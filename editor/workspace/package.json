@@ -1,0 +1,109 @@
+{
+  "name": "@ael/workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The AEL Workspace editor: an Eclipse Theia browser application, run by the desktop app",
+  "license": "UNLICENSED",
+  "author": "mkshk",
+  "theia": {
+    "target": "browser",
+    "frontend": {
+      "config": {
+        "applicationName": "AEL Workspace",
+        "reloadOnReconnect": true,
+        "preferences": {
+          "extensions.ignoreRecommendations": true,
+          "extensions.onlyShowVerifiedExtensions": true,
+          "files.enableTrash": false,
+          "git.autofetch": false,
+          "json.schemaDownload.enable": false,
+          "npm.fetchOnlinePackageInfo": false,
+          "telemetry.telemetryLevel": "off",
+          "typescript.disableAutomaticTypeAcquisition": true,
+          "workbench.startupEditor": "none",
+          "workbench.tree.renderIndentGuides": "onHover"
+        },
+        "defaultTheme": {
+          "light": "ael-light",
+          "dark": "ael-dark"
+        },
+        "defaultIconTheme": "vs-seti"
+      }
+    },
+    "backend": {
+      "config": {
+        "frontendConnectionTimeout": 3000
+      }
+    }
+  },
+  "dependencies": {
+    "@ael/theia-ael": "workspace:*",
+    "@theia/ai-core": "1.78.1",
+    "@theia/ai-core-ui": "1.78.1",
+    "@theia/ai-mcp": "1.78.1",
+    "@theia/bulk-edit": "1.78.1",
+    "@theia/callhierarchy": "1.78.1",
+    "@theia/console": "1.78.1",
+    "@theia/core": "1.78.1",
+    "@theia/debug": "1.78.1",
+    "@theia/editor": "1.78.1",
+    "@theia/editor-preview": "1.78.1",
+    "@theia/file-search": "1.78.1",
+    "@theia/filesystem": "1.78.1",
+    "@theia/keymaps": "1.78.1",
+    "@theia/markers": "1.78.1",
+    "@theia/messages": "1.78.1",
+    "@theia/monaco": "1.78.1",
+    "@theia/monaco-editor-core": "1.144.1",
+    "@theia/navigator": "1.78.1",
+    "@theia/notebook": "1.78.1",
+    "@theia/outline-view": "1.78.1",
+    "@theia/output": "1.78.1",
+    "@theia/plugin-ext": "1.78.1",
+    "@theia/plugin-ext-vscode": "1.78.1",
+    "@theia/preferences": "1.78.1",
+    "@theia/process": "1.78.1",
+    "@theia/scm": "1.78.1",
+    "@theia/search-in-workspace": "1.78.1",
+    "@theia/task": "1.78.1",
+    "@theia/telemetry": "1.78.1",
+    "@theia/terminal": "1.78.1",
+    "@theia/test": "1.78.1",
+    "@theia/timeline": "1.78.1",
+    "@theia/typehierarchy": "1.78.1",
+    "@theia/userstorage": "1.78.1",
+    "@theia/variable-resolver": "1.78.1",
+    "@theia/vsx-registry": "1.78.1",
+    "@theia/workspace": "1.78.1",
+    "detect-libc": "2.1.2",
+    "node-pty": "1.2.0-beta.12",
+    "reflect-metadata": "0.2.2",
+    "trash": "10.1.1"
+  },
+  "optionalDependencies": {
+    "@parcel/watcher-darwin-arm64": "2.6.0",
+    "@parcel/watcher-darwin-x64": "2.6.0",
+    "@parcel/watcher-linux-x64-glibc": "2.6.0",
+    "@parcel/watcher-win32-x64": "2.6.0",
+    "@vscode/ripgrep-darwin-arm64": "1.18.0",
+    "@vscode/ripgrep-darwin-x64": "1.18.0",
+    "@vscode/ripgrep-linux-x64": "1.18.0",
+    "@vscode/ripgrep-win32-x64": "1.18.0"
+  },
+  "devDependencies": {
+    "@theia/bundle-plugin": "1.78.1",
+    "@theia/cli": "1.78.1",
+    "esbuild": "0.28.2",
+    "esbuild-plugin-copy": "2.1.1",
+    "esbuild-plugins-node-modules-polyfill": "1.8.3",
+    "resolve-package-path": "4.0.3",
+    "yargs": "18.2.1",
+    "yauzl": "3.4.0"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\" && theia build --mode production",
+    "build:dev": "theia build --mode development",
+    "plugins": "node scripts/fetch-plugins.mjs",
+    "bundle": "node scripts/bundle.mjs"
+  }
+}

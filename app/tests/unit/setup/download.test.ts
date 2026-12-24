@@ -42,10 +42,21 @@ function github(data = DATA, options: { ignoreRange?: boolean; rangeStatus?: num
 }
 
 describe('checkedUrl', () => {
-  it('allows only HTTPS to GitHub release hosts', () => {
+  it('allows only HTTPS to GitHub release hosts, and to nodejs.org/dist/', () => {
     expect(checkedUrl(URL0).hostname).toBe('github.com');
     expect(checkedUrl(CDN).hostname).toBe('release-assets.githubusercontent.com');
-    for (const bad of ['http://github.com/x', 'https://example.com/x', 'https://github.com.evil.example/x', 'https://user:pw@github.com/x', 'file:///etc/passwd', 'not a url']) {
+    expect(checkedUrl('https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz').hostname).toBe('nodejs.org');
+    for (const bad of [
+      'http://github.com/x',
+      'https://example.com/x',
+      'https://github.com.evil.example/x',
+      'https://user:pw@github.com/x',
+      'file:///etc/passwd',
+      'not a url',
+      'https://nodejs.org/en/download',
+      'http://nodejs.org/dist/v24.24.0/x.tar.gz',
+      'https://nodejs.org.evil.example/dist/x',
+    ]) {
       expect(() => checkedUrl(bad), bad).toThrow(DownloadError);
     }
   });

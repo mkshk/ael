@@ -102,13 +102,17 @@ export interface LaunchedDemo extends Launched {
   workDir: string;
 }
 
-/** The app on the demo profile, with the engine's address and app token for seeding runs. */
-export async function launchDemo(): Promise<LaunchedDemo> {
+/**
+ * The app on the demo profile, with the engine's address and app token for seeding runs.
+ * `policyExtra` is added to the demo policy (a [models] section, for example); `env` is added to the app's.
+ */
+export async function launchDemo(options: { policyExtra?: string; env?: Record<string, string> } = {}): Promise<LaunchedDemo> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-demo-'));
   removeLater(dir);
   const { dataDir, workDir } = prepareDemo(dir);
+  if (options.policyExtra) fs.appendFileSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'), `\n${options.policyExtra}\n`);
   const tapFile = path.join(dir, 'engine.json');
-  const launched = await launch({ AEL_ENGINE_COMMAND: tappedEngineCommand(tapFile) }, dataDir);
+  const launched = await launch({ ...options.env, AEL_ENGINE_COMMAND: tappedEngineCommand(tapFile) }, dataDir);
   const tap = await waitForTap(tapFile);
   return { ...launched, tap, workDir };
 }

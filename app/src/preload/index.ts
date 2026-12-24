@@ -4,10 +4,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { AelApi } from '../shared/api';
 import type { AuthView } from '../shared/auth';
+import type { CloudInfo } from '../shared/cloud';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
 import type { RunStreamMessage } from '../shared/views';
+import type { AgentInfo, Navigate, RuntimesView, WorkspaceInfo } from '../shared/workspace';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T): void => listener(payload);
@@ -22,6 +24,41 @@ const api: AelApi = {
     info: () => ipcRenderer.invoke(Invoke.appInfo),
     openLogs: () => ipcRenderer.invoke(Invoke.openLogs),
     openDataFolder: () => ipcRenderer.invoke(Invoke.openDataFolder),
+    setTheme: (theme) => ipcRenderer.invoke(Invoke.appSetTheme, theme),
+    onNavigate: (listener) => subscribe<Navigate>(Events.navigate, listener),
+  },
+  workspace: {
+    info: () => ipcRenderer.invoke(Invoke.workspaceInfo),
+    openFolder: () => ipcRenderer.invoke(Invoke.workspaceOpenFolder),
+    openRecent: (folder) => ipcRenderer.invoke(Invoke.workspaceOpenRecent, folder),
+    forgetRecent: (folder) => ipcRenderer.invoke(Invoke.workspaceForgetRecent, folder),
+    close: () => ipcRenderer.invoke(Invoke.workspaceClose),
+    restart: () => ipcRenderer.invoke(Invoke.workspaceRestart),
+    place: (placement) => ipcRenderer.invoke(Invoke.workspacePlace, placement),
+    select: (tab) => ipcRenderer.invoke(Invoke.workspaceSelect, tab),
+    openPreview: (address) => ipcRenderer.invoke(Invoke.workspacePreviewOpen, address),
+    navigatePreview: (id, address) => ipcRenderer.invoke(Invoke.workspacePreviewNavigate, id, address),
+    previewAction: (id, action) => ipcRenderer.invoke(Invoke.workspacePreviewAction, id, action),
+    closePreview: (id) => ipcRenderer.invoke(Invoke.workspacePreviewClose, id),
+    servers: () => ipcRenderer.invoke(Invoke.workspaceServers),
+    stopServer: (pid) => ipcRenderer.invoke(Invoke.workspaceStopServer, pid),
+    showServerOutput: (terminalId) => ipcRenderer.invoke(Invoke.workspaceShowServerOutput, terminalId),
+    runtimes: (refreshGit) => ipcRenderer.invoke(Invoke.workspaceRuntimes, refreshGit),
+    installRuntime: (id) => ipcRenderer.invoke(Invoke.workspaceInstallRuntime, id),
+    cancelRuntime: (id) => ipcRenderer.invoke(Invoke.workspaceCancelRuntime, id),
+    removeRuntime: (id) => ipcRenderer.invoke(Invoke.workspaceRemoveRuntime, id),
+    getGit: () => ipcRenderer.invoke(Invoke.workspaceGetGit),
+    onChange: (listener) => subscribe<WorkspaceInfo>(Events.workspaceChanged, listener),
+    onRuntimes: (listener) => subscribe<RuntimesView>(Events.workspaceRuntimesChanged, listener),
+    agent: {
+      info: () => ipcRenderer.invoke(Invoke.workspaceAgent),
+      send: (request) => ipcRenderer.invoke(Invoke.workspaceAgentSend, request),
+      stop: (turnId) => ipcRenderer.invoke(Invoke.workspaceAgentStop, turnId),
+      clear: () => ipcRenderer.invoke(Invoke.workspaceAgentClear),
+      allowFolder: () => ipcRenderer.invoke(Invoke.workspaceAgentAllowFolder),
+      allowCommand: (command) => ipcRenderer.invoke(Invoke.workspaceAgentAllowCommand, command),
+      onChange: (listener) => subscribe<AgentInfo>(Events.workspaceAgentChanged, listener),
+    },
   },
   engine: {
     status: () => ipcRenderer.invoke(Invoke.engineStatus),
@@ -65,6 +102,13 @@ const api: AelApi = {
   },
   policy: {
     get: () => ipcRenderer.invoke(Invoke.policyGet),
+  },
+  cloud: {
+    info: () => ipcRenderer.invoke(Invoke.cloudInfo),
+    setKey: (request) => ipcRenderer.invoke(Invoke.cloudSetKey, request),
+    removeKey: (provider) => ipcRenderer.invoke(Invoke.cloudRemoveKey, provider),
+    useRole: (request) => ipcRenderer.invoke(Invoke.cloudUseRole, request),
+    onChange: (listener) => subscribe<CloudInfo>(Events.cloudChanged, listener),
   },
   setup: {
     view: () => ipcRenderer.invoke(Invoke.setupView),

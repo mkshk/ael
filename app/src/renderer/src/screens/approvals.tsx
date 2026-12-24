@@ -7,6 +7,7 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { Check, CircleCheck, CircleX, Inbox, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Approval, Capability } from '../../../shared/views';
+import { DiffView } from '../components/diff-view';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
 import { EmptyState, QueryView } from '../components/states';
@@ -74,6 +75,15 @@ function Request({ approval, capability, workflow, onDecided }: { approval: Appr
           {capability?.summary ?? capability?.description ?? name} <code className="text-sm text-fg-muted">({approval.capability})</code>
         </p>
       </section>
+
+      {approval.preview && (
+        <section aria-labelledby="approval-diff" className="flex flex-col gap-2">
+          <h3 id="approval-diff" className="text-sm font-semibold">{t('approvals.diff')}</h3>
+          {approval.preview.created && <p className="text-fg-muted">{t('approvals.diff.new', { path: approval.preview.path })}</p>}
+          <DiffView diff={approval.preview.diff} path={approval.preview.path} />
+          {approval.preview.truncated && <p className="text-xs text-fg-subtle">{t('approvals.diff.truncated')}</p>}
+        </section>
+      )}
 
       <section aria-labelledby="approval-args" className="flex flex-col gap-2">
         <h3 id="approval-args" className="text-sm font-semibold">{t('approvals.args')}</h3>

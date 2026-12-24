@@ -1,26 +1,34 @@
-"""A fake model server for tests: answers like Ollama (/api/*) or an OpenAI-compatible server (/v1/*)."""
+"""A fake model server for tests: answers like Ollama (/api/*), an OpenAI-compatible server or Anthropic (/v1/*)."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class FakeServer:
-    """Answers like Ollama (/api/*) or an OpenAI-compatible server (/v1/*). `routes[path]` -> fn(body) -> (code, json)."""
+    """`routes[path]` -> fn(body) -> (code, json) or (code, json, headers). Routes and `requests` use the path
+    without its query; `headers` and `queries` keep what each request sent."""
 
     def __init__(self):
         self.requests: list[tuple[str, dict]] = []
+        self.headers: list[dict] = []
+        self.queries: list[str] = []
         self.routes: dict = {}
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def _reply(self, body):
-                fake.requests.append((self.path, body))
-                route = fake.routes.get(self.path)
-                code, data = route(body) if route else (404, {"error": "no route"})
+                path, _, query = self.path.partition("?")
+                fake.requests.append((path, body))
+                fake.headers.append({k.lower(): v for k, v in self.headers.items()})
+                fake.queries.append(query)
+                route = fake.routes.get(path)
+                code, data, *extra = route(body) if route else (404, {"error": "no route"})
                 raw = json.dumps(data).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))
+                for name, value in (extra[0] if extra else {}).items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(raw)
 
@@ -51,4 +59,20 @@ def ollama_chat(content, **extra):
         text = content(body) if callable(content) else content
         return 200, {"model": body["model"], "message": {"role": "assistant", "content": text},
                      "done_reason": "stop", "prompt_eval_count": 12, "eval_count": 5, **extra}
+    return route
+
+
+def anthropic_message(content, stop_reason="end_turn", **extra):
+    def route(body):
+        text = content(body) if callable(content) else content
+        return 200, {"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+                     "content": [{"type": "text", "text": text}], "stop_reason": stop_reason, "stop_sequence": None,
+                     "usage": {"input_tokens": 10, "output_tokens": 5, "cache_creation_input_tokens": 100,
+                               "cache_read_input_tokens": 1000}, **extra}
+    return route
+
+
+def anthropic_error(status, message, kind="invalid_request_error"):
+    def route(body):
+        return status, {"type": "error", "error": {"type": kind, "message": message}}, {"x-should-retry": "false"}
     return route

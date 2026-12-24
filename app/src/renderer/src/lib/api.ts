@@ -56,12 +56,12 @@ export function useRuns() {
   return useQuery({ queryKey: keys.runs, queryFn: () => unwrap(window.ael.runs.list()), enabled: ready, refetchInterval: POLL_MS });
 }
 
-export function useRun(id: string) {
+export function useRun(id: string, enabled = true) {
   const ready = useEngineReady();
   return useQuery({
     queryKey: keys.run(id),
     queryFn: () => unwrap(window.ael.runs.get(id)),
-    enabled: ready,
+    enabled: ready && enabled && id !== '',
     // The event stream triggers refreshes; this is the fallback while the run executes.
     refetchInterval: (query) => (query.state.data?.run.active ? 2_000 : false),
   });
