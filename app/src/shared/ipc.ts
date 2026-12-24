@@ -33,6 +33,7 @@ import {
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
+import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
 import {
   CollectionNameSchema,
   MemoryDeleteSchema,
@@ -224,6 +225,10 @@ export const invokeContract = {
   [Invoke.cloudSetKey]: { args: z.tuple([CloudKeySchema]), result: resultOf(CloudInfoSchema) },
   [Invoke.cloudRemoveKey]: { args: z.tuple([CloudProviderSchema]), result: resultOf(CloudInfoSchema) },
   [Invoke.cloudUseRole]: { args: z.tuple([CloudUseSchema]), result: resultOf(CloudInfoSchema) },
+  [Invoke.searchInfo]: { args: noArgs, result: resultOf(SearchInfoSchema) },
+  [Invoke.searchSetKey]: { args: z.tuple([SearchKeySchema]), result: resultOf(SearchInfoSchema) },
+  [Invoke.searchRemoveKey]: { args: z.tuple([SearchKeyProviderSchema]), result: resultOf(SearchInfoSchema) },
+  [Invoke.searchUse]: { args: z.tuple([SearchUseSchema]), result: resultOf(SearchInfoSchema) },
   // The Memory screen (main/memory.ts). Adding and removing a watched folder change the policy's
   // [[memory.watch]] tables, so they need a click or key press in the app just before; the folder
   // comes from the system's folder dialog, never from the renderer.

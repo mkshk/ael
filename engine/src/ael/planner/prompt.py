@@ -139,7 +139,8 @@ CORE_CATEGORIES = ("files", "documents", "data", "models")
 CATEGORY_WORDS = {
     "memory": ("memor", "rememb", "recall", "index", "embed", "vector", "semantic", "similar", "knowledge",
                "notes", "search", "find", "look up", "rag", "collection"),
-    "web": ("web", "url", "http", "site", "page", "link", "online", "internet", "fetch", "download", "search"),
+    # not "search": searching notes is memory; "search the web", "online" and "internet" still say web
+    "web": ("web", "url", "http", "site", "page", "link", "online", "internet", "fetch", "download", "google"),
     "browser": ("browser", "javascript", "render", "screenshot", "page", "site"),
     "code": ("python", "code", "script", "comput", "calculat", "program"),
     "computer": ("computer", "desktop", "screen", "click", "app", "window"),

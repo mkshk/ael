@@ -1,11 +1,21 @@
-"""web.fetch: one page over http(s), under robots.txt, a per-host rate limit and the grants (see ael.web)."""
+"""web.fetch: one page over http(s), under robots.txt, a per-host rate limit and the grants (see ael.web).
+web.search: a search through the provider the policy names (see ael.search)."""
 from __future__ import annotations
 
+from ... import search as searching
 from ... import web
 
 
-def fetch(args: dict, ctx) -> dict:
+def _config(ctx) -> web.WebConfig:
     policy = getattr(ctx, "policy", None)
-    config = policy.web if policy is not None else web.WebConfig()
-    return web.fetch(args["url"], config, lambda url: ctx.allowed("web.fetch", url), args.get("max_bytes"),
+    return policy.web if policy is not None else web.WebConfig()
+
+
+def fetch(args: dict, ctx) -> dict:
+    return web.fetch(args["url"], _config(ctx), lambda url: ctx.allowed("web.fetch", url), args.get("max_bytes"),
                      log=ctx.log)
+
+
+def search(args: dict, ctx) -> dict:
+    return searching.search(args["query"], args.get("count"), _config(ctx),
+                            lambda url: ctx.allowed("web.search", url), log=ctx.log)

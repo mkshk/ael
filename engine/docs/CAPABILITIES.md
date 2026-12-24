@@ -70,6 +70,7 @@ ael capabilities describe filesystem.copy --json
 | `output` | The result type, or `{"from_arg": "schema"}` when the result has the shape of a schema passed as an argument of type `Schema` (used by `data.extract`). |
 | `effect` | `read`, `write`, `external` (leaves the machine) or `irreversible`. |
 | `idempotent` | Whether repeating a call with the same arguments has no further effect. Defaults to true for `read` and false otherwise. Used for retry warnings and safe resume. |
+| `keep_result` | Default true. False: the run record does not store what the call returns, for results whose provider forbids storing them (`web.search`). The engine holds the result only while the run executes; a resumed run calls it again, and a replay cannot check it. Only for `read`, idempotent capabilities. |
 | `permissions` | The scopes the capability needs. `target` names the input that holds the resource (for example a path), so the runtime can check the actual value against what was granted. |
 | `timeout` | The default timeout, as a duration. A step's `timeout:` overrides it. |
 | `resources` | Shared resources the call occupies, for example `gpu`. The runtime serialises calls that use the same resource. |
@@ -148,6 +149,7 @@ not known until then. See SECURITY.md.
 | `vector.search` | read, resource `gpu` | memory.read (`collection`) |
 | `code.python` | read, resource `sandbox` | code.python |
 | `web.fetch` | read | web.fetch (`url`) |
+| `web.search` | read, idempotent | web.search (the provider's endpoint) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
 | `workspace.list` | read | workspace.read |
@@ -183,6 +185,45 @@ a host and refuses private addresses. Its errors are `RobotsDisallowed`,
 `RobotsUnavailable`, `PrivateAddressRefused`, `HTTPError` (retryable for 429 and
 5xx), `UnsupportedContent` and `FetchFailed`. Settings come from `[web]`. See
 SECURITY.md, "Web fetching".
+
+`web.search` searches the web with the one provider the policy's `[web.search]`
+names, and returns `WebSearch {query, provider, results: List<WebResult {title,
+url, snippet, published?}>}`. It takes `query` (at most 400 characters) and
+`count` (1 to 20, default 10). Only http(s) results are kept, each URL once;
+titles and snippets are plain text from the provider, so treat them as
+untrusted input. Read a result with `web.fetch`. The providers
+(decision 0010):
+
+- `brave`: the Brave Search API, with your key in `$AEL_KEY_BRAVE`;
+- `mojeek`: the Mojeek Search API, with your key in `$AEL_KEY_MOJEEK`;
+- `searxng`: a SearXNG you run yourself, at `url`, with its JSON format on
+  (`search.formats` in its `settings.yml`). AEL does not install or configure it.
+
+```toml
+[permissions]
+"web.search" = ["https://api.search.brave.com/res/v1/web/search"]
+
+[web.search]
+provider = "brave"        # or "mojeek", or "searxng" with url = "https://search.example.org"
+# key_env = "AEL_KEY_BRAVE"   (the default for brave)
+# safesearch = "moderate"     ("off", "moderate" or "strict")
+```
+
+The `web.search` grant is a URL pattern, as for `web.fetch`, and must cover the
+provider's endpoint (`"*"` covers any). The desktop app writes both, for one
+provider, in Settings → Web search. What is searched for goes to that provider:
+the policy's description says so. Brave and Mojeek bill searches to your plan.
+The run record does not keep what `web.search` returns (`keep_result: false`):
+the Brave Search API's terms forbid storing or caching results beyond what an
+application needs while it runs, and Mojeek's Startup plan allows caching for an
+hour. The results are used by the steps of the run that need them; resuming the
+run searches again. What a workflow does with them (writing them to a file,
+indexing them into memory) is the workflow's, under your plan's terms.
+Its errors are `SearchNotConfigured` (no provider, or no key), `SearchRefused`
+(the key, or a SearXNG with JSON off), `SearchLimited` (429, retryable unless
+the quota is used up), `SearchFailed`, `InsecureSearchURL` (plain http to a
+public address), `PrivateAddressRefused` and `FetchFailed`. Requests are paced
+by `web.min_interval`, like `web.fetch`. See SECURITY.md, "Web search".
 
 The `workspace.*`, `terminal.run`, `git.*` and `preview.open` capabilities are
 the coding agent's (`examples/coding_agent.ael`, decision D9). Paths are

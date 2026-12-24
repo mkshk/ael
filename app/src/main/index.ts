@@ -44,6 +44,7 @@ import { commandRunner } from './setup/run';
 import { safeStorageCipher, SecretStore } from './setup/secrets';
 import { CloudManager, withEngineKeys } from './cloud/cloud';
 import { cloudHandlers } from './cloud/handlers';
+import { SearchManager, searchHandlers } from './search';
 import { MemoryManager, memoryHandlers } from './memory';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
@@ -206,10 +207,11 @@ async function main(): Promise<void> {
   let activeProfile: string | null = null;
   // Set below; the engine gets the saved cloud keys at every start.
   let cloud: CloudManager | null = null;
+  let search: SearchManager | null = null;
   /**
    * The engine's environment: the app's, plus where the coding agent's commands find the
    * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
-   * plus the cloud keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped).
+   * plus the cloud and search keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped).
    */
   function engineEnv(): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = { ...process.env, AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes') };
@@ -220,7 +222,7 @@ async function main(): Promise<void> {
     } catch {
       // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
     }
-    return withEngineKeys(env, cloud?.engineKeys() ?? {});
+    return withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) });
   }
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
@@ -398,6 +400,15 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.cloudChanged, info),
   });
   const cloudIpc = cloudHandlers(cloud, presence, log);
+  // Web search for workflows with the person's own key or SearXNG (./search.ts).
+  search = new SearchManager({
+    client,
+    keys: new SecretStore(path.join(paths.settingsDir, 'search-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    restartEngine: () => supervisor.restart(),
+    log,
+    emit: (info) => broadcast(Events.searchChanged, info),
+  });
+  const searchIpc = searchHandlers(search, presence, log);
   // The Memory screen (./memory.ts): the engine's memory index and the watched folders.
   const memoryIpc = memoryHandlers(
     new MemoryManager({
@@ -747,6 +758,10 @@ async function main(): Promise<void> {
       [Invoke.cloudSetKey]: cloudIpc.cloudSetKey,
       [Invoke.cloudRemoveKey]: cloudIpc.cloudRemoveKey,
       [Invoke.cloudUseRole]: cloudIpc.cloudUseRole,
+      [Invoke.searchInfo]: searchIpc.searchInfo,
+      [Invoke.searchSetKey]: searchIpc.searchSetKey,
+      [Invoke.searchRemoveKey]: searchIpc.searchRemoveKey,
+      [Invoke.searchUse]: searchIpc.searchUse,
       [Invoke.memoryView]: memoryIpc.memoryView,
       [Invoke.memoryItems]: memoryIpc.memoryItems,
       [Invoke.memorySearch]: memoryIpc.memorySearch,

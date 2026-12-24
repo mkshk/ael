@@ -47,6 +47,10 @@ This is v0.7, an early release. What exists:
   files and resource limits, never on the host; and `web.fetch`, which obeys
   robots.txt, spaces out requests and refuses private addresses. See
   [SECURITY.md](docs/SECURITY.md#the-code-sandbox);
+- `web.search`: a web search through the one provider the policy names, the
+  Brave Search API or the Mojeek Search API with your own key, or your own
+  SearXNG. The query goes to that provider. See
+  [CAPABILITIES.md](docs/CAPABILITIES.md#built-in-contracts);
 - the desktop app's coding agent (`examples/coding_agent.ael`): workspace, terminal and git
   capabilities confined to the folders the policy grants, with every edit and commit, and every
   command no allow rule of yours covers, waiting for your approval. See
@@ -110,6 +114,7 @@ ael run summarize_documents.ael -i directory=data/docs
 ael run compare_sources.ael -i left=data/compare/left.txt -i right=data/compare/right.txt
 ael run triage_invoices.ael -i invoice=data/invoices/acme-2026-11.txt --mock mocks/data_extract.json
 ael run ask_documents.ael -i question="What is local-first?" --mock mocks/ask_documents.json
+ael run web_answer.ael -i question="Why do cats purr?" --mock mocks/web_answer.json
 ael watch data/invoices triage_invoices.ael --file-input invoice --once --mock mocks/data_extract.json
 ```
 

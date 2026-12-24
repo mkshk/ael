@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "description": "The web, read politely: robots.txt is obeyed, requests to a host are spaced out, private addresses are refused.",
+  "description": "The web, read politely: robots.txt is obeyed, requests to a host are spaced out, private addresses are refused. Search goes through the provider you chose.",
   "types": {
     "WebPage": {
       "url": "String",
@@ -11,6 +11,17 @@
       "text": "String",
       "bytes": "Int",
       "truncated": "Bool"
+    },
+    "WebResult": {
+      "title": "String",
+      "url": "String",
+      "snippet": "String",
+      "published": "String?"
+    },
+    "WebSearch": {
+      "query": "String",
+      "provider": "String",
+      "results": "List<WebResult>"
     }
   },
   "capabilities": [
@@ -29,6 +40,24 @@
       "timeout": "2m",
       "ui": {"display_name": "Fetch web page", "category": "web", "icon": "globe", "summary": "Download one web page as text, respecting robots.txt"},
       "implementation": "ael.capabilities.impl.web:fetch"
+    },
+    {
+      "name": "web.search",
+      "version": "1.0.0",
+      "description": "Search the web with the policy's provider (Brave or Mojeek with your key, or your own SearXNG); the query leaves this machine.",
+      "input": {
+        "query": {"type": "String", "description": "what to search for, at most 400 characters"},
+        "count": {"type": "Int?", "description": "how many results, 1 to 20 (default 10)"}
+      },
+      "output": "WebSearch",
+      "effect": "read",
+      "idempotent": true,
+      "keep_result": false,
+      "permissions": [{"scope": "web.search"}],
+      "timeout": "1m",
+      "ui": {"display_name": "Search the web", "category": "web", "icon": "search", "summary": "Find pages with the search provider you chose: titles, links and snippets"},
+      "requirements": {"modules": ["search"]},
+      "implementation": "ael.capabilities.impl.web:search"
     }
   ]
 }

@@ -410,7 +410,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def get_policy(request: Request):
         require(request, app_only=True)
         text = profile.policy_path.read_text(encoding="utf-8")
-        workspace = memory_section = None
+        workspace = memory_section = web_section = None
         try:
             policy = profile.policy()
             described = policy.describe()
@@ -418,10 +418,18 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             # the app's own sections, as written, so the app can rewrite them (docs/SECURITY.md, D9)
             workspace = {"folders": policy.workspace_folders, "allow": policy.workspace_allow}
             memory_section = {"watch": [w.to_dict() for w in policy.memory.watches]}
+            search = policy.web.search
+            # whether workflows can search: the grants cover the provider's endpoint
+            granted = search is not None and policy.permissions.allows("web.search", search.endpoint(),
+                                                                        str(profile.root))
+            web_section = {"search": search.to_dict() if search is not None else None,
+                           "search_grants": policy.permissions.grants.get("web.search", []),
+                           "search_granted": granted}
         except PolicyError as exc:
             described, problem = None, str(exc)
         return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
-                             "problem": problem, "workspace": workspace, "memory": memory_section})
+                             "problem": problem, "workspace": workspace, "memory": memory_section,
+                             "web": web_section})
 
     async def put_policy(request: Request):
         require(request, presence=True)

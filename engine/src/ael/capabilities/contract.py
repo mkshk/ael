@@ -82,6 +82,9 @@ class CapabilitySpec:
     output_text: str
     effect: str = "read"
     idempotent: bool = True
+    # False: the run record does not keep its results (a provider's terms forbid storing them); the
+    # engine holds them only while the run executes, and a resumed run calls it again
+    keep_result: bool = True
     permissions: list[PermissionReq] = field(default_factory=list)
     timeout_ms: int | None = None
     resources: list[str] = field(default_factory=list)
@@ -119,6 +122,7 @@ class CapabilitySpec:
             "output": {"from_arg": self.output_from_arg} if self.output_from_arg else self.output_text,
             "effect": self.effect,
             "idempotent": self.idempotent,
+            **({"keep_result": False} if not self.keep_result else {}),
             "permissions": [{"scope": p.scope, **({"target": p.target} if p.target else {})} for p in self.permissions],
             "timeout": f"{self.timeout_ms}ms" if self.timeout_ms is not None else None,
             "resources": self.resources,
@@ -192,7 +196,7 @@ def parse_manifest(data: Any, source: str, records: dict[str, ty.Record],
     return added, specs
 
 
-ALLOWED_CAP_KEYS = {"name", "version", "description", "input", "output", "effect", "idempotent",
+ALLOWED_CAP_KEYS = {"name", "version", "description", "input", "output", "effect", "idempotent", "keep_result",
                     "permissions", "timeout", "resources", "implementation", "binding", "ui", "requirements"}
 
 
@@ -261,6 +265,10 @@ def _capability(raw: Any, source: str, records: dict[str, ty.Record], allow_tool
     _expect(effect in ty.EFFECTS, source, f"{where}: effect must be one of {', '.join(ty.EFFECTS)}")
     idempotent = raw.get("idempotent", effect == "read")
     _expect(isinstance(idempotent, bool), source, f"{where}: idempotent must be true or false")
+    keep_result = raw.get("keep_result", True)
+    _expect(isinstance(keep_result, bool), source, f"{where}: keep_result must be true or false")
+    _expect(keep_result or (effect == "read" and idempotent), source,
+            f"{where}: keep_result = false is only for read, idempotent capabilities (a resumed run calls them again)")
 
     inputs: dict[str, Param] = {}
     for pname, pdef in (raw.get("input") or {}).items():
@@ -302,7 +310,8 @@ def _capability(raw: Any, source: str, records: dict[str, ty.Record], allow_tool
             f"{where}: resources must be a list of names")
     return CapabilitySpec(
         name=name, version=version, description=raw.get("description", ""), inputs=inputs,
-        output=output, output_text=output_text, effect=effect, idempotent=idempotent, permissions=perms,
+        output=output, output_text=output_text, effect=effect, idempotent=idempotent, keep_result=keep_result,
+        permissions=perms,
         timeout_ms=_duration_ms(timeout, source, f"{where}.timeout") if timeout is not None else None,
         resources=resources, output_from_arg=output_from_arg, implementation=raw.get("implementation"),
         binding=binding, source=source, ui=_ui(raw.get("ui"), source, where),

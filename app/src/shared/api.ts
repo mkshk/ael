@@ -2,6 +2,7 @@
 // It is the renderer's only way to reach the main process.
 import type { AuthView, SitePage } from './auth';
 import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
+import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './search';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
@@ -187,6 +188,17 @@ export interface AelApi {
     /** Switches a role to a cloud model, or back to this computer. Needs a click just before. */
     useRole(request: CloudUse): Promise<IpcResult<CloudInfo>>;
     onChange(listener: (info: CloudInfo) => void): () => void;
+  };
+  /** Web search for workflows (Settings → Web search): the provider, and the person's own keys. */
+  search: {
+    /** Which keys are saved (never the keys), the provider the policy names, and whether workflows may use it. */
+    info(): Promise<IpcResult<SearchInfo>>;
+    /** Saves a key with the OS keychain and restarts the engine with it. */
+    setKey(request: SearchKey): Promise<IpcResult<SearchInfo>>;
+    removeKey(provider: SearchKeyProvider): Promise<IpcResult<SearchInfo>>;
+    /** Chooses the provider workflows search with, or none. Needs a click just before. */
+    use(request: SearchUse): Promise<IpcResult<SearchInfo>>;
+    onChange(listener: (info: SearchInfo) => void): () => void;
   };
   /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
   setup: {

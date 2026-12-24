@@ -1,0 +1,11 @@
+{
+  "web.search": {"result": {"query": "Why do cats purr?", "provider": "brave", "results": [
+    {"title": "Why cats purr", "url": "https://example.org/purr", "snippet": "Cats purr when they are content.",
+     "published": "2026-11-02"}]}},
+  "web.fetch": {"result": {"url": "https://example.org/purr", "final_url": "https://example.org/purr", "status": 200,
+                           "content_type": "text/html", "title": "Why cats purr",
+                           "text": "Cats purr when they are content, and sometimes to soothe themselves.",
+                           "bytes": 70, "truncated": false}},
+  "llm.generate": {"result": {"text": "Cats purr when they are content, and sometimes to soothe themselves.",
+                              "model": "mock", "input_tokens": 60, "output_tokens": 14, "finished": true}}
+}

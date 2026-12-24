@@ -20,7 +20,7 @@
     {
       "name": "document.extract_text",
       "version": "1.0.0",
-      "description": "Extract the text of a document: plain text, Markdown, HTML, .docx, .pptx (one page per slide), .xlsx (one page per sheet, cells separated by tabs) or PDF. Images (.png, .jpg, .tiff, .bmp) and PDF pages with no text layer are read with this machine's OCR, where there is one.",
+      "description": "Extract the text of plain text, Markdown, HTML, .docx, .pptx (a page per slide), .xlsx (a page per sheet, tab-separated) or PDF. Images (.png, .jpg, .tiff, .bmp) and scanned PDF pages are read with this machine's OCR, where there is one.",
       "input": {
         "path": "Path",
         "max_pages": {

@@ -98,13 +98,14 @@ class NodeRecord:
     args_hash: str | None = None
     restored: bool = False  # taken from a checkpoint, not executed
     execution: int = 0  # which execution of the run produced this state
+    keep: bool = True  # False: the result is not stored (the capability's keep_result), only used in this execution
     saved: tuple | None = field(default=None, repr=False)
 
     def store_dict(self) -> dict:
         return {"path": self.path, "kind": self.kind, "state": self.state, "call": self.call, "effect": self.effect,
                 "idempotent": self.idempotent, "attempts": self.attempts, "args_hash": self.args_hash,
                 "started_ms": self.started_ms, "finished_ms": self.finished_ms, "error": self.error,
-                "result": self.result if self.state == SUCCEEDED and self.kind == "step" else None,
+                "result": self.result if self.state == SUCCEEDED and self.kind == "step" and self.keep else None,
                 "execution": self.execution}
 
     def to_dict(self) -> dict:
@@ -251,6 +252,8 @@ class _Run:
             c = node["call"]
             rec.call = c["ref"] if c["type"] == "capability" else f"{c['type']}.{c['name']}"
             rec.effect, rec.idempotent = node.get("effect"), node.get("idempotent")
+            if c["type"] == "capability":
+                rec.keep = self.doc["capabilities"].get(c["ref"], {}).get("keep_result", True)
         rec.execution = self.execution
         self.records[path] = rec
         return rec
@@ -729,9 +732,13 @@ class _Run:
                                                   "workflow may not use"))
         rec.args_hash = h = args_hash(args)
         cp = self.checkpoints.get(rec.path)
-        if cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h:
+        if cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h and rec.keep:
             return self.restore(rec, cp, {sid: cp.get("result"), OUTCOME + sid: {"error": None}})
         if self.mode == "replay":
+            if not rec.keep and cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h:
+                raise self.fail(rec, ReplayDiverged(f"replay cannot check {rec.path}: the run record does not keep "
+                                                    f"what {rec.call} returned (its provider's terms), so it "
+                                                    "cannot be replayed"))
             return await self.replay_miss(node, rec, cp, h)
         self.announce(rec)
         if node["call"]["type"] == "capability":

@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { AelApi } from '../shared/api';
 import type { AuthView } from '../shared/auth';
 import type { CloudInfo } from '../shared/cloud';
+import type { SearchInfo } from '../shared/search';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -120,6 +121,13 @@ const api: AelApi = {
     removeKey: (provider) => ipcRenderer.invoke(Invoke.cloudRemoveKey, provider),
     useRole: (request) => ipcRenderer.invoke(Invoke.cloudUseRole, request),
     onChange: (listener) => subscribe<CloudInfo>(Events.cloudChanged, listener),
+  },
+  search: {
+    info: () => ipcRenderer.invoke(Invoke.searchInfo),
+    setKey: (request) => ipcRenderer.invoke(Invoke.searchSetKey, request),
+    removeKey: (provider) => ipcRenderer.invoke(Invoke.searchRemoveKey, provider),
+    use: (request) => ipcRenderer.invoke(Invoke.searchUse, request),
+    onChange: (listener) => subscribe<SearchInfo>(Events.searchChanged, listener),
   },
   setup: {
     view: () => ipcRenderer.invoke(Invoke.setupView),

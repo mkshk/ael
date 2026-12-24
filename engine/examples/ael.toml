@@ -6,6 +6,7 @@
 "filesystem.read"  = ["data", "out"]
 "filesystem.write" = ["out"]
 "web.fetch"        = ["example.com"]   # page_report.ael; add the sites you want to read
+# "web.search"     = ["*"]             # web_answer.ael, with a provider in [web.search] below
 "code.python"      = ["*"]             # runs in the Docker sandbox ([sandbox] below)
 "memory.read"      = ["notes", "agent.*"]   # memory collections: remember_documents.ael, agents' memory
 "memory.write"     = ["notes", "agent.*"]
@@ -42,6 +43,14 @@ timeout        = "5m"
 # cpus = 1
 # pids = 64
 # timeout = "30s"
+#
+# web.search (web_answer.ael): one provider, with your key in the environment variable,
+# or your own SearXNG. What is searched for goes to that provider. See docs/CAPABILITIES.md.
+#
+# [web.search]
+# provider = "brave"            # AEL_KEY_BRAVE; or "mojeek" (AEL_KEY_MOJEEK)
+# provider = "searxng"          # your own instance, with its JSON format on
+# url = "http://127.0.0.1:8888"
 #
 # web.fetch (defaults). Put a contact address in user_agent if you fetch a lot.
 #

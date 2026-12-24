@@ -154,9 +154,11 @@ test('Tools lists the capabilities by category, with search', async () => {
   await expect(page.getByTestId('tool-card')).toHaveAttribute('data-tool', 'filesystem.copy');
   await page.getByRole('searchbox', { name: 'Search tools' }).fill('');
   await page.getByRole('button', { name: /^Web/ }).click();
-  await expect(page.getByTestId('tool-card')).toHaveCount(1);
-  await page.getByTestId('tool-card').getByRole('button', { name: 'Show details' }).click();
-  await expect(page.getByTestId('tool-card')).toContainText('Returns');
+  await expect(page.getByTestId('tool-card')).toHaveCount(2);
+  await expect(page.locator('[data-tool="web.search"]')).toContainText('Needs: search');
+  const fetchCard = page.locator('[data-tool="web.fetch"]');
+  await fetchCard.getByRole('button', { name: 'Show details' }).click();
+  await expect(fetchCard).toContainText('Returns');
 });
 
 test('Settings shows models, policy and data folder; theme and density apply', async () => {

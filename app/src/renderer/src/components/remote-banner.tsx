@@ -1,15 +1,20 @@
 // "Data leaves this machine" (plan D8): shown on every screen while a model role may send what it
-// reads to a server outside this computer and its private network. The engine says which roles
-// (GET /v1/models, `remote`), however the policy came to say so: Settings or a hand edit.
+// reads to a server outside this computer and its private network, or while workflows may search
+// the web with a provider (decision 0010). The engine says which roles (GET /v1/models, `remote`)
+// and which search provider (GET /v1/policy), however the policy came to say so.
 import { Link } from '@tanstack/react-router';
 import { CloudUpload } from 'lucide-react';
 import { t } from '../i18n';
 import { useCloudInfo } from '../lib/cloud';
+import { useSearchInfo } from '../lib/search';
+import { SEARCH_LABELS } from '../../../shared/search';
 
 export function RemoteBanner(): React.JSX.Element | null {
   const info = useCloudInfo();
+  const search = useSearchInfo();
   const remote = info.data?.remote ?? [];
-  if (remote.length === 0) return null;
+  const provider = search.data?.granted ? search.data.provider : null;
+  if (remote.length === 0 && !provider) return null;
   const roles = info.data?.roles ?? [];
   const named = remote.map((name) => {
     const role = roles.find((r) => r.name === name);
@@ -20,13 +25,16 @@ export function RemoteBanner(): React.JSX.Element | null {
       role="status"
       data-testid="remote-banner"
       data-roles={remote.join(' ')}
+      data-search={provider ?? ''}
       className="flex shrink-0 items-center gap-3 border-b border-line bg-info-subtle px-6 py-2 text-fg"
     >
       <CloudUpload aria-hidden="true" className="size-5 shrink-0 text-info" />
       <p className="min-w-0 flex-1 text-sm">
-        <span className="font-medium">{t('remote.title')}</span> {t('remote.body', { roles: named.join(', ') })}
+        <span className="font-medium">{t('remote.title')}</span>
+        {remote.length > 0 && <> {t('remote.body', { roles: named.join(', ') })}</>}
+        {provider && <> {t('remote.search', { provider: provider === 'searxng' ? (search.data?.url ?? SEARCH_LABELS.searxng) : SEARCH_LABELS[provider] })}</>}
       </p>
-      <Link to="/settings" hash="cloud" className="shrink-0 text-sm font-medium text-accent-text underline-offset-2 hover:underline">
+      <Link to="/settings" hash={remote.length > 0 ? 'cloud' : 'search'} className="shrink-0 text-sm font-medium text-accent-text underline-offset-2 hover:underline">
         {t('remote.change')}
       </Link>
     </div>

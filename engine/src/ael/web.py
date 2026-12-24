@@ -31,7 +31,7 @@ from urllib.parse import urljoin, urlsplit
 from . import __version__
 from .runtime.errors import CapabilityError, PermissionDenied
 
-KEYS = {"user_agent", "min_interval", "timeout", "max_bytes", "allow_private"}
+KEYS = {"user_agent", "min_interval", "timeout", "max_bytes", "allow_private", "search"}
 MAX_REDIRECTS = 5
 USER_AGENT = "ael-runtime/" + ".".join(__version__.split(".")[:2])  # no contact details unless the policy adds them
 ROBOTS_TTL_S = 24 * 3600
@@ -45,6 +45,7 @@ class WebConfig:
     timeout_ms: int = 20_000
     max_bytes: int = 2_000_000
     allow_private: bool = False
+    search: Any = None  # ael.search.SearchConfig, from [web.search]; None: web.search has no provider
 
     @classmethod
     def from_dict(cls, data: dict, where: str, duration: Callable[[Any, str], int]) -> "WebConfig":
@@ -71,6 +72,9 @@ class WebConfig:
             if not isinstance(data["allow_private"], bool):
                 raise ValueError(f"{where}: web.allow_private must be true or false")
             out["allow_private"] = data["allow_private"]
+        if "search" in data:
+            from .search import SearchConfig
+            out["search"] = SearchConfig.from_dict(data["search"], where)
         return cls(**out)
 
     def describe(self) -> str:
@@ -127,17 +131,22 @@ class _HTTPS(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
-def request(url: str, config: WebConfig, max_bytes: int) -> tuple[int, dict, bytes, bool]:
-    """One GET, no redirects followed: (status, headers in lower case, body, truncated)."""
+def request(url: str, config: WebConfig, max_bytes: int, headers: dict | None = None,
+            allow_private: bool | None = None, shown: str | None = None) -> tuple[int, dict, bytes, bool]:
+    """One GET, no redirects followed: (status, headers in lower case, body, truncated).
+
+    `headers` are added to the request; `allow_private` overrides the policy's web.allow_private;
+    errors name `shown` instead of `url` (for a URL that carries a key)."""
     parts = urlsplit(url)
     scheme, host, port = _origin(parts)
-    ip = resolve(host, port, config.allow_private)
+    ip = resolve(host, port, config.allow_private if allow_private is None else allow_private)
     conn_type = _HTTPS if scheme == "https" else _HTTP
     conn = conn_type(host, port, ip, config.timeout_ms / 1000)
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    sent = {"User-Agent": config.user_agent, "Accept-Encoding": "identity",
+            "Accept": "text/html,text/plain,application/json,*/*;q=0.5", **(headers or {})}
     try:
-        conn.request("GET", path, headers={"User-Agent": config.user_agent, "Accept-Encoding": "identity",
-                                           "Accept": "text/html,text/plain,application/json,*/*;q=0.5"})
+        conn.request("GET", path, headers=sent)
         resp = conn.getresponse()
         body = resp.read(max_bytes + 1)
         headers = {k.lower(): v for k, v in resp.getheaders()}
@@ -146,7 +155,7 @@ def request(url: str, config: WebConfig, max_bytes: int) -> tuple[int, dict, byt
         raise CapabilityError(f"TLS failed for {host}: {exc.reason or exc}", type="FetchFailed",
                               retryable=False) from None
     except (OSError, http.client.HTTPException) as exc:
-        raise CapabilityError(f"cannot fetch {url}: {type(exc).__name__}: {exc}", type="FetchFailed",
+        raise CapabilityError(f"cannot fetch {shown or url}: {type(exc).__name__}: {exc}", type="FetchFailed",
                               retryable=True) from None
     finally:
         conn.close()

@@ -22,6 +22,8 @@ import { bytes, dateTime, timeAgo } from '../lib/format';
 import { useReset, useSetupView } from '../lib/setup';
 import type { ResetResult, ServiceState } from '../../../shared/setup';
 import { ANTHROPIC_MODELS, type CloudRole, type CloudUse } from '../../../shared/cloud';
+import { SEARCH_LABELS, type SearchKeyProvider, type SearchProvider } from '../../../shared/search';
+import { useRemoveSearchKey, useSearchInfo, useSearchUse, useSetSearchKey } from '../lib/search';
 
 function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -247,6 +249,169 @@ function CloudProviders(): React.JSX.Element {
       )}
       {info.data?.problem && info.data.roles.length === 0 && <p className="px-4 py-3 text-sm text-fg-muted">{t('settings.cloud.noRoles')}</p>}
     </Card>
+  );
+}
+
+/** Settings → "Web search (optional)" (decision 0010): the provider web.search uses, with the person's own key or SearXNG. */
+function WebSearch(): React.JSX.Element {
+  const info = useSearchInfo();
+  const use = useSearchUse();
+  const current: SearchProvider | 'none' = info.data?.provider ?? 'none';
+  const [choice, setChoice] = useState<SearchProvider | 'none'>(current);
+  const [url, setUrl] = useState(info.data?.url ?? '');
+  useEffect(() => setChoice(current), [current]);
+  useEffect(() => setUrl(info.data?.url ?? ''), [info.data?.url]);
+  const data = info.data;
+  const unchanged = choice === current && (choice !== 'searxng' || url.trim() === (data?.url ?? ''));
+  const ready = choice === 'none' ? true : choice === 'searxng' ? url.trim() !== '' : (data?.keys[choice] ?? false);
+  const apply = (): void => use.mutate(choice === 'searxng' ? { provider: 'searxng', url: url.trim() } : { provider: choice });
+  let state: string;
+  if (!data?.provider) state = t('settings.search.stateOff');
+  else if (!data.granted) state = t('settings.search.notGranted', { provider: SEARCH_LABELS[data.provider], endpoint: data.endpoint ?? '' });
+  else if (data.provider === 'searxng') state = t('settings.search.stateSearxng', { url: data.url ?? '' });
+  else state = t('settings.search.stateOn', { provider: SEARCH_LABELS[data.provider], endpoint: data.endpoint ?? '' });
+  const error = errorText(use.error);
+  return (
+    <Card aria-labelledby="settings-search" id="search-card" data-testid="settings-search">
+      <CardHeader id="settings-search" title={t('settings.search')} />
+      <p className="px-4 pt-3 text-sm text-fg-muted">{t('settings.search.intro')}</p>
+      <Row label={t('settings.search.with')}>
+        <div className="flex flex-col gap-2">
+          <p
+            className={`text-sm ${data?.provider && !data.granted ? 'text-warning' : 'text-fg-muted'}`}
+            data-testid="search-state"
+            data-provider={data?.provider ?? 'none'}
+            data-granted={data?.granted ?? false}
+          >
+            {state}
+          </p>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!unchanged && ready) apply();
+            }}
+          >
+            <select
+              aria-label={t('settings.search.with')}
+              className={selectClass}
+              value={choice}
+              onChange={(event) => setChoice(event.target.value as SearchProvider | 'none')}
+              data-testid="search-provider-select"
+            >
+              <option value="none">{t('settings.search.off')}</option>
+              <option value="brave" disabled={!data?.keys.brave}>
+                {SEARCH_LABELS.brave}
+              </option>
+              <option value="mojeek" disabled={!data?.keys.mojeek}>
+                {SEARCH_LABELS.mojeek}
+              </option>
+              <option value="searxng">{t('settings.search.searxng')}</option>
+            </select>
+            {choice === 'searxng' && (
+              <Input
+                type="url"
+                spellCheck={false}
+                className="w-72"
+                aria-label={t('settings.search.urlLabel')}
+                placeholder="https://search.example.org"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                data-testid="search-url-input"
+              />
+            )}
+            <Button type="submit" size="sm" variant="primary" disabled={unchanged || !ready || use.isPending} data-testid="search-use">
+              {t('settings.search.use')}
+            </Button>
+          </form>
+          {choice === 'searxng' && <p className="text-sm text-fg-muted">{t('settings.search.urlHelp')}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-danger" data-testid="search-error">
+              {error}
+            </p>
+          )}
+        </div>
+      </Row>
+      <SearchKeyRow provider="brave" saved={data?.keys.brave ?? false} protectedKeys={data?.keysProtected ?? true} current={data?.provider ?? null} />
+      <SearchKeyRow provider="mojeek" saved={data?.keys.mojeek ?? false} protectedKeys={data?.keysProtected ?? true} current={data?.provider ?? null} />
+      {data && !data.keysProtected && (
+        <p className="inline-flex items-start gap-1.5 px-4 py-3 text-sm text-warning" data-testid="search-key-unprotected">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {t('settings.cloud.unprotected')}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function SearchKeyRow({
+  provider,
+  saved,
+  protectedKeys,
+  current,
+}: {
+  provider: SearchKeyProvider;
+  saved: boolean;
+  protectedKeys: boolean;
+  current: SearchProvider | null;
+}): React.JSX.Element {
+  const setKey = useSetSearchKey();
+  const removeKey = useRemoveSearchKey();
+  const [key, setKeyText] = useState('');
+  // An error about the provider in use (a key that cannot go yet) is stale once the provider changes.
+  const resetRemove = removeKey.reset;
+  useEffect(() => resetRemove(), [current, resetRemove]);
+  const label = SEARCH_LABELS[provider];
+  const error = errorText(setKey.error) ?? errorText(removeKey.error);
+  return (
+    <Row label={label}>
+      <div className="flex flex-col gap-2" data-testid="search-key" data-provider={provider}>
+        <span className="inline-flex items-center gap-1.5 text-sm" data-testid="search-key-status" data-saved={saved}>
+          {saved ? (
+            <>
+              <CircleCheck aria-hidden="true" className="size-4 text-success" />
+              {protectedKeys ? t('settings.cloud.keySaved') : t('settings.cloud.keySavedFile')}
+            </>
+          ) : (
+            <span className="text-fg-muted">{t('settings.cloud.noKey')}</span>
+          )}
+        </span>
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (key.trim()) setKey.mutate({ provider, key }, { onSuccess: () => setKeyText('') });
+          }}
+        >
+          <Input
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-72"
+            aria-label={t('settings.search.keyLabel', { provider: label })}
+            placeholder={saved ? t('settings.cloud.replacePlaceholder') : ''}
+            value={key}
+            onChange={(event) => setKeyText(event.target.value)}
+            data-testid="search-key-input"
+          />
+          <Button type="submit" size="sm" disabled={!key.trim() || setKey.isPending} data-testid="search-key-save">
+            {saved ? t('settings.cloud.replace') : t('settings.cloud.save')}
+          </Button>
+          {saved && (
+            <Button type="button" size="sm" onClick={() => removeKey.mutate(provider)} disabled={removeKey.isPending} data-testid="search-key-remove">
+              <Trash2 aria-hidden="true" />
+              {t('settings.cloud.remove')}
+            </Button>
+          )}
+        </form>
+        <p className="text-sm text-fg-muted">{t(provider === 'brave' ? 'settings.search.braveHelp' : 'settings.search.mojeekHelp')}</p>
+        {error && (
+          <p role="alert" className="text-sm text-danger" data-testid="search-key-error">
+            {error}
+          </p>
+        )}
+      </div>
+    </Row>
   );
 }
 
@@ -734,6 +899,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#setup')) document.getElementById('setup-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#account')) document.getElementById('account-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#cloud')) document.getElementById('cloud-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#search')) document.getElementById('search-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -744,6 +910,7 @@ export function SettingsScreen(): React.JSX.Element {
         <SetupCard />
         <Models />
         <CloudProviders />
+        <WebSearch />
         <Policy />
         <DataLocation />
         <About />

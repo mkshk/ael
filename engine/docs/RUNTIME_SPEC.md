@@ -300,6 +300,10 @@ The workflow is evaluated again from the top, deterministically. For each step:
    This holds even when the policy needs no approval for that effect.
 4. Steps that `FAILED` execute again. Idempotent and read-only steps are simply
    repeated.
+5. A step whose capability has `keep_result: false` (`web.search`: the search
+   providers' terms forbid storing results) has no stored result, so it
+   executes again, as a read. The steps after it are then restored or run by
+   these same rules, on the new result.
 
 `let`, `if` conditions and loop lists are recomputed. A standalone `verify`
 node is restored like a step, keyed on the arguments of its checks and the
@@ -343,7 +347,9 @@ the outputs and the error type and node match the recording.
 
 A node without a matching checkpoint fails with `ReplayDiverged`. That happens
 if the recording is incomplete, or if the workflow is not deterministic over
-its recorded results. In a replay of a failed run, nodes that never finished
+its recorded results. A step whose capability does not keep its results
+(`keep_result: false`, such as `web.search`) cannot be replayed either: it
+fails with `ReplayDiverged`, which says so. In a replay of a failed run, nodes that never finished
 in the recording wait until the recorded failure is reproduced and cancels
 them. If the run goes quiet without that, they diverge.
 

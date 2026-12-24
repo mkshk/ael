@@ -262,6 +262,18 @@ grants and the sites' wishes:
 - Only GET over http(s), at most 5 redirects, text content only, a capped body (`web.max_bytes`). TLS certificates are verified. Proxy variables are ignored.
 - The user agent is `ael-runtime/<version>`, without contact details. Set `web.user_agent` to add one if you fetch at volume.
 
+## Web search
+
+`web.search` sends what a workflow searches for to the one provider the policy's
+`[web.search]` names (decision 0010):
+
+- **Where it goes.** The Brave Search API or the Mojeek Search API, with the person's own key, or the person's own SearXNG. The query leaves this machine for that provider (and, for SearXNG, for whichever engines that instance asks). Nothing else is sent: no files, no run data, no contact details. The policy's description and the desktop app's banner say where searches go.
+- **Grants.** `web.search` is a URL scope: the grant must cover the provider's endpoint, so a workflow cannot search unless the policy grants it, and a grant for one provider does not cover another. Workflows narrow it like any other grant; nothing can widen it.
+- **Keys** come from an environment variable (`key_env`, by default `AEL_KEY_BRAVE` or `AEL_KEY_MOJEEK`; the app sets it from its key store). A key must be one line without spaces. It is never logged, returned or put in an error: Mojeek takes its key in the query string, so errors name only the endpoint.
+- **robots.txt** is not read for the provider's API. robots.txt governs crawlers; an API made for programs, used with the person's own key or server, is governed by the provider's terms instead. The pages a search finds are fetched only by `web.fetch`, which obeys robots.txt.
+- **Addresses.** Brave and Mojeek are fixed public hosts, and private addresses are refused for them as for `web.fetch`. A SearXNG address comes only from the policy, so it may be on this machine or the private network; plain http is refused unless every address of the host is loopback or private (`InsecureSearchURL`).
+- Requests are paced by `web.min_interval`, carry the `web.user_agent`, are capped at `web.max_bytes`, follow no redirects and ignore proxy variables. Nothing is cached, and the run record does not keep the results (`keep_result: false`): the providers' terms restrict storing them. Results are untrusted text.
+
 ## The browser
 
 `browser.fetch` runs a page's JavaScript in headless Chromium, so the web

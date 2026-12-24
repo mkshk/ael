@@ -279,6 +279,10 @@ class Policy:
             lines.append(f"  {self.sandbox.describe()}")
         if self.permissions.has("web.fetch") or self.permissions.has("web.browse"):
             lines.append(f"  {self.web.describe()}")
+        if self.permissions.has("web.search"):
+            search = self.web.search
+            lines.append(f"  {search.describe()}" if search is not None else
+                         "  web.search: no provider ([web.search] is not set), so searches fail")
         lines.extend(f"  {line}" for line in self.mcp.describe())
         return "\n".join(lines)
 

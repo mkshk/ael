@@ -83,6 +83,10 @@ export const Invoke = {
   cloudSetKey: 'cloud:set-key',
   cloudRemoveKey: 'cloud:remove-key',
   cloudUseRole: 'cloud:use-role',
+  searchInfo: 'search:info',
+  searchSetKey: 'search:set-key',
+  searchRemoveKey: 'search:remove-key',
+  searchUse: 'search:use',
   memoryView: 'memory:view',
   memoryItems: 'memory:items',
   memorySearch: 'memory:search',
@@ -104,6 +108,7 @@ export const Events = {
   workspaceRuntimesChanged: 'workspace:runtimes-changed',
   workspaceAgentChanged: 'workspace:agent-changed',
   cloudChanged: 'cloud:changed',
+  searchChanged: 'search:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

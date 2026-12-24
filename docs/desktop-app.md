@@ -85,7 +85,7 @@ loading, offline (the engine is not running) or failed.
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
-| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
@@ -94,7 +94,8 @@ approval or recent run, starts a new workflow or opens one, and switches theme o
 restarts the engine, or opens the log or data folder. A banner across the top says when the engine is restarting or has failed, gives the
 reason and the next attempt, and offers Restart and Open log folder. Views that need the engine
 say so and come back by themselves when it is ready again. A second banner says "Data leaves
-this machine" while a model role may send data to a cloud provider ([Cloud providers](#cloud-providers)).
+this machine" while a model role may send data to a cloud provider ([Cloud providers](#cloud-providers)),
+or while workflows may search the web with a provider ([Web search](#web-search)).
 
 ## The editor
 
@@ -224,6 +225,36 @@ default everywhere. With the person's own key, a role can use an Anthropic model
   that have them (engine `docs/MODELS.md`, "Anthropic"); a role can turn them off in the policy.
 - OpenAI-compatible cloud services work through the policy file (engine `docs/MODELS.md`); Settings
   offers Anthropic only for now.
+
+## Web search
+
+Settings → **Web search (optional)** (`main/search.ts`; [decision 0010](decisions/0010-web-search.md)).
+Workflows and agents search the web with the engine's `web.search`, through one provider the
+person chooses:
+
+- the **Brave Search API** or the **Mojeek Search API**, with the person's own key. Searches are
+  billed to their plan with the provider;
+- **their own SearXNG**, at an address they give, with its JSON format on. AEL does not install,
+  run or configure SearXNG: which search engines it asks, and on what terms, is the person's choice.
+
+How it works:
+
+- **Keys** are kept like the Anthropic key: OS keychain (safeStorage) in
+  `<settings>/search-keys.json`, never sent back to the page, passed to the engine as
+  `AEL_KEY_BRAVE` or `AEL_KEY_MOJEEK` when it starts. Saving or removing one restarts the engine.
+  A key cannot be removed while it is the provider.
+- **Choosing a provider** is one presence-checked policy change from the Use button: a
+  `[web.search]` table, and a `"web.search"` grant in `[permissions]` for that provider's endpoint
+  alone (`https://api.search.brave.com/res/v1/web/search`, `https://api.mojeek.com/search`, or
+  `<your SearXNG>/search`). Off removes both, so the policy is as it was. A grant written over
+  several lines is left to the person.
+- A SearXNG address must be http(s) without credentials, query or fragment. Plain http is accepted
+  only when every address of the host is loopback or private (a SearXNG on this machine or the
+  home network); otherwise searches would cross the internet unencrypted.
+- The card says where searches go. It warns when the policy names a provider that no grant
+  covers (the engine answers `search_granted` in `GET /v1/policy`).
+- **The banner** "Data leaves this machine" says "What workflows search for goes to …" while
+  the policy names a granted provider, however it came to say so.
 
 ## Memory
 
@@ -370,13 +401,16 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `cloud:info` | renderer → main | none | whether a key is saved (never the key) and protected, the chat roles, which roles send data off the machine |
 | `cloud:set-key`, `cloud:remove-key` | renderer → main | the provider (and key) | saves or removes the key and restarts the engine; `bad_key`, `in_use` |
 | `cloud:use-role` | renderer → main | role, and `local` or a Claude model | the policy change; `presence_required` without a real click |
+| `search:info` | renderer → main | none | which search keys are saved (never the keys) and protected, the provider the policy names, its endpoint, and whether a grant covers it |
+| `search:set-key`, `search:remove-key` | renderer → main | `brave` or `mojeek` (and the key) | saves or removes the key and restarts the engine; `bad_key`, `in_use` |
+| `search:use` | renderer → main | `none`, `brave`, `mojeek`, or `searxng` and its address | the policy change; `presence_required` without a real click; `no_key`, `bad_url`, `not_plain` |
 | `memory:view` | renderer → main | none | whether the index is open (and why not), its backend, the collections, the watched folders with their progress |
 | `memory:items` | renderer → main | collection, offset, source | 50 items, the collection and its sources |
 | `memory:search` | renderer → main | collection, query, source | the 20 closest items with their scores |
 | `memory:edit`, `memory:delete`, `memory:drop` | renderer → main | collection (and item and text, or ids or a source) | the edited item, the number deleted, or the deleted collection |
 | `memory:export` | renderer → main | collection | shows a save dialog and writes JSON Lines; the path and count, or nothing if cancelled |
 | `memory:add-watch`, `memory:remove-watch` | renderer → main | none, or a watch's key | shows a folder dialog, or stops that watch: the policy change; `presence_required` without a real click; `too_wide`, `already_watched`, `not_watched` |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed` | main → renderer | | the matching view, on every change |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -877,7 +911,11 @@ instruct the agents working on this repository.
   `memory.spec.ts` checks that adding a folder needs a click, adds one with three files (two
   indexed, one skipped), searches, edits and deletes an item, deletes a file and sees its items
   go, stops watching and deletes the collection. The fake Ollama makes word-count embeddings, so
-  a search finds the right text.
+  a search finds the right text. `search.spec.ts` runs a searching workflow without a provider
+  (refused: no grant), saves a Brave key and chooses Brave (the policy's table and grant, the
+  banner, never the key), refuses to remove the key in use, chooses a fake SearXNG on loopback and
+  runs the workflow against it for real, then turns search off and checks the policy is as it was.
+  No search leaves the computer: no workflow runs while Brave is the provider.
 
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile
@@ -908,8 +946,9 @@ instruct the agents working on this repository.
   formatting. The Workspace (M5) is the full editor.
 - Editing the policy in Settings: it shows the policy read-only. The app changes it only through
   its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
-  command rules, the cloud provider switch, and Memory's watched folders. Grants in
-  `[permissions]`, such as `memory.read`, are edited in the file.
+  command rules, the cloud provider switch, the web search provider (with its one `web.search`
+  grant), and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
+  or `web.fetch`, are edited in the file.
 - Installing the OCR module on Linux. On macOS and Windows the engine reads images and scanned PDF
   pages with the OS's own OCR. On Linux it uses RapidOCR when that is installed, but the app cannot
   install it yet: that comes with the Modules screen (M8), with its licence notices. Until then,

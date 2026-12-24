@@ -628,6 +628,22 @@ def test_policy_needs_presence_to_change(client):
     assert client.get("/v1/policy")[2]["text"] == text
 
 
+def test_policy_answer_names_the_search_provider_and_its_grants(client):
+    assert client.get("/v1/policy")[2]["web"] == {"search": None, "search_grants": [], "search_granted": False}
+    text = ('[permissions]\n"web.search" = ["https://api.search.brave.com/res/v1/web/search"]\n\n'
+            '[web.search]\nprovider = "brave"\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    web = client.get("/v1/policy")[2]["web"]
+    assert web["search_grants"] == ["https://api.search.brave.com/res/v1/web/search"] and web["search_granted"]
+    assert web["search"] == {"provider": "brave", "label": "Brave Search API", "url": None, "key_env": "AEL_KEY_BRAVE",
+                             "safesearch": "moderate", "endpoint": "https://api.search.brave.com/res/v1/web/search"}
+    text = '[permissions]\n"web.search" = ["api.mojeek.com"]\n\n[web.search]\nprovider = "brave"\n'
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    assert client.get("/v1/policy")[2]["web"]["search_granted"] is False  # granted, but not for Brave
+    bad = client.request("PUT", "/v1/policy", {"text": '[web.search]\nprovider = "google"\n'}, presence=True)
+    assert bad[0] == 422 and "web.search.provider" in bad[2]["error"]["message"]
+
+
 def test_models_and_draft_without_models(client):
     assert client.get("/v1/models")[2] == {"roles": [], "allow_remote": False, "remote": []}
     status, _, data = client.post("/v1/draft", {"objective": "list my files"}, token="editor")

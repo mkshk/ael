@@ -84,6 +84,7 @@ def test_system_prompt_lists_every_capability_without_a_task():
     ("Index my notes folder so I can search it later", ["vector.index", "vector.search", "document.chunk"],
      ["code.python"]),
     ("Download the page at a URL and summarise it", ["web.fetch", "browser.fetch"], ["vector.index"]),
+    ("Search the web for reviews of a laptop", ["web.search", "web.fetch"], ["code.python"]),
     ("Use code.python to add the numbers", ["code.python"], ["web.fetch"]),
 ])
 def test_a_task_sees_the_capabilities_it_may_need_in_a_small_context(task, shown, hidden):
