@@ -123,6 +123,11 @@ class Watcher:
         if self.state["files"].pop(rel, None) is not None:
             self._save()
 
+    def reset(self) -> None:
+        """Forget every file, so each is handed over again (memory: the collection was deleted)."""
+        self.state["files"] = {}
+        self._save()
+
 
 def state_path(base: Path, directory: Path, workflow_file: str, workflow: str, input_name: str) -> Path:
     key = "\0".join([str(Path(directory).resolve()), str(Path(workflow_file).resolve()), workflow, input_name])

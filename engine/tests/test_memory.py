@@ -100,6 +100,39 @@ def test_replace_source_removes_stale_items_atomically(mem):
     assert mem.items("docs", source="f.md") == []
 
 
+def check_unchanged(m):
+    texts = ["part one", "part two"]
+    m.upsert("u", "emb:1", items(*texts, source="f.md"), [bag(t) for t in texts])
+    m.upsert("u", "emb:1", [{"text": "with meta", "source": "f.md", "metadata": {"page": 2, "a": "é"}}],
+             [bag("with meta")])
+    asked = items("part one", "part three", source="f.md") + [
+        {"text": "part two", "source": "g.md"},  # another source: another item
+        {"text": "with meta", "source": "f.md", "metadata": {"a": "é", "page": 2}},  # key order does not matter
+    ]
+    assert m.exists("u") and not m.exists("missing") and m.collection("missing") is None
+    same = m.unchanged("u", "emb:1", asked)
+    assert same == {item_id("part one", "f.md"), item_id("with meta", "f.md")}
+    assert m.unchanged("u", "emb:2", asked) == set()  # another model: nothing is reusable
+    assert m.unchanged("missing", "emb:1", asked) == set()
+    meta = [{"text": "with meta", "source": "f.md", "metadata": {"page": 3}}]
+    assert m.unchanged("u", "emb:1", meta) == set()
+    before = m.collection("u")["updated_ms"]
+    # kept items survive replace_source; only "part two" goes
+    assert m.upsert("u", "emb:1", items("part three", source="f.md"), [bag("part three")], replace_source="f.md",
+                    keep=same) == (1, 1)
+    assert sorted(i["text"] for i in m.items("u")) == ["part one", "part three", "with meta"]
+    assert m.collection("u")["updated_ms"] >= before
+    # nothing written and nothing removed: the collection is not marked as updated
+    stamp = m.collection("u")["updated_ms"]
+    every = {i["id"] for i in m.items("u")}
+    assert m.upsert("u", "emb:1", [], [], replace_source="f.md", keep=every) == (0, 0)
+    assert m.collection("u")["updated_ms"] == stamp
+
+
+def test_unchanged_items_are_found_and_kept(mem):
+    check_unchanged(mem)
+
+
 def test_a_collection_keeps_its_embedding_model(mem):
     mem.upsert("c", "emb:1", items("x"), [bag("x")])
     with pytest.raises(MemoryError_) as e:
@@ -200,7 +233,7 @@ workflow ingest {
   step parts { use document.chunk@1 text: input.text source: input.source max_chars: 100 overlap: 0 }
   step put { use vector.index@1 collection: "notes" items: parts replace_source: input.source }
   step found { use vector.search@1 collection: "notes" query: input.question top_k: 2 after: [put] }
-  output { indexed = put.indexed  removed = put.removed  best = found }
+  output { indexed = put.indexed  unchanged = put.unchanged  removed = put.removed  best = found }
 }
 """
 
@@ -238,11 +271,55 @@ def test_index_then_search_in_a_workflow(server, mem):
     assert r.outputs["best"][0]["text"] == cats
     assert r.outputs["best"][0]["metadata"] == {"index": 0, "start": 0, "end": len(cats)}
     assert len(emb.texts) == 4  # three chunks and the question
-    # the file changed: its old chunks go, the unchanged one stays
+    # the file changed: its old chunks go, and the unchanged one stays without being embedded again
     birds = "Birds sing in the garden every single morning at dawn."
     r = run(doc, "ingest", {"text": f"{cats}\n\n{birds}"}, server, mem)
-    assert r.ok and r.outputs["indexed"] == 2 and r.outputs["removed"] == 2
+    assert r.ok and (r.outputs["indexed"], r.outputs["unchanged"], r.outputs["removed"]) == (1, 1, 2)
     assert sorted(i["text"] for i in mem.items("notes")) == [birds, cats]
+    assert emb.texts[4:] == [birds, "cats"]  # the new chunk and the question
+    # the same text again: only the question is embedded
+    r = run(doc, "ingest", {"text": f"{cats}\n\n{birds}"}, server, mem)
+    assert r.ok and (r.outputs["indexed"], r.outputs["unchanged"], r.outputs["removed"]) == (0, 2, 0)
+    assert emb.texts[6:] == ["cats"]
+
+
+def test_the_remember_documents_example(server, mem, tmp_path):
+    import shutil
+    from pathlib import Path
+
+    emb = Embedder(server)
+    answers = []
+
+    def generate(body):
+        answers.append(body["messages"][-1]["content"])
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": "Your own machine."},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 4}
+
+    server.routes["/api/chat"] = generate
+    examples = Path(__file__).parent.parent / "examples"
+    docs = tmp_path / "docs"
+    shutil.copytree(examples / "data" / "docs", docs)
+    src = (examples / "remember_documents.ael").read_text(encoding="utf-8")
+    doc = compile_src(src)
+    grants = {"filesystem.read": [str(docs)], "memory.read": ["notes"], "memory.write": ["notes"]}
+    b = Bindings()
+    b.bind_contracts(doc["capabilities"])
+    inputs = {"question": "What does local-first mean?", "directory": str(docs)}
+    r = run(doc, "remember_documents", inputs, server, mem, bindings=b, policy=policy(server, grants))
+    assert r.ok, r.error
+    files = sorted(str(p) for p in docs.iterdir())
+    assert r.outputs["answer"] == "Your own machine." and r.outputs["unchanged"] == 0
+    assert r.outputs["embedded"] == len(mem.items("notes", limit=500)) >= len(files)
+    assert sorted(mem.sources("notes")) == files
+    assert "local-first" in answers[0].lower()  # the closest chunks are in the prompt
+    # a second run embeds only the question; a changed file only its new text
+    before = len(emb.texts)
+    r = run(doc, "remember_documents", inputs, server, mem, bindings=b, policy=policy(server, grants))
+    assert r.ok and r.outputs["embedded"] == 0 and len(emb.texts) == before + 1
+    (docs / "notes.txt").write_text("Plants need light.\n", encoding="utf-8")
+    r = run(doc, "remember_documents", inputs, server, mem, bindings=b, policy=policy(server, grants))
+    assert r.ok and r.outputs["embedded"] == 1
+    assert [i["text"] for i in mem.items("notes", source=str(docs / "notes.txt"))] == ["Plants need light."]
 
 
 def test_grants_name_collections(server, mem):
@@ -434,6 +511,7 @@ def test_postgres_memory():
         assert m.search("notes", "emb:1", bag("meta"), top_k=1)[0]["metadata"] == {"page": 2}
         assert m.sources("notes") == ["a.md"] and m.delete("notes", source="a.md") == 1
         assert m.drop("notes") and m.collections() == []
+        check_unchanged(m)
     finally:
         m._rows("DROP SCHEMA IF EXISTS ael_memtest CASCADE")
         m.close()

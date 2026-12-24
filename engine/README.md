@@ -32,8 +32,15 @@ This is v0.7, an early release. What exists:
   [PLANNER.md](docs/PLANNER.md);
 - agents: a local model works toward an objective with a fixed set of tools.
   Every tool call is checked and recorded like a step, within budgets for turns,
-  tool calls and tokens. An agent can pause for approval and resume. See
+  tool calls and tokens. An agent can pause for approval and resume, and with
+  `memory: read_write` it can keep what it learns for later runs. See
   [RUNTIME_SPEC.md](docs/RUNTIME_SPEC.md#agents);
+- memory: `vector.index` and `vector.search` keep texts in a persistent vector
+  index next to the run store (SQLite, or Postgres with pgvector), grouped in
+  collections that are granted by name. `document.chunk` splits documents for it,
+  and `document.extract_text` also reads Word, PowerPoint and Excel files. `ael
+  serve` can keep folders the policy names indexed. See
+  [CAPABILITIES.md](docs/CAPABILITIES.md#memory);
 - `code.python`: Python in a fresh Docker container with no network, no host
   files and resource limits, never on the host; and `web.fetch`, which obeys
   robots.txt, spaces out requests and refuses private addresses. See
@@ -71,8 +78,8 @@ every call, and irreversible effects need approval. See
 
 **Not implemented yet:**
 
-- agent memory (`memory: read` / `read_write`);
-- MCP over HTTP, and MCP resources and prompts.
+- MCP over HTTP, and MCP resources and prompts;
+- OCR for scanned documents.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the PR-by-PR plan and the research
 behind it.

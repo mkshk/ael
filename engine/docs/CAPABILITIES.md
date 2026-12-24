@@ -135,6 +135,7 @@ not known until then. See SECURITY.md.
 | `filesystem.copy` | write | filesystem.read (`from`), filesystem.write (`to`) |
 | `filesystem.delete` | irreversible | filesystem.delete |
 | `document.extract_text` | read | filesystem.read |
+| `document.chunk` | read (pure) | none |
 | `data.hash` | read | none |
 | `data.parse_json` | read | none |
 | `data.to_json` | read | none |
@@ -143,6 +144,8 @@ not known until then. See SECURITY.md.
 | `llm.classify` | read, resource `gpu` | none (as above) |
 | `llm.embed` | read, resource `gpu` | none (as above) |
 | `vector.rank` | read | none |
+| `vector.index` | write, idempotent, resource `gpu` | memory.write (`collection`) |
+| `vector.search` | read, resource `gpu` | memory.read (`collection`) |
 | `code.python` | read, resource `sandbox` | code.python |
 | `web.fetch` | read | web.fetch (`url`) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
@@ -191,6 +194,59 @@ Workspace, and must stay inside the granted folders, symlinks included.
 - `terminal.run` runs one command and returns `CommandResult {exit_code, output, ...}`; its rules, environment and containers come from `[terminal]` and `[workspace]` (SECURITY.md, "The coding agent").
 - `git.status`, `git.diff` and `git.commit` run git with the repository's own programs turned off.
 - `preview.open` asks the desktop app to show `localhost`, `127.0.0.1` or `[::1]` in a preview tab, and refuses every other address.
+
+`document.extract_text` reads plain text, Markdown, HTML, PDF and the Office
+formats `.docx`, `.pptx` (one page per slide) and `.xlsx` (one page per sheet,
+cells separated by tabs). Office files are zip packages: a part larger than 32 MB,
+more than 128 MB in all, a compression ratio above 200, or an XML part with a DTD
+or entity declaration is refused (`InvalidDocument`), and a sheet stops at
+20,000 rows. Scanned PDFs (images with no text layer) give no text: OCR is not
+built yet. `document.chunk` splits text into overlapping chunks for
+`vector.index`, preferring paragraph, line and sentence breaks. Each `Chunk
+{text, source?, index, start, end}` keeps character offsets into the text.
+
+### Memory
+
+Memory is a persistent vector index that goes with the run store: a
+`memory.sqlite3` file next to a SQLite store, or the same database when the store
+is Postgres, with pgvector (the `ael` schema, one HNSW index per collection).
+Its contents are grouped in **collections**, named with letters, digits and
+`_ . : -` (at most 128 characters, starting with a letter or digit).
+
+- `vector.index` embeds `items: List<MemoryItem {text, source?, id?, metadata?}>` with the policy's `embed` role and keeps them. An item's id defaults to a hash of its source and text. An item stored already with the same text, source and metadata is not embedded again, so indexing a folder a second time embeds only what changed. `replace_source` removes that source's other items, so a changed file leaves no stale chunks. Fields an item has beyond these go into its metadata (a chunk's `index`, `start` and `end`). It returns `Indexed {collection, indexed, unchanged, removed, model, dimensions}`: the items embedded and written, those left as they were, and those removed.
+- `vector.search` embeds `query` and returns the `top_k` (at most 1000) closest items as `List<MemoryHit {id, text, source?, metadata?, score}>`, best first, optionally only from one `source` or above `min_score`. A collection that does not exist yet has no items.
+
+A collection remembers the model it was indexed with. Indexing into it or
+searching it with another model fails with `EmbeddingModelChanged`: vectors of two
+models cannot be compared. Clear the collection and index it again. Other errors
+are `InvalidCollection`, `InvalidItem` (empty text, an id over 256 characters,
+metadata that is not a record), `InputTooLong` (an item over 100,000 characters:
+chunk it first), `ModelError` (the model returned unusable embeddings) and
+`MemoryUnavailable` (no index is open, for example under `ael run --no-store`, or
+Postgres is missing pgvector).
+
+The grants are `memory.read` and `memory.write`, each with collection names. An
+entry ending in `*` covers the names that start with what precedes it (`agent.*`
+covers every agent's memory), and `*` covers all. The texts that come back are
+data from files or models: treat them as untrusted input. Agent memory (`memory:
+read` / `read_write`) uses the collection `agent.<name>`; see LANGUAGE_SPEC.md,
+"Agents". `examples/remember_documents.ael` indexes a folder and answers from
+the closest chunks.
+
+```ael
+workflow remember_notes {
+  input { file: Path }
+  permissions { filesystem.read: [input.file]  memory.write: ["notes"] }
+  step doc    { use document.extract_text  path: input.file }
+  step chunks { use document.chunk  text: doc.content  source: input.file }
+  step put    { use vector.index  collection: "notes"  items: chunks  replace_source: input.file }
+  output { indexed = put.indexed }
+}
+```
+
+A person can also keep folders in memory, through the policy's
+`[[memory.watch]]` tables: `ael serve` indexes the documents in them as they
+change. See SECURITY.md, "Memory".
 
 `browser.fetch` renders a page in headless Chromium for pages that need
 JavaScript, and returns `BrowserPage {url, final_url, status, title, text,

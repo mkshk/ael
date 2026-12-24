@@ -67,6 +67,11 @@ def item_id(text: str, source: str | None = None) -> str:
     return hashlib.sha256(f"{source or ''}\0{text}".encode("utf-8")).hexdigest()[:32]
 
 
+def _meta(metadata: Any) -> str | None:
+    """Metadata as compared by MemoryIndex.unchanged: canonical JSON."""
+    return None if metadata is None else json.dumps(metadata, sort_keys=True, ensure_ascii=False)
+
+
 def unit(vector: Iterable[float]) -> list[float]:
     values = [float(v) for v in vector]
     if not values or not all(math.isfinite(v) for v in values):
@@ -99,19 +104,27 @@ class MemoryIndex(ABC):
     # ------------------------------------------------------------ collections
     def collection(self, name: str) -> dict | None:
         """{name, model, dimensions, count, created_ms, updated_ms}, or None."""
-        found = [c for c in self.collections() if c["name"] == name]
+        found = self.collections(name)
         return found[0] if found else None
 
     @abstractmethod
-    def collections(self) -> list[dict]: ...
+    def collections(self, name: str | None = None) -> list[dict]:
+        """Every collection, or only the one named."""
+
+    @abstractmethod
+    def exists(self, name: str) -> bool: ...
 
     def ensure(self, name: str, model: str, dimensions: int) -> None:
-        """Create the collection for this model, or check that it was built with it."""
+        """Create the collection for this model, or check that it was built with it. Under the lock, so two
+        writers cannot create it with different models."""
         check_collection(name)
-        existing = self.collection(name)
-        if existing is None:
-            self._create(name, model, dimensions)
-            return
+        with self.lock:
+            existing = self.collection(name)
+            if existing is None:
+                self._create(name, model, dimensions)
+                existing = self.collection(name)
+        if existing is None:  # pragma: no cover - dropped in between
+            raise MemoryError_(f"collection {name!r} could not be created", "MemoryUnavailable")
         if existing["model"] != model or existing["dimensions"] != dimensions:
             raise MemoryError_(
                 f"collection {name!r} was indexed with {existing['model']} ({existing['dimensions']} dimensions), "
@@ -126,10 +139,34 @@ class MemoryIndex(ABC):
         """Delete a collection and its items. False if there was none."""
 
     # ------------------------------------------------------------ items
+    def unchanged(self, name: str, model: str, items: list[dict]) -> set[str]:
+        """Ids of the items stored already with the same text, source and metadata, in a collection of this
+        model: they need no new embedding."""
+        existing = self.collection(check_collection(name))
+        if existing is None or existing["model"] != model:
+            return set()
+        wanted: dict[str, tuple] = {}
+        for item in items:
+            text = item.get("text")
+            if isinstance(text, str) and isinstance(item.get("metadata"), (dict, type(None))):
+                ident = item.get("id") or item_id(text, item.get("source"))
+                wanted[ident] = (text, item.get("source"), _meta(item.get("metadata")))
+        ids = list(wanted)
+        with self.lock:
+            stored = {}
+            for start in range(0, len(ids), 500):
+                stored.update(self._stored(name, ids[start:start + 500]))
+        return {i for i, row in stored.items() if wanted.get(i) == row}
+
+    @abstractmethod
+    def _stored(self, name: str, ids: list[str]) -> dict[str, tuple]:
+        """{id: (text, source, metadata as _meta gives it)} for the ids that exist."""
+
     def upsert(self, name: str, model: str, items: list[dict], vectors: list[list[float]],
-               replace_source: str | None = None) -> tuple[int, int]:
+               replace_source: str | None = None, keep: set[str] | frozenset = frozenset()) -> tuple[int, int]:
         """Add or replace items (by id); returns (written, removed). With `replace_source`, the source's other
-        items are removed in the same transaction, so a changed file leaves no stale chunks."""
+        items are removed in the same transaction, so a changed file leaves no stale chunks; `keep` names
+        items left as they are (unchanged), which are not removed."""
         if len(items) != len(vectors):
             raise MemoryError_("each item needs one embedding", "ModelError")
         if not vectors and replace_source is None:
@@ -158,10 +195,11 @@ class MemoryIndex(ABC):
                 raise MemoryError_("an item's metadata must be a record (a JSON object)", "InvalidItem")
             rows.append((ident, text, source, metadata, unit(vector)))
         with self.lock:
-            return self._write(name, rows, replace_source)
+            return self._write(name, rows, replace_source, sorted(keep))
 
     @abstractmethod
-    def _write(self, name: str, rows: list[tuple], replace_source: str | None) -> tuple[int, int]: ...
+    def _write(self, name: str, rows: list[tuple], replace_source: str | None,
+               keep: list[str]) -> tuple[int, int]: ...
 
     @abstractmethod
     def search(self, name: str, model: str, vector: list[float], top_k: int = 5, min_score: float | None = None,
@@ -223,14 +261,19 @@ class SQLiteMemory(MemoryIndex):
         with self.lock:
             self.conn.executescript(self.SCHEMA)
 
-    def collections(self) -> list[dict]:
+    def collections(self, name: str | None = None) -> list[dict]:
+        where, params = (" WHERE c.name = ?", (name,)) if name is not None else ("", ())
         with self.lock:
             rows = self.conn.execute(
                 "SELECT c.name, c.model, c.dimensions, c.created_ms, c.updated_ms, "
                 "(SELECT COUNT(*) FROM memory_items i WHERE i.collection = c.name) "
-                "FROM memory_collections c ORDER BY c.name").fetchall()
+                f"FROM memory_collections c{where} ORDER BY c.name", params).fetchall()
         return [{"name": r[0], "model": r[1], "dimensions": r[2], "created_ms": r[3], "updated_ms": r[4],
                  "count": r[5]} for r in rows]
+
+    def exists(self, name: str) -> bool:
+        with self.lock:
+            return self.conn.execute("SELECT 1 FROM memory_collections WHERE name = ?", (name,)).fetchone() is not None
 
     def _create(self, name: str, model: str, dimensions: int) -> None:
         now = _now_ms()
@@ -250,17 +293,23 @@ class SQLiteMemory(MemoryIndex):
                 raise
         return bool(gone)
 
-    def _write(self, name: str, rows: list[tuple], replace_source: str | None) -> tuple[int, int]:
+    def _write(self, name: str, rows: list[tuple], replace_source: str | None,
+               keep: list[str]) -> tuple[int, int]:
         now = _now_ms()
         removed = 0
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             if replace_source is not None:
-                keep = [r[0] for r in rows if r[2] == replace_source]
-                marks = ",".join("?" for _ in keep)
+                # the source's items that are neither written nor kept; a temporary table, not an IN list, so
+                # a long file's thousands of chunks stay under SQLite's limit on parameters
+                self.conn.execute("CREATE TEMP TABLE IF NOT EXISTS memory_keep (id TEXT PRIMARY KEY)")
+                self.conn.execute("DELETE FROM memory_keep")
+                self.conn.executemany("INSERT OR IGNORE INTO memory_keep VALUES (?)",
+                                      [(r[0],) for r in rows if r[2] == replace_source] + [(i,) for i in keep])
                 removed = self.conn.execute(
-                    "DELETE FROM memory_items WHERE collection = ? AND source = ?"
-                    + (f" AND id NOT IN ({marks})" if keep else ""), (name, replace_source, *keep)).rowcount
+                    "DELETE FROM memory_items WHERE collection = ? AND source = ? AND id NOT IN "
+                    "(SELECT id FROM memory_keep)", (name, replace_source)).rowcount
+                self.conn.execute("DELETE FROM memory_keep")
             for ident, text, source, metadata, vector in rows:
                 blob = array("f", vector).tobytes()
                 meta = json.dumps(metadata, sort_keys=True, ensure_ascii=False) if metadata is not None else None
@@ -269,7 +318,8 @@ class SQLiteMemory(MemoryIndex):
                     "SET text = excluded.text, source = excluded.source, metadata = excluded.metadata, "
                     "vector = excluded.vector, updated_ms = excluded.updated_ms",
                     (name, ident, text, source, meta, blob, now, now))
-            self.conn.execute("UPDATE memory_collections SET updated_ms = ? WHERE name = ?", (now, name))
+            if rows or removed:
+                self.conn.execute("UPDATE memory_collections SET updated_ms = ? WHERE name = ?", (now, name))
             self.conn.execute("COMMIT")
         except BaseException:
             self.conn.execute("ROLLBACK")
@@ -309,6 +359,12 @@ class SQLiteMemory(MemoryIndex):
                                      (*params, limit, offset)).fetchall()
         return [{"id": r[0], "text": r[1], "source": r[2], "metadata": json.loads(r[3]) if r[3] else None,
                  "created_ms": r[4], "updated_ms": r[5]} for r in rows]
+
+    def _stored(self, name, ids):
+        marks = ",".join("?" for _ in ids) or "NULL"
+        rows = self.conn.execute(f"SELECT id, text, source, metadata FROM memory_items WHERE collection = ? AND id "
+                                 f"IN ({marks})", (name, *ids)).fetchall()
+        return {r[0]: (r[1], r[2], _meta(json.loads(r[3])) if r[3] else None) for r in rows}
 
     def item(self, name, ident):
         with self.lock:
@@ -385,14 +441,19 @@ class PostgresMemory(MemoryIndex):
     def _index_name(self, name: str) -> str:
         return "memory_hnsw_" + hashlib.sha256(name.encode()).hexdigest()[:16]
 
-    def collections(self) -> list[dict]:
+    def collections(self, name: str | None = None) -> list[dict]:
+        where, params = (" WHERE c.name = %s", (name,)) if name is not None else ("", ())
         with self.lock:
             rows = self._rows(
                 f"SELECT c.name, c.model, c.dimensions, c.created_ms, c.updated_ms, (SELECT COUNT(*) FROM "
-                f"{self.schema}.memory_items i WHERE i.collection = c.name) FROM {self.schema}.memory_collections c "
-                "ORDER BY c.name")
+                f"{self.schema}.memory_items i WHERE i.collection = c.name) FROM {self.schema}.memory_collections c"
+                f"{where} ORDER BY c.name", params)
         return [{"name": r[0], "model": r[1], "dimensions": r[2], "created_ms": r[3], "updated_ms": r[4],
                  "count": r[5]} for r in rows]
+
+    def exists(self, name: str) -> bool:
+        with self.lock:
+            return bool(self._rows(f"SELECT 1 FROM {self.schema}.memory_collections WHERE name = %s", (name,)))
 
     def _create(self, name: str, model: str, dimensions: int) -> None:
         now = _now_ms()
@@ -414,15 +475,16 @@ class PostgresMemory(MemoryIndex):
             self._rows(f"DROP INDEX IF EXISTS {self.schema}.{self._index_name(name)}")
         return bool(gone)
 
-    def _write(self, name: str, rows: list[tuple], replace_source: str | None) -> tuple[int, int]:
+    def _write(self, name: str, rows: list[tuple], replace_source: str | None,
+               keep: list[str]) -> tuple[int, int]:
         now = _now_ms()
         removed = 0
         with self.conn.transaction():
             if replace_source is not None:
-                keep = [r[0] for r in rows if r[2] == replace_source]
+                kept = [r[0] for r in rows if r[2] == replace_source] + keep
                 removed = len(self._rows(f"DELETE FROM {self.schema}.memory_items WHERE collection = %s AND "
                                          "source = %s AND NOT (id = ANY(%s)) RETURNING id",
-                                         (name, replace_source, keep)))
+                                         (name, replace_source, kept)))
             for ident, text, source, metadata, vector in rows:
                 meta = json.dumps(metadata, sort_keys=True, ensure_ascii=False) if metadata is not None else None
                 self._rows(
@@ -430,7 +492,9 @@ class PostgresMemory(MemoryIndex):
                     "ON CONFLICT (collection, id) DO UPDATE SET text = EXCLUDED.text, source = EXCLUDED.source, "
                     "metadata = EXCLUDED.metadata, embedding = EXCLUDED.embedding, updated_ms = EXCLUDED.updated_ms",
                     (name, ident, text, source, meta, self._literal(vector), now, now))
-            self._rows(f"UPDATE {self.schema}.memory_collections SET updated_ms = %s WHERE name = %s", (now, name))
+            if rows or removed:
+                self._rows(f"UPDATE {self.schema}.memory_collections SET updated_ms = %s WHERE name = %s",
+                           (now, name))
         return len(rows), removed
 
     def search(self, name, model, vector, top_k=5, min_score=None, source=None):
@@ -469,6 +533,11 @@ class PostgresMemory(MemoryIndex):
                               "LIMIT %s OFFSET %s", (*params, limit, offset))
         return [{"id": r[0], "text": r[1], "source": r[2], "metadata": r[3], "created_ms": r[4], "updated_ms": r[5]}
                 for r in rows]
+
+    def _stored(self, name, ids):
+        rows = self._rows(f"SELECT id, text, source, metadata FROM {self.schema}.memory_items WHERE collection = %s "
+                          "AND id = ANY(%s)", (name, ids))
+        return {r[0]: (r[1], r[2], _meta(r[3])) for r in rows}
 
     def item(self, name, ident):
         with self.lock:

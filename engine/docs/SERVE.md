@@ -118,6 +118,8 @@ DIR/profiles/NAME/
     work/             the working directory of real runs that name none
     runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed as it began
     tools/            saved tools: <name>.ael (the source) and <name>.json (version, ui, when it was saved)
+    memory.sqlite3    the memory index, next to a SQLite run store (with PostgreSQL it is in that database)
+    memory/watch/     progress of each watched folder (which files were indexed, with what content)
     .ael/mcp/         synced MCP manifests (`ael mcp sync --policy DIR/profiles/NAME/ael.toml`)
 ```
 
@@ -258,7 +260,7 @@ resumed.
 
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
-| `GET /policy` | app | | `{path, text, describe, problem}`; `problem` names an error in the file, if any |
+| `GET /policy` | app | | `{path, text, describe, problem, memory: {watch}}`; `problem` names an error in the file, if any, and `memory.watch` lists its watched folders |
 | `PUT /policy` | app + presence | `{text}` | `{path, describe}`; `422 bad_policy` if the TOML or the policy is invalid |
 | `GET /models?check=1` | app | | `{roles: [{name, model, provider, url, describe, remote, available?, problem?}], allow_remote, remote}` |
 
@@ -268,6 +270,41 @@ file atomically, owner-only. Runs that are executing keep the policy they starte
 `remote` names the roles that may send data off this machine: their server is outside it and private
 networks, and the policy allows it (`allow_remote`, for the role or in `[models]`). The desktop app shows
 its "data leaves this machine" banner while the list is not empty.
+
+### Memory
+
+The memory index (CAPABILITIES.md, "Memory") and the policy's watched folders. Every endpoint needs
+the app token, because memories hold the person's documents and what agents kept. Watched folders
+are not changed here: they are `[[memory.watch]]` tables in the policy, changed only through
+`PUT /policy` with the user-presence token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /memory` | app | | `{available, error, backend, collections, watches, watch_error}` |
+| `GET /memory/collections/{name}?offset&limit&source` | app | | `{collection, items, offset, sources}`; `limit` is at most 500 |
+| `DELETE /memory/collections/{name}` | app | | `{collection, deleted: true}` |
+| `POST /memory/collections/{name}/search` | app | `{query, top_k?, source?}` | `{collection, hits}`; `top_k` 1 to 100 (default 10), a query of at most 2000 characters |
+| `POST /memory/collections/{name}/delete` | app | `{ids}` or `{source}` | `{collection, deleted}` |
+| `PUT /memory/collections/{name}/items/{id}` | app | `{text}` | the item, embedded again with the `embed` role |
+
+- `backend` is `sqlite` or `postgres`. When the index could not be opened (for instance PostgreSQL without pgvector), `available` is false, `error` says why, and the other endpoints answer `503 MemoryUnavailable`.
+- Each collection is `{name, model, dimensions, count, created_ms, updated_ms, agent}`; `agent` names the agent for `agent.<name>` collections.
+- Each watch is `{folder, collection, pattern, recursive, key, state, error, files, pending, last_scan_ms, problems}`. `files` counts files by status (`indexed`, `skipped`, `failed`), `pending` is the number still to read, and `problems` lists up to 20 failed files with the reason. `watch_error` reports a policy file that cannot be read; the watches keep their last state until it is fixed.
+- Items are `{id, text, source, metadata, created_ms, updated_ms}`, newest first, without vectors.
+- Errors: `400 InvalidCollection` or `InvalidItem`, `404 no_collection` or `no_item`, `409 EmbeddingModelChanged` (the policy's embed model is not the one the collection was built with) or `ModelUnavailable`, `502 ModelError`.
+
+**Watched folders.** While it runs, the server polls each watched folder every 5 seconds. It
+indexes a file once it has not been modified for 2 seconds: it extracts the text,
+chunks it (1500 characters, 200 overlapping) and embeds the chunks, with the file's path as their
+source, replacing the file's older chunks. It reads at most 50 files per poll. A file that is
+deleted has its items deleted. A folder that is missing (an unplugged drive) deletes nothing and
+is reported until it is back. A file that cannot be indexed now, because the embed model or its
+server is not available, waits and is tried again; a file that fails for its own reasons is not
+tried again until it changes. Each watch keeps its progress in `memory/watch/`, which is
+forgotten when the watch leaves the policy. A folder watched again is read again, but chunks that
+are unchanged are not embedded again, and the items of files deleted in the meantime go. If the
+collection of a watched folder is deleted, the folder is indexed again. These are not runs:
+nothing appears in `GET /runs`.
 
 ## Not built yet
 

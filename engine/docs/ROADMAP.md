@@ -17,7 +17,7 @@ PRs land, so the **Status** column is the source of truth for what is implemente
 | 9 | Agents: model-backed agents (deterministic ones and sub-workflows exist since PR 4), budgets, permission intersection, tool calls as checkpointed steps | done (#13): v0.5 |
 | 10 | Sandboxed `code.python` (Docker, no network); `web.fetch` with robots.txt and rate limits | done (#14): v0.6 |
 | 11 | Optional Playwright browser, directory watch and ingestion, MCP capability bridge | done: v0.7 (xeno-bot #15; imported into mkshk/ael as `engine-v0.7.0`) |
-| later | LSP and syntax highlighting, agent memory, MCP over HTTP | idea; the desktop product's milestones are in [docs/plan/DESKTOP_PLAN.md](../../docs/plan/DESKTOP_PLAN.md) |
+| later | LSP and syntax highlighting, MCP over HTTP | idea; the desktop product's milestones are in [docs/plan/DESKTOP_PLAN.md](../../docs/plan/DESKTOP_PLAN.md). Agent memory and the persistent vector index came with its M6a |
 
 The v0.1 acceptance criteria are:
 

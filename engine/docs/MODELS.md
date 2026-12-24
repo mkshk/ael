@@ -15,7 +15,8 @@ decision, like permissions.
 > The desktop app's M5 added the Anthropic provider (bring your own key, below) and `allow_remote` for
 > one role.
 >
-> Not yet: a persistent vector index. `vector.rank` ranks the vectors it is given.
+> The desktop app's M6a added a persistent vector index: `vector.index` and `vector.search` embed with the
+> `embed` role (CAPABILITIES.md, "Memory"). `vector.rank` still ranks only the vectors it is given.
 
 ## Configuration
 
@@ -139,9 +140,25 @@ the budget reasoning), the step fails with `ModelOutputInvalid`.
 | `llm.embed@1` | `texts: List<String>`, `role = "embed"` | `Embeddings {vectors: List<List<Float>>, model, dimensions}` |
 | `data.extract@1` | `text`, `schema: Schema`, `instructions?`, `role`, `max_tokens = 2048` | the schema's record |
 | `vector.rank@1` | `query: List<Float>`, `vectors: List<List<Float>>`, `top_k = 5`, `min_score?` | `List<Match {index, score}>`, best first; ties keep index order |
+| `vector.index@1` | `collection`, `items: List<MemoryItem>`, `replace_source?`, `role = "embed"` | `Indexed {collection, indexed, unchanged, removed, model, dimensions}` |
+| `vector.search@1` | `collection`, `query`, `top_k = 5`, `min_score?`, `source?`, `role = "embed"` | `List<MemoryHit {id, text, source?, metadata?, score}>`, best first |
 
-All are `read` effects. The model capabilities hold the `gpu` resource, so by
-default one model call runs at a time (`[resources] gpu = 1`).
+All are `read` effects except `vector.index`, which writes to the memory index.
+The model capabilities hold the `gpu` resource, so by default one model call runs
+at a time (`[resources] gpu = 1`).
+
+`vector.index` embeds up to 64 texts per request, each request within the
+role's `max_input_chars`. A collection records the embed role's model (its
+`model` setting, as written in the policy). If the policy later names another
+embedding model, the collection can no longer be searched or added to
+(`EmbeddingModelChanged`) until it is cleared and indexed again: vectors from two
+models are not comparable. The desktop app keeps the embed role local, and a
+cloud provider never serves it.
+
+`examples/remember_documents.ael` indexes `data/docs` into the collection
+`notes` and answers a question from the closest chunks. With qwen3-embedding:0.6b
+and qwen3.5:9b on Ollama (RTX 3070), the first run took 75 s, most of it loading
+both models. A second run took 9 s: it embedded no chunk again (3 unchanged).
 
 `examples/ask_documents.ael` puts them together: it embeds documents and a
 question, ranks them, classifies the question and answers from the best

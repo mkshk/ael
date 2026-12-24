@@ -1,0 +1,9 @@
+{
+  "vector.index": {"result": {"collection": "notes", "indexed": 1, "unchanged": 0, "removed": 0,
+                              "model": "mock", "dimensions": 2}},
+  "vector.search": {"result": [{"id": "a1", "text": "Local-first software keeps the primary copy of your data on your own machine.",
+                                "source": "data/docs/local-first.txt", "metadata": {"index": 0, "start": 0, "end": 79},
+                                "score": 0.82}]},
+  "llm.generate": {"result": {"text": "It keeps the primary copy of your data on your own machine.", "model": "mock",
+                              "input_tokens": 60, "output_tokens": 14, "finished": true}}
+}

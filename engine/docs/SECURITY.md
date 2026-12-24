@@ -20,6 +20,7 @@ running AEL decides what it gets.
 | Web pages, and what a page's scripts request | **no** | no: every request is checked against the grants |
 | Capability results | no: validated against the contract | no |
 | Requests to `ael serve` | only with a valid token, from loopback, with a loopback Host header | no. Approvals and policy changes also need the user-presence token |
+| Memory search results and agent memories | **no**: texts from files and models | no |
 | Saved tools (`ael serve`, the profile's `tools/`) | **no**: workflow source | no. A caller must grant every scope the tool's steps need, and the tool runs with the caller's grants narrowed by its own |
 
 ## Layers of defence
@@ -302,6 +303,17 @@ file in `DIR`:
 - Symbolic links and hidden files are skipped.
 - A file whose run failed is not retried until its content changes, so a broken file cannot make the watcher loop.
 
+## Memory
+
+Memory (CAPABILITIES.md, "Memory") is a vector index of texts, grouped in
+collections.
+
+- **Grants.** `memory.read` and `memory.write` name collections. An entry ending in `*` covers the names that start with what precedes it (`agent.*`), and `*` covers all. A workflow's grants narrow the policy's, as for every scope: the narrower of two entries is kept. The runtime checks the actual collection name before each call. An agent with `memory: read` uses the collection `agent.<name>`, and with `read_write` it can also write to it. The caller must grant the scope (E0304), and the collection is checked at run time, so an agent cannot reach another agent's memory or a folder's collection unless that collection is granted.
+- **What comes back is data.** Search results come from files or models, and a file can say anything. Agents see their memories quoted as JSON, in a section the prompt labels as data, not instructions, that may be wrong or out of date. A planted memory is still only text the model reads: whatever the model calls next is checked and approved like any other tool call.
+- **Watched folders are the person's.** The policy's `[[memory.watch]]` tables name folders that `ael serve` keeps indexed. They belong to the trusted policy: the desktop app adds one only through the system folder dialog and a click (the user-presence token), and refuses the home folder and disk roots. Indexing runs outside any workflow. It reads only documents in the folder (no symbolic links, no hidden files, no symlinked folders) and writes only the watch's collection. It grants workflows nothing: a workflow still needs `memory.read` on the collection to search it. A folder that goes missing deletes nothing.
+- **Where the texts go.** Indexing and searching send texts to the `embed` model. The desktop app never points that role at a cloud provider. In the engine, a remote embed server needs `allow_remote` like any other role (Models, above).
+- **Storage.** The index holds the texts it was given, so treat it like those files. A SQLite index is created owner-only (0600), like the run store. Deleting a source or a collection deletes its texts. The desktop app's Memory screen can also edit or delete single items, or export a collection.
+
 ## The run store
 
 The store (`.ael/runs.sqlite3` by default, or `$AEL_STORE`) holds every run's
@@ -352,7 +364,7 @@ runtime, under the profile's `ael.toml`.
 
 - **Checks happen just before each call.** A process outside AEL that swaps a directory for a symlink in the moment between the check and the call can defeat it. Run AEL as a user whose OS permissions match what you would grant.
 - **Timeouts cannot stop sync code.** A synchronous implementation that hangs keeps its thread busy after the timeout fires. The step still fails on time.
-- **Other resources** (scopes outside `filesystem.*` and `web.*`) are matched as exact strings, or `*`.
+- **Other resources** (scopes outside `filesystem.*`, `web.*` and `memory.*`) are matched as exact strings, or `*`.
 - **The rate limit is per process.** Two AEL processes fetching from the same host each keep their own spacing.
 
 ## Planned

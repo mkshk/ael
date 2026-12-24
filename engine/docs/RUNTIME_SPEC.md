@@ -15,11 +15,11 @@ a typed error record.
 > - persistence: a run store (SQLite, or Postgres with `ael[postgres]`), per-node checkpoints, approvals
 >   that wait in the store, `ael runs / inspect / approve / resume / replay`;
 > - local model capabilities (`llm.*`, `data.extract`, `vector.rank`), with roles from the policy (see MODELS.md);
+> - memory: `vector.index` and `vector.search` over a persistent index next to the run store, and agent memory
+>   (desktop milestone M6a; see CAPABILITIES.md, "Memory");
 > - dry runs (`ael run --dry-run`), on synthesized results;
 > - `code.python` in a Docker sandbox and `web.fetch` under robots.txt (see SECURITY.md);
 > - `browser.fetch` (optional), MCP tools as capabilities (MCP.md), and `ael watch` for directories.
->
-> **Not yet:** agent memory.
 
 The first run reads real files, under the policy in `./ael.toml`:
 
@@ -223,8 +223,16 @@ model or the tools.
 and a `problem` when the reply was rejected) and `agent_finished`. Model calls
 are logged as `capability_log` with the token counts.
 
-**Not implemented:** agent memory (`memory: read` / `read_write`), more than
-one tool call per turn, and streaming.
+**Memory.** An agent with `memory: read` or `read_write` keeps memories in the
+collection `agent.<name>` (CAPABILITIES.md, "Memory").
+
+- Before the first turn, a recall step at `<step>/memory` calls `vector.search` with the objective, the context and the inputs (at most 2000 characters) and `top_k: 5`. The first message to the model lists the memories found, each quoted as JSON and cut to 600 characters, under a heading that says they are data, not instructions, and may be wrong or out of date. With none it says so.
+- `read_write` adds the tool `memory.remember {text}` (at most 2000 characters). Each call is a `vector.index` step at `<step>/toolN` that keeps one item with the source `run:<run_id>`. Its id is a hash of the source and the text, so the same text in the same run is kept once.
+- Both are ordinary steps under the agent's narrowed permissions: they need `memory.read` and `memory.write` on `agent.<name>`, and a `read_only` agent cannot remember. If the recall step fails (not granted, no memory index, no embed model), the agent fails with that error's type: the workflow asked for memory, so it does not run without it.
+- On resume and replay, the recall step is restored from its checkpoint like any step, so the agent sees the memories it saw before.
+- Dry runs return a sample without recalling.
+
+**Not implemented:** more than one tool call per turn, and streaming.
 
 ## Dry runs
 

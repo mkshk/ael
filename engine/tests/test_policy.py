@@ -91,3 +91,18 @@ def test_intersection_only_narrows():
     both = a.intersect(b)
     assert both.grants == {"filesystem.read": [p("/data/docs")], "filesystem.write": [p("/out")], "x.y": ["k"]}
     assert a.intersect(PermissionSet()).grants == {}
+
+
+def test_memory_grants_take_name_prefixes():
+    base = os.getcwd()
+    ps = PermissionSet({"memory.read": ["agent.*", "notes"], "x.y": ["a*"]})
+    assert ps.allows("memory.read", "agent.helper", base) and ps.allows("memory.read", "notes", base)
+    assert not ps.allows("memory.read", "notes2", base) and not ps.allows("memory.read", "agentx", base)
+    assert not ps.allows("x.y", "ab", base)  # other scopes: plain strings only
+    # narrowing keeps the narrower entry, whichever side it comes from
+    policy = PermissionSet({"memory.read": ["agent.*", "notes"], "memory.write": ["agent.helper"]})
+    wf = PermissionSet({"memory.read": ["agent.helper", "agent.other*", "work*"], "memory.write": ["agent.*"]})
+    both = policy.intersect(wf)
+    assert both.grants == {"memory.read": ["agent.helper", "agent.other*"], "memory.write": ["agent.helper"]}
+    assert both.allows("memory.read", "agent.other.x", base) and not both.allows("memory.read", "agent.zed", base)
+    assert not both.allows("memory.read", "work", base) and not both.allows("memory.write", "agent.other", base)

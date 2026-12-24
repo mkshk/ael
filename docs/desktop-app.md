@@ -7,7 +7,9 @@ palette, and five screens: Home, Runs, Approvals, Tools and Settings, with appro
 the app through the user-presence token. M2c added the [editor](#the-editor). M3 added
 [setup](#setup): local models, AEL's own Ollama and PostgreSQL, and Reset. M4 adds
 [accounts](#accounts): sign-in by email link or code, one profile per account, and the `ael://`
-link. The rest of the plan's section 7 is not built yet: see [Not built yet](#not-built-yet).
+link. M5 added the [Workspace](#the-workspace) with the coding agent and [cloud
+providers](#cloud-providers). M6a adds [Memory](#memory): the memory index, agent memory and
+watched folders. The rest of the plan's section 7 is not built yet: see [Not built yet](#not-built-yet).
 
 ## Processes
 
@@ -82,6 +84,7 @@ loading, offline (the engine is not running) or failed.
 | Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it. Tabs: **Graph** (React Flow, read-only, one box per step, `if` and `foreach` as containers with their branches), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs |
+| Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
 | Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
@@ -222,6 +225,32 @@ default everywhere. With the person's own key, a role can use an Anthropic model
 - OpenAI-compatible cloud services work through the policy file (engine `docs/MODELS.md`); Settings
   offers Anthropic only for now.
 
+## Memory
+
+The Memory screen (`main/memory.ts`, `screens/memory.tsx`) shows the engine's memory index
+(engine `docs/CAPABILITIES.md`, "Memory") through `/v1/memory` (engine `docs/SERVE.md`).
+
+- **Watched folders.** **Add folder** opens the system folder dialog. The folder becomes a
+  `[[memory.watch]]` table in the policy, with a collection named after the folder, so it is a
+  presence-checked policy change like the others: it needs a real click, and **Stop watching**
+  does too. The app writes these tables at the end of the policy and changes nothing else in it.
+  It refuses the home folder and the root of a disk, as the coding agent does. Collection names
+  never start with `agent.`, which agents' memories use. The engine then indexes the folder's
+  documents (text, Markdown, HTML, PDF, Word, PowerPoint, Excel) and keeps them up to date. Each
+  folder shows how many files are indexed, skipped (not a document) or failed, and why.
+  Stopping a watch keeps its collection; **Delete collection** removes it.
+- **Collections.** The list shows each collection's item count; an agent's memory is titled
+  "Agent memory: name". A collection shows its embedding model, its items (50 at a time,
+  filtered by source) and a search box, which uses the policy's `embed` role.
+- **Items** can be edited (the text is embedded again) or deleted. **Export** writes the
+  collection as JSON Lines, one item per line without vectors, to a file the person picks, and
+  makes it owner-only.
+- **Grants.** Workflows and agents still need `memory.read` and `memory.write` in the policy's
+  `[permissions]` to use a collection, for example `"memory.read" = ["notes", "agent.*"]`.
+  Watching a folder grants them nothing. The app does not write those grants yet: edit `ael.toml`
+  in the profile folder (Settings, Open data folder).
+- The `embed` role always stays local: the cloud provider switch never offers it.
+
 ## Design system
 
 - **Tokens** (`renderer/src/styles/tokens.css`) are CSS variables prefixed `--ael-`: colours for
@@ -341,6 +370,12 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `cloud:info` | renderer → main | none | whether a key is saved (never the key) and protected, the chat roles, which roles send data off the machine |
 | `cloud:set-key`, `cloud:remove-key` | renderer → main | the provider (and key) | saves or removes the key and restarts the engine; `bad_key`, `in_use` |
 | `cloud:use-role` | renderer → main | role, and `local` or a Claude model | the policy change; `presence_required` without a real click |
+| `memory:view` | renderer → main | none | whether the index is open (and why not), its backend, the collections, the watched folders with their progress |
+| `memory:items` | renderer → main | collection, offset, source | 50 items, the collection and its sources |
+| `memory:search` | renderer → main | collection, query, source | the 20 closest items with their scores |
+| `memory:edit`, `memory:delete`, `memory:drop` | renderer → main | collection (and item and text, or ids or a source) | the edited item, the number deleted, or the deleted collection |
+| `memory:export` | renderer → main | collection | shows a save dialog and writes JSON Lines; the path and count, or nothing if cancelled |
+| `memory:add-watch`, `memory:remove-watch` | renderer → main | none, or a watch's key | shows a folder dialog, or stops that watch: the policy change; `presence_required` without a real click; `too_wide`, `already_watched`, `not_watched` |
 | `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
@@ -839,6 +874,10 @@ instruct the agents working on this repository.
   Anthropic key, switches `coder` to Claude Opus 5.5, checks the banner on two screens, the
   policy line and that the engine has the key, refuses to remove a key in use, and switches
   back. It makes no request outside the computer: the engine's HTTPS proxy is a closed local port.
+  `memory.spec.ts` checks that adding a folder needs a click, adds one with three files (two
+  indexed, one skipped), searches, edits and deletes an item, deletes a file and sees its items
+  go, stops watching and deletes the collection. The fake Ollama makes word-count embeddings, so
+  a search finds the right text.
 
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile
@@ -869,7 +908,10 @@ instruct the agents working on this repository.
   formatting. The Workspace (M5) is the full editor.
 - Editing the policy in Settings: it shows the policy read-only. The app changes it only through
   its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
-  command rules, and the cloud provider switch.
+  command rules, the cloud provider switch, and Memory's watched folders. Grants in
+  `[permissions]`, such as `memory.read`, are edited in the file.
+- OCR for scanned PDFs and images (plan M6a): text comes only from documents that have a text layer.
+- Importing into memory from the Memory screen (other than by watching a folder).
 - An OpenAI-compatible provider in Settings (the engine supports one through the policy), and a
   setting for the coding agent's containers.
 - A cloud role per workspace: a role switched to a cloud model serves every workspace and run of

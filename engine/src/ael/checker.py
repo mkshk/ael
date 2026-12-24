@@ -362,6 +362,9 @@ class Checker:
             self.err("E0232", f"max_iterations must be between 1 and {MAX_AGENT_ITERATIONS}", decl.span)
         if decl.memory not in MEMORY_MODES:
             self.err("E0241", f"agent memory must be one of {', '.join(MEMORY_MODES)}, not '{decl.memory}'", decl.span)
+        elif decl.memory != "none" and decl.objective is None and decl.workflow:
+            self.err("E0243", f"agent '{decl.name}' runs a workflow, so it has no model to give memories to", decl.span,
+                     hint="use vector.search and vector.index in the workflow, or give the agent an objective")
         for key in decl.budget:
             if key not in BUDGET_KEYS:
                 self.err("E0233", f"unknown budget '{key}'", decl.span,

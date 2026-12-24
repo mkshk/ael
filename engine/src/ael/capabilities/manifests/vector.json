@@ -22,6 +22,7 @@
     "Indexed": {
       "collection": "String",
       "indexed": "Int",
+      "unchanged": "Int",
       "removed": "Int",
       "model": "String",
       "dimensions": "Int"
@@ -53,7 +54,7 @@
     {
       "name": "vector.index",
       "version": "1.0.0",
-      "description": "Embed texts with the policy's embed model and keep them in a memory collection. An item's id defaults to a hash of its source and text, so indexing the same text again changes nothing. With replace_source, the source's other items are removed: a changed file leaves no stale chunks. Fields of an item other than text, source, id and metadata (a chunk's index, start and end) are kept as its metadata.",
+      "description": "Embed texts with the policy's embed model and keep them in a memory collection. An item's id defaults to a hash of its source and text. An item stored already with the same text, source and metadata is not embedded again (unchanged), so indexing a folder again embeds only what changed. With replace_source, the source's other items are removed: a changed file leaves no stale chunks. Fields of an item other than text, source, id and metadata (a chunk's index, start and end) are kept as its metadata.",
       "input": {
         "collection": {
           "type": "String",

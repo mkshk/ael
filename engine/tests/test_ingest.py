@@ -179,6 +179,43 @@ def test_a_watch_removed_from_the_policy_stops(server, mem, tmp_path):
     assert mem.collections() == []
 
 
+def test_a_deleted_collection_is_indexed_again(server, mem, tmp_path):
+    Embedder(server)
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    (folder / "a.md").write_text("Alpha notes.", encoding="utf-8")
+    box = [watch_policy(server, folder)]
+    ingest = make_ingest(mem, box, tmp_path)
+    ingest.tick()
+    assert mem.drop("notes")  # the person deletes the collection while the folder is watched
+    ingest.tick()
+    assert [i["text"] for i in mem.items("notes")] == ["Alpha notes."]
+    assert ingest.status()["watches"][0]["files"]["indexed"] == 1
+
+
+def test_watching_a_folder_again(server, mem, tmp_path):
+    emb = Embedder(server)
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    (folder / "a.md").write_text("Alpha notes.", encoding="utf-8")
+    (folder / "b.md").write_text("Beta notes.", encoding="utf-8")
+    box = [watch_policy(server, folder)]
+    ingest = make_ingest(mem, box, tmp_path)
+    ingest.tick()
+    assert len(list((tmp_path / "state").glob("*.json"))) == 1
+    watched = box[0]
+    box[0] = Policy.from_dict({}, base=str(tmp_path))  # stop watching: the progress is forgotten
+    ingest.tick()
+    assert list((tmp_path / "state").glob("*.json")) == []
+    (folder / "b.md").unlink()  # deleted while not watched
+    calls = len(emb.texts)
+    box[0] = watched
+    ingest.tick()
+    assert [i["text"] for i in mem.items("notes")] == ["Alpha notes."]  # b.md's items went
+    assert len(emb.texts) == calls  # a.md was read again, but not embedded again
+    assert ingest.status()["watches"][0]["files"] == {"indexed": 1, "failed": 0, "skipped": 0}
+
+
 def test_symlinks_are_not_followed(server, mem, tmp_path):
     if os.name == "nt":
         pytest.skip("symlinks need privileges on Windows")

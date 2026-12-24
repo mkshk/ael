@@ -81,7 +81,8 @@ def _item(raw: dict) -> dict:
 
 
 def index(args: dict, ctx) -> dict:
-    from ...memory import MemoryError_, check_collection
+    from ...memory import MemoryError_, check_collection, item_id
+    from .llm import _setup
 
     memory = _memory(ctx)
     try:
@@ -90,15 +91,21 @@ def index(args: dict, ctx) -> dict:
         raise _failure(exc) from None
     items = [_item(i) for i in args["items"]]
     replace = args.get("replace_source")
-    texts = [i["text"] for i in items]
-    vectors, model = embed_texts(ctx, args.get("role") or "embed", texts) if texts else ([], "")
+    role = args.get("role") or "embed"
+    model = _setup(ctx, role, [])[1].model if items else ""
+    try:  # items stored already with the same text, source and metadata are not embedded again
+        same = memory.unchanged(name, model, items) if items else set()
+    except MemoryError_ as exc:
+        raise _failure(exc) from None
+    fresh = [i for i in items if (i.get("id") or item_id(i.get("text", ""), i.get("source"))) not in same]
+    vectors, _ = embed_texts(ctx, role, [i["text"] for i in fresh]) if fresh else ([], model)
     try:
-        count, removed = memory.upsert(name, model, items, vectors, replace_source=replace)
+        count, removed = memory.upsert(name, model, fresh, vectors, replace_source=replace, keep=same)
     except MemoryError_ as exc:
         raise _failure(exc) from None
     found = memory.collection(name)
-    ctx.log("memory", collection=name, indexed=count, removed=removed)
-    return {"collection": name, "indexed": count, "removed": removed,
+    ctx.log("memory", collection=name, indexed=count, unchanged=len(same), removed=removed)
+    return {"collection": name, "indexed": count, "unchanged": len(same), "removed": removed,
             "model": (found or {}).get("model", model), "dimensions": (found or {}).get("dimensions", 0)}
 
 

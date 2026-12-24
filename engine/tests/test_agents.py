@@ -349,6 +349,13 @@ def test_memory_modes_are_checked():
     assert [d.code for d in result.diagnostics.errors] == ["E0241"]
 
 
+def test_a_deterministic_agent_cannot_have_memory():
+    src = 'workflow w { output { n = 1 } }\nagent a { workflow: w  memory: read }'
+    result = check_source(src, REG)
+    assert [d.code for d in result.diagnostics.errors] == ["E0243"]
+    assert not check_source(src.replace("memory: read", "memory: none"), REG).diagnostics.errors
+
+
 def test_agent_ir_carries_tool_signatures():
     doc = agent_doc()
     sig = doc["agents"]["reader"]["tool_types"]["filesystem.read@1.0.0"]

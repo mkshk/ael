@@ -14,7 +14,9 @@ nothing; it is reported until it is back.
 
 The policy is the person's own file, so a watch is their decision: it reads only its folder (no symlinks,
 no hidden files) and writes only its collection. It grants nothing to workflows: they still need their own
-memory.read grant to search the collection. Progress is kept per watch in `memory/watch/` of the profile.
+memory.read grant to search the collection. Progress is kept per watch in `memory/watch/` of the profile,
+and forgotten when the watch leaves the policy. A watch whose collection was deleted indexes its folder
+again. A watch that starts with no progress removes the items of files in its folder that no longer exist.
 """
 from __future__ import annotations
 
@@ -120,6 +122,7 @@ class WatchState:
         self.watcher = Watcher(Path(watch.folder), state_dir / f"{watch.key}.json", watch.pattern, watch.recursive,
                                settle_s=SETTLE_S, clock=clock) if os.path.isdir(watch.folder) else None
         self.state_dir, self.clock = state_dir, clock
+        self.pruned = False  # whether prune() ran for a start with no progress
         self.error: str | None = None
         self.pending = 0
         self.last_scan_ms: int | None = None
@@ -195,6 +198,7 @@ class Ingest:
             for key in list(self.states):
                 if key not in wanted:
                     del self.states[key]
+            self.forget_removed(set(wanted))
             for key, w in wanted.items():
                 state = self.states.get(key)
                 if state is None or (state.watcher is None and os.path.isdir(w.folder)):
@@ -205,11 +209,36 @@ class Ingest:
                 return
             self.poll(state, policy)
 
+    def forget_removed(self, wanted: set[str]) -> None:
+        """Progress files of watches no longer in the policy: if the folder is watched again, it is read
+        again (what is unchanged is not embedded again)."""
+        try:
+            found = list(self.state_dir.glob("*.json"))
+        except OSError:
+            return
+        for path in found:
+            if path.stem not in wanted:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+
     def poll(self, state: WatchState, policy) -> None:
         w = state.watch
         state.last_scan_ms = int(self.clock() * 1000)
         if state.watcher is None or not os.path.isdir(w.folder):
             state.error = f"the folder {w.folder} is not there (a removed or unplugged drive?); nothing is deleted"
+            return
+        files = state.watcher.state["files"]
+        try:
+            if any(f.get("status") == "indexed" and f.get("chunks") for f in files.values()) \
+                    and not self.memory.exists(w.collection):
+                state.watcher.reset()  # the collection was deleted: index the folder again
+            if not state.watcher.state["files"] and not state.pruned:
+                self.prune(w)
+                state.pruned = True
+        except Exception as exc:  # the memory index is down: try again at the next poll
+            state.error = f"cannot read the collection {w.collection}: {exc}"
             return
         try:
             ready = state.watcher.poll()
@@ -238,6 +267,16 @@ class Ingest:
                 state.pending = len(ready)
                 return
             state.watcher.record(path, fingerprint, None, status, **extra)
+
+    def prune(self, w: MemoryWatch) -> None:
+        """Starting with no progress (a new watch, or one watched again): items of files in the folder that no
+        longer exist go, for instance a file deleted while the folder was not watched."""
+        if not self.memory.exists(w.collection):
+            return
+        inside = w.folder.rstrip(os.sep) + os.sep
+        for source in self.memory.sources(w.collection):
+            if source and source.startswith(inside) and not os.path.lexists(source):
+                self.memory.delete(w.collection, source=source)
 
     def index_file(self, w: MemoryWatch, path: str, policy) -> tuple[str, dict]:
         """(status, details) for one file: extract, chunk, embed and replace the file's items. "waiting" means
@@ -270,5 +309,5 @@ class Ingest:
             return "failed", {"error": f"{exc.type}: {exc.message}"}
         except Exception as exc:  # a bug, or an unexpected file: the next change tries again
             return "failed", {"error": f"{type(exc).__name__}: {exc}"}
-        return "indexed", {"chunks": result["indexed"], "error": None}
+        return "indexed", {"chunks": result["indexed"] + result["unchanged"], "error": None}
 
