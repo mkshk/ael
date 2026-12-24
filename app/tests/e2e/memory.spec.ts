@@ -18,9 +18,10 @@ test('a watched folder is indexed, searched, edited and forgotten', async () => 
     fs.mkdirSync(path.join(notes, 'trips'), { recursive: true });
     fs.writeFileSync(path.join(notes, 'cats.md'), '# Cats\n\nCats purr when they are happy and warm.\n');
     fs.writeFileSync(path.join(notes, 'trips', 'lisbon.txt'), 'Lisbon trip: trams, tiles and custard tarts in March.\n');
-    fs.writeFileSync(path.join(notes, 'photo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    // Not a document or an image, so skipped whether or not this machine has OCR.
+    fs.writeFileSync(path.join(notes, 'song.mp3'), Buffer.from([0x49, 0x44, 0x33, 0x04]));
     const old = new Date(Date.now() - 60_000);
-    for (const f of ['cats.md', 'trips/lisbon.txt', 'photo.png']) fs.utimesSync(path.join(notes, f), old, old);
+    for (const f of ['cats.md', 'trips/lisbon.txt', 'song.mp3']) fs.utimesSync(path.join(notes, f), old, old);
     await app.evaluate(({ dialog }, chosen) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, notes);
@@ -39,7 +40,8 @@ test('a watched folder is indexed, searched, edited and forgotten', async () => 
 
     await page.getByRole('button', { name: 'Add folder' }).click();
     const watch = page.getByTestId('memory-watch');
-    await expect(watch).toContainText(notes);
+    // The app keeps the folder's real path: on Windows that is the long form of an 8.3 temp path.
+    await expect(watch).toContainText(fs.realpathSync.native(notes));
     await expect(watch).toContainText('into notes');
     await expect(watch).toContainText('2 files indexed', { timeout: 45_000 });
     await expect(watch).toContainText('1 skipped');
