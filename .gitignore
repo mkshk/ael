@@ -63,3 +63,6 @@ release/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Supabase CLI: its link to the hosted project, per machine ---
+supabase/.temp/

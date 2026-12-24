@@ -236,10 +236,18 @@ test('a folder opens in the Workspace editor: AEL checks, a terminal, git, the a
   await expect(page.getByText('The editor is hidden while this dialog is open.')).toBeHidden();
 
   // "Open in AEL" from the editor opens the workflow in the app's own editor.
+  // Its tab must be the current one first: broken.ael, open beside it, has the same text.
   await editor.locator('#files').getByText('review_invoice.ael').dblclick();
+  await expect(editor.locator('#theia-main-content-panel .lm-TabBar-tab.lm-mod-current')).toContainText('review_invoice.ael', {
+    timeout: 15_000,
+  });
   await expect(editor.locator('.view-lines')).toContainText('workflow', { timeout: 15_000 });
-  await command(editor, 'AEL: Open in AEL to Run');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('review_invoice.ael', { timeout: 15_000 });
+  // The palette can still close while focus settles on the new editor, and Enter then runs
+  // nothing: run the command again until the app shows the file. Opening it twice is harmless.
+  await expect(async () => {
+    await command(editor, 'AEL: Open in AEL to Run');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('review_invoice.ael', { timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
 
   // Back to the Workspace, then close the folder: the editor server stops.
   await nav(page).getByRole('link', { name: 'Workspace' }).click();
