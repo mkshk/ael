@@ -58,19 +58,29 @@ app.whenReady().then(async () => {
     target.focus();
     await sleep(800);
 
-    // the overlay: on top of everything, click-through, never focused, kept out of screenshots where the OS can
-    const overlay = new BrowserWindow({
-      ...display.bounds, transparent: true, frame: false, focusable: false, skipTaskbar: true, hasShadow: false,
-      alwaysOnTop: true, resizable: false, movable: false, show: false, webPreferences: { sandbox: true },
-    });
-    overlay.setAlwaysOnTop(true, 'screen-saver');
-    overlay.setIgnoreMouseEvents(true);
-    overlay.setContentProtection(true);
-    overlay.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
-    await overlay.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;height:100vh;box-sizing:border-box;border:8px solid rgb(255,0,0);background:transparent"><div style="position:fixed;top:0;left:50%;transform:translateX(-50%);background:red;color:white;font:14px sans-serif;padding:4px 12px">AEL is controlling your computer</div></body>'));
-    overlay.showInactive();
+    // the overlay: four edge strips and a banner, so it needs no transparency (Xvfb has no compositor)
+    // and covers none of the content; click-through, never focused, kept out of screenshots where the OS can
+    const B = 6;
+    const { x: dx, y: dy, width: dw, height: dh } = display.bounds;
+    const strips = [
+      { x: dx, y: dy, width: dw, height: B }, { x: dx, y: dy + dh - B, width: dw, height: B },
+      { x: dx, y: dy, width: B, height: dh }, { x: dx + dw - B, y: dy, width: B, height: dh },
+      { x: dx + Math.round(dw / 2) - 160, y: dy + B, width: 320, height: 28, banner: true },
+    ];
+    const overlays = [];
+    for (const r of strips) {
+      const w = new BrowserWindow({ x: r.x, y: r.y, width: r.width, height: r.height, frame: false, focusable: false, skipTaskbar: true,
+        hasShadow: false, alwaysOnTop: true, resizable: false, movable: false, show: false, backgroundColor: '#ff0000', webPreferences: { sandbox: true } });
+      w.setAlwaysOnTop(true, 'screen-saver');
+      w.setIgnoreMouseEvents(!r.banner);
+      w.setContentProtection(true);
+      w.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+      if (r.banner) await w.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;background:red;color:white;font:13px sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">AEL is controlling your computer · Stop</body>'));
+      w.showInactive();
+      overlays.push(w);
+    }
     await sleep(500);
-    note('overlay', { visible: overlay.isVisible(), focused: overlay.isFocused(), targetFocused: target.isFocused() });
+    note('overlay', { visible: overlays.every((w) => w.isVisible()), focused: overlays.some((w) => w.isFocused()), targetFocused: target.isFocused() });
 
     const combo = 'Control+Alt+Shift+K';
     note('shortcut_registered', globalShortcut.register(combo, () => (shortcutFired += 1)));
@@ -87,7 +97,7 @@ app.whenReady().then(async () => {
         const bitmap = shot.toBitmap(); // BGRA
         const px = (x, y) => { const i = (y * size.width + x) * 4; return [bitmap[i + 2], bitmap[i + 1], bitmap[i]]; };
         const s = display.scaleFactor;
-        note('screenshot', { ok: true, ms: Date.now() - t0, size, borderPixel: px(Math.round(3 * s), Math.round(display.size.height * s / 2)), targetPixel: px(Math.round(400 * s), Math.round(400 * s)) });
+        note('screenshot', { ok: true, ms: Date.now() - t0, size, borderPixel: px(Math.round(3 * s), Math.round(display.size.height * s / 2)), bannerPixel: px(Math.round(display.size.width * s / 2), Math.round(12 * s)), targetPixel: px(Math.round(400 * s), Math.round(400 * s)) });
       }
     } catch (error) {
       note('screenshot', { ok: false, error: String(error) });
@@ -110,9 +120,14 @@ app.whenReady().then(async () => {
     note('window_at_save', { ...(await hands.ask({ op: 'window_at', x: sx, y: sy })), ourPid: process.pid });
     note('focused', { ...(await hands.ask({ op: 'focused' })), ourPid: process.pid });
 
-    const tree = await hands.ask({ op: 'tree', pid: process.pid });
+    let tree = await hands.ask({ op: 'tree', pid: process.pid });
+    if (!(tree.elements || []).some((e) => /save invoice/i.test(e.name || ''))) {
+      await sleep(1500); // Chromium builds the page's tree after the first request
+      tree = await hands.ask({ op: 'tree', pid: process.pid });
+      tree.retried = true;
+    }
     const named = (tree.elements || []).filter((e) => e.name);
-    note('tree', { ok: tree.ok, error: tree.error, ms: tree.ms, count: (tree.elements || []).length, save: (tree.elements || []).find((e) => /save invoice/i.test(e.name || '')), sample: named.slice(0, 8) });
+    note('tree', { ok: tree.ok, error: tree.error, ms: tree.ms, retried: !!tree.retried, count: (tree.elements || []).length, save: (tree.elements || []).find((e) => /save invoice/i.test(e.name || '')), sample: named.slice(0, 8) });
 
     const [ex, ey] = centre('f-email');
     note('click_email', await hands.ask({ op: 'click', x: ex, y: ey }));

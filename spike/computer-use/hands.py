@@ -581,6 +581,8 @@ class Mac:
 
 def main():
     backend = {"linux": X11, "win32": Windows, "darwin": Mac}[sys.platform]()
+    sys.stdin.reconfigure(encoding="utf-8")  # Windows would read the locale's code page
+    sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin:
         req = json.loads(line)
         t = time.monotonic()
