@@ -6,6 +6,7 @@ import type { AelApi } from '../shared/api';
 import type { AuthView } from '../shared/auth';
 import type { CloudInfo } from '../shared/cloud';
 import type { SearchInfo } from '../shared/search';
+import type { AccountsInfo } from '../shared/accounts';
 import type { ComputerInfo } from '../shared/computer';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
@@ -129,6 +130,18 @@ const api: AelApi = {
     removeKey: (provider) => ipcRenderer.invoke(Invoke.searchRemoveKey, provider),
     use: (request) => ipcRenderer.invoke(Invoke.searchUse, request),
     onChange: (listener) => subscribe<SearchInfo>(Events.searchChanged, listener),
+  },
+  accounts: {
+    info: () => ipcRenderer.invoke(Invoke.accountsInfo),
+    save: (account) => ipcRenderer.invoke(Invoke.accountsSave, account),
+    remove: (name) => ipcRenderer.invoke(Invoke.accountsRemove, name),
+    signIn: (name) => ipcRenderer.invoke(Invoke.accountsSignIn, name),
+    cancelSignIn: () => ipcRenderer.invoke(Invoke.accountsCancelSignIn),
+    signOut: (name) => ipcRenderer.invoke(Invoke.accountsSignOut, name),
+    chooseFolder: (what) => ipcRenderer.invoke(Invoke.accountsChooseFolder, what),
+    setMail: (settings) => ipcRenderer.invoke(Invoke.mailSettings, settings),
+    unsuppress: (address) => ipcRenderer.invoke(Invoke.mailUnsuppress, address),
+    onChange: (listener) => subscribe<AccountsInfo>(Events.accountsChanged, listener),
   },
   computer: {
     info: () => ipcRenderer.invoke(Invoke.computerInfo),

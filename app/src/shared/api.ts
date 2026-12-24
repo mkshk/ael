@@ -3,6 +3,7 @@
 import type { AuthView, SitePage } from './auth';
 import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
 import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './search';
+import type { AccountSave, AccountsInfo, FolderChoice, MailSettings } from './accounts';
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
@@ -202,6 +203,25 @@ export interface AelApi {
     onChange(listener: (info: SearchInfo) => void): () => void;
   };
   /** Computer use (Settings → Computer use, the overlay, the approval card; docs/decisions/0012). */
+  /** Mail, calendars, contacts and notes in the person's accounts (Settings → Accounts and Email). */
+  accounts: {
+    info(): Promise<IpcResult<AccountsInfo>>;
+    /** Adds or changes an account and its grants. Needs a click just before. */
+    save(account: AccountSave): Promise<IpcResult<AccountsInfo>>;
+    /** Removes an account, its grants and its saved password or sign-in. Needs a click just before. */
+    remove(name: string): Promise<IpcResult<AccountsInfo>>;
+    /** Google and Microsoft: signs in in the system browser and waits for it. */
+    signIn(name: string): Promise<IpcResult<AccountsInfo>>;
+    cancelSignIn(): Promise<IpcResult<null>>;
+    signOut(name: string): Promise<IpcResult<AccountsInfo>>;
+    /** The system's folder (or file) dialog; null when cancelled. */
+    chooseFolder(what: FolderChoice): Promise<IpcResult<string | null>>;
+    /** The daily cap and the postal address. Needs a click just before. */
+    setMail(settings: MailSettings): Promise<IpcResult<AccountsInfo>>;
+    /** Takes an address off the suppression list. Needs a click just before. */
+    unsuppress(address: string): Promise<IpcResult<AccountsInfo>>;
+    onChange(listener: (info: AccountsInfo) => void): () => void;
+  };
   computer: {
     /** The helper's backend and permissions, the active sessions, the stop key and the model. */
     info(): Promise<IpcResult<ComputerInfo>>;

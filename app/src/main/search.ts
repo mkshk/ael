@@ -27,7 +27,7 @@ import { plausibleKey, type KeyStore } from './cloud/cloud';
 import { EngineRequestError } from './engine/client';
 import type { InvokeContext } from './ipc';
 import type { PresenceGate, PresenceGrant } from './presence';
-import { HEADER, splitTables, tableNamed, withTables } from './setup/policy-models';
+import { MultiLineGrant, splitTables, tableNamed, withScopeLine, withTables } from './setup/policy-models';
 
 export class SearchError extends Error {
   constructor(
@@ -124,53 +124,14 @@ export function grantLine(endpoint: string): string {
  * added at the end of the table, or in a new [permissions] table, when there is none).
  */
 export function withGrant(policy: string, line: string | null): string {
-  const lines = policy.split(/\r?\n/);
-  let start = -1;
-  let end = lines.length;
-  let firstHeader = -1;
-  let fence: string | null = null;
-  for (let i = 0; i < lines.length; i += 1) {
-    const current = lines[i] ?? '';
-    if (fence) {
-      if (current.includes(fence)) fence = null;
-      continue;
-    }
-    const header = HEADER.exec(current);
-    if (header) {
-      if (firstHeader < 0) firstHeader = i;
-      if (start >= 0 && end === lines.length) end = i;
-      if ((header[1] ?? '').replace(/["']/g, '') === 'permissions' && start < 0) start = i;
-    }
-    const quotes = (current.match(/"""|'''/g) ?? []).length;
-    if (quotes % 2 === 1) fence = current.includes('"""') ? '"""' : "'''";
-  }
-  const out = [...lines];
-  if (start < 0) {
-    if (line === null) return policy;
-    const block = ['[permissions]', line, ''];
-    if (firstHeader < 0) {
-      while (out.length && out[out.length - 1] === '') out.pop();
-      return [...out, ...(out.length ? [''] : []), ...block].join('\n');
-    }
-    out.splice(firstHeader, 0, ...block);
-    return out.join('\n');
-  }
-  const key = /^\s*(?:"web\.search"|'web\.search')\s*=/;
-  const at = out.findIndex((l, i) => i > start && i < end && key.test(l));
-  if (at >= 0) {
-    const value = (out[at] ?? '').replace(/#.*$/, '');
-    if ((value.match(/\[/g) ?? []).length !== (value.match(/\]/g) ?? []).length) {
+  try {
+    return withScopeLine(policy, 'web.search', line);
+  } catch (error) {
+    if (error instanceof MultiLineGrant) {
       throw new SearchError('not_plain', 'The policy writes the web.search grant over several lines: change it in the policy file.');
     }
-    if (line === null) out.splice(at, 1);
-    else out[at] = line;
-    return out.join('\n');
+    throw error;
   }
-  if (line === null) return policy;
-  let last = start;
-  for (let i = start + 1; i < end; i += 1) if (/^\s*[^\s#]/.test(lines[i] ?? '')) last = i;
-  out.splice(last + 1, 0, line);
-  return out.join('\n');
 }
 
 /** The policy without its [web.search] table (and the comment lines just above it). */

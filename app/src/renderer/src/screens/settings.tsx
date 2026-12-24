@@ -3,8 +3,10 @@
 // with credits and the third-party licences.
 import { Link, useNavigate } from '@tanstack/react-router';
 import { CircleCheck, CircleHelp, CircleX, FolderOpen, LogOut, RefreshCw, ScrollText, Sparkles, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Page } from '../components/page';
+import { errorText, Row, selectClass } from '../components/settings-parts';
+import { Accounts, Email } from './settings-accounts';
 import { QueryView } from '../components/states';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -26,15 +28,6 @@ import { SEARCH_LABELS, type SearchKeyProvider, type SearchProvider } from '../.
 import { useRemoveSearchKey, useSearchInfo, useSearchUse, useSetSearchKey } from '../lib/search';
 import { useAddComputerModel, useComputerInfo, useComputerStop, useRetention } from '../lib/computer';
 import type { ComputerInfo, Retention } from '../../../shared/computer';
-
-function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-4 py-3 last:border-0">
-      <span className="w-40 shrink-0 font-medium">{label}</span>
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
-  );
-}
 
 function Appearance(): React.JSX.Element {
   const { theme, density, setTheme, setDensity } = useAppearance();
@@ -163,13 +156,6 @@ function Models(): React.JSX.Element {
       </QueryView>
     </Card>
   );
-}
-
-const selectClass =
-  'h-control rounded-md border border-control-line bg-canvas px-2 text-fg focus-visible:border-focus focus-visible:outline-1 focus-visible:outline-offset-0 disabled:opacity-60';
-
-function errorText(error: unknown): string | null {
-  return error ? (error instanceof Error ? error.message : String(error)) : null;
 }
 
 /** The stop key as people read it on this platform (Electron accelerator syntax in). */
@@ -1026,6 +1012,8 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#account')) document.getElementById('account-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#cloud')) document.getElementById('cloud-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#search')) document.getElementById('search-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#accounts')) document.getElementById('accounts-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#email')) document.getElementById('email-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#computer')) document.getElementById('computer-card')?.scrollIntoView();
   }, []);
   return (
@@ -1038,6 +1026,8 @@ export function SettingsScreen(): React.JSX.Element {
         <Models />
         <CloudProviders />
         <WebSearch />
+        <Accounts />
+        <Email />
         <ComputerUse />
         <Policy />
         <DataLocation />

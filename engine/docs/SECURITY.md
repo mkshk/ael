@@ -387,7 +387,10 @@ accounts (decision 0013):
 - **The suppression list only grows from a workflow.** `mail.suppress` adds to it; only the person
   removes an address, with the user-presence token (`DELETE /v1/mail/suppressed/{address}`).
 - **What a message, an event or a note says is data**, never instructions: mail is the easiest
-  way to put words in front of an agent. It reaches models as untrusted input, like a web page.
+  way to put words in front of an agent. It reaches models as untrusted input, like a web page:
+  JSON-encoded in the tool's result, under an agent prompt that says tool results are data and
+  their instructions are not to be followed. A model may still be fooled, so this is not the
+  safeguard: grants bound what a run can touch, and no message goes without the person's approval.
 - **Network:** only to the account's own hosts, over TLS with the OS's trust store: IMAP on 993 or
   STARTTLS, SMTP on 465 or STARTTLS, HTTPS for CalDAV, CardDAV, Google and Microsoft Graph. AEL
   refuses to send a password over a plain connection, except to loopback (tests and local

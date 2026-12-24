@@ -34,6 +34,7 @@ import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, Reset
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
+import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsSchema } from './accounts';
 import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
 import {
   CollectionNameSchema,
@@ -230,6 +231,20 @@ export const invokeContract = {
   [Invoke.searchSetKey]: { args: z.tuple([SearchKeySchema]), result: resultOf(SearchInfoSchema) },
   [Invoke.searchRemoveKey]: { args: z.tuple([SearchKeyProviderSchema]), result: resultOf(SearchInfoSchema) },
   [Invoke.searchUse]: { args: z.tuple([SearchUseSchema]), result: resultOf(SearchInfoSchema) },
+  // Settings → Accounts and Email (main/accounts/manager.ts). Saving or removing an account, the mail
+  // settings and taking an address off the suppression list change the policy or the list, and a sign-in
+  // opens the browser, so they need a click or key press in the app just before. Passwords go in;
+  // nothing secret comes back.
+  [Invoke.accountsInfo]: { args: noArgs, result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsSave]: { args: z.tuple([AccountSaveSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsRemove]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsSignIn]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.accountsSignOut]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
+  // null: the person cancelled the folder dialog.
+  [Invoke.accountsChooseFolder]: { args: z.tuple([FolderChoiceSchema]), result: resultOf(z.string().nullable()) },
+  [Invoke.mailSettings]: { args: z.tuple([MailSettingsSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.mailUnsuppress]: { args: z.tuple([z.string().min(3).max(254)]), result: resultOf(AccountsInfoSchema) },
   // The Memory screen (main/memory.ts). Adding and removing a watched folder change the policy's
   // [[memory.watch]] tables, so they need a click or key press in the app just before; the folder
   // comes from the system's folder dialog, never from the renderer.

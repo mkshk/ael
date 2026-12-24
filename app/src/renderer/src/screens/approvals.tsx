@@ -9,6 +9,7 @@ import { useState } from 'react';
 import type { Approval, Capability } from '../../../shared/views';
 import { ComputerActionPreview, ComputerSessionCard } from '../components/computer-preview';
 import { DiffView } from '../components/diff-view';
+import { EventCreatePreview, MailSendPreview } from '../components/mail-preview';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
 import { EmptyState, QueryView } from '../components/states';
@@ -94,6 +95,20 @@ function Request({ approval, capability, workflow, onDecided }: { approval: Appr
         <section aria-labelledby="approval-computer" className="flex flex-col gap-2">
           <h3 id="approval-computer" className="text-sm font-semibold">{t('approvals.computer')}</h3>
           <ComputerActionPreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'mail' && (
+        <section aria-labelledby="approval-mail" className="flex flex-col gap-2">
+          <h3 id="approval-mail" className="text-sm font-semibold">{t('approvals.mail')}</h3>
+          <MailSendPreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'event' && (
+        <section aria-labelledby="approval-event" className="flex flex-col gap-2">
+          <h3 id="approval-event" className="text-sm font-semibold">{t('approvals.event')}</h3>
+          <EventCreatePreview preview={approval.preview} />
         </section>
       )}
 

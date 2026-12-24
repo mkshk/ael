@@ -88,7 +88,7 @@ loading, offline (the engine is not running) or failed.
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
-| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email` and `#computer` scroll to theirs |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
@@ -259,6 +259,55 @@ How it works:
 - **The banner** "Data leaves this machine" says "What workflows search for goes to …" while
   the policy names a granted provider, however it came to say so.
 
+## Mail, calendars, contacts and notes
+
+Settings → **Mail, calendars, contacts and notes (optional)** and Settings → **Email**
+(`main/accounts/`, `screens/settings-accounts.tsx`;
+[decision 0013](decisions/0013-personal-data.md)). Workflows use the engine's `mail.*`,
+`calendar.*`, `contacts.search` and `notes.*` in accounts the person adds:
+
+| Kind | Connects to | Signs in with |
+|---|---|---|
+| Email (IMAP and SMTP) | the IMAP server, and the SMTP server to send | an app password |
+| Calendar (CalDAV), Contacts (CardDAV) | the server address, which AEL searches for the calendars or address books | an app password |
+| Google | Gmail, Google Calendar and Google Contacts, through their APIs | the person's own OAuth client ("Desktop app") |
+| Microsoft 365 or Outlook.com | Outlook mail, calendar and contacts, through Microsoft Graph | the person's own app registration (public client) |
+| Files on this computer | an `.ics` file or a folder of them, a `.vcf` file or folder, and a notes folder (Markdown, as Obsidian keeps them) | nothing |
+
+How it works:
+
+- **An account** is one `[accounts.<name>]` table in the profile's policy, and its grants are
+  lines of `[permissions]` that name it (`"mail.read" = ["work"]`). Adding, changing or removing
+  one is one presence-checked policy change from the Save or Remove button; nothing else in the
+  policy changes. A grant written over several lines is left to the person. A new account starts
+  with reading ticked, and nothing that writes or sends. The first account with mail also adds
+  `"mail.suppress" = ["*"]`, so workflows can add to the do-not-mail list (never take from it);
+  removing the last one takes that line away again.
+- **Passwords** are kept like the cloud keys: OS keychain (safeStorage) in
+  `<settings>/account-secrets.json`, never sent back to the page, passed to the engine as
+  `AEL_ACCOUNT_<NAME>` when it starts, so saving one restarts the engine. The policy names the
+  account, never its secret. Leaving the password empty when changing an account keeps it.
+- **Google and Microsoft** sign in with the authorization code flow and PKCE (S256) in the system
+  browser, with a loopback redirect (`http://127.0.0.1:<port>` for Google, `http://localhost:<port>`
+  for Microsoft, as each requires for desktop clients). The listener answers only its own `Host`,
+  only `/`, only the sign-in's `state`, and only once; Cancel or five minutes end it. The app
+  asks only for the scopes of the services ticked. It keeps the refresh token in the same file
+  (Microsoft's rotates; the newest is kept). The engine asks the app for an access token for each
+  call it makes (`GET /v1/accounts/jobs`), and the app answers from memory or with one refresh;
+  when the engine says a token was refused, the app refreshes once more. A refresh token the
+  provider refuses (revoked, or Google's 7 days for an app "In testing") is dropped, and the
+  account shows "Not signed in". Changing the client or adding services signs the account out.
+- **Sending** asks every time, whatever `[approvals]` says. The approval shows the account, the
+  sender, every recipient (Cc and Bcc too), the subject, the whole text as it will go out
+  (footer included), and how many recipients the account has left today after it.
+- **Settings → Email** sets the daily cap (recipients a day per account, default 20) and the
+  postal address that marketing and outreach messages must carry, with an unsubscribe line
+  (CAN-SPAM). Without it, the engine refuses to send them. It shows what each account sent today
+  and the do-not-mail list: the addresses workflows added with `mail.suppress`, each with when and
+  why. Only "Allow again" there takes one off (`DELETE /v1/mail/suppressed/<address>` with the
+  presence token).
+- Local paths come from the system dialog (Choose…) or are typed; they must be absolute.
+
 ## Rendering pages for workflows
 
 The engine's `browser.fetch` renders pages that need JavaScript. In the app it renders them in the
@@ -412,6 +461,9 @@ These protections are in place now. The "Tested by" column names the test.
 | The app carries only the Supabase publishable key: the build and `check-package.mjs` refuse secret and `service_role` keys | `main/auth/config.ts`, `electron.vite.config.ts`, `scripts/secret-scan.mjs` | unit: `config.test.ts`, `secret-scan.test.ts`; CI: app package |
 | Deleting the account needs the presence token's real click, and the account's email typed out | `main/auth/handlers.ts`, `screens/settings.tsx` | unit: `handlers.test.ts`; e2e: "deleting the account needs a real click" |
 | `browser.fetch` pages: an offscreen view in its own in-memory session, every request decided by the engine's gate, other schemes and service workers refused, a CSP `sandbox` on every document, no dialogs, WebRTC through proxies only, no client certificates | `main/browser/` | unit: `browser.test.ts`; e2e: `browser.spec.ts` |
+| Account passwords, refresh tokens and OAuth client secrets stay in the main process, in `account-secrets.json` encrypted with `safeStorage`, owner-only; the `accounts:` answers say only whether one is saved. Only passwords reach the engine, in its environment; access tokens go one at a time, over the engine's app-token stream | `main/accounts/manager.ts`, `shared/accounts.ts` | unit: `accounts.test.ts`; e2e: `accounts.spec.ts` |
+| The OAuth loopback listener answers only its own `Host`, only `/` with the sign-in's `state`, and once; another state is turned away without ending the wait | `main/accounts/oauth.ts` | unit: `accounts.test.ts` |
+| Saving or removing an account, starting a sign-in (it opens the browser), the mail settings and taking an address off the do-not-mail list each need a real click | `main/accounts/manager.ts` | unit: `accounts.test.ts` ("needs a click for every policy change") |
 | Computer use acts only in a session approved in the app; injected input never counts as the person's (the presence gate holds during and 1.5 s after each action); the helper refuses AEL's own windows, denied apps, apps outside the grant and password fields; nothing is captured while those have the keyboard; typed text is never logged | `main/computer/`, `main/presence.ts`, `engine/src/ael/hands/` | unit: `computer.test.ts`, engine `test_hands.py`, `test_computer.py`; e2e: `computer.spec.ts` |
 | No policy exceptions: the build inlines no assets as `data:` URLs (fonts would be blocked), the editor's styles are constructed stylesheets, and any violation fails the end-to-end tests | `electron.vite.config.ts`, `renderer/src/editor/`, `tests/e2e/helpers.ts` | every e2e test |
 
@@ -480,6 +532,11 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `search:info` | renderer → main | none | which search keys are saved (never the keys) and protected, the provider the policy names, its endpoint, and whether a grant covers it |
 | `search:set-key`, `search:remove-key` | renderer → main | `brave` or `mojeek` (and the key) | saves or removes the key and restarts the engine; `bad_key`, `in_use` |
 | `search:use` | renderer → main | `none`, `brave`, `mojeek`, or `searxng` and its address | the policy change; `presence_required` without a real click; `no_key`, `bad_url`, `not_plain` |
+| `accounts:info` | renderer → main | none | the accounts (kind, services, where they connect, whether a password or sign-in is saved, their grants), the mail settings, the do-not-mail list, what each account sent today, and whether secrets are protected |
+| `accounts:save`, `accounts:remove` | renderer → main | an account (with its password, if typed), or a name | the policy change, and the password saved or deleted (the engine restarts when one changes); `presence_required` without a real click; `no_password`, `exists`, `not_found`, `not_plain`, `bad_request` |
+| `accounts:sign-in`, `accounts:cancel-sign-in`, `accounts:sign-out` | renderer → main | a Google or Microsoft account's name | opens the provider's sign-in in the browser and waits for it (only after a real click: `presence_required`), stops waiting, or forgets the sign-in; `sign_in` |
+| `accounts:choose-folder` | renderer → main | `calendar`, `contacts` or `notes` | shows the system dialog; the path, or nothing if cancelled |
+| `mail:settings`, `mail:unsuppress` | renderer → main | the daily cap and postal address, or an address | the policy's `[mail]` table, or the address off the do-not-mail list; `presence_required` without a real click |
 | `memory:view` | renderer → main | none | whether the index is open (and why not), its backend, the collections, the watched folders with their progress |
 | `memory:items` | renderer → main | collection, offset, source | 50 items, the collection and its sources |
 | `memory:search` | renderer → main | collection, query, source | the 20 closest items with their scores |
@@ -492,7 +549,7 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `computer:set-retention` | renderer → main | 1, 7 or 30 | the new view; deletes older screenshots |
 | `computer:open-permission` | renderer → main | `accessibility` or `screen` | opens that macOS System Settings pane |
 | `computer:add-model` | renderer → main | none | adds `qwen3-vl:8b` as the `computer` role through Setup; `no_setup` before setup |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `computer:changed` | main → renderer | | the matching view, on every change |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `computer:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -836,7 +893,7 @@ Electron's own profile goes in `<settings>/electron`. With sign-in, each account
 is `<data folder>/profiles/<user id>`, and its editor documents and drafts are in
 `<data folder>/profiles/<user id>/editor/` ([Accounts](#profiles)). Without sign-in, the profile is
 `<data folder>/profiles/default` and the editor uses `<data folder>/editor/`. The sign-in tokens
-are in `<settings>/auth.json`, and the cloud model keys in `<settings>/cloud-keys.json`. Each
+are in `<settings>/auth.json`, the cloud model keys in `<settings>/cloud-keys.json`, the web search keys in `<settings>/search-keys.json`, and the accounts' passwords and sign-ins in `<settings>/account-secrets.json`. The engine keeps the do-not-mail list and the day's send counts next to the policy, in `<profile>/.ael/mail/`. Each
 profile also has `workspace/` (recent folders, the coding agent's conversations, the editor's
 secrets) and `cloud.json` (the roles' lines from before a switch to a cloud model). The
 Workspace runtimes are in `<data folder>/runtimes/`. Computer use keeps its screenshots in
@@ -1000,6 +1057,14 @@ instruct the agents working on this repository.
   banner, never the key), refuses to remove the key in use, chooses a fake SearXNG on loopback and
   runs the workflow against it for real, then turns search off and checks the policy is as it was.
   No search leaves the computer: no workflow runs while Brave is the provider.
+  `accounts.spec.ts` adds an IMAP account against the engine's own fake IMAP and SMTP servers
+  on loopback (`tests/e2e/fixtures/fake_mail_server.py`): a new account is not saved without its
+  password, which then reaches neither the policy, the page nor the log. It lowers the daily cap
+  and sets the postal address, runs a workflow whose message waits for approval with its
+  recipient, subject, text and what is left of the cap, approves it, and checks what the SMTP
+  server got (no footer on an ordinary message). A workflow adds an address to the do-not-mail
+  list; Settings shows it, a send to it is refused, and Allow again takes it off. Removing the
+  account takes its table, grants and password.
   `browser.spec.ts` renders a page from a local site that tries what pages try: a cross-origin
   frame, a worker, a service worker, a WebSocket, POSTs, a beacon, a redirect out of the grant,
   `print()`, `alert()`, a pop-up and WebRTC. Only the `/ok/` paths are granted, and the site's own
@@ -1045,13 +1110,17 @@ instruct the agents working on this repository.
 - Editing the policy in Settings: it shows the policy read-only. The app changes it only through
   its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
   command rules, the cloud provider switch, the web search provider (with its one `web.search`
-  grant), and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
+  grant), the accounts and their grants, the mail settings, and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
   or `web.fetch`, are edited in the file.
 - Installing the OCR module on Linux. On macOS and Windows the engine reads images and scanned PDF
   pages with the OS's own OCR. On Linux it uses RapidOCR when that is installed, but the app cannot
   install it yet: that comes with the Modules screen (M8), with its licence notices. Until then,
   images are skipped in watched folders on Linux, and scanned pages stay empty.
 - Importing into memory from the Memory screen (other than by watching a folder).
+- Mail, calendars, contacts and notes: tested against fake servers only. Real Gmail, Outlook.com
+  and Microsoft 365, iCloud and Fastmail accounts, and real Google and Microsoft sign-ins, are not
+  tried yet ([decision 0013](decisions/0013-personal-data.md)). Messages go without attachments,
+  and CalDAV and CardDAV accounts take only a password (no OAuth).
 - In computer use: launching or focusing an app, the clipboard, more than one display, Wayland, a
   configurable stop key, and end-to-end tests on Windows and macOS
   ([decision 0012](decisions/0012-computer-use.md), "Not built yet").

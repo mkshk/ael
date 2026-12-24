@@ -664,7 +664,7 @@ def test_an_expired_token_is_asked_again_once(tmp_path):
     try:
         pol = cloud_policy(tmp_path, server, "google")
         call(p.search, {}, pol, "mail.search", tmp_path)
-        assert len(app.jobs) == 2
+        assert [j["fresh"] for j in app.jobs] == [False, True]
         assert [r["headers"]["authorization"] for r in server.requests[:2]] == ["Bearer tok-stale-1234567",
                                                                                 f"Bearer {server.token}"]
     finally:
@@ -689,3 +689,18 @@ def test_without_a_sign_in_the_call_says_so(tmp_path):
     tokens.install(None)
     with pytest.raises(CapabilityError, match="desktop app"):
         call(p.search, {}, cloud_policy(tmp_path, server, "google"), "mail.search", tmp_path)
+
+
+# ---------------------------------------------------------------- the example
+
+def test_the_inbox_digest_example_with_mocks(tmp_path, capsys):
+    from pathlib import Path
+
+    from ael.cli import main
+
+    examples = Path(__file__).parent.parent / "examples"
+    policy = tmp_path / "ael.toml"
+    policy.write_text('[permissions]\n"mail.read" = ["*"]\n"notes.write" = ["*"]\n')
+    assert main(["run", str(examples / "inbox_digest.ael"), "-i", "since=2026-12-24", "--mock",
+                 str(examples / "mocks" / "inbox_digest.json"), "-q", "--policy", str(policy)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"note": "Inbox/Mail since 2026-12-24.md", "messages": 2}

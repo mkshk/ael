@@ -1,0 +1,13 @@
+{
+  "mail.search": {"result": [
+    {"id": "work:INBOX:7:41", "account": "work", "folder": "INBOX", "from": "Ada <ada@example.org>", "to": ["me@example.org"],
+     "subject": "Lunch on Friday?", "date": "2026-12-24T09:12:00+00:00", "snippet": "Shall we have lunch on Friday?",
+     "unread": true, "attachments": false},
+    {"id": "work:INBOX:7:42", "account": "work", "folder": "INBOX", "from": "Billing <billing@example.com>",
+     "to": ["me@example.org"], "subject": "Your December invoice", "date": "2026-12-24T10:30:00+00:00",
+     "snippet": "Your invoice for December is ready.", "unread": true, "attachments": true}]},
+  "llm.generate": {"result": {"text": "- Ada: asks about lunch on Friday.\n- Billing: the December invoice is ready.",
+                              "model": "mock", "input_tokens": 120, "output_tokens": 20, "finished": true}},
+  "notes.write": {"result": {"path": "Inbox/Mail since 2026-12-24.md", "title": "Mail since 2026-12-24",
+                             "modified": "2026-12-24T11:00:00+00:00", "bytes": 120, "account": "notes", "mode": "replace"}}
+}

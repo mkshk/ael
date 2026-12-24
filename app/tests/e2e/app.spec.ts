@@ -45,6 +45,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       memory: Object.keys(window.ael.memory).sort(),
       search: Object.keys(window.ael.search).sort(),
       computer: Object.keys(window.ael.computer).sort(),
+      accounts: Object.keys(window.ael.accounts).sort(),
     };
   });
   expect(globals).toEqual({
@@ -53,7 +54,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['app', 'approvals', 'auth', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'memory', 'models', 'policy', 'runs', 'search', 'setup', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'memory', 'models', 'policy', 'runs', 'search', 'setup', 'workspace'],
     app: ['info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -95,6 +96,9 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     // Computer use: views, Stop (it only takes permission away) and the screenshot crop for an approval.
     // Sessions begin only from an approval decided in the app; there is no call that starts one.
     computer: ['addModel', 'info', 'onChange', 'openPermission', 'setRetention', 'shot', 'stop'],
+    // Accounts: passwords and sign-ins go in, never out. Saving, removing, the mail settings and
+    // taking an address off the do-not-mail list each change the policy and need a click.
+    accounts: ['cancelSignIn', 'chooseFolder', 'info', 'onChange', 'remove', 'save', 'setMail', 'signIn', 'signOut', 'unsuppress'],
   });
 });
 

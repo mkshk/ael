@@ -102,6 +102,15 @@ export const Invoke = {
   computerSetRetention: 'computer:set-retention',
   computerOpenPermission: 'computer:open-permission',
   computerAddModel: 'computer:add-model',
+  accountsInfo: 'accounts:info',
+  accountsSave: 'accounts:save',
+  accountsRemove: 'accounts:remove',
+  accountsSignIn: 'accounts:sign-in',
+  accountsCancelSignIn: 'accounts:cancel-sign-in',
+  accountsSignOut: 'accounts:sign-out',
+  accountsChooseFolder: 'accounts:choose-folder',
+  mailSettings: 'mail:settings',
+  mailUnsuppress: 'mail:unsuppress',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -116,6 +125,7 @@ export const Events = {
   cloudChanged: 'cloud:changed',
   searchChanged: 'search:changed',
   computerChanged: 'computer:changed',
+  accountsChanged: 'accounts:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

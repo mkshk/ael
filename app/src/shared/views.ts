@@ -123,6 +123,42 @@ export const ComputerSessionPreviewSchema = z
   .strict();
 export type ComputerSessionPreview = z.infer<typeof ComputerSessionPreviewSchema>;
 
+/** A message mail.send would send, exactly as it would go (docs/decisions/0013). */
+export const MailPreviewSchema = z
+  .object({
+    kind: z.literal('mail'),
+    account: z.string(),
+    from: z.string(),
+    to: z.array(z.string()),
+    cc: z.array(z.string()),
+    bcc: z.array(z.string()),
+    subject: z.string(),
+    /** The whole text, with the marketing footer when there is one. */
+    text: z.string(),
+    marketing: z.boolean(),
+    reply: z.boolean(),
+    /** Recipients today on this account after this one, of the daily cap. */
+    leftToday: z.number().int(),
+    dailyLimit: z.number().int(),
+  })
+  .strict();
+export type MailPreview = z.infer<typeof MailPreviewSchema>;
+
+/** An event calendar.create would add. */
+export const EventPreviewSchema = z
+  .object({
+    kind: z.literal('event'),
+    account: z.string(),
+    title: z.string(),
+    start: z.string(),
+    end: z.string(),
+    allDay: z.boolean(),
+    location: z.string().nullable(),
+    calendar: z.string().nullable(),
+  })
+  .strict();
+export type EventPreview = z.infer<typeof EventPreviewSchema>;
+
 export const ApprovalSchema = z
   .object({
     runId: RunIdSchema,
@@ -134,8 +170,10 @@ export const ApprovalSchema = z
     reason: z.string().optional(),
     status: z.string(),
     requestedAt: z.string(),
-    /** What the call would do, from the capability itself: workspace.edit's diff, or computer use's target. */
-    preview: z.discriminatedUnion('kind', [DiffPreviewSchema, ComputerPreviewSchema, ComputerSessionPreviewSchema]).optional(),
+    /** What the call would do, from the capability itself: workspace.edit's diff, computer use's target, the message mail.send would send. */
+    preview: z
+      .discriminatedUnion('kind', [DiffPreviewSchema, ComputerPreviewSchema, ComputerSessionPreviewSchema, MailPreviewSchema, EventPreviewSchema])
+      .optional(),
   })
   .strict();
 export type Approval = z.infer<typeof ApprovalSchema>;

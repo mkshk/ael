@@ -155,6 +155,36 @@ const RawSessionPreview = z.looseObject({
   session: z.looseObject({ apps: z.array(z.string().max(300)).max(100), minutes: z.number().int().positive(), first: short(200) }),
 });
 
+const addresses = z.array(z.string().max(2000)).max(100);
+/** mail.send's preview (engine capabilities/impl/personal.py, send_preview). */
+const RawMailPreview = z.looseObject({
+  kind: z.literal('mail'),
+  account: z.string().max(40),
+  from: z.string().max(400),
+  to: addresses,
+  cc: addresses,
+  bcc: addresses,
+  subject: z.string().max(400),
+  text: z.string().max(110_000),
+  marketing: z.boolean(),
+  reply: z.boolean().nullish(),
+  recipients: z.number().int(),
+  left_today: z.number().int(),
+  daily_limit: z.number().int(),
+});
+
+/** calendar.create's preview. */
+const RawEventPreview = z.looseObject({
+  kind: z.literal('event'),
+  account: z.string().max(40),
+  title: z.string().max(400),
+  start: z.string().max(40),
+  end: z.string().max(40),
+  all_day: z.boolean(),
+  location: short(400),
+  calendar: short(200),
+});
+
 function preview(capability: string, raw: unknown): Approval['preview'] {
   const diff = RawDiffPreview.safeParse(raw);
   if (diff.success) {
@@ -162,6 +192,31 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
     return { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
   }
   const name = capability.split('@')[0] ?? capability;
+  if (name === 'mail.send') {
+    const mail = RawMailPreview.safeParse(raw);
+    if (!mail.success) return undefined;
+    const m = mail.data;
+    return {
+      kind: 'mail',
+      account: m.account,
+      from: m.from,
+      to: m.to,
+      cc: m.cc,
+      bcc: m.bcc,
+      subject: m.subject,
+      text: m.text,
+      marketing: m.marketing,
+      reply: m.reply === true,
+      leftToday: Math.max(0, m.left_today - m.recipients),
+      dailyLimit: m.daily_limit,
+    };
+  }
+  if (name === 'calendar.create') {
+    const event = RawEventPreview.safeParse(raw);
+    if (!event.success) return undefined;
+    const e = event.data;
+    return { kind: 'event', account: e.account, title: e.title, start: e.start, end: e.end, allDay: e.all_day, location: e.location, calendar: e.calendar };
+  }
   if (name === 'computer.session') {
     const session = RawSessionPreview.safeParse(raw);
     if (!session.success) return undefined;

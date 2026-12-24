@@ -1,6 +1,7 @@
 """`/v1/accounts` and `/v1/mail`: the person's accounts through the desktop app (docs/decisions/0013).
 
-- `GET /v1/accounts/jobs`: a server-sent event stream of `job` events (`{"op": "token", "account", "kind"}`),
+- `GET /v1/accounts/jobs`: a server-sent event stream of `job` events (`{"op": "token", "account", "kind",
+  "fresh"}`),
   which the app follows: it answers with an access token for a Google or Microsoft account it holds the sign-in
   of. The engine keeps the token in memory only, until a minute before it expires.
 - `POST /v1/accounts/jobs/{id}`: the app's answer: `{"access_token", "expires_in"}`, or

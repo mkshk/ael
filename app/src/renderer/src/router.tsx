@@ -12,6 +12,7 @@ import { EngineBanner } from './components/engine-banner';
 import { RemoteBanner } from './components/remote-banner';
 import { useCloudEvents } from './lib/cloud';
 import { useSearchEvents } from './lib/search';
+import { useAccountsEvents } from './lib/accounts';
 import { useComputerEvents } from './lib/computer';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
@@ -68,6 +69,7 @@ function AppShell(): React.JSX.Element {
   useWorkspaceEvents();
   useCloudEvents();
   useSearchEvents();
+  useAccountsEvents();
   useComputerEvents();
   return (
     <TooltipProvider delayDuration={500}>

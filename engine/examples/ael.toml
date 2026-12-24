@@ -11,6 +11,8 @@
 "memory.read"      = ["notes", "agent.*"]   # memory collections: remember_documents.ael, agents' memory
 "memory.write"     = ["notes", "agent.*"]
 # "computer.control" = ["org.gnome.texteditor", "gedit", "kate", "notepad.exe"]   # note_in_editor.ael, in the desktop app
+# "mail.read"      = ["work"]          # inbox_digest.ael, with the accounts in [accounts] below
+# "notes.write"    = ["notes"]
 
 [approvals]
 effects = ["irreversible", "external"]
@@ -59,3 +61,22 @@ timeout        = "5m"
 # user_agent = "ael-runtime/0.6"
 # min_interval = "1s"
 # max_bytes = 2000000
+#
+# Your own accounts for mail.*, calendar.*, contacts.search and notes.* (inbox_digest.ael). The
+# desktop app writes these from Settings → Mail, calendars, contacts and notes. A password is never
+# in this file: AEL reads it from AEL_ACCOUNT_<NAME> (AEL_ACCOUNT_WORK here). Every mail.send asks
+# first, under [mail] daily_limit. See docs/CAPABILITIES.md.
+#
+# [accounts.work]
+# kind = "imap"
+# address = "me@example.org"
+# imap_host = "imap.example.org"
+# smtp_host = "smtp.example.org"
+#
+# [accounts.notes]
+# kind = "local"
+# notes = "/home/me/Notes"         # a folder of Markdown notes, such as an Obsidian vault
+#
+# [mail]
+# daily_limit = 20                 # recipients a day per account
+# postal_address = "1 Example Street, Springfield"   # marketing and outreach messages carry it

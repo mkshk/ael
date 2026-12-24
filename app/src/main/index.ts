@@ -74,6 +74,7 @@ import { modelCatalog } from './setup/catalog';
 import { CloudManager, withEngineKeys } from './cloud/cloud';
 import { cloudHandlers } from './cloud/handlers';
 import { SearchManager, searchHandlers } from './search';
+import { AccountsManager, accountsHandlers, withAccountSecrets } from './accounts/manager';
 import { MemoryManager, memoryHandlers } from './memory';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
@@ -237,12 +238,15 @@ async function main(): Promise<void> {
   // Set below; the engine gets the saved cloud keys at every start.
   let cloud: CloudManager | null = null;
   let search: SearchManager | null = null;
+  let accounts: AccountsManager | null = null;
   /**
    * The engine's environment: the app's, plus where the coding agent's commands find the
    * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
    * plus the cloud and search keys saved in Settings (AEL_KEY_*, and only those: inherited ones are dropped),
    * AEL_APP_RENDERER: browser.fetch pages render in the app (./browser/renderer.ts, decision 0011),
-   * and AEL_APP_COMPUTER: computer use acts through the app (./computer/manager.ts, decision 0012).
+   * AEL_APP_COMPUTER: computer use acts through the app (./computer/manager.ts, decision 0012),
+   * and AEL_APP_ACCOUNTS: Google and Microsoft accounts get their access tokens from the app, plus the
+   * account passwords saved in Settings (AEL_ACCOUNT_*, and only those) (./accounts/manager.ts, decision 0013).
    */
   function engineEnv(): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = {
@@ -250,6 +254,7 @@ async function main(): Promise<void> {
       AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes'),
       AEL_APP_RENDERER: '1',
       AEL_APP_COMPUTER: '1',
+      AEL_APP_ACCOUNTS: '1',
     };
     try {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
@@ -258,7 +263,7 @@ async function main(): Promise<void> {
     } catch {
       // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
     }
-    return withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) });
+    return withAccountSecrets(withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) }), accounts?.engineSecrets() ?? {});
   }
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
@@ -521,6 +526,29 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.searchChanged, info),
   });
   const searchIpc = searchHandlers(search, presence, log);
+  // Mail, calendars, contacts and notes in the person's accounts (./accounts/manager.ts, decision 0013).
+  accounts = new AccountsManager({
+    client,
+    keys: new SecretStore(path.join(paths.settingsDir, 'account-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    restartEngine: () => supervisor.restart(),
+    log,
+    emit: (info) => broadcast(Events.accountsChanged, info),
+    openExternal: (url) => shell.openExternal(url),
+    chooseFolder: async (what) => {
+      const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+      const titles = { calendar: 'Choose a calendar folder or .ics file', contacts: 'Choose a contacts folder or .vcf file', notes: 'Choose your notes folder' };
+      const options: Electron.OpenDialogOptions = {
+        title: titles[what],
+        buttonLabel: 'Choose',
+        properties: what === 'notes' ? ['openDirectory'] : ['openDirectory', 'openFile'],
+        ...(what === 'notes' ? {} : { filters: [{ name: what === 'calendar' ? 'Calendars' : 'Contacts', extensions: [what === 'calendar' ? 'ics' : 'vcf'] }] }),
+      };
+      const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      return answer.canceled ? null : (answer.filePaths[0] ?? null);
+    },
+    fetch: (url, init) => fetch(url, init),
+  });
+  const accountsIpc = accountsHandlers(accounts, presence, log);
   // The Memory screen (./memory.ts): the engine's memory index and the watched folders.
   const memoryIpc = memoryHandlers(
     new MemoryManager({
@@ -758,6 +786,7 @@ async function main(): Promise<void> {
 
   await app.whenReady();
   pages.start();
+  accounts.start();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
   computer.startCleanup();
   auth = makeAuth();
@@ -904,6 +933,15 @@ async function main(): Promise<void> {
       [Invoke.computerSetRetention]: computerIpc.computerSetRetention,
       [Invoke.computerOpenPermission]: computerIpc.computerOpenPermission,
       [Invoke.computerAddModel]: computerIpc.computerAddModel,
+      [Invoke.accountsInfo]: accountsIpc.accountsInfo,
+      [Invoke.accountsSave]: accountsIpc.accountsSave,
+      [Invoke.accountsRemove]: accountsIpc.accountsRemove,
+      [Invoke.accountsSignIn]: accountsIpc.accountsSignIn,
+      [Invoke.accountsCancelSignIn]: accountsIpc.accountsCancelSignIn,
+      [Invoke.accountsSignOut]: accountsIpc.accountsSignOut,
+      [Invoke.accountsChooseFolder]: accountsIpc.accountsChooseFolder,
+      [Invoke.mailSettings]: accountsIpc.mailSettings,
+      [Invoke.mailUnsuppress]: accountsIpc.mailUnsuppress,
     },
     trustedSender(appOrigins),
     log,
@@ -1003,6 +1041,7 @@ async function main(): Promise<void> {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     watches.stopAll();
     pages.stop();
+    accounts?.stop();
     computer.dispose();
     workspaceRuntimes.stopAll();
     auth?.stop();

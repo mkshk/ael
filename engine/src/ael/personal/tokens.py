@@ -3,7 +3,11 @@
 The app holds the person's sign-in (the refresh token, in its keychain store) and follows
 `GET /v1/accounts/jobs`. For a call, the engine asks it for an access token:
 
-    {"op": "token", "account": "work", "kind": "google"}   ->  {"access_token": "...", "expires_in": 3599}
+    {"op": "token", "account": "work", "kind": "google", "fresh": false}
+        ->  {"access_token": "...", "expires_in": 3599}
+
+`fresh` is true after the provider refused the last token (401): the app refreshes instead of answering from
+its own cache.
 
 The engine keeps the access token in memory until a minute before it expires, never on disk, and never sees
 the refresh token. Then the REST helper below calls the provider's API with it.
@@ -50,7 +54,7 @@ class AppAccounts(AppJobs):
             hit = self.cache.get(account.name)
             if hit and not fresh and hit[1] > time.monotonic():
                 return hit[0]
-        answer = self.submit({"op": "token", "account": account.name, "kind": account.kind}, 90,
+        answer = self.submit({"op": "token", "account": account.name, "kind": account.kind, "fresh": fresh}, 90,
                              CapabilityError(f"account {account.name}: the app did not give a sign-in in time",
                                              type="AccountNotReady", retryable=True))
         error = answer.get("error") if isinstance(answer, dict) else {"code": "failed"}

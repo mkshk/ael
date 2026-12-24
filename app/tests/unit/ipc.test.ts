@@ -249,6 +249,15 @@ describe('registerInvokeHandlers', () => {
       'computer:set-retention': () => unavailable,
       'computer:open-permission': () => unavailable,
       'computer:add-model': () => unavailable,
+      'accounts:info': () => unavailable,
+      'accounts:save': () => unavailable,
+      'accounts:remove': () => unavailable,
+      'accounts:sign-in': () => unavailable,
+      'accounts:cancel-sign-in': () => unavailable,
+      'accounts:sign-out': () => unavailable,
+      'accounts:choose-folder': () => unavailable,
+      'mail:settings': () => unavailable,
+      'mail:unsuppress': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());
