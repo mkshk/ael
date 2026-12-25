@@ -5,6 +5,8 @@
   "description": "AEL desktop app (Electron main, preload and React renderer)",
   "license": "UNLICENSED",
   "author": "mkshk",
+  "homepage": "https://github.com/mkshk/ael",
+  "desktopName": "ael.desktop",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -42,6 +44,7 @@
     "cmdk": "1.1.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
     "electron-vite": "6.0.0",
     "lucide-react": "1.94.0",
     "radix-ui": "1.9.1",

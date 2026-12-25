@@ -1,0 +1,10 @@
+{
+  "schema": "ael-size-budget/1",
+  "note": "The most each installer may weigh, in MiB (plan M9: a size budget tracked in CI). scripts/check-installers.mjs fails a build over budget and writes the sizes to the job summary. Set from measured sizes plus about 10% (docs/RELEASING.md, \"Size budget\"); raise a number only on purpose, in the same PR as what made it grow.",
+  "targets": {
+    "linux-x64": { "AppImage": 270, "deb": 230, "tar.gz": 275 },
+    "win-x64": { "exe": 300, "zip": 380 },
+    "mac-x64": { "dmg": 330, "zip": 340 },
+    "mac-arm64": { "dmg": 330, "zip": 340 }
+  }
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The AEL app icon: the letters A, E and L drawn as shapes on the app's indigo accent.
+       The card sits on Apple's icon grid (824 px, 100 px margin), so macOS shows it at the
+       same size as other apps; Windows and Linux use the same picture. Rendered to icon.png
+       by scripts/render-icon.mjs. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g fill="#ffffff">
+    <path fill-rule="evenodd" d="M188 642 L278 382 L340 382 L430 642 L368 642 L351 588 L267 588 L250 642 Z M283 536 L335 536 L309 452 Z"/>
+    <rect x="474" y="382" width="58" height="260"/>
+    <rect x="474" y="382" width="160" height="56"/>
+    <rect x="474" y="485" width="140" height="52"/>
+    <rect x="474" y="586" width="160" height="56"/>
+    <rect x="678" y="382" width="58" height="260"/>
+    <rect x="678" y="586" width="160" height="56"/>
+  </g>
+</svg>

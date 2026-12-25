@@ -1,6 +1,9 @@
-// Checks an unpacked build from scripts/package.mjs.
+// Checks an unpacked build from scripts/package.mjs, or an installed or extracted copy of it.
 //
-//   node scripts/check-package.mjs --target linux-x64 [--launch]
+//   node scripts/check-package.mjs --target linux-x64 [--launch] [--dir DIR]
+//
+// --dir checks the app in DIR (the folder holding the executable, or AEL.app on macOS) instead of
+// release/<target>; scripts/check-installers.mjs uses it on what each installer produces.
 //
 // 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine,
 //    the Workspace editor bundle in resources/editor (its Node.js and native parts built for
@@ -8,6 +11,8 @@
 //    in resources/packs, the module manifests (with their files and locks) in resources/modules.
 // 2. app.asar carries no Supabase secret or service_role key (scripts/secret-scan.mjs).
 // 3. The Electron fuses match scripts/package.mjs.
+// 3a. resources/build.json names this target and version; resources/notices holds the third-party
+//     notices, the CycloneDX SBOM and Chromium's licence list (scripts/notices.mjs).
 // 4. With --launch (only for the machine's own platform and architecture): start the
 //    packaged app with an empty data folder, wait until its log says the bundled engine is
 //    ready, kill the app hard, and check that the engine exits on its own because its stdin
@@ -105,7 +110,17 @@ async function launch(exe, layout) {
   app.stderr.on('data', (chunk) => (output += chunk));
   const read = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '');
   try {
-    const ready = await waitFor(() => read().match(/\[engine\] ready: pid (\d+), version (\S+?),/), 120_000);
+    // A build with sign-in (the release; supabase/SETUP.md) starts no engine until someone signs in.
+    const first = await waitFor(() => read().match(/\[engine\] ready: pid (\d+), version (\S+?),|\[auth\] sign-in with ([^\s,]+)/), 120_000);
+    if (first?.[3]) {
+      await sleep(5_000);
+      const log = read();
+      check('the packaged app with sign-in starts and waits for sign-in', app.exitCode === null && app.signalCode === null, `sign-in with ${first[3]}`);
+      check('it starts no engine before sign-in', !/\[engine\] starting/.test(log));
+      check('the app log holds no token-like secrets', !/[A-Za-z0-9_-]{43}/.test(log.replace(/[^\s]*[\\/][^\s]*/g, '')));
+      return;
+    }
+    const ready = first;
     const log = read();
     check('the packaged app starts the bundled engine', /\[engine\] starting \(bundle\): /.test(log),
       (log.match(/\[engine\] starting \((\w[\w-]*)\)/) ?? [])[1] ?? 'no start line');
@@ -207,10 +222,11 @@ async function launchEditor(editorRoot, layout) {
 }
 
 async function main() {
-  const usage = `node scripts/check-package.mjs --target <${Object.keys(LAYOUT).join('|')}> [--launch]`;
+  const usage = `node scripts/check-package.mjs --target <${Object.keys(LAYOUT).join('|')}> [--launch] [--dir DIR]`;
   const values = parseCliArgs('check-package', usage, {
     target: { type: 'string' },
     launch: { type: 'boolean', default: false },
+    dir: { type: 'string' },
   });
   const layout = LAYOUT[values.target];
   if (!layout) {
@@ -218,7 +234,7 @@ async function main() {
     console.error(`usage: ${usage}`);
     process.exit(2);
   }
-  const root = path.join(release, layout.dir);
+  const root = values.dir ? path.resolve(values.dir) : path.join(release, layout.dir);
   const resources = path.join(root, layout.resources);
   const exe = path.join(root, layout.exe);
   check('the executable exists', fs.existsSync(exe), path.relative(appDir, exe));
@@ -229,6 +245,25 @@ async function main() {
     const secrets = findSecretKeys(fs.readFileSync(asar).toString('latin1'));
     check('app.asar carries no Supabase secret or service_role key', secrets.length === 0, secrets.join(', '));
   }
+  const version = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version;
+  const buildPath = path.join(resources, 'build.json');
+  const build = fs.existsSync(buildPath) ? JSON.parse(fs.readFileSync(buildPath, 'utf8')) : null;
+  check('resources/build.json names this target and version', build?.schema === 'ael-build/1' && build.target === values.target && build.version === version,
+    build ? `${build.target} ${build.version}, signing ${JSON.stringify(build.signing)}` : 'missing');
+  const noticesDir = path.join(resources, 'notices');
+  const noticesFile = path.join(noticesDir, 'THIRD_PARTY_NOTICES.txt');
+  const notices = fs.existsSync(noticesFile) ? fs.readFileSync(noticesFile, 'utf8') : '';
+  check('the third-party notices are in resources/notices', notices.startsWith(`AEL ${version} for ${values.target}: third-party notices`), notices ? `${Math.round(notices.length / 1024)} KiB` : 'missing');
+  let sbom = null;
+  try {
+    sbom = JSON.parse(fs.readFileSync(path.join(noticesDir, 'sbom.cdx.json'), 'utf8'));
+  } catch {
+    sbom = null;
+  }
+  check('the CycloneDX SBOM is in resources/notices', sbom?.bomFormat === 'CycloneDX' && sbom.specVersion === '1.6' && sbom.metadata?.component?.version === version && sbom.components?.length > 100,
+    sbom ? `${sbom.components?.length} components` : 'missing or not JSON');
+  check("Chromium's licence list is in resources/notices", fs.existsSync(path.join(noticesDir, 'LICENSES.chromium.html')));
+  if (values.target.startsWith('linux-')) check('the window icon is in resources', fs.existsSync(path.join(resources, 'icon.png')));
   const packsDir = path.join(resources, 'packs');
   const shipped = fs.existsSync(packsDir) ? fs.readdirSync(packsDir).filter((name) => fs.existsSync(path.join(packsDir, name, 'manifest.json'))).sort() : [];
   const expected = fs.readdirSync(path.join(appDir, '..', 'packs')).filter((name) => fs.existsSync(path.join(appDir, '..', 'packs', name, 'manifest.json'))).sort();
