@@ -9,7 +9,8 @@
 // - Allowlisted: every hop, redirects included, must be HTTPS to a GitHub release host, to
 //   nodejs.org/dist/ for the Workspace's Node.js (official binaries are published only there), or,
 //   for the optional modules (../modules/manager.ts), to a Hugging Face file at a pinned commit
-//   (huggingface.co/<owner>/<repo>/resolve/<40 hex>/...; it redirects to its *.hf.co CDN) or a
+//   (huggingface.co/<owner>/<repo>/resolve/<40 hex>/...; it redirects to its *.hf.co CDN, or for a
+//   small file to /api/resolve-cache/models/<owner>/<repo>/<40 hex>/... on huggingface.co) or a
 //   GitHub source archive (github.com/.../archive/..., served by codeload.github.com).
 //   Nothing else is fetched (plan section 4: model and module downloads, verified by SHA-256).
 import { createHash, type Hash } from 'node:crypto';
@@ -29,8 +30,10 @@ export const DOWNLOAD_HOSTS: ReadonlySet<string> = new Set([
 /** Hosts that serve downloads under one path only. */
 const HOST_PATHS: Readonly<Record<string, RegExp>> = {
   'nodejs.org': /^\/dist\//,
-  // a file of a model repository at a pinned commit, never a branch name
-  'huggingface.co': /^\/[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*\/resolve\/[0-9a-f]{40}\//,
+  // a file of a model repository at a pinned commit, never a branch name; a small (non-LFS) file
+  // redirects to the same commit under /api/resolve-cache/models/<owner>/<repo>/<commit>/
+  'huggingface.co':
+    /^\/(?:[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*\/resolve|api\/resolve-cache\/models\/[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)\/[0-9a-f]{40}\//,
 };
 
 /** Hugging Face's download CDN: its hosts vary by region and storage (us.aws.cdn.hf.co, cas-bridge.xethub.hf.co). */

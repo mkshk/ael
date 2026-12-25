@@ -276,7 +276,7 @@ script, and commit what changes.
 Installing downloads only what the plan pins, and only from:
 
 - Hugging Face at a pinned commit (`huggingface.co/<owner>/<repo>/resolve/<40 hex>/...`, then its `*.hf.co`
-  CDN);
+  CDN, or for a small file the same commit under `huggingface.co/api/resolve-cache/models/`);
 - GitHub source archives (`codeload.github.com`);
 - PyPI and download.pytorch.org, through uv.
 

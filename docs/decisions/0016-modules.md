@@ -134,8 +134,9 @@ Facts that shaped the design (sources at the end):
     (`catalog/runtimes.json`) but kept in `<data>/modules/.runtime/`, so removing a Workspace runtime cannot
     break a module.
 13. **Downloads.** The downloader's allowlist adds:
-    - `huggingface.co`, only for paths at a pinned commit (`/<owner>/<repo>/resolve/<40 hex>/`), and its
-      `*.hf.co` CDN;
+    - `huggingface.co`, only for paths at a pinned commit (`/<owner>/<repo>/resolve/<40 hex>/`, and
+      `/api/resolve-cache/models/<owner>/<repo>/<40 hex>/`, where Hugging Face redirects small files), and
+      its `*.hf.co` CDN;
     - `codeload.github.com`, for GitHub source archives.
 
     Archives are tar.gz only. Every file is checked against its SHA-256 and size. Model files are kept

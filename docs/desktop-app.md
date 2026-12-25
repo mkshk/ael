@@ -908,7 +908,7 @@ Workspace's runtimes, and the optional modules' files ([Modules](#modules)):
   - GitHub release hosts;
   - `nodejs.org/dist/`, for the Workspace's Node.js;
   - for modules, a Hugging Face file at a pinned commit (`huggingface.co/<owner>/<repo>/resolve/<40 hex>/`,
-    then its `*.hf.co` CDN);
+    then its `*.hf.co` CDN, or for a small file the same commit under `/api/resolve-cache/models/`);
   - for modules, a GitHub source archive (`codeload.github.com`).
 
   URLs with a port or a user name are refused.

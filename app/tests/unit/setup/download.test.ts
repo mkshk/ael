@@ -64,6 +64,9 @@ describe('checkedUrl', () => {
   it('allows Hugging Face only for files at a pinned commit, its download CDN, and GitHub source archives', () => {
     const pinned = `https://huggingface.co/Comfy-Org/z_image_turbo/resolve/${'0123456789abcdef'.repeat(2)}01234567/split_files/vae/ae.safetensors`;
     expect(checkedUrl(pinned).hostname).toBe('huggingface.co');
+    // a small file redirects to the same commit in Hugging Face's resolve cache (seen in CI, 2026-12-25)
+    const cached = `https://huggingface.co/api/resolve-cache/models/Systran/faster-whisper-small/${'0123456789abcdef'.repeat(2)}01234567/config.json?%2FSystran=&etag=%22e5%22`;
+    expect(checkedUrl(cached).hostname).toBe('huggingface.co');
     expect(checkedUrl('https://us.aws.cdn.hf.co/repos/ab/cd/file?X-Amz-Signature=1').hostname).toBe('us.aws.cdn.hf.co');
     expect(checkedUrl('https://cas-bridge.xethub.hf.co/xet-bridge-us/abc').hostname).toBe('cas-bridge.xethub.hf.co');
     expect(checkedUrl('https://codeload.github.com/city96/ComfyUI-GGUF/tar.gz/6ea2651').hostname).toBe('codeload.github.com');
@@ -71,6 +74,8 @@ describe('checkedUrl', () => {
       'https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors',
       'https://huggingface.co/Comfy-Org/z_image_turbo/blob/0123456789abcdef0123456789abcdef01234567/ae.safetensors',
       'https://huggingface.co/api/models/Comfy-Org/z_image_turbo',
+      'https://huggingface.co/api/resolve-cache/models/Systran/faster-whisper-small/main/config.json',
+      'https://huggingface.co/api/resolve-cache/datasets/x/y/0123456789abcdef0123456789abcdef01234567/z',
       'https://hf.co/x',
       'https://evilhf.co/x',
       'https://hf.co.evil.example/x',
