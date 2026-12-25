@@ -34,6 +34,11 @@ A server gets `PATH`, `HOME`, `LANG` (and `LC_ALL`, `TMPDIR` if set), then
 `env_pass`, then `env`. Nothing else from AEL's environment reaches it, so a
 token in your shell is not handed to every server.
 
+The program `ael-node` stands for the Node.js the desktop app ships, which the
+app names in `$AEL_NODE` when it starts the engine: the servers that Settings →
+MCP servers installs from its curated list run on it (decision 0014). An engine
+the app did not start refuses to run `ael-node`.
+
 A server over HTTP is a URL instead of a program:
 
 ```toml

@@ -436,7 +436,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def get_policy(request: Request):
         require(request, app_only=True)
         text = profile.policy_path.read_text(encoding="utf-8")
-        workspace = memory_section = web_section = accounts_section = None
+        workspace = memory_section = web_section = accounts_section = integrations = None
         try:
             policy = profile.policy()
             described = policy.describe()
@@ -458,11 +458,19 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                 "grants": {s: policy.permissions.grants.get(s, []) for s in PERSONAL_SCOPES},
                 "mail": {"daily_limit": policy.mail.daily_limit, "postal_address": policy.mail.postal_address,
                          "unsubscribe": policy.mail.unsubscribe}}
+            # API keys (no secrets: whether each is set), MCP servers and their grants, and automations, as
+            # parsed, for Settings → API keys and MCP servers and the Automations screen (decision 0014)
+            integrations = {
+                "keys": {n: k.to_dict() for n, k in sorted(policy.keys.items())},
+                "mcp": {n: {**s.to_dict(), "grants": policy.permissions.grants.get(f"mcp.{n}", [])}
+                        for n, s in sorted(policy.mcp.servers.items())},
+                "triggers": [t.to_dict() for t in policy.triggers.triggers.values()],
+                "webhook_port": policy.triggers.webhook_port}
         except PolicyError as exc:
             described, problem = None, str(exc)
         return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
                              "problem": problem, "workspace": workspace, "memory": memory_section,
-                             "web": web_section, "accounts": accounts_section})
+                             "web": web_section, "accounts": accounts_section, "integrations": integrations})
 
     async def put_policy(request: Request):
         require(request, presence=True)

@@ -163,7 +163,7 @@ def utc_minute(ts):
 
 @pytest.fixture
 def setup(tmp_path):
-    (tmp_path / "note.ael").write_text(WORKFLOW)
+    (tmp_path / "note.ael").write_bytes(WORKFLOW.encode())
     managers = []
 
     def make(triggers, when=datetime(2026, 12, 28, 7, 59, tzinfo=UTC), local=utc_minute, extra=None):
@@ -251,7 +251,7 @@ def test_clock_changes(setup):
 
 def test_a_changed_workflow_stops_the_trigger(setup, tmp_path):
     auto, manager, _, clock = setup([schedule()])
-    (tmp_path / "note.ael").write_text(WORKFLOW.replace("hi", "hello"))
+    (tmp_path / "note.ael").write_bytes(WORKFLOW.replace("hi", "hello").encode())
     clock.at(datetime(2026, 12, 28, 8, 0, 1, tzinfo=UTC))
     auto.tick()
     state = auto.status()["triggers"][0]
@@ -264,7 +264,7 @@ def test_triggers_check_the_workflow_inputs(setup, tmp_path):
     auto, manager, profile, _ = setup([schedule(inputs={"nope": 1})])
     with pytest.raises(Refused, match="has no input nope"):
         auto.run_now("daily")
-    (tmp_path / "need.ael").write_text(WORKFLOW.replace('path: String = "none"', "path: String"))
+    (tmp_path / "need.ael").write_bytes(WORKFLOW.replace('path: String = "none"', "path: String").encode())
     profile.set({"triggers": [schedule(workflow="need.ael", sha256=sha(WORKFLOW.replace('path: String = "none"',
                                                                                        "path: String")))]})
     with pytest.raises(Refused, match="needs the input path"):

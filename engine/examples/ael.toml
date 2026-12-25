@@ -13,6 +13,7 @@
 # "computer.control" = ["org.gnome.texteditor", "gedit", "kate", "notepad.exe"]   # note_in_editor.ael, in the desktop app
 # "mail.read"      = ["work"]          # inbox_digest.ael, with the accounts in [accounts] below
 # "notes.write"    = ["notes"]
+# "web.request"    = ["https://api.weather.example/v1"]   # weather_today.ael, with [keys.weather] below
 
 [approvals]
 effects = ["irreversible", "external"]
@@ -80,3 +81,23 @@ timeout        = "5m"
 # [mail]
 # daily_limit = 20                 # recipients a day per account
 # postal_address = "1 Example Street, Springfield"   # marketing and outreach messages carry it
+#
+# API keys for http.request and MCP servers over HTTP (weather_today.ael). The desktop app writes these
+# from Settings → API keys. The key is never in this file: AEL reads it from AEL_APIKEY_<NAME>
+# (AEL_APIKEY_WEATHER here), and sends it only to these addresses. See docs/CAPABILITIES.md.
+#
+# [keys.weather]
+# urls = ["https://api.weather.example"]
+# header = "X-Api-Key"
+# prefix = ""
+#
+# Automations: run a workflow on a schedule, for each new file in a folder, when a webhook is
+# called, or for each new message (`ael serve` runs them; the desktop app's Automations screen
+# writes these). sha256 is the workflow file's: the automation stops if the file changes.
+#
+# [[triggers]]
+# name = "morning-weather"
+# workflow = "weather_today.ael"
+# sha256 = "<sha256 of weather_today.ael>"
+# schedule = "0 7 * * 1-5"         # minute hour day-of-month month day-of-week, local time
+# inputs = { city = "Lisbon" }

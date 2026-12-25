@@ -394,12 +394,19 @@ For Settings → MCP servers (decision 0014, item 6; docs/MCP.md). Every endpoin
 
 | Method and path | What it does |
 |---|---|
-| `GET /v1/mcp` | `{servers: [{name, transport, where, remote, key, oauth, trust_annotations, effects, timeout_ms, granted, synced, tools: [{capability, tool, effect, idempotent, description, schema_sha256}]}]}`, from the policy and the synced manifests. Starts nothing. |
+| `GET /v1/mcp` | `{servers: [{name, transport, where, remote, command, url, env, env_pass, key, oauth, trust_annotations, effects, timeout_ms, granted, synced, tools: [{capability, tool, effect, idempotent, description, schema_sha256}]}]}`, from the policy and the synced manifests. Starts nothing. |
 | `POST /v1/mcp/{name}/check` | Connects and compares the server's tools with its manifest: `{era, version, server: {name, version}, synced, tools: [{tool, status}], excluded, drift}`, status `same`, `changed`, `new` or `gone`. Errors carry the MCP error type (`McpSignIn` and `KeyMissing` 409, `McpRefused` 403, `McpTimeout` 504, `McpUnsupported` 422, others 502). |
 | `POST /v1/mcp/{name}/sync` | Writes the manifest from the server's tools as they are now (`ael mcp sync`). Needs the user-presence token: syncing accepts what the server offers. |
 
 Servers, their `effects` and the `mcp.<name>` grant are policy sections, written with `PUT /v1/policy`
 (presence). An HTTP server's key is `AEL_APIKEY_<NAME>`, which the app passes when it starts the engine.
+
+
+API keys (`[keys]`), MCP servers (`[mcp.servers.*]`) and their `mcp.<name>` grants, and automations
+(`[[triggers]]`, `[webhooks]`) are policy sections too: `GET /v1/policy` returns them as parsed under
+`integrations` (`keys`, each with `set` but never its value; `mcp`, each with its `grants`; `triggers`;
+`webhook_port`). The app passes each API key to the engine as `AEL_APIKEY_<NAME>` when it starts it, and
+`POST /v1/accounts/forget` with `{"mcp": name}` drops the engine's cached token for an MCP server's sign-in.
 
 ### Automations
 

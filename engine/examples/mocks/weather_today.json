@@ -1,0 +1,6 @@
+{
+  "http.request": {"result": {"status": 200, "url": "https://api.weather.example/v1/today?city=Lisbon",
+                              "headers": {"content-type": "application/json"}, "content_type": "application/json",
+                              "text": "{\"summary\": \"Sunny\", \"high_c\": 17}",
+                              "json": {"summary": "Sunny", "high_c": 17}, "bytes": 34, "truncated": false}}
+}

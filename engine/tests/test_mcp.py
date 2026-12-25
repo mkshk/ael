@@ -123,6 +123,23 @@ def test_servers_get_only_the_environment_they_are_given(tmp_path, monkeypatch):
     assert "SECRET_TOKEN" not in seen and "NOTES_DIR" in seen and "PASSED_ON" in seen and "PATH" in seen
 
 
+def test_ael_node_is_the_desktop_apps_node(tmp_path, monkeypatch):
+    # the curated local servers of Settings → MCP servers run on the app's Node.js, named in $AEL_NODE
+    p = Policy.from_dict({"permissions": {"mcp.notes": ["*"]}, "mcp": {"servers": {"notes": {
+        "command": ["ael-node", SERVER], "timeout": "5s"}}}}, base=str(tmp_path), source="test")
+    server = p.mcp.servers["notes"]
+    monkeypatch.delenv("AEL_NODE", raising=False)
+    with pytest.raises(mcp.MCPError, match="Node.js of the AEL desktop app") as err:
+        mcp.sync(server, p.base)
+    assert err.value.type == "McpUnavailable"
+    monkeypatch.setenv("AEL_NODE", "relative/node")
+    with pytest.raises(mcp.MCPError, match="desktop app"):
+        server.argv()
+    monkeypatch.setenv("AEL_NODE", sys.executable)  # any program stands in for node here
+    assert server.argv() == [sys.executable, SERVER] and server.where == f"ael-node {SERVER}"
+    assert mcp.sync(server, p.base).is_file()
+
+
 def test_a_changed_tool_is_refused_until_synced_again(tmp_path):
     p, reg, _ = synced(tmp_path)
     binding = reg.resolve("mcp.notes.search_notes").binding["mcp"]

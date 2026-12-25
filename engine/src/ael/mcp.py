@@ -68,6 +68,7 @@ LOCAL_ONLY = {"env", "env_pass", "cwd"}
 EFFECTS = ("read", "write", "external", "irreversible")
 NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 BASE_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT")
+NODE_PROGRAM = "ael-node"  # in a command: the desktop app's Node.js ($AEL_NODE)
 PROBE_S = 5.0  # how long a stdio server has to answer server/discover before `initialize` is tried as well
 MAX_MESSAGE = 32 * 1024 * 1024
 TOKEN = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")  # an HTTP field name (RFC 9110, 5.6.2)
@@ -106,6 +107,19 @@ class ServerConfig:
         """Whether calls leave this computer: an HTTP server on another host."""
         return bool(self.url) and not loopback(urlsplit(self.url).hostname or "")
 
+    def argv(self) -> list[str]:
+        """The program and its arguments. The program `ael-node` is the Node.js the desktop app ships, which it
+        names in $AEL_NODE (the curated local servers of Settings → MCP servers run on it; decision 0014)."""
+        command = list(self.command)
+        if command and command[0] == NODE_PROGRAM:
+            node = os.environ.get("AEL_NODE", "")
+            if not node or not os.path.isabs(node) or not os.path.isfile(node):
+                raise MCPError(f"cannot start MCP server {self.name}: {NODE_PROGRAM} is the Node.js of the AEL "
+                               "desktop app, and this engine was not started by it", type="McpUnavailable",
+                               retryable=False)
+            command[0] = node
+        return command
+
     def environment(self) -> dict[str, str]:
         """What the server process gets: a few basics, the configured values and the named pass-throughs.
         Not the rest of AEL's environment, which may hold secrets the server has no business with."""
@@ -116,6 +130,7 @@ class ServerConfig:
 
     def to_dict(self) -> dict:
         return {"name": self.name, "transport": self.transport, "where": self.where, "remote": self.remote,
+                "command": list(self.command), "url": self.url, "env": dict(self.env), "env_pass": list(self.env_pass),
                 "key": self.key, "oauth": self.oauth, "trust_annotations": self.trust_annotations,
                 "effects": dict(self.effects), "timeout_ms": self.timeout_ms}
 
@@ -255,7 +270,7 @@ class _Stdio:
         self.inbox: dict[Any, dict] = {}
         self.closed = False
         try:
-            self.proc = subprocess.Popen(list(config.command), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.proc = subprocess.Popen(config.argv(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.PIPE, env=config.environment(), cwd=config.cwd)
         except OSError as exc:
             raise MCPError(f"cannot start MCP server {config.name} ({config.command[0]}): {exc.strerror}",

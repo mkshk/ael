@@ -949,6 +949,9 @@ def test_account_tokens_reach_the_engine_only_from_the_app(client):
     assert client.post("/v1/accounts/forget", {"account": "Bad Name"})[0] == 400
     assert client.post("/v1/accounts/forget", {"account": "home"})[0] == 200
     assert client.post("/v1/accounts/forget", {})[0] == 200
+    assert client.post("/v1/accounts/forget", {"mcp": "tracker"})[0] == 200
+    assert client.post("/v1/accounts/forget", {"mcp": "Bad-Name"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"mcp": "tracker", "account": "home"})[0] == 400
 
 
 # ------------------------------------------------------------------ MCP servers (Settings → MCP servers)
@@ -964,6 +967,11 @@ def test_mcp_servers_are_listed_checked_and_synced(client):
     status, _, data = client.get("/v1/mcp")
     assert status == 200 and data["servers"][0]["name"] == "notes" and data["servers"][0]["transport"] == "stdio"
     assert data["servers"][0]["synced"] is None and data["servers"][0]["tools"] == [] and data["servers"][0]["granted"]
+    assert data["servers"][0]["command"][1] == str(server) and data["servers"][0]["url"] is None
+    integrations = client.get("/v1/policy")[2]["integrations"]
+    assert integrations["mcp"]["notes"]["grants"] == ["*"] and integrations["mcp"]["notes"]["effects"] == {
+        "searchNotes": "read"}
+    assert integrations["keys"] == {} and integrations["triggers"] == [] and integrations["webhook_port"] == 47100
     status, _, data = client.post("/v1/mcp/notes/check", {})
     assert status == 200 and data["era"] == "legacy" and data["drift"]
     assert {t["status"] for t in data["tools"]} == {"new"}
@@ -985,7 +993,7 @@ def test_triggers_are_listed_run_now_and_paused(client):
     import hashlib as _hashlib
 
     source = 'workflow note {\n  input { word: String = "hi" }\n  output { got = input.word }\n}\n'
-    (client.profile.root / "note.ael").write_text(source)
+    (client.profile.root / "note.ael").write_bytes(source.encode())  # bytes: the digest is of the bytes
     digest = _hashlib.sha256(source.encode()).hexdigest()
     text = (f'[[triggers]]\nname = "daily"\nworkflow = "note.ael"\nsha256 = "{digest}"\nschedule = "0 8 * * *"\n'
             'inputs = { word = "morning" }\n')
