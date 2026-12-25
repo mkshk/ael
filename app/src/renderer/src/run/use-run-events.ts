@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RunEvent, RunStreamMessage } from '../../../shared/views';
 import { keys } from '../lib/api';
 import { useEngineReady } from '../lib/engine';
+import { appendEvent } from './events';
 
 export type StreamState = 'connecting' | 'live' | 'reconnecting' | 'ended';
 
@@ -45,13 +46,10 @@ export function useRunEvents(runId: string, epoch = 0): { events: RunEvent[]; st
     const handle = (message: RunStreamMessage): void => {
       if (message.kind === 'event') {
         setState('live');
-        setEvents((prev) => {
-          const next = prev.length >= MAX_EVENTS ? prev.slice(prev.length - MAX_EVENTS + 1) : prev.slice();
-          next.push(message.event);
-          return next;
-        });
+        setEvents((prev) => appendEvent(prev, message.event, MAX_EVENTS));
         const name = message.event.event;
-        refresh(name.startsWith('approval_') || name === 'run_finished' || name === 'run_started');
+        // Progress comes a few times a second and changes nothing the run's data shows.
+        if (name !== 'capability_progress') refresh(name.startsWith('approval_') || name === 'run_finished' || name === 'run_started');
       } else if (message.kind === 'reconnecting') {
         setState('reconnecting');
       } else {

@@ -1106,6 +1106,68 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1000 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1000
+    return f"{n} B"
+
+
+def cmd_modules(args: argparse.Namespace) -> int:
+    """The optional modules (docs/modules.md): which fit this computer, what is installed, and what an
+    install would download. Installing is the desktop app's job; this only reads."""
+    from . import modules
+
+    modules.configure(data_dir=args.data_dir, catalog_dir=args.catalog)
+    if args.action == "plan":
+        if not args.module:
+            print("error: ael modules plan needs a module id", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            result = modules.plan(args.module, args.model or [], args.accept or [])
+        except modules.PlanRefused as exc:
+            print(f"error: {exc.message}", file=sys.stderr)
+            return EXIT_INVALID
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            print(f"{result['name']} {result['version']}, variant {result['variant']} ({result['accelerator']})")
+            print(f"  packages: {result['lock']['packages']} from {result['lock']['file']}, "
+                  f"{_size(result['lock']['download_bytes'])}")
+            for model in result["models"]:
+                size = sum(f["size"] for f in model["files"])
+                print(f"  model {model['id']}: {len(model['files'])} files, {_size(size)}")
+            print(f"  downloads {_size(result['download_bytes'])} in all")
+        return EXIT_OK
+    view = modules.view()
+    if args.json:
+        print(json.dumps(view, indent=2))
+        return EXIT_OK
+    m = view["machine"]
+    print(f"this computer: {m['target'] or 'unknown'}, {m['accelerator']}"
+          + (f" ({m['gpu']}, {m['vram_gb']} GB video memory)" if m["gpu"] else "") + f", {m['ram_gb']} GB memory")
+    for item in view["modules"]:
+        fit = item["fit"]
+        state = {"compatible": "runs well", "slow": "runs slowly", "unsupported": "does not run here"}[fit["state"]]
+        installed = f", installed {item['installed']['version']}" if item["installed"] else ""
+        print(f"{item['id']}: {item['name']}: {state}{installed}"
+              + (f" [{item['accelerator']}]" if item["accelerator"] else ""))
+        for reason in fit["reasons"]:
+            print(f"  {reason}")
+        for model in item["models"]:
+            flags = [] if model["verified"] else ["not verified"]
+            if model["installed"]:
+                flags.append("installed")
+            if model["fit"]["state"] != "compatible":
+                flags.append(model["fit"]["state"])
+            print(f"  {model['id']}: {model['name']}, {_size(model['download_bytes'])}, {model['licence']['name']}"
+                  + (f" ({', '.join(flags)})" if flags else ""))
+    for error in view["errors"]:
+        print(f"error: {error}", file=sys.stderr)
+    return EXIT_INVALID if view["errors"] else EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="ael", description="AEL: Agent Execution Language")
     p.add_argument("--version", action="version", version=f"ael {__version__}")
@@ -1298,6 +1360,16 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_p.add_argument("--ollama", action="append", metavar="URL",
                           help="another Ollama server on this machine to look for (repeatable)")
     doctor_p.set_defaults(func=cmd_doctor)
+
+    modules_p = sub.add_parser("modules", help="optional modules: which fit this machine, and what an install downloads")
+    modules_p.add_argument("action", nargs="?", choices=["list", "plan"], default="list")
+    modules_p.add_argument("module", nargs="?", help="the module id, for plan")
+    modules_p.add_argument("--model", action="append", metavar="ID", help="a model to install, for plan (repeatable)")
+    modules_p.add_argument("--accept", action="append", metavar="ID", help="a model whose licence terms you accept")
+    modules_p.add_argument("--json", action="store_true")
+    modules_p.add_argument("--data-dir", metavar="DIR", help="where modules are installed (default: $AEL_DATA_DIR)")
+    modules_p.add_argument("--catalog", metavar="DIR", help="the modules catalogue (default: $AEL_MODULES_DIR)")
+    modules_p.set_defaults(func=cmd_modules)
 
     ast = sub.add_parser("ast", help="print the parsed AST as JSON")
     ast.add_argument("file", help="path to a .ael file, or - for stdin")

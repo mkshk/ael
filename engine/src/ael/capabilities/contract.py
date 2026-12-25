@@ -230,8 +230,12 @@ def _requirements(raw: Any, source: str, where: str) -> dict | None:
     unknown = set(raw) - {"modules", "hardware"}
     _expect(not unknown, source, f"{where}: unknown requirements keys {', '.join(sorted(unknown))}")
     modules = raw.get("modules", [])
-    _expect(isinstance(modules, list) and all(isinstance(m, str) and SLUG_RE.match(m) for m in modules), source,
-            f"{where}: requirements.modules must be a list of lower-case names, e.g. [\"docker\"]")
+    # a plain name is something the engine checks itself (readiness.MODULES); a capability name is one an
+    # installable module provides (ael.modules: ready once a module that provides it is installed)
+    _expect(isinstance(modules, list)
+            and all(isinstance(m, str) and (SLUG_RE.match(m) or NAME_RE.match(m)) for m in modules), source,
+            f"{where}: requirements.modules must be a list of lower-case names, e.g. [\"docker\"], or of "
+            "capability names that an installable module provides, e.g. [\"media.transcribe\"]")
     hw = raw.get("hardware", {})
     _expect(isinstance(hw, dict), source, f"{where}: requirements.hardware must be an object")
     unknown = set(hw) - HARDWARE_KEYS

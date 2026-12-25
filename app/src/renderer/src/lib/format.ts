@@ -96,3 +96,19 @@ export function memory(n: number | null | undefined): string {
 export function rate(bytesPerSecond: number | undefined): string {
   return bytesPerSecond === undefined ? '' : `${bytes(Math.round(bytesPerSecond))}/s`;
 }
+
+/**
+ * Reasons from the engine ("needs 16 GB of memory") as sentences: each starts with a capital and ends
+ * with a full stop. A first word that already mixes cases ("macOS", "iPhone") is left as it is.
+ */
+export function sentences(reasons: readonly string[]): string {
+  return reasons
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r) => {
+      const first = r.split(/\s/, 1)[0] ?? '';
+      const keep = /[A-Z]/.test(first.slice(1));
+      return `${keep ? r.charAt(0) : r.charAt(0).toUpperCase()}${r.slice(1)}${/[.!?]$/.test(r) ? '' : '.'}`;
+    })
+    .join(' ');
+}

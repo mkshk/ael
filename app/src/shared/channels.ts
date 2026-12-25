@@ -170,6 +170,12 @@ export const Invoke = {
   linkedinSignIn: 'linkedin:sign-in',
   linkedinCancelSignIn: 'linkedin:cancel-sign-in',
   linkedinSignOut: 'linkedin:sign-out',
+  modulesInfo: 'modules:info',
+  modulesInstall: 'modules:install',
+  modulesRemove: 'modules:remove',
+  modulesCancel: 'modules:cancel',
+  modulesStop: 'modules:stop',
+  modulesOpenLicence: 'modules:open-licence',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -190,6 +196,7 @@ export const Events = {
   packsChanged: 'packs:changed',
   assistantChanged: 'assistant:changed',
   linkedinChanged: 'linkedin:changed',
+  modulesChanged: 'modules:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

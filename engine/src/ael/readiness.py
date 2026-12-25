@@ -17,6 +17,10 @@ Modules, checked against the policy and this machine:
 - `vision`: the policy has a `computer` or `vision` model role;
 - `mail`, `calendar`, `contacts`, `notes`: the policy has an account with that service (`[accounts.*]`,
   decision 0013). Whether its server answers, or the app has its sign-in, is not checked;
+- a name with a dot (`media.transcribe`, `image.generate`, ...) is a capability an installable module provides
+  (desktop plan M8, ael.modules): ready when an installed module provides it; else `needs_setup` (install it in
+  Modules) when one fits this computer, or `unsupported` with the reason when none does. The machine profile
+  for that comes from `ael doctor`, probed once and kept for ten minutes;
 - any other module is not known here and counts as missing.
 
 Only cheap checks (no network, no processes started): the roster asks for every capability. Hardware keys other than
@@ -43,7 +47,8 @@ class Machine:
 
     def __init__(self, platform: str = sys.platform, which: Callable[[str], str | None] = shutil.which,
                  has_module: Callable[[str], bool] | None = None, app_renders: Callable[[], bool] | None = None,
-                 computer: Callable[[], Any] | None = None, environ: dict | None = None):
+                 computer: Callable[[], Any] | None = None, environ: dict | None = None,
+                 module_capability: Callable[[str], str | None] | None = None):
         self.platform = platform
         self.which = which
         self.has_module = has_module or (lambda name: importlib.util.find_spec(name) is not None)
@@ -60,6 +65,12 @@ class Machine:
                 return app_computer()
         self.computer = computer  # the app's computer-use hub, or None
         self.environ = os.environ if environ is None else environ
+        if module_capability is None:
+            def module_capability(capability: str) -> str | None:
+                from . import modules
+
+                return modules.capability_status(capability)
+        self.module_capability = module_capability  # None when an installed module provides it (ael.modules)
 
 
 def _models(policy: Any, machine: Machine) -> str | None:
@@ -158,7 +169,12 @@ def status(requirements: dict | None, policy: Any, machine: Machine | None = Non
     reasons = []
     for module in requirements.get("modules") or []:
         check = MODULES.get(module)
-        why = check(policy, machine) if check is not None else f"needs the {module} module, which this engine does not know"
+        if check is None and "." in module:  # a capability that an installable module provides (M8)
+            why = machine.module_capability(module)
+            if why is not None and why.startswith("unsupported: "):
+                return {"state": "unsupported", "reasons": [why[len("unsupported: "):]]}
+        else:
+            why = check(policy, machine) if check is not None else f"needs the {module} module, which this engine does not know"
         if why is not None:
             reasons.append(why)
     return {"state": "needs_setup" if reasons else "ready", "reasons": reasons}

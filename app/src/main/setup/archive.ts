@@ -26,12 +26,17 @@ export function tarCommand(platform: NodeJS.Platform, env: Record<string, string
   return 'tar';
 }
 
-/** tar's arguments for one archive format, reading the archive from `source` ('-' for stdin). */
-export function tarArgs(format: ArchiveFormat, source: string, dest: string, platform: NodeJS.Platform): string[] {
+/**
+ * tar's arguments for one archive format, reading the archive from `source` ('-' for stdin).
+ * `strip` drops that many leading folders from every entry (GNU tar and bsdtar both take
+ * --strip-components): a source archive's top folder, such as ComfyUI-0.50.0/.
+ */
+export function tarArgs(format: ArchiveFormat, source: string, dest: string, platform: NodeJS.Platform, strip = 0): string[] {
   const args = ['-x', '-f', source, '-C', dest];
   if (format === 'tar.gz') args.splice(1, 0, '-z');
   if (format === 'zip' && platform === 'linux') throw new ArchiveError('zip archives are not used on Linux');
   if (platform === 'linux') args.push('--no-same-owner');
+  if (strip > 0) args.push(`--strip-components=${Math.floor(strip)}`);
   return args;
 }
 
@@ -39,13 +44,13 @@ export async function extract(
   archive: string,
   format: ArchiveFormat,
   dest: string,
-  options: { platform?: NodeJS.Platform; spawn?: Spawner; signal?: AbortSignal } = {},
+  options: { platform?: NodeJS.Platform; spawn?: Spawner; signal?: AbortSignal; strip?: number } = {},
 ): Promise<void> {
   const platform = options.platform ?? process.platform;
   const run = options.spawn ?? spawn;
   fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
   const viaStdin = format === 'tar.zst';
-  const child = run(tarCommand(platform), tarArgs(format, viaStdin ? '-' : archive, dest, platform), {
+  const child = run(tarCommand(platform), tarArgs(format, viaStdin ? '-' : archive, dest, platform, options.strip ?? 0), {
     stdio: [viaStdin ? 'pipe' : 'ignore', 'ignore', 'pipe'],
     windowsHide: true,
     ...(options.signal ? { signal: options.signal } : {}),

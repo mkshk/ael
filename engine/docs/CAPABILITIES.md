@@ -463,6 +463,44 @@ These came with the packs (decision 0015).
   likes, and `web.fetch`, `feed.read`, `http.request`, `browser.fetch` and computer use refuse
   linkedin.com (SECURITY.md, "LinkedIn").
 
+### Media (modules)
+
+Speech, voice, images and video are made on this computer by optional modules, which the desktop app
+installs on request (decision 0016; [docs/modules.md](../../docs/modules.md)). Each capability lists itself
+in `requirements.modules`. Until a module that provides it is installed, readiness says `needs_setup` with
+the module to install, or `unsupported` with the reason when none fits this computer. A call to one that is
+not installed fails with `ModuleNotInstalled`, and on a computer it cannot run on with `ModuleUnsupported`.
+Nothing is sent anywhere.
+
+- `media.transcribe` writes down what is said in a recording (WAV, MP3, M4A, OGG, FLAC, or the sound of a
+  video). It returns `Transcript {text, language, duration_s, segments: List<{start, end, text}>, model}`.
+  `language` is an ISO 639-1 code; by default it is detected. Module: Speech to text (faster-whisper).
+- `media.speak` reads text aloud (at most 20,000 characters) into a `.wav` file. `voice` is a Kokoro voice
+  (`af_heart` by default) and `speed` runs from 0.5 to 2. It returns `Speech {path, duration_s, voice,
+  model}`. Module: Voice (Kokoro-82M).
+- `image.generate` makes a PNG from a description: `GeneratedImage {path, width, height, seed, model}`.
+- `video.from_image` animates a picture (PNG, JPEG or WebP) into an MP4 clip that follows a description.
+  `video.from_text` makes one from a description alone. Both return `GeneratedVideo {path, width, height,
+  frames, fps, seconds, seed, model}`.
+
+The last three run in the Images and video module (ComfyUI):
+
+- **Size.** Width and height are rounded to the model's multiple (16 or 32). A size outside the model's
+  limits is an `InputError`. Without a size, a clip from an image keeps the image's shape at about the
+  model's default area.
+- **Length.** `seconds` becomes a frame count the model takes.
+- **Seed.** Without a seed, a random one is used and returned. The same seed and settings give the same
+  result.
+- **Model.** `model` picks an installed model by id; otherwise the default one is used.
+
+Each refuses to replace a file unless `overwrite` is true. Reading an input needs `filesystem.read` and
+writing the result needs `filesystem.write`, as for any file.
+
+Long calls send `capability_progress` events ([EVENTS.md](EVENTS.md)). The calls that use the GPU declare
+the `gpu` resource. On a GPU variant, a media call waits for the GPU and has Ollama unload its models first.
+Cancelling the run, or a timeout, stops the module's work at once. A module's own failure is
+`ModuleFailed` with its message, such as ComfyUI's "CUDA out of memory".
+
 ### Memory
 
 Memory is a persistent vector index that goes with the run store: a

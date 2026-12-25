@@ -317,6 +317,12 @@ describe('registerInvokeHandlers', () => {
       'linkedin:sign-in': () => unavailable,
       'linkedin:cancel-sign-in': () => unavailable,
       'linkedin:sign-out': () => unavailable,
+      'modules:info': () => unavailable,
+      'modules:install': () => unavailable,
+      'modules:remove': () => unavailable,
+      'modules:cancel': () => unavailable,
+      'modules:stop': () => unavailable,
+      'modules:open-licence': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

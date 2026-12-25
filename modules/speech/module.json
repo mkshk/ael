@@ -1,0 +1,226 @@
+{
+  "schema": "ael-module/1",
+  "id": "speech",
+  "version": "1.0.0",
+  "name": "Speech to text",
+  "summary": "Writes down what is said in recordings, on this computer, with OpenAI's Whisper models.",
+  "description": "Provides media.transcribe. Whisper runs through faster-whisper: on an NVIDIA GPU when there is one, otherwise on the CPU. Recordings never leave this computer.",
+  "capabilities": [
+    "media.transcribe"
+  ],
+  "components": [
+    {
+      "name": "faster-whisper",
+      "version": "1.2.1",
+      "licence": "MIT",
+      "url": "https://github.com/SYSTRAN/faster-whisper"
+    },
+    {
+      "name": "CTranslate2",
+      "version": "4.9.5",
+      "licence": "MIT",
+      "url": "https://github.com/OpenNMT/CTranslate2"
+    },
+    {
+      "name": "PyAV, with FFmpeg (LGPL-2.1)",
+      "licence": "BSD-3-Clause",
+      "url": "https://github.com/PyAV-Org/PyAV"
+    },
+    {
+      "name": "ONNX Runtime (finding speech)",
+      "licence": "MIT",
+      "url": "https://github.com/microsoft/onnxruntime"
+    },
+    {
+      "name": "NVIDIA cuBLAS and cuDNN (NVIDIA GPUs only)",
+      "licence": "NVIDIA Software License Agreement",
+      "url": "https://docs.nvidia.com/cuda/eula/index.html"
+    }
+  ],
+  "runtime": {
+    "kind": "job",
+    "entry": "runner.py"
+  },
+  "files": [
+    "runner.py"
+  ],
+  "variants": {
+    "linux-x64-nvidia": {
+      "lock": "locks/linux-x64-nvidia.txt",
+      "accelerator": "nvidia",
+      "download_bytes": 1509283538
+    },
+    "linux-x64-cpu": {
+      "lock": "locks/linux-x64-cpu.txt",
+      "accelerator": "cpu",
+      "download_bytes": 116089000
+    },
+    "win-x64-nvidia": {
+      "lock": "locks/win-x64-nvidia.txt",
+      "accelerator": "nvidia",
+      "download_bytes": 1422669748
+    },
+    "win-x64-cpu": {
+      "lock": "locks/win-x64-cpu.txt",
+      "accelerator": "cpu",
+      "download_bytes": 94779611
+    },
+    "mac-arm64": {
+      "lock": "locks/mac-arm64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 66025012
+    },
+    "mac-x64": {
+      "lock": "locks/mac-x64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 88175789
+    }
+  },
+  "fit": [
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ],
+        "accelerator": "nvidia",
+        "min_vram_gb": 4,
+        "min_cuda": 12.0
+      },
+      "variant": "{target}-nvidia",
+      "state": "compatible"
+    },
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ]
+      },
+      "variant": "{target}-cpu",
+      "state": "compatible"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64"
+        ],
+        "min_macos": 14.0
+      },
+      "variant": "mac-arm64",
+      "state": "compatible"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-x64"
+        ],
+        "min_macos": 14.0
+      },
+      "variant": "mac-x64",
+      "state": "slow",
+      "reason": "Intel Macs transcribe on the CPU, slowly"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64",
+          "mac-x64"
+        ]
+      },
+      "state": "unsupported",
+      "reason": "needs macOS 14 or later"
+    }
+  ],
+  "models": [
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper large-v3-turbo",
+      "default": true,
+      "summary": "Accurate in about 100 languages and fast; 1.6 GB.",
+      "licence": {
+        "name": "MIT",
+        "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+      },
+      "fit": [
+        {
+          "when": {
+            "min_ram_gb": 8
+          },
+          "state": "compatible"
+        },
+        {
+          "state": "slow",
+          "reason": "less than 8 GB of memory"
+        }
+      ],
+      "files": [
+        {
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin",
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+          "size": 1617884929,
+          "dest": "whisper-large-v3-turbo/model.bin"
+        },
+        {
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json",
+          "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+          "size": 2263,
+          "dest": "whisper-large-v3-turbo/config.json"
+        },
+        {
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "size": 340,
+          "dest": "whisper-large-v3-turbo/preprocessor_config.json"
+        },
+        {
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json",
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "size": 2710337,
+          "dest": "whisper-large-v3-turbo/tokenizer.json"
+        },
+        {
+          "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "size": 1068114,
+          "dest": "whisper-large-v3-turbo/vocabulary.json"
+        }
+      ]
+    },
+    {
+      "id": "whisper-small",
+      "name": "Whisper small",
+      "summary": "Smaller and quicker on a slow computer, less accurate; 0.5 GB.",
+      "licence": {
+        "name": "MIT",
+        "url": "https://huggingface.co/openai/whisper-small"
+      },
+      "files": [
+        {
+          "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin",
+          "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+          "size": 483546902,
+          "dest": "whisper-small/model.bin"
+        },
+        {
+          "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json",
+          "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+          "size": 2370,
+          "dest": "whisper-small/config.json"
+        },
+        {
+          "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json",
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+          "size": 2203239,
+          "dest": "whisper-small/tokenizer.json"
+        },
+        {
+          "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt",
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+          "size": 459861,
+          "dest": "whisper-small/vocabulary.txt"
+        }
+      ]
+    }
+  ]
+}

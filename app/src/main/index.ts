@@ -84,6 +84,8 @@ import { LinkedInManager, linkedinHandlers } from './accounts/linkedin';
 import { PacksManager, packsHandlers } from './packs/manager';
 import { TrustedKeys } from './packs/trusted';
 import { builtInPacksDir } from './packs/builtin';
+import { ModulesManager, modulesHandlers } from './modules/manager';
+import { modulesCatalogDir } from './modules/catalog-dir';
 import { AssistantManager, assistantHandlers } from './assistant';
 import { DesktopJobs, PdfPrinter } from './desktop';
 import { Background, BACKGROUND_ARG, findOnPath, loginItem, type MenuItemSpec } from './background';
@@ -265,12 +267,15 @@ async function main(): Promise<void> {
    * account passwords saved in Settings (AEL_ACCOUNT_*, and only those) (./accounts/manager.ts, decision 0013),
    * plus the API keys saved in Settings (AEL_APIKEY_*, and only those), and AEL_NODE, the Node.js the curated
    * local MCP servers run on (./integrations/manager.ts, decision 0014), and AEL_APP_DESKTOP: notifications
-   * and PDF printing go through the app (./desktop.ts, decision 0015).
+   * and PDF printing go through the app (./desktop.ts, decision 0015), and AEL_MODULES_DIR, the module
+   * manifests the app ships (./modules/catalog-dir.ts, decision 0016).
    */
+  const modulesDir = modulesCatalogDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env });
   function engineEnv(): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = {
       ...process.env,
       AEL_RUNTIMES_DIR: path.join(paths.dataDir, 'runtimes'),
+      ...(modulesDir ? { AEL_MODULES_DIR: modulesDir } : {}),
       AEL_APP_RENDERER: '1',
       AEL_APP_COMPUTER: '1',
       AEL_APP_ACCOUNTS: '1',
@@ -649,6 +654,21 @@ async function main(): Promise<void> {
     },
   });
   const packsIpc = packsHandlers(packs, presence, log);
+  // Modules: optional speech, voice, image, video and OCR modules (./modules/manager.ts, decision 0016).
+  const modules = new ModulesManager({
+    dataDir: paths.dataDir,
+    catalogDir: modulesDir,
+    platform: process.platform,
+    target: targetOf(process.platform, process.arch),
+    runtimes: runtimeCatalog.workspace,
+    client,
+    download: (request) => download(request, (url: string, init: Parameters<DownloadFetch>[1]) => fetch(url, init) as unknown as ReturnType<DownloadFetch>),
+    extract: (archive, format, dest, options) => extract(archive, format, dest, options),
+    freeBytes,
+    emit: (info) => broadcast(Events.modulesChanged, info),
+    log,
+  });
+  const modulesIpc = modulesHandlers(modules, presence, log, (url) => void shell.openExternal(url));
   // The Assistant and the tool builder; each profile keeps its own history (./assistant.ts, decision 0015).
   const assistant = new AssistantManager({
     client,
@@ -892,6 +912,7 @@ async function main(): Promise<void> {
     try {
       watches.stopAll();
       workspaceRuntimes.stopAll();
+      modules.stopAll();
       await workspaceManager.profileChanged();
       await supervisor.stop();
       await auth?.forReset();
@@ -1183,6 +1204,12 @@ async function main(): Promise<void> {
       [Invoke.linkedinSignIn]: linkedinIpc.linkedinSignIn,
       [Invoke.linkedinCancelSignIn]: linkedinIpc.linkedinCancelSignIn,
       [Invoke.linkedinSignOut]: linkedinIpc.linkedinSignOut,
+      [Invoke.modulesInfo]: modulesIpc.modulesInfo,
+      [Invoke.modulesInstall]: modulesIpc.modulesInstall,
+      [Invoke.modulesRemove]: modulesIpc.modulesRemove,
+      [Invoke.modulesCancel]: modulesIpc.modulesCancel,
+      [Invoke.modulesStop]: modulesIpc.modulesStop,
+      [Invoke.modulesOpenLicence]: modulesIpc.modulesOpenLicence,
     },
     trustedSender(appOrigins),
     log,
@@ -1319,6 +1346,7 @@ async function main(): Promise<void> {
     background?.stop();
     computer.dispose();
     workspaceRuntimes.stopAll();
+    modules.stopAll();
     auth?.stop();
     void workspaceManager
       .profileChanged()

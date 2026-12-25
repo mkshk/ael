@@ -20,6 +20,8 @@ from .. import __version__, browser, computer, desktop, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
+from .. import modules as modules_mod
+from ..modules import servers as module_servers
 from ..parser import parse
 from ..personal import tokens as tokens_mod
 from ..personal.accounts import PERSONAL_SCOPES
@@ -30,6 +32,7 @@ from .accounts_api import accounts_routes
 from .browser_api import browser_routes
 from .computer_api import computer_routes
 from .mcp_api import mcp_routes
+from .modules_api import modules_routes
 from .packs_api import packs_routes
 from .automations import Automations
 from .triggers_api import triggers_routes
@@ -149,6 +152,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
               memory=None, memory_error: str | None = None, watch_interval_s: float | None = None) -> Guard:
     manager = RunManager(profile, store, manifests, memory)
     manager.memory_error = memory_error
+    modules_mod.configure(data_dir=str(profile.root.parent.parent))  # <data>/profiles/<name> -> <data>
     renderer = browser.AppRenderer(expected=os.environ.get(browser.APP_ENV) == "1")
     hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
     manager.computer = hands
@@ -638,6 +642,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
+            await asyncio.to_thread(module_servers.POOL.stop_all)
 
     routes = [
         Route("/v1/health", health),
@@ -674,6 +679,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *mcp_routes(manager),
         *triggers_routes(automations),
         *packs_routes(manager, profile, desk),
+        *modules_routes(),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})

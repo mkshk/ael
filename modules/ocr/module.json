@@ -1,0 +1,63 @@
+{
+  "schema": "ael-module/1",
+  "id": "ocr",
+  "version": "1.0.0",
+  "name": "Text in images (Linux)",
+  "summary": "Reads the text in pictures and scanned PDF pages on Linux, where the system has no OCR of its own.",
+  "description": "Lets document.extract_text read images and scanned PDFs on Linux, with RapidOCR on ONNX Runtime. macOS and Windows use their own OCR and do not need it.",
+  "capabilities": [
+    "document.extract_text"
+  ],
+  "components": [
+    {
+      "name": "RapidOCR, with its models",
+      "version": "3.10.1",
+      "licence": "Apache-2.0",
+      "url": "https://github.com/RapidAI/RapidOCR"
+    },
+    {
+      "name": "ONNX Runtime",
+      "licence": "MIT",
+      "url": "https://github.com/microsoft/onnxruntime"
+    },
+    {
+      "name": "OpenCV, with FFmpeg (LGPL-2.1)",
+      "licence": "Apache-2.0",
+      "url": "https://github.com/opencv/opencv-python"
+    },
+    {
+      "name": "pypdfium2",
+      "licence": "Apache-2.0 OR BSD-3-Clause",
+      "url": "https://github.com/pypdfium2-team/pypdfium2"
+    }
+  ],
+  "runtime": {
+    "kind": "job",
+    "entry": "runner.py"
+  },
+  "files": [
+    "runner.py"
+  ],
+  "variants": {
+    "linux-x64": {
+      "lock": "locks/linux-x64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 145408772
+    }
+  },
+  "fit": [
+    {
+      "when": {
+        "target": [
+          "linux-x64"
+        ]
+      },
+      "variant": "linux-x64",
+      "state": "compatible"
+    },
+    {
+      "state": "unsupported",
+      "reason": "macOS and Windows read text with their own OCR"
+    }
+  ]
+}

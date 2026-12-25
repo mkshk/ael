@@ -1,0 +1,5 @@
+# Read by ComfyUI through --extra-model-paths-config (module.json, runtime.args). Paths are relative to this
+# file, which the app installs at <data>/modules/comfyui/<version>/. Only the custom nodes AEL pins live here
+# (ComfyUI-GGUF, for the Wan 2.2 14B GGUF model); the server also loads only those (--whitelist-custom-nodes).
+ael:
+  custom_nodes: custom_nodes

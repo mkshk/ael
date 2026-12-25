@@ -15,6 +15,7 @@ import { ApiError, useCancelRun, useCapabilities, useReplayRun, useResumeRun, us
 import { cn } from '../lib/cn';
 import { useEngineReady } from '../lib/engine';
 import { dateTime, timeAgo } from '../lib/format';
+import { latestProgress } from '../run/events';
 import { Inspector } from '../run/inspector';
 import { keyForPath, nodesByKey, statusByKey } from '../run/layout';
 import { RunGraph } from '../run/run-graph';
@@ -128,6 +129,7 @@ function Detail({ detail, runId }: { detail: RunDetail; runId: string }): React.
   const navigate = route.useNavigate();
   const capabilities = useCapabilities();
   const { events, state } = useRunEvents(runId);
+  const progress = useMemo(() => latestProgress(events), [events]);
 
   const graphNodes = detail.graph?.nodes ?? [];
   const byKey = useMemo(() => nodesByKey(graphNodes), [graphNodes]);
@@ -200,7 +202,7 @@ function Detail({ detail, runId }: { detail: RunDetail; runId: string }): React.
               )}
             </TabsContent>
             <TabsContent value="steps" className="overflow-auto">
-              <Steps rows={detail.nodes} selectedPaths={selectedPaths} onSelect={selectPath} />
+              <Steps rows={detail.nodes} selectedPaths={selectedPaths} onSelect={selectPath} progress={progress} />
             </TabsContent>
             <TabsContent value="timeline" className="overflow-auto">
               <Timeline events={events} onSelectNode={selectPath} />

@@ -1,0 +1,941 @@
+{
+  "schema": "ael-module/1",
+  "id": "comfyui",
+  "version": "1.0.0",
+  "name": "Images and video",
+  "summary": "Makes pictures and short video clips on this computer, with ComfyUI and open models.",
+  "description": "Provides image.generate, video.from_image and video.from_text. ComfyUI runs as its own process on this computer, only while it is used, and never goes online. Pick the models to install; each shows its size and licence.",
+  "capabilities": [
+    "image.generate",
+    "video.from_image",
+    "video.from_text"
+  ],
+  "components": [
+    {
+      "name": "ComfyUI",
+      "version": "0.50.0",
+      "licence": "GPL-3.0",
+      "url": "https://github.com/Comfy-Org/ComfyUI"
+    },
+    {
+      "name": "PyTorch",
+      "version": "2.16.0",
+      "licence": "BSD-3-Clause",
+      "url": "https://github.com/pytorch/pytorch"
+    },
+    {
+      "name": "NVIDIA CUDA libraries (NVIDIA GPUs only)",
+      "licence": "NVIDIA Software License Agreement",
+      "url": "https://docs.nvidia.com/cuda/eula/index.html"
+    },
+    {
+      "name": "PyAV, with FFmpeg (LGPL-2.1)",
+      "licence": "BSD-3-Clause",
+      "url": "https://github.com/PyAV-Org/PyAV"
+    }
+  ],
+  "runtime": {
+    "kind": "server",
+    "entry": "app/ComfyUI/main.py",
+    "args": [
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "{port}",
+      "--disable-auto-launch",
+      "--offline",
+      "--base-directory",
+      "{work}",
+      "--models-directory",
+      "{models}",
+      "--extra-model-paths-config",
+      "{home}/extra_model_paths.yaml",
+      "--disable-all-custom-nodes",
+      "--whitelist-custom-nodes",
+      "ComfyUI-GGUF",
+      "--preview-method",
+      "none",
+      "--log-stdout"
+    ],
+    "health": "/api/system_stats",
+    "ready_timeout_s": 300,
+    "idle_stop_s": 600
+  },
+  "files": [
+    "extra_model_paths.yaml"
+  ],
+  "archives": [
+    {
+      "url": "https://github.com/Comfy-Org/ComfyUI/archive/refs/tags/v0.50.0.tar.gz",
+      "sha256": "c191c43fdf60f40005f546c9a7c4e140a576fc6e655269049ab58264eaba80cb",
+      "size": 13270364,
+      "dest": "app/ComfyUI",
+      "format": "tar.gz",
+      "strip": 1
+    }
+  ],
+  "variants": {
+    "linux-x64-nvidia": {
+      "lock": "locks/linux-x64-nvidia.txt",
+      "index": "https://download.pytorch.org/whl/cu132",
+      "extra_index": [
+        "https://pypi.org/simple"
+      ],
+      "accelerator": "nvidia",
+      "download_bytes": 3434679863
+    },
+    "win-x64-nvidia": {
+      "lock": "locks/win-x64-nvidia.txt",
+      "index": "https://download.pytorch.org/whl/cu132",
+      "extra_index": [
+        "https://pypi.org/simple"
+      ],
+      "accelerator": "nvidia",
+      "download_bytes": 2544924416
+    },
+    "linux-x64-cpu": {
+      "lock": "locks/linux-x64-cpu.txt",
+      "index": "https://download.pytorch.org/whl/cpu",
+      "extra_index": [
+        "https://pypi.org/simple"
+      ],
+      "accelerator": "cpu",
+      "download_bytes": 519931493
+    },
+    "win-x64-cpu": {
+      "lock": "locks/win-x64-cpu.txt",
+      "index": "https://download.pytorch.org/whl/cpu",
+      "extra_index": [
+        "https://pypi.org/simple"
+      ],
+      "accelerator": "cpu",
+      "download_bytes": 414558457
+    },
+    "mac-arm64": {
+      "lock": "locks/mac-arm64.txt",
+      "accelerator": "apple",
+      "download_bytes": 290723320
+    }
+  },
+  "fit": [
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ],
+        "accelerator": "nvidia",
+        "min_vram_gb": 6,
+        "min_cuda": 13.0
+      },
+      "variant": "{target}-nvidia",
+      "state": "compatible"
+    },
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ],
+        "accelerator": "nvidia",
+        "min_vram_gb": 6
+      },
+      "state": "unsupported",
+      "reason": "the NVIDIA driver is too old: install one for CUDA 13 (version 580 or later)"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64"
+        ],
+        "min_memory_gb": 16,
+        "min_macos": 14.0
+      },
+      "variant": "mac-arm64",
+      "state": "slow",
+      "reason": "Apple Silicon makes pictures slowly, and video is not recommended"
+    },
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ],
+        "accelerator": "amd"
+      },
+      "variant": "{target}-cpu",
+      "state": "slow",
+      "reason": "AMD GPUs are not supported yet: it runs on the CPU, very slowly"
+    },
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ]
+      },
+      "variant": "{target}-cpu",
+      "state": "slow",
+      "reason": "without an NVIDIA GPU with 6 GB it runs on the CPU, very slowly"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64"
+        ],
+        "min_memory_gb": 16
+      },
+      "state": "unsupported",
+      "reason": "needs macOS 14 or later"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64"
+        ]
+      },
+      "state": "unsupported",
+      "reason": "needs 16 GB of memory"
+    },
+    {
+      "state": "unsupported",
+      "reason": "PyTorch no longer supports Intel Macs"
+    }
+  ],
+  "models": [
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image-Turbo",
+      "default": true,
+      "verified": true,
+      "summary": "Pictures from a description in 8 steps: photos, illustrations, and English or Chinese text in the picture. 10 GB.",
+      "capabilities": [
+        "image.generate"
+      ],
+      "licence": {
+        "name": "Apache-2.0",
+        "url": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+      },
+      "fit": [
+        {
+          "when": {
+            "accelerator": "nvidia",
+            "min_vram_gb": 6
+          },
+          "state": "compatible"
+        },
+        {
+          "when": {
+            "accelerator": "apple",
+            "min_memory_gb": 16
+          },
+          "state": "slow",
+          "reason": "a picture takes minutes on Apple Silicon"
+        },
+        {
+          "when": {
+            "accelerator": "cpu",
+            "min_ram_gb": 16
+          },
+          "state": "slow",
+          "reason": "a picture takes many minutes on the CPU"
+        },
+        {
+          "state": "unsupported",
+          "reason": "needs an NVIDIA GPU with 6 GB, Apple Silicon with 16 GB, or 16 GB of memory"
+        }
+      ],
+      "options": {
+        "size_multiple": 16
+      },
+      "files": [
+        {
+          "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+          "sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635",
+          "size": 6201001296,
+          "dest": "diffusion_models/z_image_turbo_int8_convrot.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/text_encoders/qwen_3_4b_fp4_mixed.safetensors",
+          "sha256": "7ca32dcf07dfe7692945d80fff86e3a74cb83c6206b9b223ac6836b939bb85d6",
+          "size": 3479416193,
+          "dest": "text_encoders/qwen_3_4b_fp4_mixed.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
+          "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+          "size": 335304388,
+          "dest": "vae/ae.safetensors"
+        }
+      ],
+      "workflows": {
+        "image.generate": {
+          "file": "workflows/z-image-turbo.json",
+          "params": {
+            "prompt": [
+              [
+                "5",
+                "text"
+              ]
+            ],
+            "width": [
+              [
+                "7",
+                "width"
+              ]
+            ],
+            "height": [
+              [
+                "7",
+                "height"
+              ]
+            ],
+            "seed": [
+              [
+                "8",
+                "seed"
+              ]
+            ],
+            "steps": [
+              [
+                "8",
+                "steps"
+              ]
+            ],
+            "prefix": [
+              [
+                "10",
+                "filename_prefix"
+              ]
+            ]
+          },
+          "defaults": {
+            "width": 1024,
+            "height": 1024,
+            "steps": 8
+          },
+          "limits": {
+            "width": [
+              256,
+              2048
+            ],
+            "height": [
+              256,
+              2048
+            ],
+            "steps": [
+              1,
+              50
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "wan22-5b",
+      "name": "Wan 2.2 TI2V 5B",
+      "default": true,
+      "verified": true,
+      "summary": "Short clips from a picture or a description, on an NVIDIA GPU with 8 GB. A 3-second clip takes several minutes. 18 GB.",
+      "capabilities": [
+        "video.from_image",
+        "video.from_text"
+      ],
+      "licence": {
+        "name": "Apache-2.0",
+        "url": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B"
+      },
+      "fit": [
+        {
+          "when": {
+            "accelerator": "nvidia",
+            "min_vram_gb": 8
+          },
+          "state": "compatible"
+        },
+        {
+          "when": {
+            "accelerator": "nvidia",
+            "min_vram_gb": 6
+          },
+          "state": "slow",
+          "reason": "6 GB of video memory: keep clips short and small"
+        },
+        {
+          "when": {
+            "accelerator": "apple",
+            "min_memory_gb": 32
+          },
+          "state": "slow",
+          "reason": "video on Apple Silicon is not recommended: a clip takes a very long time"
+        },
+        {
+          "state": "unsupported",
+          "reason": "video needs an NVIDIA GPU with 8 GB (or Apple Silicon with 32 GB, slowly)"
+        }
+      ],
+      "options": {
+        "size_multiple": 32,
+        "fps": 24,
+        "frame_multiple": 4
+      },
+      "files": [
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+          "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e",
+          "size": 9999658848,
+          "dest": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+          "size": 6735906897,
+          "dest": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+          "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+          "size": 1409400960,
+          "dest": "vae/wan2.2_vae.safetensors"
+        }
+      ],
+      "workflows": {
+        "video.from_image": {
+          "file": "workflows/wan22-5b-i2v.json",
+          "params": {
+            "prompt": [
+              [
+                "5",
+                "text"
+              ]
+            ],
+            "width": [
+              [
+                "7",
+                "width"
+              ]
+            ],
+            "height": [
+              [
+                "7",
+                "height"
+              ]
+            ],
+            "length": [
+              [
+                "7",
+                "length"
+              ]
+            ],
+            "seed": [
+              [
+                "8",
+                "seed"
+              ]
+            ],
+            "steps": [
+              [
+                "8",
+                "steps"
+              ]
+            ],
+            "fps": [
+              [
+                "10",
+                "fps"
+              ]
+            ],
+            "image": [
+              [
+                "12",
+                "image"
+              ]
+            ],
+            "prefix": [
+              [
+                "11",
+                "filename_prefix"
+              ]
+            ]
+          },
+          "defaults": {
+            "width": 832,
+            "height": 480,
+            "seconds": 3,
+            "steps": 20
+          },
+          "limits": {
+            "width": [
+              256,
+              1280
+            ],
+            "height": [
+              256,
+              1280
+            ],
+            "seconds": [
+              1,
+              5
+            ],
+            "steps": [
+              4,
+              40
+            ]
+          }
+        },
+        "video.from_text": {
+          "file": "workflows/wan22-5b-t2v.json",
+          "params": {
+            "prompt": [
+              [
+                "5",
+                "text"
+              ]
+            ],
+            "width": [
+              [
+                "7",
+                "width"
+              ]
+            ],
+            "height": [
+              [
+                "7",
+                "height"
+              ]
+            ],
+            "length": [
+              [
+                "7",
+                "length"
+              ]
+            ],
+            "seed": [
+              [
+                "8",
+                "seed"
+              ]
+            ],
+            "steps": [
+              [
+                "8",
+                "steps"
+              ]
+            ],
+            "fps": [
+              [
+                "10",
+                "fps"
+              ]
+            ],
+            "prefix": [
+              [
+                "11",
+                "filename_prefix"
+              ]
+            ]
+          },
+          "defaults": {
+            "width": 832,
+            "height": 480,
+            "seconds": 3,
+            "steps": 20
+          },
+          "limits": {
+            "width": [
+              256,
+              1280
+            ],
+            "height": [
+              256,
+              1280
+            ],
+            "seconds": [
+              1,
+              5
+            ],
+            "steps": [
+              4,
+              40
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "wan22-14b-gguf",
+      "name": "Wan 2.2 I2V 14B (GGUF, 4-bit)",
+      "default": false,
+      "verified": false,
+      "summary": "Better motion from a picture, for patient people with an NVIDIA GPU with 8 GB or more: minutes per second of video. Uses the ComfyUI-GGUF add-on. 31 GB. Not checked on real hardware yet.",
+      "capabilities": [
+        "video.from_image"
+      ],
+      "licence": {
+        "name": "Apache-2.0",
+        "url": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B"
+      },
+      "fit": [
+        {
+          "when": {
+            "accelerator": "nvidia",
+            "min_vram_gb": 8,
+            "min_ram_gb": 24
+          },
+          "state": "slow",
+          "reason": "the 14B model is slow on most GPUs"
+        },
+        {
+          "state": "unsupported",
+          "reason": "needs an NVIDIA GPU with 8 GB and 24 GB of memory"
+        }
+      ],
+      "options": {
+        "size_multiple": 16,
+        "fps": 16,
+        "frame_multiple": 4
+      },
+      "files": [
+        {
+          "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf",
+          "sha256": "836250abfaa3411694e2c9cf3a0cc18265329d5156d81aa116d5366b0f8f02e7",
+          "size": 9651728896,
+          "dest": "diffusion_models/Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf"
+        },
+        {
+          "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf",
+          "sha256": "e2f98d834af009d035c6b0918268f2eba0aa8a63025ce942277e2384d40b0866",
+          "size": 9651728896,
+          "dest": "diffusion_models/Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+          "size": 6735906897,
+          "dest": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan_2.1_vae.safetensors",
+          "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+          "size": 253815318,
+          "dest": "vae/wan_2.1_vae.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+          "sha256": "d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e",
+          "size": 1226977424,
+          "dest": "loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+          "sha256": "024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9",
+          "size": 1226977424,
+          "dest": "loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors"
+        }
+      ],
+      "custom_nodes": [
+        {
+          "url": "https://github.com/city96/ComfyUI-GGUF/archive/6ea2651e7df66d7585f6ffee804b20e92fb38b8a.tar.gz",
+          "sha256": "688126d5c2b8c4ff061f56b23c3c6791ac01dc366e98d41ef1aaef374c36f283",
+          "size": 31636,
+          "dest": "custom_nodes/ComfyUI-GGUF",
+          "format": "tar.gz",
+          "strip": 1
+        }
+      ],
+      "workflows": {
+        "video.from_image": {
+          "file": "workflows/wan22-14b-i2v.json",
+          "params": {
+            "prompt": [
+              [
+                "9",
+                "text"
+              ]
+            ],
+            "width": [
+              [
+                "12",
+                "width"
+              ]
+            ],
+            "height": [
+              [
+                "12",
+                "height"
+              ]
+            ],
+            "length": [
+              [
+                "12",
+                "length"
+              ]
+            ],
+            "seed": [
+              [
+                "13",
+                "noise_seed"
+              ]
+            ],
+            "fps": [
+              [
+                "16",
+                "fps"
+              ]
+            ],
+            "image": [
+              [
+                "11",
+                "image"
+              ]
+            ],
+            "prefix": [
+              [
+                "17",
+                "filename_prefix"
+              ]
+            ]
+          },
+          "defaults": {
+            "width": 640,
+            "height": 640,
+            "seconds": 3
+          },
+          "limits": {
+            "width": [
+              256,
+              1280
+            ],
+            "height": [
+              256,
+              1280
+            ],
+            "seconds": [
+              1,
+              5
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "ltx-23",
+      "name": "LTX-2.3 22B (fp8)",
+      "default": false,
+      "verified": false,
+      "accept_licence": true,
+      "summary": "Clips with sound from a picture or a description, for NVIDIA GPUs with 16 GB or more and 32 GB of memory. 40 GB. Free to use under USD 10 million annual revenue (LTX-2 Community License). Not checked on real hardware yet.",
+      "capabilities": [
+        "video.from_image",
+        "video.from_text"
+      ],
+      "licence": {
+        "name": "LTX-2 Community License, and the Gemma Terms of Use for its text encoder",
+        "url": "https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2",
+        "also": [
+          {
+            "name": "Gemma Terms of Use",
+            "url": "https://ai.google.dev/gemma/terms"
+          }
+        ]
+      },
+      "fit": [
+        {
+          "when": {
+            "accelerator": "nvidia",
+            "min_vram_gb": 16,
+            "min_ram_gb": 32
+          },
+          "state": "compatible"
+        },
+        {
+          "state": "unsupported",
+          "reason": "needs an NVIDIA GPU with 16 GB and 32 GB of memory"
+        }
+      ],
+      "options": {
+        "size_multiple": 32,
+        "fps": 25,
+        "frame_multiple": 8
+      },
+      "files": [
+        {
+          "url": "https://huggingface.co/Lightricks/LTX-2.3-fp8/resolve/91eda216f820e5ecb3d17dc9fe3b7cdaf56b587d/ltx-2.3-22b-distilled-fp8.safetensors",
+          "sha256": "d9646b6f2d5c42d337b23671634c43bfeece6989644f51b4a3aa088465ccd3b2",
+          "size": 29531884062,
+          "dest": "checkpoints/ltx-2.3-22b-distilled-fp8.safetensors"
+        },
+        {
+          "url": "https://huggingface.co/Comfy-Org/ltx-2/resolve/ccde4ba417d7900669fd56dd292a883cee11ff37/split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
+          "sha256": "aaca463d11e6d8d2a4bdb0d6299214c15ef78a3f73e0ef8113d5a9d0219b3f6d",
+          "size": 9447702218,
+          "dest": "text_encoders/gemma_3_12B_it_fp4_mixed.safetensors"
+        }
+      ],
+      "workflows": {
+        "video.from_image": {
+          "file": "workflows/ltx23-i2v.json",
+          "params": {
+            "prompt": [
+              [
+                "4",
+                "text"
+              ]
+            ],
+            "width": [
+              [
+                "9",
+                "width"
+              ]
+            ],
+            "height": [
+              [
+                "9",
+                "height"
+              ]
+            ],
+            "length": [
+              [
+                "9",
+                "length"
+              ],
+              [
+                "11",
+                "frames_number"
+              ]
+            ],
+            "seed": [
+              [
+                "13",
+                "noise_seed"
+              ]
+            ],
+            "fps": [
+              [
+                "6",
+                "frame_rate"
+              ],
+              [
+                "11",
+                "frame_rate"
+              ],
+              [
+                "21",
+                "fps"
+              ]
+            ],
+            "prefix": [
+              [
+                "22",
+                "filename_prefix"
+              ]
+            ],
+            "image": [
+              [
+                "7",
+                "image"
+              ]
+            ]
+          },
+          "defaults": {
+            "width": 768,
+            "height": 512,
+            "seconds": 4
+          },
+          "limits": {
+            "width": [
+              256,
+              1920
+            ],
+            "height": [
+              256,
+              1088
+            ],
+            "seconds": [
+              1,
+              10
+            ]
+          }
+        },
+        "video.from_text": {
+          "file": "workflows/ltx23-t2v.json",
+          "params": {
+            "prompt": [
+              [
+                "4",
+                "text"
+              ]
+            ],
+            "width": [
+              [
+                "9",
+                "width"
+              ]
+            ],
+            "height": [
+              [
+                "9",
+                "height"
+              ]
+            ],
+            "length": [
+              [
+                "9",
+                "length"
+              ],
+              [
+                "11",
+                "frames_number"
+              ]
+            ],
+            "seed": [
+              [
+                "13",
+                "noise_seed"
+              ]
+            ],
+            "fps": [
+              [
+                "6",
+                "frame_rate"
+              ],
+              [
+                "11",
+                "frame_rate"
+              ],
+              [
+                "21",
+                "fps"
+              ]
+            ],
+            "prefix": [
+              [
+                "22",
+                "filename_prefix"
+              ]
+            ]
+          },
+          "defaults": {
+            "width": 768,
+            "height": 512,
+            "seconds": 4
+          },
+          "limits": {
+            "width": [
+              256,
+              1920
+            ],
+            "height": [
+              256,
+              1088
+            ],
+            "seconds": [
+              1,
+              10
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

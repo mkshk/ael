@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SseParser } from '../../src/main/engine/sse';
-import { describeEvent } from '../../src/renderer/src/run/events';
+import { appendEvent, describeEvent, latestProgress } from '../../src/renderer/src/run/events';
 import type { RunEvent } from '../../src/shared/views';
 
 const stored = (): RunEvent[] =>
@@ -43,5 +43,28 @@ describe('describeEvent', () => {
     expect(failed).toMatchObject({ text: 'Run finished: failed', tone: 'danger', detail: 'boom' });
     expect(describeEvent({ id: '1.1', event: 'agent_step', data: { node: 'a' } }).text).toBe('agent_step in a');
     expect(describeEvent({ id: '1.2', event: 'brand_new', data: {} }).text).toBe('brand_new');
+  });
+});
+
+describe('capability progress', () => {
+  const progress = (id: string, node: string, fraction: number | null, message: string): RunEvent => ({
+    id,
+    event: 'capability_progress',
+    data: { node, fraction, message, t_ms: 1 },
+  });
+
+  it('keeps only the newest progress of each step in the timeline, and reads it', () => {
+    let events: RunEvent[] = [{ id: '1', event: 'node_started', data: { node: 'clip', call: 'video.from_image@1.0.0' } }];
+    events = appendEvent(events, progress('2', 'clip', null, 'Loading the model'), 100);
+    events = appendEvent(events, progress('3', 'voice', 0.5, 'Speaking'), 100);
+    events = appendEvent(events, progress('4', 'clip', 0.25, 'Generating: step 5 of 20'), 100);
+    expect(events.map((e) => e.id)).toEqual(['1', '3', '4']);
+    expect(latestProgress(events)).toEqual(new Map([
+      ['voice', { fraction: 0.5, message: 'Speaking' }],
+      ['clip', { fraction: 0.25, message: 'Generating: step 5 of 20' }],
+    ]));
+    expect(describeEvent(events[2]!)).toMatchObject({ text: 'Progress of clip', detail: 'Generating: step 5 of 20 (25%)', node: 'clip' });
+    expect(describeEvent(progress('5', 'clip', null, 'Saving')).detail).toBe('Saving');
+    expect(appendEvent(events, { id: '6', event: 'node_succeeded', data: { node: 'clip' } }, 3).map((e) => e.id)).toEqual(['3', '4', '6']);
   });
 });

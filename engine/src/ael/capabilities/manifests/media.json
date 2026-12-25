@@ -1,0 +1,152 @@
+{
+  "manifest_version": 1,
+  "description": "Speech, voice, images and video, made on this computer by optional modules the desktop app installs (docs/modules.md). Nothing is sent anywhere. A capability whose module is not installed says so and does nothing.",
+  "types": {
+    "TranscriptSegment": {
+      "start": "Float",
+      "end": "Float",
+      "text": "String"
+    },
+    "Transcript": {
+      "text": "String",
+      "language": "String",
+      "duration_s": "Float",
+      "segments": "List<TranscriptSegment>",
+      "model": "String"
+    },
+    "Speech": {
+      "path": "Path",
+      "duration_s": "Float",
+      "voice": "String",
+      "model": "String"
+    },
+    "GeneratedImage": {
+      "path": "Path",
+      "width": "Int",
+      "height": "Int",
+      "seed": "Int",
+      "model": "String"
+    },
+    "GeneratedVideo": {
+      "path": "Path",
+      "width": "Int",
+      "height": "Int",
+      "frames": "Int",
+      "fps": "Float",
+      "seconds": "Float",
+      "seed": "Int",
+      "model": "String"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "media.transcribe",
+      "version": "1.0.0",
+      "description": "Write down what is said in a recording (WAV, MP3, M4A, OGG, FLAC, or the sound of a video), with the time of each segment. Runs Whisper in the Speech to text module on this computer.",
+      "input": {
+        "audio": {"type": "Path", "description": "the recording"},
+        "language": {"type": "String?", "description": "an ISO 639-1 code such as en or de; default: detected"},
+        "model": {"type": "String?", "description": "the module's model id; default: the module's default model"}
+      },
+      "output": "Transcript",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [{"scope": "filesystem.read", "target": "audio"}],
+      "timeout": "60m",
+      "resources": ["gpu"],
+      "ui": {"display_name": "Transcribe a recording", "category": "media", "icon": "mic", "summary": "Turn speech in a recording into text, on this computer"},
+      "requirements": {"modules": ["media.transcribe"]},
+      "implementation": "ael.capabilities.impl.media:transcribe"
+    },
+    {
+      "name": "media.speak",
+      "version": "1.0.0",
+      "description": "Read text aloud into a WAV file with a local voice (Kokoro in the Voice module). Refuses to replace a file unless overwrite is true.",
+      "input": {
+        "text": {"type": "String", "description": "at most 20000 characters"},
+        "path": {"type": "Path", "description": "the .wav file to write"},
+        "voice": {"type": "String?", "description": "a Kokoro voice such as af_heart (default), am_michael, bf_emma or bm_george"},
+        "speed": {"type": "Float", "default": 1.0, "description": "0.5 to 2"},
+        "overwrite": {"type": "Bool", "default": false}
+      },
+      "output": "Speech",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [{"scope": "filesystem.write", "target": "path"}],
+      "timeout": "30m",
+      "ui": {"display_name": "Read text aloud", "category": "media", "icon": "audio-lines", "summary": "Turn text into speech in a WAV file, on this computer"},
+      "requirements": {"modules": ["media.speak"]},
+      "implementation": "ael.capabilities.impl.media:speak"
+    },
+    {
+      "name": "image.generate",
+      "version": "1.0.0",
+      "description": "Make a picture from a description, on this computer (the Images and video module, through ComfyUI), and save it as PNG. Width and height are rounded to what the model takes. The same seed and settings give the same picture.",
+      "input": {
+        "prompt": {"type": "String", "description": "what the picture shows"},
+        "path": {"type": "Path", "description": "the .png file to write"},
+        "width": {"type": "Int?", "description": "pixels; default: the model's"},
+        "height": {"type": "Int?", "description": "pixels; default: the model's"},
+        "seed": {"type": "Int?", "description": "default: a random one, returned"},
+        "steps": {"type": "Int?", "description": "default: the model's"},
+        "model": {"type": "String?", "description": "an installed model's id; default: the default one"},
+        "overwrite": {"type": "Bool", "default": false}
+      },
+      "output": "GeneratedImage",
+      "effect": "write",
+      "permissions": [{"scope": "filesystem.write", "target": "path"}],
+      "timeout": "60m",
+      "resources": ["gpu"],
+      "ui": {"display_name": "Generate an image", "category": "media", "icon": "image", "summary": "Make a picture from a description, on this computer"},
+      "requirements": {"modules": ["image.generate"]},
+      "implementation": "ael.capabilities.impl.media:image_generate"
+    },
+    {
+      "name": "video.from_image",
+      "version": "1.0.0",
+      "description": "Animate a picture into a short MP4 clip that follows a description, on this computer (the Images and video module, through ComfyUI). Takes minutes on an 8 GB GPU. Size is rounded to what the model takes.",
+      "input": {
+        "image": {"type": "Path", "description": "the first frame: PNG, JPEG or WebP"},
+        "prompt": {"type": "String", "description": "what happens in the clip"},
+        "path": {"type": "Path", "description": "the .mp4 file to write"},
+        "seconds": {"type": "Float?", "description": "default: the model's (a few seconds)"},
+        "width": {"type": "Int?", "description": "pixels; default: the model's"},
+        "height": {"type": "Int?", "description": "pixels; default: the model's"},
+        "seed": {"type": "Int?", "description": "default: a random one, returned"},
+        "model": {"type": "String?", "description": "an installed model's id; default: the default one"},
+        "overwrite": {"type": "Bool", "default": false}
+      },
+      "output": "GeneratedVideo",
+      "effect": "write",
+      "permissions": [{"scope": "filesystem.read", "target": "image"}, {"scope": "filesystem.write", "target": "path"}],
+      "timeout": "120m",
+      "resources": ["gpu"],
+      "ui": {"display_name": "Video from an image", "category": "media", "icon": "clapperboard", "summary": "Animate a picture into a short clip, on this computer"},
+      "requirements": {"modules": ["video.from_image"]},
+      "implementation": "ael.capabilities.impl.media:video_from_image"
+    },
+    {
+      "name": "video.from_text",
+      "version": "1.0.0",
+      "description": "Make a short MP4 clip from a description, on this computer (the Images and video module, through ComfyUI). Takes minutes on an 8 GB GPU. Size is rounded to what the model takes.",
+      "input": {
+        "prompt": {"type": "String", "description": "what happens in the clip"},
+        "path": {"type": "Path", "description": "the .mp4 file to write"},
+        "seconds": {"type": "Float?", "description": "default: the model's (a few seconds)"},
+        "width": {"type": "Int?", "description": "pixels; default: the model's"},
+        "height": {"type": "Int?", "description": "pixels; default: the model's"},
+        "seed": {"type": "Int?", "description": "default: a random one, returned"},
+        "model": {"type": "String?", "description": "an installed model's id; default: the default one"},
+        "overwrite": {"type": "Bool", "default": false}
+      },
+      "output": "GeneratedVideo",
+      "effect": "write",
+      "permissions": [{"scope": "filesystem.write", "target": "path"}],
+      "timeout": "120m",
+      "resources": ["gpu"],
+      "ui": {"display_name": "Video from text", "category": "media", "icon": "film", "summary": "Make a short clip from a description, on this computer"},
+      "requirements": {"modules": ["video.from_text"]},
+      "implementation": "ael.capabilities.impl.media:video_from_text"
+    }
+  ]
+}

@@ -230,6 +230,57 @@ jobs:
           AEL_PROVISION_TEST: "1"
         run: pnpm exec vitest run -c vitest.integration.config.mts
 
+  modules:
+    # Real module installs on each OS (app/tests/integration/modules.test.ts; docs/modules.md): the app's
+    # Python and uv for modules, the module's hash-locked wheels and its models, each pinned by SHA-256;
+    # a workflow runs with it; a second install downloads nothing; removing it deletes it. Voice (Kokoro)
+    # and Speech (Whisper small, on the CPU) everywhere, OCR on Linux. Images and video (ComfyUI: GBs of
+    # PyTorch and models, and a GPU) are checked on an RTX 3070 before each release; Apple Silicon on the
+    # owner's Mac.
+    name: modules (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest, modules: "voice,speech,ocr" }
+          - { target: win-x64, os: windows-latest, modules: "voice,speech" }
+          - { target: mac-x64, os: macos-26-intel, modules: "voice,speech" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: engine/pyproject.toml
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the engine
+        run: |
+          python -m pip install -e "engine[serve]"
+          echo "AEL_ENGINE_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+      # The locks come out the same when compiled again (scripts/modules/pin_modules.py, EXCLUDE_NEWER),
+      # and each variant's download size matches its wheels.
+      - name: Check the module locks
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install "uv==$(python -c 'import json; print(json.load(open("scripts/bundle/pins.json"))["uv"])')"
+          python scripts/modules/pin_modules.py --check --skip-files
+      - name: Install modules, run workflows with them, install again, remove them
+        working-directory: app
+        env:
+          AEL_MODULES_TEST: "1"
+          AEL_MODULES: ${{ matrix.modules }}
+          AEL_SPEECH_MODEL: whisper-small
+        run: pnpm exec vitest run -c vitest.integration.config.mts tests/integration/modules.test.ts
+
   app:
     # The desktop app (docs/desktop-app.md): typecheck, unit tests, then Electron end-to-end
     # tests that start the real engine. Playwright drives Electron and downloads no browser.

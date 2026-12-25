@@ -5,7 +5,7 @@
 // 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine,
 //    the Workspace editor bundle in resources/editor (its Node.js and native parts built for
 //    the target's platform and architecture), pgvector in resources/pgvector, the built-in packs
-//    in resources/packs.
+//    in resources/packs, the module manifests (with their files and locks) in resources/modules.
 // 2. app.asar carries no Supabase secret or service_role key (scripts/secret-scan.mjs).
 // 3. The Electron fuses match scripts/package.mjs.
 // 4. With --launch (only for the machine's own platform and architecture): start the
@@ -234,6 +234,28 @@ async function main() {
   const expected = fs.readdirSync(path.join(appDir, '..', 'packs')).filter((name) => fs.existsSync(path.join(appDir, '..', 'packs', name, 'manifest.json'))).sort();
   check('the built-in packs are in resources/packs', shipped.join(',') === expected.join(','), shipped.join(', ') || 'none');
   check('no built-in pack carries a run folder (.ael)', !shipped.some((name) => fs.existsSync(path.join(packsDir, name, '.ael'))));
+  const modulesDir = path.join(resources, 'modules');
+  const source = path.join(appDir, '..', 'modules');
+  const listModules = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => fs.existsSync(path.join(dir, name, 'module.json'))).sort() : []);
+  const modules = listModules(modulesDir);
+  check('the module manifests are in resources/modules', modules.join(',') === listModules(source).join(','), modules.join(', ') || 'none');
+  // every file a manifest names (its own files, graphs and every variant's lock) is there, byte for byte
+  const missing = [];
+  for (const id of modules) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(modulesDir, id, 'module.json'), 'utf8'));
+    const named = [
+      'module.json',
+      ...(manifest.files ?? []),
+      ...Object.values(manifest.variants ?? {}).map((v) => v.lock),
+      ...(manifest.models ?? []).flatMap((m) => Object.values(m.workflows ?? {}).map((w) => w.file)),
+    ];
+    for (const rel of named) {
+      const shippedFile = path.join(modulesDir, id, ...rel.split('/'));
+      const sourceFile = path.join(source, id, ...rel.split('/'));
+      if (!fs.existsSync(shippedFile) || !fs.readFileSync(shippedFile).equals(fs.readFileSync(sourceFile))) missing.push(`${id}/${rel}`);
+    }
+  }
+  check('each module\'s files and locks are shipped as in the checkout', missing.length === 0, missing.slice(0, 5).join(', '));
   const manifestPath = path.join(resources, 'engine', 'BUNDLE.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
   check('the engine bundle is in resources/engine', manifest?.target === values.target, manifest ? `${manifest.name} ${manifest.version} ${manifest.target}` : 'missing');

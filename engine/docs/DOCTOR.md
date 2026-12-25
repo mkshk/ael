@@ -70,6 +70,10 @@ A probe that fails is left out of the report, with a warning where it matters (f
 - Intel and integrated GPUs, and Intel Macs, do not count: Ollama runs on the CPU there.
 - `tier.reason` says which device decided and why.
 
+The optional modules ([docs/modules.md](../../docs/modules.md)) read the same report, with their own fit rules
+in place of the tiers: OS and CPU, accelerator, VRAM, unified memory, RAM, the CUDA version the NVIDIA driver
+supports, and the macOS version. `ael modules` prints the result.
+
 ## The JSON
 
 `schema` is `ael-doctor/1`. A change that removes or renames a field changes the schema.

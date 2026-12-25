@@ -6,8 +6,12 @@
 // - Checked: the SHA-256 covers the whole file, including bytes kept from an earlier
 //   attempt. A mismatch deletes the part file; nothing unchecked is ever renamed into place.
 // - Pausable: aborting the signal stops the transfer and keeps the part file.
-// - Allowlisted: every hop, redirects included, must be HTTPS to a GitHub release host, or to
-//   nodejs.org/dist/ for the Workspace's Node.js (official binaries are published only there).
+// - Allowlisted: every hop, redirects included, must be HTTPS to a GitHub release host, to
+//   nodejs.org/dist/ for the Workspace's Node.js (official binaries are published only there), or,
+//   for the optional modules (../modules/manager.ts), to a Hugging Face file at a pinned commit
+//   (huggingface.co/<owner>/<repo>/resolve/<40 hex>/...; it redirects to its *.hf.co CDN, or for a
+//   small file to /api/resolve-cache/models/<owner>/<repo>/<40 hex>/... on huggingface.co) or a
+//   GitHub source archive (github.com/.../archive/..., served by codeload.github.com).
 //   Nothing else is fetched (plan section 4: model and module downloads, verified by SHA-256).
 import { createHash, type Hash } from 'node:crypto';
 import fs from 'node:fs';
@@ -19,10 +23,25 @@ export const DOWNLOAD_HOSTS: ReadonlySet<string> = new Set([
   'release-assets.githubusercontent.com',
   'github-releases.githubusercontent.com',
   'nodejs.org',
+  'huggingface.co',
+  'codeload.github.com',
 ]);
 
 /** Hosts that serve downloads under one path only. */
-const HOST_PATHS: Readonly<Record<string, string>> = { 'nodejs.org': '/dist/' };
+const HOST_PATHS: Readonly<Record<string, RegExp>> = {
+  'nodejs.org': /^\/dist\//,
+  // a file of a model repository at a pinned commit, never a branch name; a small (non-LFS) file
+  // redirects to the same commit under /api/resolve-cache/models/<owner>/<repo>/<commit>/
+  'huggingface.co':
+    /^\/(?:[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*\/resolve|api\/resolve-cache\/models\/[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)\/[0-9a-f]{40}\//,
+};
+
+/** Hugging Face's download CDN: its hosts vary by region and storage (us.aws.cdn.hf.co, cas-bridge.xethub.hf.co). */
+const HOST_SUFFIXES: readonly string[] = ['.hf.co'];
+
+function allowedHost(hostname: string): boolean {
+  return DOWNLOAD_HOSTS.has(hostname) || HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix) && hostname.length > suffix.length);
+}
 
 export type DownloadErrorCode = 'bad_host' | 'http' | 'checksum' | 'size' | 'aborted' | 'network' | 'disk';
 
@@ -69,8 +88,8 @@ export function checkedUrl(raw: string, base?: string): URL {
     throw new DownloadError('bad_host', `not a URL: ${raw}`);
   }
   const prefix = HOST_PATHS[url.hostname];
-  if (url.protocol !== 'https:' || !DOWNLOAD_HOSTS.has(url.hostname) || url.username || url.password || (prefix && !url.pathname.startsWith(prefix))) {
-    throw new DownloadError('bad_host', `downloads come only from GitHub Releases and nodejs.org/dist over HTTPS, not ${url.protocol}//${url.hostname}`);
+  if (url.protocol !== 'https:' || !allowedHost(url.hostname) || url.username || url.password || url.port || (prefix && !prefix.test(url.pathname))) {
+    throw new DownloadError('bad_host', `downloads come only from GitHub, Hugging Face (pinned files) and nodejs.org/dist over HTTPS, not ${url.protocol}//${url.hostname}${url.pathname}`);
   }
   return url;
 }
@@ -150,7 +169,7 @@ export async function download(request: DownloadRequest, fetchFn: FetchLike, now
       const range = /^bytes (\d+)-/.exec(response.headers.get('content-range') ?? '');
       if (!range || Number(range[1]) !== offset) throw new DownloadError('http', 'the server resumed at the wrong place');
     } else if (response.status !== 200) {
-      throw new DownloadError('http', `GitHub answered ${response.status} for ${path.basename(dest)}`);
+      throw new DownloadError('http', `${new URL(url).hostname} answered ${response.status} for ${path.basename(dest)}`);
     }
     if (!response.body) throw new DownloadError('http', 'the response had no body');
 

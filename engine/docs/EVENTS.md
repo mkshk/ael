@@ -95,6 +95,7 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | Event | Fields |
 |---|---|
 | `capability_log` | `node`, `message`, and fields the implementation adds. A model call adds `role`, `model`, `input_tokens` and `output_tokens` |
+| `capability_progress` | `node`, `fraction` (0 to 1, or null while it cannot be told) and `message`. A long capability (a module transcribing a recording or making a video, [modules](../../docs/modules.md)) sends at most two a second, and one more whenever its message changes |
 
 ## Compatibility
 
