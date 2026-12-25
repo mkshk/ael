@@ -5,3 +5,6 @@ app/tests/unit/fixtures/minisign/** -text
 # Module manifests, runners, graphs and locks (docs/modules.md): the same bytes on every OS, as the locks'
 # check in CI compares them.
 modules/** -text
+# Licence texts: scripts/notices.mjs and tests/unit/packaging.test.ts check them against the SHA-256 in
+# packaging/licence-overrides.json and native-components.json, so they keep their bytes on every OS.
+app/packaging/licences/** -text

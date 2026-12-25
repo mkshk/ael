@@ -28,9 +28,14 @@ const BuildInfoSchema = z.object({
 });
 export type BuildInfo = z.infer<typeof BuildInfoSchema>;
 
-export function readBuildInfo(resourcesPath: string, readFile: (file: string) => string): BuildInfo | null {
+/** The path rules of the platform the facts describe, not of the machine the code runs on (the tests). */
+function paths(platform: NodeJS.Platform): path.PlatformPath {
+  return platform === 'win32' ? path.win32 : path.posix;
+}
+
+export function readBuildInfo(resourcesPath: string, readFile: (file: string) => string, platform: NodeJS.Platform = process.platform): BuildInfo | null {
   try {
-    const parsed = BuildInfoSchema.safeParse(JSON.parse(readFile(path.join(resourcesPath, 'build.json'))));
+    const parsed = BuildInfoSchema.safeParse(JSON.parse(readFile(paths(platform).join(resourcesPath, 'build.json'))));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -49,15 +54,16 @@ export interface InstallFacts {
 
 export function detectInstall(facts: InstallFacts): InstallKind {
   if (!facts.packaged) return { mode: 'off', why: 'development' };
+  const p = paths(facts.platform);
   if (facts.platform === 'win32') {
-    const installed = facts.exists(path.win32.join(path.win32.dirname(facts.execPath), 'Uninstall AEL.exe'));
+    const installed = facts.exists(p.join(p.dirname(facts.execPath), 'Uninstall AEL.exe'));
     return installed ? { mode: 'auto', why: 'installer' } : { mode: 'notify', why: 'portable' };
   }
   if (facts.platform === 'darwin') {
-    const build = readBuildInfo(facts.resourcesPath, facts.readFile);
+    const build = readBuildInfo(facts.resourcesPath, facts.readFile, facts.platform);
     return build?.signing.mac === 'developer-id' && build.signing.notarized ? { mode: 'auto', why: 'signed-mac' } : { mode: 'notify', why: 'unsigned-mac' };
   }
   if (facts.env.APPIMAGE) return { mode: 'auto', why: 'appimage' };
-  if (facts.exists(path.join(facts.resourcesPath, 'package-type'))) return { mode: 'notify', why: 'deb' };
+  if (facts.exists(p.join(facts.resourcesPath, 'package-type'))) return { mode: 'notify', why: 'deb' };
   return { mode: 'notify', why: 'archive' };
 }
