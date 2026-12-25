@@ -39,6 +39,23 @@ describe('the download list', () => {
     expect(classify('ael-engine-0.7.0-linux-x64.tar.gz')).toBeNull();
   });
 
+  it("knows every installer the app's packaging builds (app/scripts/package.mjs, TARGETS)", () => {
+    const built: [string, string, string][] = [
+      ['AEL-0.1.0-win-x64.exe', 'windows-x64', 'Installer'],
+      ['AEL-0.1.0-win-x64.zip', 'windows-x64', 'Portable zip'],
+      ['AEL-0.1.0-mac-x64.dmg', 'mac-x64', 'Disk image'],
+      ['AEL-0.1.0-mac-x64.zip', 'mac-x64', 'Zip archive'],
+      ['AEL-0.1.0-mac-arm64.dmg', 'mac-arm64', 'Disk image'],
+      ['AEL-0.1.0-mac-arm64.zip', 'mac-arm64', 'Zip archive'],
+      ['AEL-0.1.0-linux-x64.AppImage', 'linux-x64', 'AppImage'],
+      ['AEL-0.1.0-linux-x64.deb', 'linux-x64', 'Debian and Ubuntu package'],
+      ['AEL-0.1.0-linux-x64.tar.gz', 'linux-x64', 'Archive'],
+    ];
+    for (const [name, target, kind] of built) expect(classify(name), name).toEqual({ target, kind });
+    // The release's notices, SBOM and update files are not installers.
+    for (const name of ['AEL-0.1.0-linux-x64.cdx.json', 'AEL-0.1.0-linux-x64-THIRD_PARTY_NOTICES.txt', 'AEL-0.1.0-win-x64.exe.blockmap', 'latest-linux.yml']) expect(classify(name), name).toBeNull();
+  });
+
   it('reads a release with digests, and keeps only links to this repository', () => {
     const release = parseRelease(RELEASE);
     expect(release?.tag).toBe('v0.9.0');

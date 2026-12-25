@@ -163,7 +163,8 @@ engine until someone signs in, so the check could not pass on it. Two jobs keep 
 - The existing jobs build without sign-in and keep the launch check.
 - A second job, `app package with sign-in`, runs once the repository variables exist. It builds
   Linux, Windows and Apple Silicon packages with the project built in, checks their layout, fuses
-  and secret scan, and uploads them for trying the `ael://` link.
+  and secret scan, and uploads them for trying the `ael://` link. (M9: the `app installers` job took
+  its place, building every installer with the project built in; [decision 0017](0017-packaging-signing-updates.md), item 11.)
 
 ## Consequences
 
