@@ -29,7 +29,11 @@ TIMEOUT_S = 30
 EHLO_NAME = "[127.0.0.1]"
 MAX_FETCH_BYTES = 512 * 1024  # a search reads whole messages up to this size, for the snippet
 SPECIAL = {"drafts": ("\\Drafts", ("Drafts", "[Gmail]/Drafts", "INBOX.Drafts", "Draft")),
-           "sent": ("\\Sent", ("Sent", "[Gmail]/Sent Mail", "INBOX.Sent", "Sent Items", "Sent Messages"))}
+           "sent": ("\\Sent", ("Sent", "[Gmail]/Sent Mail", "INBOX.Sent", "Sent Items", "Sent Messages")),
+           # mail.move's folders by role (RFC 6154), else the usual names
+           "archive": ("\\Archive", ("Archive", "Archives", "INBOX.Archive", "[Gmail]/All Mail")),
+           "spam": ("\\Junk", ("Junk", "Spam", "INBOX.Junk", "INBOX.Spam", "Junk E-mail", "Junk Email", "[Gmail]/Spam")),
+           "trash": ("\\Trash", ("Trash", "Deleted Items", "Deleted Messages", "INBOX.Trash", "[Gmail]/Trash"))}
 LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
 
 
@@ -359,3 +363,69 @@ def send(account: Account, msg: EmailMessage, recipients: list[str]) -> None:
     if refused:
         raise CapabilityError(f"sent, but the server refused {', '.join(list(refused)[:5])}", type="SendPartial",
                               retryable=False)
+
+
+KEYWORD = re.compile(r"[^A-Za-z0-9_\-.$]")
+
+
+def keyword(label: str) -> str:
+    """An IMAP keyword (RFC 3501 flag-keyword, an atom) for a label: "Needs reply" becomes Needs_reply."""
+    word = KEYWORD.sub("_", label.strip())[:64].strip("_")
+    if not word or word.startswith("\\"):
+        raise CapabilityError(f"{label!r} cannot be a mail label", type="InputError", retryable=False)
+    return word
+
+
+def _open_for_change(conn: imaplib.IMAP4, msg_id: str) -> tuple[str, int, int]:
+    folder, validity, uid = split_id(msg_id)
+    now = select(conn, folder, readonly=False)
+    if validity and now and validity != now:
+        raise CapabilityError(f"folder {folder!r} was rebuilt on the server since that search: search again",
+                              type="InputError", retryable=False)
+    return folder, now or validity, uid
+
+
+def label(account: Account, msg_id: str, add: list[str], remove: list[str]) -> list[str]:
+    """Adds and removes keywords on one message; returns its keywords now (system flags left out)."""
+    with connect(account) as conn:
+        _, _, uid = _open_for_change(conn, msg_id)
+        for words, op in ((add, "+FLAGS"), (remove, "-FLAGS")):
+            if words:
+                typ, data = conn.uid("STORE", str(uid), op, "(" + " ".join(keyword(w) for w in words) + ")")
+                _ok(typ, data, "STORE")
+        typ, data = conn.uid("FETCH", str(uid), "(FLAGS)")
+        meta = b" ".join(p if isinstance(p, bytes) else b" ".join(p) for p in (data or []) if p)
+        found = re.search(rb"FLAGS \(([^)]*)\)", meta)
+        if found is None:
+            raise CapabilityError(f"no message {msg_id} (deleted or moved?)", type="InputError", retryable=False)
+        return [f for f in found.group(1).decode("utf-8", "replace").split() if not f.startswith("\\")]
+
+
+def move(account: Account, msg_id: str, folder: str) -> str | None:
+    """Moves one message to `folder` (inbox, sent, drafts or a folder's name); returns its new id when the server
+    says it (RFC 4315 COPYUID), else None. With neither MOVE (RFC 6851) nor UIDPLUS the original is only marked
+    deleted, never expunged: expunging would also remove other messages marked deleted."""
+    with connect(account) as conn:
+        target = resolve(conn, account, folder)
+        source, _, uid = _open_for_change(conn, msg_id)
+        if target == source:
+            return msg_id
+        caps = {c.upper() if isinstance(c, str) else c.decode().upper() for c in conn.capabilities}
+        try:
+            if "MOVE" in caps:
+                typ, data = conn.uid("MOVE", str(uid), _quote(target))
+            else:
+                typ, data = conn.uid("COPY", str(uid), _quote(target))
+                _ok(typ, data, "COPY")
+                conn.uid("STORE", str(uid), "+FLAGS", "(\\Deleted)")
+                if "UIDPLUS" in caps:
+                    conn.uid("EXPUNGE", str(uid))
+        except imaplib.IMAP4.error as exc:
+            raise _failed("moving", account, exc) from None
+        _ok(typ, data, "MOVE")
+        response = b" ".join(d for d in (conn.untagged_responses.get("COPYUID") or []) if isinstance(d, bytes))
+        copied = re.search(rb"(\d+) \S+ (\d+)", response) or re.search(rb"COPYUID (\d+) \S+ (\d+)",
+                                                                        b" ".join(x for x in data if isinstance(x, bytes)))
+        if copied:
+            return make_id(target, int(copied.group(1)), int(copied.group(2)))
+        return None

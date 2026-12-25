@@ -261,6 +261,7 @@ grants and the sites' wishes:
 - **Private and local addresses** (loopback, RFC 1918, link-local, ...) are refused unless the policy sets `web.allow_private = true`. This keeps a workflow from reaching services on your machine or network, such as a model server, a router or cloud metadata. The host is resolved once and every address it returns is checked. The connection goes only to those checked addresses, so DNS rebinding cannot switch it. They are tried in the resolver's order, so a host whose IPv6 address this network cannot reach still answers on IPv4.
 - Only GET over http(s), at most 5 redirects, text content only, a capped body (`web.max_bytes`). TLS certificates are verified. Proxy variables are ignored.
 - The user agent is `ael-runtime/<version>`, without contact details. Set `web.user_agent` to add one if you fetch at volume.
+- **LinkedIn is refused**: `linkedin.com`, `lnkd.in`, `licdn.com` and their subdomains, whatever the grants say, on the first request and on every redirect. The same holds for `feed.read`, `http.request`, `browser.fetch` (each request the page makes) and computer use (a LinkedIn window). See "LinkedIn".
 
 ## Web search
 
@@ -344,8 +345,9 @@ safety lives in the desktop app, the one process that can act:
   target's point, against the run's `computer.control` grant and the policy's deny lists before it
   asks the app; the helper checks them again at the moment it acts. The default deny list covers
   password managers, the OS's credential and elevation prompts, and window titles that name
-  linkedin.com, the OS's security and privacy settings, or banking words. `[computer] allow` can
-  lift an entry; as with every policy change, only the person can make it.
+  LinkedIn, the OS's security and privacy settings, or banking words. `[computer] allow` can
+  lift an entry, except LinkedIn, which no policy lifts; as with every policy change, only the
+  person can make it.
 - **A session, then irreversible steps.** A run's first computer call asks for a session (the
   apps and the time limit) as its own approval. The app starts the session only when the person
   approves it in the app, and refuses every job of a run without one. Later actions ask again
@@ -421,12 +423,65 @@ accounts (decision 0013):
   computer's name.
 - **Local folders are confined** like filesystem grants: notes, calendar and contact paths stay
   inside the account's folder, symbolic links included.
+- **Organizing mail is its own grant.** `mail.label` and `mail.move` need `mail.organize`, not
+  `mail.read`. A Google account needs the "Organize mail" service, Gmail's `gmail.modify`
+  scope, which is off until the person turns it on and signs in again. On IMAP, a move without
+  MOVE or UIDPLUS marks the original deleted and expunges nothing, so other messages marked
+  deleted stay.
 
 Limits:
 - The daily cap counts per account and per day on this computer; two computers sending from one
   account each have their own count.
 - What the person approves is the message AEL builds; the provider may add its own signature or
   footer.
+
+## LinkedIn
+
+The plan's rule: no scraping, and no automated invites, messages, likes or comments. AEL drafts,
+and posts to the person's own profile only, through LinkedIn's official API, each post after
+the person approves it (decision 0015, item 3).
+
+- `linkedin.post` is the only capability that talks to LinkedIn. It posts text through the
+  Posts API as the member who signed in. **Every post asks**, whatever `[approvals]` says, with
+  the exact text.
+- **Nothing reads LinkedIn.** `web.fetch`, `feed.read`, `http.request` and `browser.fetch` refuse
+  its hosts, redirects included, and computer use stops at a window whose title names it. No
+  grant changes this.
+- **The sign-in is the app's.** The person registers their own LinkedIn app and enters its client
+  ID in Settings → LinkedIn. The app signs in with PKCE and a loopback redirect, asks only for
+  `openid profile w_member_social`, keeps the token (60 days) in its secret store, and gives
+  the engine an access token per call over `/v1/accounts/jobs`. The engine keeps it in memory
+  and drops it when the person signs out (`POST /v1/accounts/forget {"linkedin": true}`).
+- The policy's `[linkedin]` holds no secret: the name shown in approvals and the API version.
+
+## Packs
+
+A pack is a folder or a `.aelpack` zip of workflows, prompts, test fixtures and a README, with a
+manifest that **asks** for permissions (decision 0015; PACKS.md). A pack grants itself nothing:
+
+- **Installing is not granting.** Installing needs the user-presence token, and the person
+  installs the manifest hash they saw in the inspection. A pack that changed since is refused.
+  Grants are a policy section, `[packs.<id>]`, that only the person writes (`PUT /v1/policy`,
+  presence). The app shows each permission the pack asks for, with its reason, and the person
+  picks what to grant; a grant can be narrower than the ask.
+- **A pack's runs get only the pack's grant**, never the profile's `[permissions]`, workspace
+  folders or another pack's grant. Approvals stay the person's: `[approvals]` applies, and
+  `mail.send` and `linkedin.post` always ask. A pack's workflow is still checked like any
+  other, so it cannot use more than its own `permissions` block declares.
+- **A grant is for one pack as it was.** It records the manifest's SHA-256. Before each run, and
+  before a run resumes, the installed files are hashed again and checked against the manifest
+  and the grant. A changed file, an extra file, a new version or a grant given again stops the
+  run (`409 pack_changed`) until the person grants the pack again.
+- **Automations** whose workflow file is in an installed pack run under the pack's grant too.
+- **Reading a pack is defensive.** Only text files with known extensions (`.ael`, `.md`, `.txt`,
+  `.json`, `.csv`, `.html`, `.css`), at most 200 files, 5 MiB each and 20 MiB in all. No links,
+  no encrypted entries, no absolute paths, no `..`, no backslashes, no names that differ only by
+  case, NFC names only, UTF-8 without NUL. A pack is unpacked by AEL itself, never by the OS.
+- **Signatures** (minisign, Ed25519) say who published a pack; the app checks them against the
+  keys the person trusts. An unsigned or unknown pack can still be installed, after a warning.
+  A signature never grants anything.
+- **Pack tests** are mock runs: no implementation runs, nothing is read or written, and every
+  approval is given, since nothing real happens.
 
 ## MCP servers
 

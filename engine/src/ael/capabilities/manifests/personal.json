@@ -2,6 +2,16 @@
   "manifest_version": 1,
   "description": "Mail, calendars, contacts and notes in your own accounts (IMAP and SMTP, CalDAV, CardDAV, Google, Microsoft, local folders). Every send asks first, counts against a daily cap and skips suppressed addresses (decision 0013).",
   "types": {
+    "MailLabelled": {
+      "id": "String",
+      "account": "String",
+      "labels": "List<String>"
+    },
+    "MailMoved": {
+      "id": "String?",
+      "account": "String",
+      "folder": "String"
+    },
     "MailSummary": {
       "id": "String",
       "account": "String",
@@ -331,6 +341,42 @@
         ]
       },
       "implementation": "ael.capabilities.impl.personal:send"
+    },
+    {
+      "name": "mail.label",
+      "version": "1.0.0",
+      "description": "Add labels to one message, or take them off: IMAP keywords (Needs reply becomes Needs_reply), Gmail labels (made when missing) or Outlook categories. Returns the message's labels now.",
+      "input": {
+        "id": {"type": "String", "description": "a message id from mail.search"},
+        "add": {"type": "List<String>?", "description": "labels to add"},
+        "remove": {"type": "List<String>?", "description": "labels to take off"},
+        "account": {"type": "String?", "description": "an account from the policy's [accounts]; leave it out when only one granted account has the service"}
+      },
+      "output": "MailLabelled",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [{"scope": "mail.organize", "target": "account"}],
+      "timeout": "2m",
+      "ui": {"display_name": "Label a message", "category": "personal", "icon": "tag", "summary": "Add or remove labels on one email"},
+      "requirements": {"modules": ["mail"]},
+      "implementation": "ael.capabilities.impl.personal:label"
+    },
+    {
+      "name": "mail.move",
+      "version": "1.0.0",
+      "description": "Move one message to a folder: inbox, archive, spam, trash, or a folder's name (in Gmail, a label; archive takes it out of the inbox). Returns its id in the new folder when the server gives one.",
+      "input": {
+        "id": {"type": "String", "description": "a message id from mail.search"},
+        "folder": "String",
+        "account": {"type": "String?", "description": "an account from the policy's [accounts]; leave it out when only one granted account has the service"}
+      },
+      "output": "MailMoved",
+      "effect": "write",
+      "permissions": [{"scope": "mail.organize", "target": "account"}],
+      "timeout": "2m",
+      "ui": {"display_name": "Move a message", "category": "personal", "icon": "folder-input", "summary": "File one email into a folder, or archive it"},
+      "requirements": {"modules": ["mail"]},
+      "implementation": "ael.capabilities.impl.personal:move"
     },
     {
       "name": "mail.suppress",

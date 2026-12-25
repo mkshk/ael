@@ -40,6 +40,8 @@ CATEGORIES = {
     "http": "HTTP requests and webhooks",
     "mcp": "tools from MCP servers",
     "media": "images, audio and video",
+    "tables": "local tables, such as a CRM",
+    "social": "posting to your own social profiles",
     "tools": "your saved tools",
 }
 UI_KEYS = {"display_name": 60, "category": 0, "icon": 40, "summary": 160}

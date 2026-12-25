@@ -1,0 +1,165 @@
+{
+  "mail.search": {
+    "by": "subject",
+    "cases": {
+      "unsubscribe": {
+        "result": [
+          {
+            "id": "work:INBOX:9:10",
+            "account": "work",
+            "folder": "INBOX",
+            "from": "Info <info@fabrikam.example>",
+            "to": [
+              "sam@example.org"
+            ],
+            "subject": "unsubscribe",
+            "date": "2026-12-26T08:00:00+00:00",
+            "snippet": "",
+            "unread": true,
+            "attachments": false
+          }
+        ]
+      },
+      "Re:": {
+        "result": [
+          {
+            "id": "work:INBOX:9:11",
+            "account": "work",
+            "folder": "INBOX",
+            "from": "Hello <hello@northwind.example>",
+            "to": [
+              "sam@example.org"
+            ],
+            "subject": "Re: Your new customer service advisers",
+            "date": "2026-12-26T09:00:00+00:00",
+            "snippet": "Thanks, please take us off your list.",
+            "unread": true,
+            "attachments": false
+          },
+          {
+            "id": "work:INBOX:9:12",
+            "account": "work",
+            "folder": "INBOX",
+            "from": "Ops <ops@tailspin.example>",
+            "to": [
+              "sam@example.org"
+            ],
+            "subject": "Re: A question about returns",
+            "date": "2026-12-26T09:30:00+00:00",
+            "snippet": "Yes, a call on Tuesday works.",
+            "unread": true,
+            "attachments": false
+          }
+        ]
+      }
+    }
+  },
+  "mail.read": {
+    "by": "id",
+    "cases": {
+      "work:INBOX:9:11": {
+        "result": {
+          "id": "work:INBOX:9:11",
+          "account": "work",
+          "folder": "INBOX",
+          "from": "Hello <hello@northwind.example>",
+          "to": [
+            "sam@example.org"
+          ],
+          "cc": [],
+          "reply_to": null,
+          "subject": "Re: Your new customer service advisers",
+          "date": "2026-12-26T09:00:00+00:00",
+          "message_id": "<r1@northwind.example>",
+          "text": "Thanks, please take us off your list.\n\n> To stop these emails, reply with \"unsubscribe\".",
+          "truncated": false,
+          "attachments": []
+        }
+      },
+      "*": {
+        "result": {
+          "id": "work:INBOX:9:12",
+          "account": "work",
+          "folder": "INBOX",
+          "from": "Ops <ops@tailspin.example>",
+          "to": [
+            "sam@example.org"
+          ],
+          "cc": [],
+          "reply_to": null,
+          "subject": "Re: A question about returns",
+          "date": "2026-12-26T09:30:00+00:00",
+          "message_id": "<r2@tailspin.example>",
+          "text": "Yes, a call on Tuesday works.\n\n> To stop these emails, reply with \"unsubscribe\".",
+          "truncated": false,
+          "attachments": []
+        }
+      }
+    }
+  },
+  "llm.classify": {
+    "by": "text",
+    "cases": {
+      "Thanks, please take us off your list.\n\n> To stop these emails, reply with \"unsubscribe\".": {
+        "result": {
+          "label": "asks to stop",
+          "model": "mock"
+        }
+      },
+      "*": {
+        "result": {
+          "label": "other",
+          "model": "mock"
+        }
+      }
+    }
+  },
+  "mail.suppress": {
+    "result": {
+      "added": 1,
+      "total": 2
+    }
+  },
+  "table.upsert": {
+    "result": {
+      "table": "outreach",
+      "key": "info@fabrikam.example",
+      "created": false,
+      "row": {
+        "status": "asked to stop"
+      }
+    }
+  },
+  "time.now": {
+    "result": {
+      "now": "2026-12-26T07:00:00+00:00",
+      "today": "2026-12-26",
+      "yesterday": "2026-12-25",
+      "tomorrow": "2026-12-27",
+      "week_ago": "2026-12-19",
+      "weekday": "Saturday",
+      "hour": 7,
+      "timezone": "UTC"
+    }
+  },
+  "table.get": {
+    "by": "key",
+    "cases": {
+      "hello@northwind.example": {
+        "result": {
+          "table": "outreach",
+          "key": "hello@northwind.example",
+          "row": {
+            "status": "sent",
+            "company": "Northwind Outfitters"
+          },
+          "created": "2026-12-20T09:00:00+00:00",
+          "updated": "2026-12-21T09:00:00+00:00"
+        }
+      },
+      "*": {
+        "result": null
+      }
+    }
+  }
+}

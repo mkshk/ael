@@ -1,0 +1,7 @@
+{
+  "time.now": {"result": {"now": "2026-12-26T09:00:00+00:00", "today": "2026-12-26", "yesterday": "2026-12-25", "tomorrow": "2026-12-27",
+    "week_ago": "2026-12-19", "weekday": "Saturday", "hour": 9, "timezone": "UTC"}},
+  "llm.generate": {"result": {"text": "Most repeat questions start on the product page.\n\nWe moved three answers there and support email fell by a [check] share.\n\n#customerservice",
+    "model": "mock", "input_tokens": 150, "output_tokens": 40, "finished": true}},
+  "table.upsert": {"result": {"table": "linkedin_posts", "key": "2026-12-26T09:00:00+00:00", "created": true, "row": {"status": "draft"}}}
+}

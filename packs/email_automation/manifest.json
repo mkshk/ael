@@ -1,0 +1,161 @@
+{
+  "pack_version": 1,
+  "id": "email_automation",
+  "name": "Email automation",
+  "version": "1.0.0",
+  "summary": "Label new mail by what it needs from you, archive newsletters, and draft replies in your voice. Nothing is sent.",
+  "publisher": "AEL",
+  "licence": "All rights reserved",
+  "homepage": "https://github.com/mkshk/ael",
+  "readme": "README.md",
+  "workflows": [
+    {
+      "file": "workflows/inbox.ael",
+      "workflow": "triage_inbox",
+      "title": "Triage the inbox",
+      "summary": "Label unread mail since yesterday by what it needs from you.",
+      "inputs": {
+        "rules": {
+          "prompt": "prompts/rules.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/inbox.ael",
+      "workflow": "triage_message",
+      "title": "Triage one message",
+      "summary": "Label one message; the automation runs it for each new message.",
+      "inputs": {
+        "rules": {
+          "prompt": "prompts/rules.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/inbox.ael",
+      "workflow": "draft_replies",
+      "title": "Draft replies",
+      "summary": "Draft a reply in your voice to each unread message that needs one.",
+      "inputs": {
+        "voice": {
+          "prompt": "prompts/voice.md"
+        }
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "scope": "mail.read",
+      "ask": "Mail account",
+      "why": "To read the messages it sorts and answers."
+    },
+    {
+      "scope": "mail.organize",
+      "ask": "Mail account",
+      "why": "To label messages and archive newsletters."
+    },
+    {
+      "scope": "mail.draft",
+      "ask": "Mail account",
+      "why": "To save the replies it drafts. Nothing is sent.",
+      "optional": true
+    }
+  ],
+  "setup": [
+    {
+      "kind": "account",
+      "name": "mail",
+      "why": "A mail account; for Gmail, sign in with Organize mail ticked."
+    },
+    {
+      "kind": "model_role",
+      "name": "default",
+      "why": "A local model sorts the mail and drafts replies."
+    }
+  ],
+  "tests": [
+    {
+      "name": "labels and archives",
+      "workflow": "triage_inbox",
+      "inputs": {
+        "archive_newsletters": true
+      },
+      "mocks": "tests/triage_inbox.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "labelled": 2
+        }
+      }
+    },
+    {
+      "name": "labels one message",
+      "workflow": "triage_message",
+      "inputs": {
+        "message": "work:INBOX:7:43"
+      },
+      "mocks": "tests/triage_message.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "label": "Receipt"
+        }
+      }
+    },
+    {
+      "name": "drafts a reply in the thread",
+      "workflow": "draft_replies",
+      "mocks": "tests/draft_replies.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "read": 1
+        }
+      }
+    }
+  ],
+  "automations": [
+    {
+      "title": "Label each new message",
+      "workflow": "triage_message",
+      "kind": "mail",
+      "input": "message"
+    },
+    {
+      "title": "Draft replies every weekday at 8",
+      "workflow": "draft_replies",
+      "kind": "schedule",
+      "schedule": "0 8 * * 1-5"
+    }
+  ],
+  "files": {
+    "README.md": {
+      "sha256": "39c5e1a9a58512f6f84a8fa2ea1d76c18c207aa31e710b816ca43155ec61c986",
+      "bytes": 1836
+    },
+    "prompts/rules.md": {
+      "sha256": "e8adefc3872113694db3b709ef7b0aab1db02bf638ad85e56981ea97b1d5cdc4",
+      "bytes": 299
+    },
+    "prompts/voice.md": {
+      "sha256": "ccee401dec823e89e9a903f6867de8b501b4c8d9afa4b5684ca274a9a169e067",
+      "bytes": 212
+    },
+    "tests/draft_replies.json": {
+      "sha256": "0e5c081b43c2b462356b37931d28a7cab8c395eee07637fa500496eff196978b",
+      "bytes": 1388
+    },
+    "tests/triage_inbox.json": {
+      "sha256": "6903f739c0d5775107d7378f3635407f83361e946d1ef0d464ccaa43ffb55a2a",
+      "bytes": 1522
+    },
+    "tests/triage_message.json": {
+      "sha256": "789442a08f20442a8d390bee1c73e21e0cea30fcb694c627323304d2bd935477",
+      "bytes": 576
+    },
+    "workflows/inbox.ael": {
+      "sha256": "85cdff38dd7dfecfe2db880cf53cb34ee8703a48551011a685b2821ab086067c",
+      "bytes": 5000
+    }
+  }
+}

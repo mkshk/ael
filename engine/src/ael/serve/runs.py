@@ -11,6 +11,10 @@ Launch modes:
     mock      only the given mocks; every scope granted, no approvals, no model roles: nothing real
               is called
     dry_run   synthesized results for every capability (as `ael run --dry-run`); nothing is touched
+
+A pack's workflow (`start_pack`) runs under the pack's own grants only (`Policy.for_pack`, decision 0015,
+item 6): its launch spec names the pack and the manifest hash it was granted with, and both are checked again
+whenever the run is prepared, so a resumed run never gets more than the grant it started under.
 """
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ from typing import Any, AsyncIterator
 
 from ..capabilities import ManifestError, Registry
 from ..mcp import manifest_dir
+from ..packs import ID as PACK_ID, PackError, PackStore, entry, prompt_inputs
 from ..planner.synth import sample_inputs, synth_bindings
 from ..policy import Policy, PolicyError
 from ..runtime import BindingError, Bindings, MockProvider, RunOptions, Runtime, replay, resume
@@ -77,6 +82,7 @@ class RunManager:
         self._registry: tuple[tuple, Registry, dict[str, Tool]] | None = None
         self.computer = None  # ael.computer.AppComputer: a run that ends ends its computer-use session
         self.library = ToolLibrary(profile.tools_dir)
+        self.packs = PackStore(profile.packs_dir)
         self.loop: asyncio.AbstractEventLoop | None = None
 
     # ---------------------------------------------------------------- policy and registry
@@ -218,6 +224,8 @@ class RunManager:
             return bindings, RunOptions(policy=Policy.permissive(scopes_of(doc)), workdir=NOWHERE,
                                         on_event=on_event, store=self.store, run_id=run_id)
         policy = self.policy()
+        if spec.get("pack"):
+            policy = self.pack_policy(policy, spec["pack"])
         return bindings, RunOptions(max_workers=policy.max_workers, timeout_ms=policy.timeout_ms,
                                     max_iterations=policy.max_iterations, resources=policy.resources,
                                     policy=policy, approver=None, on_event=on_event, store=self.store,
@@ -266,8 +274,67 @@ class RunManager:
         except ServeError as exc:
             log.warning("run %s was not resumed: %s", run_id, exc.message)
 
+    def pack_policy(self, policy: Policy, pack: dict) -> Policy:
+        """The policy a pack run gets: only the pack's grants, and only while the installed pack is the one the
+        grant was given for and the one the run started with."""
+        grant = policy.packs.get(pack.get("id"))
+        if grant is None:
+            raise ServeError(409, "pack_not_granted", f"pack {pack.get('id')} is not granted: grant what it asks "
+                             "for on the Packs screen; until then its workflows run as mock and dry runs only")
+        if grant.sha256 != pack.get("sha256"):
+            raise ServeError(409, "pack_changed", f"pack {pack['id']} was granted again since this run started: "
+                             "start a new run")
+        try:
+            self.packs.verified(pack["id"], grant.sha256)
+        except PackError as exc:
+            raise ServeError(409, "pack_changed", str(exc), problems=exc.problems[:20]) from None
+        return policy.for_pack(pack["id"])
+
+    def pack_workflow(self, pack_id: str, workflow: str | None, mode: str) -> tuple[dict, str, dict, dict]:
+        """An installed pack's workflow, compiled by this server: (IR, workflow name, its prompt inputs, the
+        spec's pack entry). A real run needs the pack's grant, for the pack as it is installed now."""
+        from .app import compile_source, pick_workflow
+
+        grant = None
+        if mode == "run":
+            grant = self.policy().packs.get(pack_id)
+            if grant is None:
+                raise ServeError(409, "pack_not_granted", f"pack {pack_id} is not granted: grant what it asks for "
+                                 "on the Packs screen; until then its workflows run as mock and dry runs only")
+        if not PACK_ID.fullmatch(pack_id or "") or not self.packs.folder(pack_id).is_dir():
+            raise ServeError(404, "no_pack", f"no installed pack {pack_id!r}; see GET /v1/packs")
+        try:
+            pack = self.packs.verified(pack_id, grant.sha256 if grant else None)
+        except PackError as exc:
+            raise ServeError(409, "pack_changed", str(exc), problems=exc.problems[:20]) from None
+        names = [w.get("workflow") for w in pack.manifest.get("workflows", []) if isinstance(w, dict)]
+        if workflow is None:
+            if len(names) != 1:
+                raise ServeError(422, "which_workflow", f"pack {pack_id} has several workflows "
+                                 f"({', '.join(map(str, names))}): name one in `workflow`")
+            workflow = names[0]
+        found = entry(pack, workflow)
+        if found is None:
+            raise ServeError(404, "no_workflow", f"pack {pack_id} has no workflow {workflow!r}; it has "
+                             f"{', '.join(map(str, names))}")
+        doc, diagnostics = compile_source(pack.text(found["file"]), self.registry())
+        if doc is None:
+            raise ServeError(422, "invalid_source", f"{found['file']} of pack {pack_id} does not compile with this "
+                             "engine", ok=False, diagnostics=diagnostics)
+        pick_workflow(doc, workflow)
+        return doc, workflow, prompt_inputs(pack, workflow), {"id": pack_id, "sha256": pack.sha256,
+                                                              "version": pack.version, "file": found["file"]}
+
+    async def start_pack(self, pack_id: str, workflow: str | None, inputs: dict, mode: str, creator: str,
+                         mocks: dict | None = None) -> tuple[str, str]:
+        """Starts a pack's workflow; its prompt files fill the inputs the caller leaves out. Returns (run id,
+        workflow)."""
+        doc, workflow, prompts, pack = self.pack_workflow(pack_id, workflow, mode)
+        run_id = await self.start(doc, workflow, {**prompts, **inputs}, mode, creator, mocks, pack=pack)
+        return run_id, workflow
+
     async def start(self, doc: dict, workflow: str, inputs: dict, mode: str, creator: str,
-                    mocks: dict | None = None, workdir: str | None = None) -> str:
+                    mocks: dict | None = None, workdir: str | None = None, pack: dict | None = None) -> str:
         if mode not in MODES:
             raise ServeError(400, "bad_request", f"mode must be one of {', '.join(MODES)}")
         if mode == "dry_run":
@@ -275,7 +342,7 @@ class RunManager:
             inputs = {**sample_inputs(wf, doc.get("types", {})), **inputs}
         run_id = uuid.uuid4().hex[:12]
         spec = {"mode": mode, "creator": creator, "created": now(), "mocks": mocks or None,
-                **({"workdir": workdir} if workdir else {})}
+                **({"workdir": workdir} if workdir else {}), **({"pack": pack} if pack else {})}
         bindings_and_options = lambda on_event: self._prepare(run_id, doc, spec, on_event)  # noqa: E731
         # check the bindings before anything is stored
         bindings_and_options(None)

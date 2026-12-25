@@ -1,0 +1,13 @@
+{
+  "table.query": {"result": [
+    {"table": "outreach", "key": "hello@northwind.example", "created": "2026-12-25T10:00:00+00:00", "updated": "2026-12-25T10:00:00+00:00",
+     "row": {"to": "hello@northwind.example", "subject": "Your new customer service advisers", "text": "Hello Northwind team, ...", "status": "draft"}},
+    {"table": "outreach", "key": "info@fabrikam.example", "created": "2026-12-25T10:01:00+00:00", "updated": "2026-12-25T10:01:00+00:00",
+     "row": {"to": "info@fabrikam.example", "subject": "A question about returns", "text": "Hello Fabrikam, ...", "status": "draft"}}
+  ]},
+  "mail.send": {"by": "to", "cases": {
+    "['hello@northwind.example']": {"result": {"account": "work", "id": "<a1@example.org>", "recipients": 1, "left_today": 49, "saved_to": "Sent"}},
+    "*": {"error": {"type": "PermissionDenied", "message": "mail.send: info@fabrikam.example is on the suppression list", "retryable": false}}
+  }},
+  "table.upsert": {"result": {"table": "outreach", "key": "hello@northwind.example", "created": false, "row": {"status": "sent"}}}
+}

@@ -4,10 +4,12 @@
   "fresh"}`, or `{"op": "token", "kind": "mcp", "server", "fresh", "scope"?}` for an MCP server), which the app
   follows: it answers with an access token for a Google or Microsoft account, or an MCP server, it holds the
   sign-in of. The engine keeps the token in memory only, until a minute before it expires.
+- `{"op": "token", "kind": "linkedin", "fresh"}` asks for the LinkedIn sign-in (decision 0015, item 3); the app
+  answers `{"access_token", "expires_in", "member"}`, where `member` is the OpenID Connect `sub`.
 - `POST /v1/accounts/jobs/{id}`: the app's answer: `{"access_token", "expires_in"}`, or
   `{"error": {"code", "message"}}` (codes `not_signed_in`, `refused`, `gone`, `failed`).
-- `POST /v1/accounts/forget`: `{"account": name}`, `{"mcp": server}` or `{}`: drop the engine's cached access
-  tokens (the person signed out, or changed the account or the MCP server).
+- `POST /v1/accounts/forget`: `{"account": name}`, `{"mcp": server}`, `{"linkedin": true}` or `{}`: drop the
+  engine's cached access tokens (the person signed out, or changed the account, the MCP server or LinkedIn).
 - `GET /v1/mail`: the suppression list, today's sent counts per account, and the `[mail]` settings.
 - `DELETE /v1/mail/suppressed/{address}`: takes an address off the suppression list. Only the person does it:
   it needs the user-presence token. Workflows only add to the list (mail.suppress).
@@ -28,6 +30,7 @@ from starlette.routing import Route
 from ..mcp import NAME as MCP_NAME
 from ..personal.accounts import NAME, MailConfig
 from ..personal.mail import MailState
+from ..personal.tokens import LINKEDIN_KEY
 from .runs import ServeError
 
 ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -60,14 +63,20 @@ def accounts_routes(hub, profile) -> list[Route]:
     async def forget(request: Request):
         require(request, app_only=True)
         data = await _json(request)
-        name, server = data.get("account"), data.get("mcp")
+        name, server, linkedin = data.get("account"), data.get("mcp"), data.get("linkedin")
+        if sum(v is not None for v in (name, server, linkedin)) > 1:
+            raise ServeError(400, "bad_field", "give one of account, mcp and linkedin, or none")
         if name is not None and (not isinstance(name, str) or not NAME.fullmatch(name)):
             raise ServeError(400, "bad_field", "account must be an account name")
         if server is not None:
             # an MCP server's sign-in (Settings → MCP servers): its tokens are cached as mcp:<server>
-            if name is not None or not isinstance(server, str) or not MCP_NAME.fullmatch(server):
+            if not isinstance(server, str) or not MCP_NAME.fullmatch(server):
                 raise ServeError(400, "bad_field", "mcp must be the name of an MCP server")
             name = f"mcp:{server}"
+        if linkedin is not None:  # Settings → LinkedIn: the person signed out (decision 0015, item 3)
+            if linkedin is not True:
+                raise ServeError(400, "bad_field", "linkedin must be true")
+            name = LINKEDIN_KEY
         hub.forget(name)
         return JSONResponse({"ok": True})
 

@@ -1,0 +1,12 @@
+{
+  "data.extract": {"result": {"title": "Answer customer email in half the time",
+    "promise": "Set up five habits that cut repeat questions and speed up every reply.",
+    "sections": ["Find your top ten questions", "Write answers once", "Fix the cause on your site"]}},
+  "llm.generate": {"results": [
+    {"text": "List the questions you answered last month and count them.", "model": "mock", "input_tokens": 200, "output_tokens": 40, "finished": true},
+    {"text": "Keep saved replies, and edit them when the answer changes.", "model": "mock", "input_tokens": 200, "output_tokens": 40, "finished": true},
+    {"text": "Put the answer where the question starts: the product page.", "model": "mock", "input_tokens": 200, "output_tokens": 40, "finished": true},
+    {"text": "- Count\n- Reuse\n- Fix the cause\n\nBook a free review at example.com/review.", "model": "mock", "input_tokens": 200, "output_tokens": 40, "finished": true}
+  ]},
+  "document.export": {"result": {"path": "/out/Guide.docx", "format": "docx", "bytes": 9100, "title": "Answer customer email in half the time"}}
+}

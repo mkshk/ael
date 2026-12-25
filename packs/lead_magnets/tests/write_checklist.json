@@ -1,0 +1,5 @@
+{
+  "llm.generate": {"result": {"text": "# Inbox checklist\n\nFor shop owners who answer email themselves.\n\n## Every morning\n\n- [ ] Answer refunds first\n- [ ] Tag repeat questions\n",
+    "model": "mock", "input_tokens": 150, "output_tokens": 60, "finished": true}},
+  "document.export": {"result": {"path": "/out/Checklist.docx", "format": "docx", "bytes": 7000, "title": "Inbox checklist"}}
+}

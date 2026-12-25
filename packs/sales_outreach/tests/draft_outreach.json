@@ -1,0 +1,13 @@
+{
+  "table.query": {"result": [
+    {"table": "leads", "key": "northwind.example", "created": "2026-12-25T09:00:00+00:00", "updated": "2026-12-25T09:00:00+00:00",
+     "row": {"company": "Northwind Outfitters", "email": "hello@northwind.example", "score": 8,
+             "summary": "Makes outdoor clothing and sells it online.", "reason": "A UK online seller that is hiring for customer service.",
+             "signals": ["hiring two customer service advisers"]}},
+    {"table": "leads", "key": "contoso-coffee.example", "created": "2026-12-25T09:01:00+00:00", "updated": "2026-12-25T09:01:00+00:00",
+     "row": {"company": "Contoso Coffee", "email": null, "score": 7, "summary": "Roasts and sells coffee online.", "reason": "An online seller."}}
+  ]},
+  "data.extract": {"result": {"subject": "Your new customer service advisers",
+    "text": "Hello Northwind team,\n\nI saw you are hiring two customer service advisers. We set up help desks for online shops, and we offer a free 30-minute review with three concrete fixes. Would a call next week help?\n\nSam, Example Studio"}},
+  "table.upsert": {"result": {"table": "outreach", "key": "hello@northwind.example", "created": true, "row": {"status": "draft"}}}
+}

@@ -83,6 +83,60 @@ def gmail_send(account: Account, msg: EmailMessage, thread: str | None) -> str:
     return str(call(account, "gmail", "POST", "/users/me/messages/send", body=body).get("id", ""))
 
 
+GMAIL_SYSTEM = {"inbox": "INBOX", "spam": "SPAM", "trash": "TRASH", "starred": "STARRED", "important": "IMPORTANT",
+                "unread": "UNREAD"}
+GMAIL_HIDDEN = {"INBOX", "UNREAD", "SENT", "DRAFT", "SPAM", "TRASH", "STARRED", "IMPORTANT", "CHAT"}
+
+
+def _gmail_labels(account: Account) -> dict[str, tuple[str, str]]:
+    """The account's labels: lower-case name to (id, name)."""
+    got = call(account, "gmail", "GET", "/users/me/labels")
+    return {str(lb.get("name", "")).lower(): (str(lb.get("id", "")), str(lb.get("name", "")))
+            for lb in got.get("labels") or []}
+
+
+def _gmail_label_id(account: Account, labels: dict[str, tuple[str, str]], name: str, create: bool) -> str | None:
+    key = name.strip().lower()
+    if key in GMAIL_SYSTEM:
+        return GMAIL_SYSTEM[key]
+    if key in labels:
+        return labels[key][0]
+    if not create:
+        return None
+    made = call(account, "gmail", "POST", "/users/me/labels",
+                body={"name": name.strip(), "labelListVisibility": "labelShow", "messageListVisibility": "show"})
+    labels[key] = (str(made.get("id", "")), name.strip())
+    return labels[key][0]
+
+
+def gmail_label(account: Account, msg_id: str, add: list[str], remove: list[str]) -> list[str]:
+    labels = _gmail_labels(account)
+    adding = [i for i in (_gmail_label_id(account, labels, n, True) for n in add) if i]
+    removing = [i for i in (_gmail_label_id(account, labels, n, False) for n in remove) if i]
+    got = call(account, "gmail", "POST", f"/users/me/messages/{quote(str(msg_id), safe='')}/modify",
+               body={"addLabelIds": adding, "removeLabelIds": removing})
+    names = {ident: name for ident, name in labels.values()}
+    return [names.get(i, i) for i in got.get("labelIds") or []
+            if i not in GMAIL_HIDDEN and not i.startswith("CATEGORY_")]
+
+
+def gmail_move(account: Account, msg_id: str, folder: str) -> str:
+    """Gmail has labels, not folders: moving adds the folder's label and takes the message out of the inbox
+    (archive: only out of the inbox)."""
+    key = folder.strip().lower()
+    labels = _gmail_labels(account)
+    if key == "archive":
+        add, remove = [], ["INBOX"]
+    elif key == "inbox":
+        add, remove = ["INBOX"], ["SPAM", "TRASH"]
+    else:
+        target = _gmail_label_id(account, labels, folder, True)
+        add, remove = [target], ["INBOX"]
+    call(account, "gmail", "POST", f"/users/me/messages/{quote(str(msg_id), safe='')}/modify",
+         body={"addLabelIds": add, "removeLabelIds": [r for r in remove if r not in add]})
+    return str(msg_id)
+
+
 def _gtime(value: dict, local) -> tuple[datetime, bool]:
     if value.get("date"):
         return datetime.fromisoformat(value["date"]).replace(tzinfo=local), True
@@ -261,3 +315,33 @@ def graph_contacts(account: Account, query: str, limit: int) -> list[dict]:
 
 def unsupported(account: Account, what: str) -> CapabilityError:
     return CapabilityError(f"account {account.name} ({account.kind}) cannot {what}", type="InputError", retryable=False)
+
+
+def graph_label(account: Account, msg_id: str, add: list[str], remove: list[str]) -> list[str]:
+    """Outlook's categories stand in for labels."""
+    path = f"/me/messages/{quote(str(msg_id), safe='')}"
+    got = call(account, "graph", "GET", path, {"$select": "categories"})
+    current = [str(c) for c in got.get("categories") or []]
+    lowered = {c.lower() for c in remove}
+    wanted = [c for c in current if c.lower() not in lowered]
+    for name in add:
+        if name.strip() and name.strip().lower() not in {c.lower() for c in wanted}:
+            wanted.append(name.strip())
+    got = call(account, "graph", "PATCH", path, body={"categories": wanted})
+    return [str(c) for c in got.get("categories") or wanted]
+
+
+def graph_move(account: Account, msg_id: str, folder: str) -> str:
+    key = folder.strip().lower()
+    if key in GRAPH_FOLDERS:
+        target = GRAPH_FOLDERS[key]
+    else:
+        escaped = folder.replace("'", "''")
+        found = call(account, "graph", "GET", "/me/mailFolders", {"$filter": f"displayName eq '{escaped}'", "$top": 2})
+        matches = found.get("value") or []
+        if not matches:
+            raise CapabilityError(f"account {account.name}: no folder {folder!r}", type="InputError", retryable=False)
+        target = str(matches[0].get("id", ""))
+    got = call(account, "graph", "POST", f"/me/messages/{quote(str(msg_id), safe='')}/move", body={"destinationId": target})
+    return str(got.get("id") or msg_id)
+

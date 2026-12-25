@@ -357,3 +357,50 @@ def chunk(args: dict, ctx) -> list[dict]:
             nxt = space + 1 if space != -1 else nxt
         start = nxt
     return out
+
+
+def export(args: dict, ctx) -> dict:
+    """document.export: Markdown text into an HTML, DOCX, Markdown or PDF file (ael.export)."""
+    from ... import desktop
+    from ... import export as exporting
+    from .filesystem import _atomic_write, _prepare_parent, _same_content
+
+    shown = args["path"]
+    text = args["text"]
+    if len(text) > exporting.MAX_TEXT:
+        raise CapabilityError(f"the text is longer than {exporting.MAX_TEXT} characters", type="InputError",
+                              retryable=False)
+    try:
+        fmt = exporting.format_of(str(shown), args.get("format"))
+    except ValueError as exc:
+        raise CapabilityError(str(exc), type="InputError", retryable=False) from None
+    path = ctx.resolve(shown)
+    if os.path.isdir(path):
+        raise CapabilityError(f"{shown} is a directory; give the file name", type="InvalidArgument", retryable=False)
+    blocks = exporting.parse(text)
+    title = exporting.title_of(blocks, args.get("title"))
+    if fmt == "md":
+        data = text.encode("utf-8")
+    elif fmt == "html":
+        data = exporting.to_html(blocks, title).encode("utf-8")
+    elif fmt == "docx":
+        data = exporting.to_docx(blocks, title)
+    else:
+        hub = desktop.app_desktop()
+        if hub is None:
+            raise CapabilityError("PDF export needs the AEL desktop app, which prints it; export html or docx instead",
+                                  type="DesktopUnavailable", retryable=False)
+        page = args.get("page_size") or "A4"
+        if page not in desktop.PAGE_SIZES:
+            raise CapabilityError(f"page_size must be one of {', '.join(desktop.PAGE_SIZES)}", type="InputError",
+                                  retryable=False)
+        data = hub.pdf(exporting.to_html(blocks, title), page)
+    if os.path.exists(path) and not args.get("overwrite", False):
+        if fmt in ("html", "md") and _same_content(path, data):  # the same text again: nothing to do
+            return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
+        raise CapabilityError(f"{shown} already exists; pass overwrite: true to replace it", type="Exists",
+                              retryable=False)
+    _prepare_parent(path, shown, ctx)
+    _atomic_write(path, data)
+    ctx.log("exported", path=str(shown), format=fmt, bytes=len(data))
+    return {"path": shown, "format": fmt, "bytes": len(data), "title": title}

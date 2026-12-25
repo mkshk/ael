@@ -341,6 +341,31 @@ def _charset(content_type: str) -> str:
 # ---------------------------------------------------------------- fetch
 
 
+# Plan section 4.6: AEL never scrapes or automates LinkedIn's site (its User Agreement, section 8.2, forbids
+# bots and scraping). Every web tool refuses these hosts and their subdomains, whatever the grants say;
+# linkedin.post reaches LinkedIn only through its API, with the person's sign-in.
+DENIED_HOSTS = ("linkedin.com", "lnkd.in", "licdn.com")
+
+
+def denied(url: str) -> str | None:
+    """Why no web tool may touch `url` whatever the grants (LinkedIn), or None."""
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return None
+    for name in DENIED_HOSTS:
+        if host == name or host.endswith("." + name):
+            return (f"{host} is LinkedIn's: AEL never reads or automates LinkedIn's site, which its User Agreement "
+                    "forbids. To post to your own profile, use linkedin.post")
+    return None
+
+
+def refuse_denied(url: str) -> None:
+    why = denied(url)
+    if why is not None:
+        raise PermissionDenied(why)
+
+
 def fetch(url: str, config: WebConfig, allowed: Callable[[str], bool], max_bytes: int | None = None,
           log: Callable[..., None] = lambda *a, **k: None, robots: Robots = ROBOTS, pace: Pacer = PACER) -> dict:
     limit = min(max_bytes or config.max_bytes, config.max_bytes)
@@ -350,6 +375,7 @@ def fetch(url: str, config: WebConfig, allowed: Callable[[str], bool], max_bytes
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise CapabilityError(f"web.fetch only fetches http and https URLs, not {current!r}",
                                   type="InputError", retryable=False)
+        refuse_denied(current)
         if not allowed(current):
             what = "redirects to" if hop else "needs"
             raise PermissionDenied(f"{url} {what} {current}, which no web.fetch grant covers" if hop else

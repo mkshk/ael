@@ -15,11 +15,11 @@ from ael.store import SQLiteStore, StoreError, args_hash, open_store
 
 REG = Registry.default()
 REG.add_manifest({"manifest_version": 1, "capabilities": [{
-    "name": "notify.send", "version": "1.0.0", "description": "send a message (test)", "effect": "external",
+    "name": "notify_test.send", "version": "1.0.0", "description": "send a message (test)", "effect": "external",
     "idempotent": False, "input": {"to": "String"}, "output": "Bool",
-    "permissions": [{"scope": "notify.send", "target": "to"}]}]}, "test")
+    "permissions": [{"scope": "notify_test.send", "target": "to"}]}]}, "test")
 SCOPES = REG.scopes()
-HEAD = 'permissions { filesystem.read: ["/d"]  filesystem.delete: ["/d"]  notify.send: ["*"] }'
+HEAD = 'permissions { filesystem.read: ["/d"]  filesystem.delete: ["/d"]  notify_test.send: ["*"] }'
 
 
 def compile_src(body, head=HEAD):
@@ -62,7 +62,7 @@ class Fake:
 
         b.bind("filesystem.read", read)
         b.bind("filesystem.delete", delete)
-        b.bind("notify.send", send)
+        b.bind("notify_test.send", send)
         return b
 
     def count(self, kind):
@@ -306,7 +306,7 @@ def test_pause_inside_for_each(store):
 
 SEND = '''
 parallel {
-    step sent { use notify.send to: "ops" }
+    step sent { use notify_test.send to: "ops" }
     step boom { use filesystem.read path: "/d/boom" }
 }
 output { o = sent }

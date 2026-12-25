@@ -1,0 +1,10 @@
+{
+  "table.query": {"result": [
+    {"table": "leads", "key": "northwind.example", "created": "2026-12-25T09:00:00+00:00", "updated": "2026-12-25T09:00:00+00:00",
+     "row": {"company": "Northwind Outfitters", "website": "https://northwind.example/", "score": 8,
+             "summary": "Makes outdoor clothing and sells it online.", "reason": "A UK online seller that is hiring."}}
+  ]},
+  "llm.generate": {"result": {"text": "# Lead brief\n\nOne strong lead this week.\n\n## Northwind Outfitters\n\n- Makes outdoor clothing and sells it online.\n- A UK online seller that is hiring for customer service.\n- \"I saw you are growing your customer service team: how do you handle returns today?\"\n",
+    "model": "mock", "input_tokens": 300, "output_tokens": 80, "finished": true}},
+  "document.export": {"result": {"path": "/brief/Lead brief.docx", "format": "docx", "bytes": 8200, "title": "Lead brief"}}
+}

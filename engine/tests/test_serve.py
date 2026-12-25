@@ -952,6 +952,9 @@ def test_account_tokens_reach_the_engine_only_from_the_app(client):
     assert client.post("/v1/accounts/forget", {"mcp": "tracker"})[0] == 200
     assert client.post("/v1/accounts/forget", {"mcp": "Bad-Name"})[0] == 400
     assert client.post("/v1/accounts/forget", {"mcp": "tracker", "account": "home"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"linkedin": True})[0] == 200
+    assert client.post("/v1/accounts/forget", {"linkedin": "yes"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"linkedin": True, "account": "home"})[0] == 400
 
 
 # ------------------------------------------------------------------ MCP servers (Settings → MCP servers)

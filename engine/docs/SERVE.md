@@ -87,8 +87,9 @@ Every request passes these checks, in order, before any route runs:
    The server sends no CORS headers, so browsers block cross-origin reads in any case.
 3. **Token.** A missing or unknown bearer token gets `401 unauthorized`. A valid token that is not
    enough for the endpoint gets `403 forbidden`, or `403 presence_required`.
-4. **Body.** A body must have a `Content-Length` (`411` otherwise) of at most 4 MiB (`413`). JSON
-   bodies must be objects. Unknown fields and explicit `null` values are refused with `400`.
+4. **Body.** A body must have a `Content-Length` (`411` otherwise) of at most 4 MiB (`413`). The app's
+   answers to desktop jobs (`POST /v1/desktop/jobs/{id}`, a printed PDF as base64) may be up to 48 MiB.
+   JSON bodies must be objects. Unknown fields and explicit `null` values are refused with `400`.
 
 Every response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer` and a `Content-Security-Policy` that allows nothing. It carries no
@@ -118,6 +119,9 @@ DIR/profiles/NAME/
     work/             the working directory of real runs that name none
     runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed as it began
     tools/            saved tools: <name>.ael (the source) and <name>.json (version, ui, when it was saved)
+    tools/history/<name>/  the 20 versions of each tool before its current one (<version>.ael and .json)
+    packs/<id>/       installed packs (docs/PACKS.md), each checked against its manifest's hashes before it runs
+    .ael/tables.sqlite3  the local tables of table.* (the Packs screen's tables)
     memory.sqlite3    the memory index, next to a SQLite run store (with PostgreSQL it is in that database)
     memory/watch/     progress of each watched folder (which files were indexed, with what content)
     .ael/mcp/         synced MCP manifests (`ael mcp sync --policy DIR/profiles/NAME/ael.toml`)
@@ -147,9 +151,18 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them, and a `status`: `{state, reasons}`, where `state` is `ready`, `needs_setup` or `unsupported` (CAPABILITIES.md, "Readiness"); saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
 | `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
-| `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
+| `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, steps: {workflow: [step, …]}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
 | `GET /doctor?ollama=URL` | app | | the machine report of `ael doctor --json` ([DOCTOR.md](DOCTOR.md)) for the data folder. `ollama` (up to 4, repeatable) adds Ollama servers to look for, as `--ollama` does. Takes a second or two |
+
+`steps` is the plan as data, for the Assistant's plan card. Each step is `{id, call, kind, effect,
+description, needs, approval}`. `needs` lists the permissions the step uses: `{scope, target,
+literal, granted}`. `target` is the argument's expression as source text, or `null` for a scope
+with no target. `literal` is its value when the source fixes it, else `null`. `granted` compares
+the need with the profile's policy: `granted`, `missing`, or `depends` when the target is computed
+while the run runs and the policy grants the scope for some targets. `approval` is whether the
+policy will pause the step for an approval. With a broken policy file, `granted` and `approval`
+are `null`. The marks are a preview: the runtime checks every call again.
 
 Each diagnostic is `{code, severity, message, line, col, end_line, end_col, hint}`. `severity` is
 `error` or `warning`; `code` is stable (`E0301`, `W0202`, ...). Lines and columns are 1-based and
@@ -178,6 +191,10 @@ A saved tool is a workflow offered as a capability, `tool.<name>`. See
 | `GET /tools/{name}` | both | | one tool, with its `source`; `404 no_tool` |
 | `POST /tools` | app | `{name, source, version?, ui?}` | `201` when new, `200` when it replaced a tool of that name: the tool, plus `warnings`; `422 invalid_tool` with `diagnostics` |
 | `DELETE /tools/{name}` | app | | `{name, deleted: true}`; `404 no_tool` |
+| `POST /tools/plan` | both | `{name, source, ui?}` | what saving would do: `{name, version, previous, change}`, without saving; `422 invalid_tool` |
+| `GET /tools/{name}/versions` | both | | `{name, versions: [{version, updated, current}]}`, newest first |
+| `GET /tools/{name}/versions/{version}` | both | | `{name, version, source, ui, updated}`; `404 no_version` |
+| `POST /tools/{name}/restore` | app | `{version}` | saves that version's source as the newest version: the tool, plus `restored` |
 
 A tool is `{name, ref, version, ui, updated, ok, contract, problems}`. `contract` is the derived
 contract, as `GET /capabilities/tool.<name>` gives it. A tool file that no longer compiles stays
@@ -186,7 +203,16 @@ an MCP manifest it used went away, or after someone edited the file by hand. Cal
 until it is fixed.
 
 - `name`: 1–64 lower-case letters, digits or `_`, starting with a letter.
-- `version` defaults to `1.0.0`.
+- `version` defaults to `1.0.0` for a new tool. Saving a tool again without `version` gives it the
+  next version from what changed (decision 0015, item 12). `change` says which:
+  - `major`: an input was removed, an input's type changed, an input became required, the output
+    changed in a way callers notice, or the tool needs more permissions or a stronger effect;
+  - `minor`: an optional input or an output field was added, a required input became optional, or
+    the tool needs fewer permissions or a weaker effect;
+  - `patch`: only the source changed (a description, a prompt, a step);
+  - `same`: nothing changed, and the version stays.
+- The 20 versions before the current one are kept. Restoring one saves it as a new version, so
+  versions only go up.
 - `ui` takes the manifest `ui` keys. `category` defaults to `tools`.
 
 Saving compiles the tool against the other contracts and every other saved tool. Nothing is written
@@ -199,8 +225,8 @@ changes a stored run, its resume or its replay.
 
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
-| `POST /runs` | app; editor for `mock`, `dry_run` | `{source`, `ir` or `tool_ref, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
-| `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals` |
+| `POST /runs` | app; editor for `mock`, `dry_run` | `{source`, `ir`, `tool_ref` or `pack, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
+| `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals`, and `pack` (the pack's id, or `null`) |
 | `GET /runs/{id}?ir=1` | app; editor its own | | `{run, launch, active, nodes, approvals}`; the IR only with `ir=1` |
 | `GET /runs/{id}/events` | app; editor its own | | SSE: every stored event, then live ones ([EVENTS.md](EVENTS.md)) |
 | `POST /runs/{id}/approvals/{node}` | app + presence | `{decision: approve or deny, args_hash, resume?}` | `{run_id, node, decision, resumed}` |
@@ -224,6 +250,15 @@ tool that compiles matches. IR from a client is accepted for `mock` and `dry_run
 is called. The reason: an IR
 document carries capability contracts and per-step effects and requirements that the runtime
 trusts, so client IR could relabel an effect or drop a requirement.
+
+`pack` names an installed pack (below). The server compiles the pack's own file, and its prompt
+files fill the inputs the request leaves out. A real run of a pack's workflow gets **only the
+pack's grant** (`[packs.<id>]`), never the profile's `[permissions]`; approvals stay the
+profile's. It answers `409 pack_not_granted` without a grant, and `409 pack_changed` when the
+installed files no longer match the manifest the grant was given for. A run started under one
+grant is not resumed under another: after the pack is granted again, resuming answers
+`409 pack_changed`. A pack's workflow cannot take `workdir`. `422 which_workflow` asks for
+`workflow` when the pack has several.
 
 `workdir` must be an existing directory, given as an absolute path. Only real runs started with the
 app token may set it. Relative paths in workflows resolve against it. A workdir never widens the
@@ -379,7 +414,8 @@ app token; the editor server's cannot reach them.
 | `GET /v1/accounts/jobs` | A server-sent event stream of `job` events, `{"id", "op": "token", "account", "kind", "fresh"}`, which the app follows (`fresh`: the provider refused the last token, so refresh it). The app answers each with an access token for a Google or Microsoft account it holds the sign-in of. With `AEL_APP_ACCOUNTS=1` (the app sets it when it starts the engine), calls wait for the app to connect. |
 | `POST /v1/accounts/jobs/{id}` | The app's answer: `{"access_token", "expires_in"}`, or `{"error": {"code", "message"}}` with code `not_signed_in`, `refused`, `gone` or `failed`. |
 | (job) `{"op": "token", "kind": "mcp", "server", "fresh", "scope"?}` | The same stream asks for an access token for an MCP server with `oauth = true` (decision 0014, item 5). `scope` comes after a 403 `insufficient_scope`: answer with a token that has it, or with an error saying to sign in again. |
-| `POST /v1/accounts/forget` | `{"account": name}` or `{}`: drop the engine's cached access tokens, when the person signs out or changes an account. |
+| `POST /v1/accounts/forget` | `{"account": name}`, `{"mcp": server}`, `{"linkedin": true}` or `{}`: drop the engine's cached access tokens, when the person signs out or changes an account. |
+| (job) `{"op": "token", "kind": "linkedin", "fresh"}` | Asks for the LinkedIn sign-in (decision 0015, item 3). The app answers `{"access_token", "expires_in", "member"}`, where `member` is the OpenID Connect `sub` of the person who signed in; `linkedin.post` posts as `urn:li:person:<member>`. |
 | `GET /v1/mail` | `{suppressed: [{address, since, reason, by}], sent_today: {account: n}, config: {daily_limit, postal_address, unsubscribe}}`. |
 | `DELETE /v1/mail/suppressed/{address}` | Takes an address off the suppression list. Needs the user-presence token. |
 
@@ -453,12 +489,66 @@ schedule = "0 8 * * 1-5"            # five-field cron, local time
   arrived wait until automations resume. "Run now" works while paused.
 - State (when each trigger fired, its last run, skipped and missed times, mail marks) is
   `automations/state.json` in the profile.
+- A trigger whose workflow file is in an installed pack's folder runs as that pack's workflow: under
+  the pack's grant only, with its prompt files as inputs. Without a grant, or after the pack
+  changed, the trigger does not fire and says why.
 
 | Method and path | What it does |
 |---|---|
 | `GET /v1/triggers` | `{paused, webhook_port, webhooks_listening, triggers: [{name, workflow, sha256, kind, entry, inputs, on, input, schedule, folder, pattern, recursive, webhook, mail, fired, last_fired, last_run: {id, status}, skipped, missed, problem, changed, next, listening}]}`. |
 | `POST /v1/triggers/{name}/run` | Starts a schedule or webhook trigger's run now: 202 `{run_id}`; 429 while its last run is busy; 409 when it cannot run. Needs the user-presence token. |
 | `POST /v1/triggers/pause` | `{"paused": true}` or `false`. Needs the user-presence token. |
+
+### Packs
+
+For the Packs screen (decision 0015; [PACKS.md](PACKS.md)). Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/packs` | `{packs, folder, granted_not_installed}`. Each pack is `{id, name, version, summary, publisher, sha256, signed, folder, ok, problems, workflows: [{workflow, title, summary, file}], automations, granted, grant: {version, sha256, permissions}, changed}`. `changed` is true when the installed pack is not the one granted. |
+| `POST /v1/packs/inspect` | `{path}`: an absolute path to a `.aelpack` file or a pack folder. Answers the check report of `ael pack check --json`, plus `installed` (the installed pack of that id, or `null`), `granted`, `grant` and `changed`. Installs nothing. A file that is not a pack is `422 bad_pack` with `problems`. |
+| `POST /v1/packs/install` | `{path, sha256}`: installs the pack, replacing an installed one of the same id. `sha256` is the manifest hash the person saw in the inspection; a pack that changed since is `409`. A pack with problems is `422 bad_pack`. Needs the user-presence token. Answers `{id, version, sha256, folder}`. |
+| `GET /v1/packs/{id}` | The installed pack's check report, its folder and its grant. |
+| `GET /v1/packs/{id}/files/{name}` | `{name, text}`: one of the pack's files, or `manifest.json`. |
+| `POST /v1/packs/{id}/test` | `{test?}`: runs the pack's tests (all, or the one named) as mock runs: `{results: [{name, workflow, ok, status, message, outputs}], ok}`. |
+| `DELETE /v1/packs/{id}` | Removes the installed pack. Its grant stays in the policy until the app removes it. Needs the user-presence token. |
+
+Installing grants nothing. The app writes the grant with `PUT /v1/policy` (presence) after the
+person picks what to grant:
+
+```toml
+[packs.lead_research]
+version = "1.0.0"
+sha256 = "<the manifest's SHA-256>"
+permissions = { "web.fetch" = ["*"], "table.write" = ["leads"], "table.read" = ["leads"] }
+```
+
+Relative paths in a grant are relative to the policy file, as in `[permissions]`.
+
+### Tables
+
+For the tables of `table.*` (the Packs screen's CRM view). The rows are in the profile's
+`.ael/tables.sqlite3`. Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/tables` | `{tables: [{table, rows, updated}]}`. |
+| `GET /v1/tables/{name}` | `?offset=0&limit=100&order_by=&descending=true`: `{table, total, offset, rows: [{table, key, row, created, updated}]}`. `limit` is at most 1000. `order_by` names a field: numbers sort first, then text, then the rows without the field. |
+| `GET /v1/tables/{name}?format=csv` | Every row as a CSV file: `key`, the fields in the order they first appear, `created`, `updated`. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet shows it as text and does not run it. |
+| `PUT /v1/tables/{name}/rows/{key}` | `{row, merge?}`: adds or changes a row, as `table.upsert` does (`merge` defaults to true). |
+| `DELETE /v1/tables/{name}/rows/{key}` | Deletes one row; `404 no_row`. |
+| `DELETE /v1/tables/{name}` | Deletes the table's rows: `{table, deleted_rows}`. Needs the user-presence token. |
+
+### Desktop jobs
+
+Notifications and PDF printing (decision 0015, item 10). The app follows the stream as it does for
+pages and computer use. With `AEL_APP_DESKTOP=1` (the app sets it when it starts the engine), a PDF
+export waits for the app to connect. Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/desktop/jobs` | A server-sent event stream of `job` events: `{"id", "op": "notify", "title", "body", "run_id"}`, which needs no answer, and `{"id", "op": "pdf", "html", "page_size"}`. The app prints the HTML in a hidden window with scripts off and every network request refused. |
+| `POST /v1/desktop/jobs/{id}` | The answer to a `pdf` job: `{"pdf": base64}` (at most 32 MiB of PDF), or `{"error": {"code", "message"}}`. |
 
 ## Not built yet
 

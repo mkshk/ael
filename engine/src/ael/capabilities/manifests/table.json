@@ -1,0 +1,91 @@
+{
+  "manifest_version": 1,
+  "description": "Local tables: rows of JSON kept between runs in one SQLite file in the profile, such as a CRM's leads. Scopes table.read and table.write hold table names (`leads`, or `crm_*` for every name that starts with crm_). See docs/CAPABILITIES.md, Tables.",
+  "types": {
+    "TableRow": {
+      "table": "String",
+      "key": "String",
+      "row": "Map<String, Any>",
+      "created": "String",
+      "updated": "String"
+    },
+    "TableWrite": {
+      "table": "String",
+      "key": "String",
+      "created": "Bool",
+      "row": "Map<String, Any>"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "table.upsert",
+      "version": "1.0.0",
+      "description": "Add a row to a local table, or update the row with that key. With merge (the default) the given fields replace those fields only; without it the row is replaced. A row is at most 256 KB of JSON.",
+      "input": {
+        "table": {"type": "String", "description": "lower-case letters, digits and _, starting with a letter"},
+        "key": {"type": "String", "description": "the row's key, such as a company's domain or an email address"},
+        "row": {"type": "Map<String, Any>", "description": "the fields to keep"},
+        "merge": {"type": "Bool", "default": true}
+      },
+      "output": "TableWrite",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [{"scope": "table.write", "target": "table"}],
+      "timeout": "30s",
+      "ui": {"display_name": "Save a table row", "category": "tables", "icon": "table", "summary": "Add or update a row in one of your local tables"},
+      "implementation": "ael.capabilities.impl.table:upsert"
+    },
+    {
+      "name": "table.get",
+      "version": "1.0.0",
+      "description": "One row of a local table by its key, or none.",
+      "input": {
+        "table": "String",
+        "key": "String"
+      },
+      "output": "TableRow?",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [{"scope": "table.read", "target": "table"}],
+      "timeout": "30s",
+      "ui": {"display_name": "Read a table row", "category": "tables", "icon": "table", "summary": "Look up one row of a local table"},
+      "implementation": "ael.capabilities.impl.table:get"
+    },
+    {
+      "name": "table.query",
+      "version": "1.0.0",
+      "description": "Rows of a local table. `where` keeps rows whose fields equal the given values; `exclude` drops rows whose fields equal them; `at_least` keeps rows whose number fields are at least the given values. Sorted by `order_by` (a field, or `updated`, the default, newest first).",
+      "input": {
+        "table": "String",
+        "where": {"type": "Map<String, Any>?", "description": "field: value, all must match"},
+        "exclude": {"type": "Map<String, Any>?", "description": "field: value, none may match"},
+        "at_least": {"type": "Map<String, Float>?", "description": "field: lowest value"},
+        "order_by": {"type": "String?", "description": "a field name, or updated (default) or created"},
+        "descending": {"type": "Bool", "default": true},
+        "limit": {"type": "Int", "default": 100, "description": "1 to 1000"}
+      },
+      "output": "List<TableRow>",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [{"scope": "table.read", "target": "table"}],
+      "timeout": "30s",
+      "ui": {"display_name": "Find table rows", "category": "tables", "icon": "table", "summary": "List the rows of a local table that match"},
+      "implementation": "ael.capabilities.impl.table:query"
+    },
+    {
+      "name": "table.delete",
+      "version": "1.0.0",
+      "description": "Delete one row of a local table. Returns whether there was one.",
+      "input": {
+        "table": "String",
+        "key": "String"
+      },
+      "output": "Bool",
+      "effect": "irreversible",
+      "permissions": [{"scope": "table.write", "target": "table"}],
+      "timeout": "30s",
+      "ui": {"display_name": "Delete a table row", "category": "tables", "icon": "table", "summary": "Remove one row from a local table"},
+      "implementation": "ael.capabilities.impl.table:delete"
+    }
+  ]
+}

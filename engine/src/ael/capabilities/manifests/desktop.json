@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "description": "The desktop app's notifications. Without the app, nothing is shown and the call says so.",
+  "types": {
+    "Notified": {
+      "shown": "Bool"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "notify.send",
+      "version": "1.0.0",
+      "description": "Show a desktop notification through the AEL app. Clicking it opens the run. Returns shown: false when the app is not running (the CLI), so a workflow can go on.",
+      "input": {
+        "title": {"type": "String", "description": "at most 120 characters"},
+        "body": {"type": "String?", "description": "at most 1000 characters"}
+      },
+      "output": "Notified",
+      "effect": "write",
+      "permissions": [{"scope": "notify.send"}],
+      "timeout": "10s",
+      "ui": {"display_name": "Notify me", "category": "personal", "icon": "bell", "summary": "Show a desktop notification"},
+      "requirements": {"modules": ["desktop"]},
+      "implementation": "ael.capabilities.impl.desktop:notify"
+    }
+  ]
+}

@@ -15,14 +15,15 @@ KINDS = {
     "imap": ("mail",),
     "caldav": ("calendar",),
     "carddav": ("contacts",),
-    "google": ("mail", "calendar", "contacts"),
+    # "organize": labels and moving mail, which needs Gmail's gmail.modify (decision 0015, item 10)
+    "google": ("mail", "organize", "calendar", "contacts"),
     "microsoft": ("mail", "calendar", "contacts"),
     "local": ("calendar", "contacts", "notes"),
 }
 SERVICES = ("mail", "calendar", "contacts", "notes")
 KEYS = {
     "imap": {"kind", "address", "display_name", "username", "secret_env", "imap_host", "imap_port", "smtp_host",
-             "smtp_port", "drafts", "sent"},
+             "smtp_port", "drafts", "sent", "archive", "spam", "trash"},
     "caldav": {"kind", "url", "username", "secret_env"},
     "carddav": {"kind", "url", "username", "secret_env"},
     "google": {"kind", "address", "display_name", "services", "api_url"},
@@ -124,7 +125,7 @@ def parse_account(name: str, data: Any, where: str, base: str | None) -> Account
     for key in ("address",):
         if key in data:
             out[key] = check_address(str(data[key]), f"{at}.{key}")
-    for key in ("display_name", "username", "drafts", "sent"):
+    for key in ("display_name", "username", "drafts", "sent", "archive", "spam", "trash"):
         if key in data:
             if not isinstance(data[key], str) or not data[key].strip() or len(data[key]) > 200:
                 raise ValueError(f"{at}.{key} must be a short string")
@@ -150,7 +151,8 @@ def parse_account(name: str, data: Any, where: str, base: str | None) -> Account
     elif kind in ("google", "microsoft"):
         if "address" not in out:
             raise ValueError(f"{at}.address is needed")
-        chosen = data.get("services", list(KINDS[kind]))
+        # "organize" (Gmail's permission to change mail, for mail.label and mail.move) only when chosen
+        chosen = data.get("services", [s for s in KINDS[kind] if s != "organize"])
         if not isinstance(chosen, list) or not chosen or any(s not in KINDS[kind] for s in chosen):
             raise ValueError(f"{at}.services must list some of {', '.join(KINDS[kind])}")
         services = tuple(s for s in KINDS[kind] if s in chosen)
@@ -217,10 +219,12 @@ def parse_accounts(data: Any, where: str, base: str | None) -> dict[str, Account
 
 SCOPES = {
     "mail.search": "mail.read", "mail.read": "mail.read", "mail.draft": "mail.draft", "mail.send": "mail.send",
+    "mail.label": "mail.organize", "mail.move": "mail.organize",
     "calendar.events": "calendar.read", "calendar.create": "calendar.write", "contacts.search": "contacts.read",
     "notes.search": "notes.read", "notes.read": "notes.read", "notes.write": "notes.write",
 }
-PERSONAL_SCOPES = ("mail.read", "mail.draft", "mail.send", "mail.suppress", "calendar.read", "calendar.write",
+PERSONAL_SCOPES = ("mail.read", "mail.draft", "mail.send", "mail.suppress", "mail.organize", "calendar.read",
+                   "calendar.write",
                    "contacts.read", "notes.read", "notes.write")
 
 

@@ -1,0 +1,29 @@
+{
+  "manifest_version": 1,
+  "description": "Posting to the person's own LinkedIn profile through LinkedIn's API, with the sign-in the desktop app holds. Every post waits for approval. AEL never reads or automates LinkedIn's site.",
+  "types": {
+    "LinkedInPost": {
+      "id": "String",
+      "url": "String?",
+      "visibility": "String"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "linkedin.post",
+      "version": "1.0.0",
+      "description": "Publish a text post on your own LinkedIn profile, through LinkedIn's Posts API. It always waits for your approval, showing the exact text. At most 3000 characters.",
+      "input": {
+        "text": {"type": "String", "description": "the post, at most 3000 characters"},
+        "visibility": {"type": "String?", "description": "PUBLIC (default) or CONNECTIONS"}
+      },
+      "output": "LinkedInPost",
+      "effect": "external",
+      "permissions": [{"scope": "linkedin.post"}],
+      "timeout": "2m",
+      "ui": {"display_name": "Post to LinkedIn", "category": "social", "icon": "send", "summary": "Publish a post on your own LinkedIn profile, after you approve it"},
+      "requirements": {"modules": ["linkedin"]},
+      "implementation": "ael.capabilities.impl.social:post"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "table.query": {
+    "result": [
+      {
+        "table": "outreach",
+        "key": "hello@northwind.example",
+        "created": "2026-12-26T08:00:00+00:00",
+        "updated": "2026-12-26T08:00:00+00:00",
+        "row": {
+          "to": "hello@northwind.example",
+          "company": "Northwind Outfitters",
+          "subject": "A quick idea for Northwind",
+          "text": "Hi [First Name],\n\nA short note from Example Studio.\n\nSam",
+          "status": "draft"
+        }
+      }
+    ]
+  },
+  "table.upsert": {
+    "by": "row",
+    "cases": {
+      "{'status': 'needs edit', 'reason': 'it still has a [placeholder]: edit it, then set its status to draft'}": {
+        "result": {
+          "table": "outreach",
+          "key": "hello@northwind.example",
+          "created": false,
+          "row": {
+            "status": "needs edit",
+            "reason": "it still has a [placeholder]: edit it, then set its status to draft"
+          }
+        }
+      },
+      "*": {
+        "error": {
+          "type": "Unexpected",
+          "message": "only the needs-edit mark is expected"
+        }
+      }
+    }
+  },
+  "mail.send": {
+    "error": {
+      "type": "Unexpected",
+      "message": "a draft with a placeholder must not be sent"
+    }
+  }
+}

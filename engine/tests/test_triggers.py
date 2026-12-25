@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from ael.capabilities import Registry
+from ael.packs import PackStore
 from ael.personal import imap
 from ael.policy import Policy, PolicyError
 from ael.serve.automations import Automations, Busy, Refused, webhook_token
@@ -106,17 +107,19 @@ def test_trigger_policy(tmp_path):
 class FakeManager:
     """Plays the run manager: start() records the run; statuses are set by the test."""
 
-    def __init__(self):
+    def __init__(self, packs: Path | None = None):
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         self.started, self.status = [], {}
+        self.packs = PackStore(packs or Path("/nonexistent/ael-packs"))  # workflows under it run as a pack's
 
     def registry(self):
         return Registry.default()
 
-    async def start(self, doc, workflow, inputs, mode, creator, mocks=None, workdir=None):
+    async def start(self, doc, workflow, inputs, mode, creator, mocks=None, workdir=None, pack=None):
         run_id = f"run{len(self.started) + 1:09d}"
-        self.started.append({"id": run_id, "workflow": workflow, "inputs": inputs, "creator": creator, "mode": mode})
+        self.started.append({"id": run_id, "workflow": workflow, "inputs": inputs, "creator": creator, "mode": mode,
+                             "pack": pack})
         self.status[run_id] = "running"
         return run_id
 

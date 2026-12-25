@@ -45,7 +45,9 @@ allow rule is the only thing that lets a command run without a click.
 """
 from __future__ import annotations
 
+import dataclasses
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from typing import Any
@@ -57,7 +59,7 @@ from .types import EFFECTS
 
 DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
 # D9: the coding agent's changes are approved one by one, whatever [approvals] says.
-ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit", "mail.send"})
+ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit", "mail.send", "linkedin.post"})
 COMMANDS = "terminal.run"
 # Why the person is asked (the approval request's `reason`), in their words.
 D9_REASONS = {
@@ -65,6 +67,7 @@ D9_REASONS = {
     "git.commit": "The coding agent's commits always wait for your approval.",
     COMMANDS: "The coding agent's commands wait for your approval unless one of your allow rules covers them.",
     "mail.send": "Every email AEL sends waits for your approval.",  # decision 0013, item 6
+    "linkedin.post": "Every LinkedIn post waits for your approval.",  # decision 0015, item 10
 }
 # What a [workspace] folder grants: the coding agent's scopes, each change still approved (above).
 WORKSPACE_SCOPES = ("workspace.read", "workspace.write", "terminal.run", "git.commit")
@@ -102,6 +105,8 @@ class Policy:
     mail: Any = None  # ael.personal.accounts.MailConfig (defaults unless [mail] changes them)
     keys: dict = field(default_factory=dict)  # ael.keys.ApiKey by name, from [keys.*]: where API keys may go
     triggers: Any = None  # ael.triggers.TriggersConfig: [[triggers]] and [webhooks]
+    linkedin: Any = None  # ael.linkedin.LinkedInConfig from [linkedin], written when the person signs in; None: not
+    packs: dict = field(default_factory=dict)  # PackGrant by pack id, from [packs.<id>] (decision 0015, item 2)
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -172,7 +177,7 @@ class Policy:
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
                                "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys",
-                               "triggers", "webhooks"}
+                               "triggers", "webhooks", "linkedin", "packs"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -255,6 +260,12 @@ class Policy:
                 policy.keys = parse_keys(data["keys"], where)
             if policy.mcp is not None:
                 policy.mcp.check_keys(policy.keys, where)
+            if "linkedin" in data:
+                from .linkedin import LinkedInConfig
+
+                policy.linkedin = LinkedInConfig.from_dict(data["linkedin"], where)
+            if "packs" in data:
+                policy.packs = parse_packs(data["packs"], where, base)
             if "triggers" in data or "webhooks" in data:
                 from .triggers import parse_triggers
 
@@ -290,6 +301,14 @@ class Policy:
             except ModelConfigError as exc:
                 raise PolicyError(str(exc)) from None
         return policy
+
+    def for_pack(self, pack: str) -> "Policy":
+        """The policy a pack's workflow runs under: this one, with only the pack's own grants (decision 0015, item 6).
+        Approvals, limits, models, accounts and keys are the same. Raises PolicyError when the pack is not granted."""
+        grant = self.packs.get(pack)
+        if grant is None:
+            raise PolicyError(f"pack {pack} is not granted: grant what it asks for on the Packs screen")
+        return dataclasses.replace(self, permissions=grant.permissions, workspace_folders=[], workspace_allow=[])
 
     def needs_approval(self, capability: str, effect: str, args: dict | None = None) -> bool:
         if capability == COMMANDS:  # D9: a command runs without a click only under one of the person's rules
@@ -338,7 +357,55 @@ class Policy:
         lines.extend(f"  {line}" for line in self.triggers.describe())
         for name, key in sorted(self.keys.items()):
             lines.append(f"  key {name}: sent in {key.header} to {', '.join(key.urls)} (from ${key.env})")
+        if self.linkedin is not None:
+            lines.append(f"  {self.linkedin.describe()}")
+        for name, grant in sorted(self.packs.items()):
+            given = "; ".join(f"{scope}: {', '.join(values)}" for scope, values in grant.permissions.to_dict().items())
+            lines.append(f"  pack {name} {grant.version}: {given or 'nothing granted'} (its workflows only)")
         return "\n".join(lines)
+
+
+PACK_ID = re.compile(r"[a-z][a-z0-9_]{0,63}")
+PACK_KEYS = {"version", "sha256", "permissions"}
+
+
+@dataclass(frozen=True)
+class PackGrant:
+    """What the person granted one installed pack: `[packs.<id>]` with the version and manifest hash they saw."""
+    id: str
+    version: str
+    sha256: str
+    permissions: PermissionSet
+    written: dict  # the grants as written, for the app
+
+
+def parse_packs(data: Any, where: str, base: str) -> dict[str, PackGrant]:
+    if not isinstance(data, dict):
+        raise PolicyError(f"{where}: [packs] must hold one table per pack")
+    out: dict[str, PackGrant] = {}
+    for pack, table in data.items():
+        at = f"{where}: packs.{pack}"
+        if not PACK_ID.fullmatch(str(pack)):
+            raise PolicyError(f"{at}: a pack id is lower-case letters, digits and _, starting with a letter")
+        if not isinstance(table, dict):
+            raise PolicyError(f"{at} must be a table")
+        unknown = set(table) - PACK_KEYS
+        if unknown:
+            raise PolicyError(f"{at}: unknown keys {', '.join(sorted(unknown))}")
+        version, digest = table.get("version"), table.get("sha256")
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise PolicyError(f"{at}.version must be the pack's version, such as 1.0.0")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise PolicyError(f"{at}.sha256 must be the SHA-256 of the pack's manifest.json")
+        raw = table.get("permissions", {})
+        if not isinstance(raw, dict):
+            raise PolicyError(f"{at}.permissions must map scopes to lists")
+        for scope, values in raw.items():
+            if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+                raise PolicyError(f"{at}.permissions.{scope} must be a list of strings")
+        written = {k: list(v) for k, v in raw.items()}
+        out[pack] = PackGrant(pack, version, digest, PermissionSet.from_values(written, base), written)
+    return out
 
 
 def _workspace_section(data: Any, where: str) -> tuple[list[str], list[str]]:

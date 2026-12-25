@@ -1,0 +1,6 @@
+{
+  "time.now": {"result": {"now": "2026-12-26T09:00:00+00:00", "today": "2026-12-26", "yesterday": "2026-12-25", "tomorrow": "2026-12-27",
+    "week_ago": "2026-12-19", "weekday": "Saturday", "hour": 9, "timezone": "UTC"}},
+  "llm.generate": {"result": {"text": "{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}{{prompt}}",
+    "model": "mock", "input_tokens": 150, "output_tokens": 900, "finished": true}}
+}

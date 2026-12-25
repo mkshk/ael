@@ -103,6 +103,25 @@ def select(doc: dict, workflow: str | None) -> dict:
     return workflows[workflow]
 
 
+def plan_steps(doc: dict, workflow: str | None = None) -> list[dict]:
+    """The steps of a workflow for a plan card: each step's id, what it calls, its effect, and each permission it
+    needs with the target as source text (`literal` when the target is a fixed string)."""
+    wf = select(doc, workflow)
+    out = []
+    for n in iter_nodes(wf["graph"]):
+        if n["kind"] != "step":
+            continue
+        needs = []
+        for q in n["requirements"]:
+            target = n["args"].get(q["target"]) if q.get("target") else None
+            literal = target["lit"] if isinstance(target, dict) and isinstance(target.get("lit"), str) else None
+            needs.append({"scope": q["scope"], "target": fmt(target) if target is not None else None,
+                          "literal": literal})
+        out.append({"id": n["id"], "call": n["call"]["name"], "kind": n["call"]["type"], "effect": n["effect"],
+                    "description": n.get("description"), "needs": needs})
+    return out
+
+
 # ---------------------------------------------------------------- plan
 
 

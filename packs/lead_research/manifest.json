@@ -1,0 +1,175 @@
+{
+  "pack_version": 1,
+  "id": "lead_research",
+  "name": "Lead research",
+  "version": "1.0.0",
+  "summary": "Research companies from their own websites, score them against your ideal customer, and keep them in a local leads table.",
+  "publisher": "AEL",
+  "licence": "All rights reserved",
+  "homepage": "https://github.com/mkshk/ael",
+  "readme": "README.md",
+  "workflows": [
+    {
+      "file": "workflows/research.ael",
+      "workflow": "research_company",
+      "title": "Research a company",
+      "summary": "Read a company's website, score it against your ideal customer and keep it in leads.",
+      "inputs": {
+        "ideal_customer": {
+          "prompt": "prompts/ideal_customer.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/research.ael",
+      "workflow": "research_list",
+      "title": "Research a list",
+      "summary": "Research every website in a CSV file with a website column.",
+      "inputs": {
+        "ideal_customer": {
+          "prompt": "prompts/ideal_customer.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/research.ael",
+      "workflow": "lead_brief",
+      "title": "Lead brief",
+      "summary": "Write a document about your best leads, with an opening line for each."
+    }
+  ],
+  "permissions": [
+    {
+      "scope": "web.fetch",
+      "values": [
+        "*"
+      ],
+      "why": "To read the company websites you give it. robots.txt is obeyed; LinkedIn is always refused."
+    },
+    {
+      "scope": "table.write",
+      "values": [
+        "leads"
+      ],
+      "why": "To keep each company it researches in the leads table."
+    },
+    {
+      "scope": "table.read",
+      "values": [
+        "leads"
+      ],
+      "why": "To pick your best leads for the brief."
+    },
+    {
+      "scope": "filesystem.read",
+      "choose": "file",
+      "why": "To read the CSV file of websites for Research a list.",
+      "optional": true
+    },
+    {
+      "scope": "filesystem.write",
+      "choose": "folder",
+      "why": "To save the lead brief.",
+      "optional": true
+    }
+  ],
+  "setup": [
+    {
+      "kind": "model_role",
+      "name": "default",
+      "why": "A local model describes and scores each company."
+    }
+  ],
+  "tests": [
+    {
+      "name": "researches one company",
+      "workflow": "research_company",
+      "inputs": {
+        "website": "https://www.northwind.example/"
+      },
+      "mocks": "tests/research_company.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "lead": "northwind.example",
+          "company": "Northwind Outfitters",
+          "score": 8
+        }
+      }
+    },
+    {
+      "name": "skips a page it cannot read",
+      "workflow": "research_list",
+      "inputs": {
+        "csv_file": "examples/companies.csv"
+      },
+      "mocks": "tests/research_list.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "researched": 2
+        }
+      }
+    },
+    {
+      "name": "writes the brief",
+      "workflow": "lead_brief",
+      "inputs": {
+        "folder": "/brief"
+      },
+      "mocks": "tests/lead_brief.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "leads": 1
+        }
+      }
+    },
+    {
+      "name": "says when no lead scores high enough",
+      "workflow": "lead_brief",
+      "inputs": {
+        "folder": "/brief"
+      },
+      "mocks": "tests/lead_brief_empty.json",
+      "expect": {
+        "status": "failed"
+      }
+    }
+  ],
+  "automations": [],
+  "files": {
+    "README.md": {
+      "sha256": "917827edb5627d62dc92aa66ae7f3ecaa31ac864d38e8faf5188859efc7d9c75",
+      "bytes": 1916
+    },
+    "examples/companies.csv": {
+      "sha256": "90d52e3afce7797c2d5b2711344ac968a9e844ba289f1daeca57a532e75d0ba6",
+      "bytes": 111
+    },
+    "prompts/ideal_customer.md": {
+      "sha256": "c202def05659d522edaee73ccfe7632c03dd8032837ace76a9fa2a17be7a8d50",
+      "bytes": 488
+    },
+    "tests/lead_brief.json": {
+      "sha256": "7d30feaaae7ee45f3dc950923b3855b7ecaadd78d9696b3f0f152505b8fd4449",
+      "bytes": 910
+    },
+    "tests/lead_brief_empty.json": {
+      "sha256": "d6a4d881819f1cdfa58eba5905f766326572f19e979bd06d0e238f65dcf40e86",
+      "bytes": 36
+    },
+    "tests/research_company.json": {
+      "sha256": "cd12aa876da674a8bc6600b701764caa0138828315742f63d7ce63a388d9483c",
+      "bytes": 1367
+    },
+    "tests/research_list.json": {
+      "sha256": "17ad9f5f8648f2d826deb1fb20a686e78fbf3c42e3294337764d855423ce3544",
+      "bytes": 1498
+    },
+    "workflows/research.ael": {
+      "sha256": "1ef0559e7f35ce3f9c6d1ebeac857f11afbc89ff5891d70f21cc4c9d948c3132",
+      "bytes": 6619
+    }
+  }
+}

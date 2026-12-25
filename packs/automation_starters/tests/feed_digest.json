@@ -1,0 +1,11 @@
+{
+  "time.now": {"result": {"now": "2026-12-28T07:00:00+00:00", "today": "2026-12-28", "yesterday": "2026-12-27", "tomorrow": "2026-12-29", "week_ago": "2026-12-21", "weekday": "Monday", "hour": 7, "timezone": "Europe/London"}},
+  "feed.read": {"result": {"url": "https://blog.example/feed.xml", "final_url": "https://blog.example/feed.xml", "title": "Shop Support Weekly",
+    "link": "https://blog.example/", "items": [
+      {"title": "Returns are the new support queue", "link": "https://blog.example/returns", "id": "r1", "published": "2026-12-24", "summary": "Why returns drive half of support email."}
+    ]}},
+  "llm.generate": {"result": {"text": "## [Returns are the new support queue](https://blog.example/returns)\n\nReturns drive half of support email.", "model": "mock",
+    "input_tokens": 150, "output_tokens": 30, "finished": true}},
+  "document.export": {"result": {"path": "/digests/Shop Support Weekly 2026-12-28.html", "format": "html", "bytes": 2100, "title": "Shop Support Weekly: 2026-12-28"}},
+  "notify.send": {"result": {"shown": true}}
+}
