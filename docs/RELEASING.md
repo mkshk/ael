@@ -160,8 +160,14 @@ and editor start. The end-to-end tests drive the unpacked build.
 
 `app/packaging/size-budget.json` holds the most each installer may weigh, in MiB. Set it from the
 measured sizes plus about 10%; raise a number only on purpose, in the same PR as the change that made
-the installer grow. Sizes of `0.1.0` (linux-x64, measured locally): AppImage 241 MiB, `.deb` 204 MiB,
-`.tar.gz` 246 MiB. The Windows and macOS numbers are from the first CI run of M9.
+the installer grow. Sizes of `0.1.0` in CI (MiB):
+
+| Target | Installers |
+|---|---|
+| linux-x64 | AppImage 253.7, `.deb` 212.6, `.tar.gz` 254.9 |
+| win-x64 | setup `.exe` 219.1, portable `.zip` 273.8 |
+| mac-x64 | `.dmg` 262.2, `.zip` 260.2 (before the full ad hoc signature, which adds a little) |
+| mac-arm64 | `.dmg` 254.2, `.zip` 252.2 (the same) |
 
 ## Before publishing
 
