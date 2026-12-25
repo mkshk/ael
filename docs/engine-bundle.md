@@ -178,7 +178,9 @@ JSON API: `a8b2bc7b…7470427` (python_dateutil-2.9.0.post0-py2.py3-none-any.whl
 ## Licences
 
 `THIRD_PARTY_NOTICES.md` in the folder lists every Python package with its licence, licence files
-and source. Today:
+and source. The licence files are the ones in `.dist-info/licenses/` (metadata 2.4) and, for older
+wheels such as python-dateutil, six and sniffio, the `LICENSE`-like files at the top of `.dist-info`.
+Today:
 
 - `ael` is MIT.
 - anyio and h11 are MIT; click, idna, pypdf, starlette and uvicorn are BSD-3-Clause;
