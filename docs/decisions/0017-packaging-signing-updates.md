@@ -54,12 +54,14 @@ Facts that shaped the design (sources at the end):
 
 ## Decision
 
-1. **Signing (the owner): an unsigned beta for now.** The build signs when the secrets exist, on
-   release tags only, and never on pull requests. It works out what to do from them
-   (`app/scripts/package.mjs`, `signingPlan`):
+1. **Signing (the owner): an unsigned beta for now.** The build signs with a certificate when the
+   secrets exist, which CI passes to release tags only: pull requests never see one. It works out
+   what to do from them (`app/scripts/package.mjs`, `signingPlan`):
    - macOS: a Developer ID with the hardened runtime, every Mach-O signed. With an App Store Connect
-     API key too, the app is also notarised and stapled. Without the certificate, the app is signed
-     ad hoc, as since M1c.
+     API key too, the app is also notarised and stapled. Without the certificate, every Mach-O is
+     signed ad hoc, with the hardened runtime, in pull requests too. electron-builder skips signing in
+     pull requests unless `CSC_FOR_PULL_REQUEST` is set; `package.mjs` sets it only for an ad hoc
+     signature, which uses no certificate, so the checks see what a release gets.
    - Windows: Azure Artifact Signing when all seven of its settings exist, else an OV certificate.
      Without either, the build is unsigned.
 
@@ -127,7 +129,9 @@ Facts that shaped the design (sources at the end):
     - The `app installers` job replaces 0007's `app package with sign-in`.
 12. **macOS entitlements: electron-builder's defaults**, for the app and everything inside it:
     `allow-jit` and `allow-unsigned-executable-memory` for V8, and `disable-library-validation`.
-    They have not been tried with a real certificate. M10 hardening revisits them, starting with
+    With the ad hoc signature and the hardened runtime they work: CI launches the Intel app, whose
+    editor starts, and runs the engine's Python with its native modules inside it. They have not
+    been tried with a real certificate. M10 hardening revisits them, starting with
     `disable-library-validation` once every library is signed by the same team.
 13. **On Windows, sign the `.dll`, `.node` and `.pyd` files too**, not only `.exe` files. Smart App
     Control and SmartScreen judge every binary that loads.
@@ -169,9 +173,14 @@ Facts that shaped the design (sources at the end):
 ## Sources
 
 - electron-builder 26.18.0, as installed: `app-builder-lib/scheme.json` (`toolsets.appimage`,
-  `azureSignOptions`, `signExts`, `notarize`) and
+  `azureSignOptions`, `signExts`, `notarize`),
   `templates/nsis/include/allowOnlyOneInstallerInstance.nsh` (stopping processes in the install
-  folder). <https://www.electron.build/docs/features/auto-update>,
+  folder), `out/codeSign/macCodeSign.js` (`isSignAllowed`: no signing in pull requests without
+  `CSC_FOR_PULL_REQUEST`), `out/targets/targetUtil.js` (`getWindowsInstallationDirName`: a per-user
+  one-click install folder is named after package.json's `name`), `templates/nsis/installer.nsi`
+  (`customInit` runs after the install folder is chosen) and `out/electron/ElectronFramework.js`
+  (`retainElectronLicenseFiles`: Electron's `LICENSE` and Chromium's `LICENSES.chromium.html` stay in
+  every package). <https://www.electron.build/docs/features/auto-update>,
   <https://www.electron.build/docs/appimage>, <https://www.electron.build/configuration/deb>,
   <https://www.electron.build/docs/win>, <https://www.electron.build/mac>.
 - electron-updater 6.8.11, as installed: `out/electronHttpExecutor.js` (the `electron-updater`
