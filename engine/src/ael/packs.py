@@ -175,19 +175,22 @@ def read_zip(data: bytes, origin: str = "") -> Pack:
 
     def entries():
         for info in infos:
-            if info.is_dir():
+            # The name as stored: zipfile cuts `filename` at a NUL byte and, on Windows, turns `\` into `/`,
+            # so the same archive would read differently on each OS.
+            name = info.orig_filename
+            if name.endswith("/") and not info.file_size:
                 continue
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
-                raise PackError(f"{info.filename} is a link; a pack holds plain files only")
+                raise PackError(f"{name!r} is a link; a pack holds plain files only")
             if info.flag_bits & 0x1:
-                raise PackError(f"{info.filename} is encrypted")
+                raise PackError(f"{name!r} is encrypted")
 
             def read(limit: int, info=info) -> bytes:
                 with archive.open(info) as fh:
                     return fh.read(limit + 1)
 
-            yield info.filename, read
+            yield name, read
 
     try:
         pack = _collect(entries())

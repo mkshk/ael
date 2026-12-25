@@ -78,12 +78,16 @@ def make_pack(folder: Path, source: str = NOTES, locked: bool = True, **changes)
     (folder / "workflows").mkdir(parents=True, exist_ok=True)
     (folder / "prompts").mkdir(exist_ok=True)
     (folder / "tests").mkdir(exist_ok=True)
-    (folder / "workflows" / "notes.ael").write_text(source, encoding="utf-8")
-    (folder / "prompts" / "title.md").write_text("Hello\n", encoding="utf-8")
-    (folder / "tests" / "tag.json").write_text(json.dumps({"table.upsert": {"result": {
-        "table": "notes", "key": "Hello", "created": True, "row": {"tagged": True}}}}), encoding="utf-8")
-    (folder / "README.md").write_text("# Notes\n\nKeeps notes.\n", encoding="utf-8")
-    (folder / MANIFEST).write_text(json.dumps(manifest(**changes)), encoding="utf-8")
+
+    def put(name: str, text: str) -> None:  # the same bytes on every OS (write_text gives CRLF on Windows)
+        (folder / name).write_bytes(text.encode("utf-8"))
+
+    put("workflows/notes.ael", source)
+    put("prompts/title.md", "Hello\n")
+    put("tests/tag.json", json.dumps({"table.upsert": {"result": {
+        "table": "notes", "key": "Hello", "created": True, "row": {"tagged": True}}}}))
+    put("README.md", "# Notes\n\nKeeps notes.\n")
+    put(MANIFEST, json.dumps(manifest(**changes)))
     if locked:
         lock(folder)
     return folder
@@ -93,7 +97,8 @@ def zip_of(entries: dict[str, bytes], **info) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as z:
         for name, data in entries.items():
-            zi = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            zi = zipfile.ZipInfo("x", (2026, 1, 1, 0, 0, 0))
+            zi.filename = name  # as given: ZipInfo() would turn `\` into `/` on Windows and cut at a NUL
             zi.external_attr = info.get(name, {}).get("external_attr", 0o644 << 16)
             z.writestr(zi, data)
     data = bytearray(buffer.getvalue())
@@ -195,6 +200,7 @@ def test_a_changed_file_is_caught(tmp_path):
     ({"manifest.json": b"{}", "../evil.ael": b"x"}, {}, "bad file name"),
     ({"manifest.json": b"{}", "/abs.ael": b"x"}, {}, "bad file name"),
     ({"manifest.json": b"{}", "a\\b.ael": b"x"}, {}, "bad file name"),
+    ({"manifest.json": b"{}", "a.md\x00.sh": b"x"}, {}, "bad file name"),
     ({"manifest.json": b"{}", "run.sh": b"x"}, {}, "text files only"),
     ({"manifest.json": b"{}", "a.md": b"\xff\xfe"}, {}, "UTF-8"),
     ({"manifest.json": b"{}", "a.md": b"x\x00y"}, {}, "not a text file"),
