@@ -262,7 +262,10 @@ async function main() {
   }
   check('the CycloneDX SBOM is in resources/notices', sbom?.bomFormat === 'CycloneDX' && sbom.specVersion === '1.6' && sbom.metadata?.component?.version === version && sbom.components?.length > 100,
     sbom ? `${sbom.components?.length} components` : 'missing or not JSON');
-  check("Chromium's licence list is in resources/notices", fs.existsSync(path.join(noticesDir, 'LICENSES.chromium.html')));
+  // electron-builder keeps Electron's LICENSE and Chromium's list beside the program, or in Contents/Resources on macOS.
+  const electronLicences = values.target.startsWith('mac-') ? resources : path.dirname(resources);
+  check("Electron's licence and Chromium's licence list ship with the app",
+    fs.existsSync(path.join(electronLicences, 'LICENSE.electron.txt')) && fs.existsSync(path.join(electronLicences, 'LICENSES.chromium.html')));
   if (values.target.startsWith('linux-')) check('the window icon is in resources', fs.existsSync(path.join(resources, 'icon.png')));
   const packsDir = path.join(resources, 'packs');
   const shipped = fs.existsSync(packsDir) ? fs.readdirSync(packsDir).filter((name) => fs.existsSync(path.join(packsDir, name, 'manifest.json'))).sort() : [];

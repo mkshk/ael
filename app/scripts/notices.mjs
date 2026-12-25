@@ -4,7 +4,8 @@
 //
 // Bundled (in the download):
 //   - the app's own bundles: every package Vite put in them (out/*/third-party-licenses.md);
-//   - Electron, with Chromium's LICENSES.chromium.html copied next to the notices;
+//   - Electron (Chromium's own list, LICENSES.chromium.html, ships next to it: electron-builder keeps it
+//     beside the program on Windows and Linux, and in AEL.app/Contents/Resources on macOS);
 //   - the engine bundle: CPython (python-build-standalone), each Python package (BUNDLE.json, with the
 //     licence files from its dist-info), the native libraries the Python build links and the ones
 //     psycopg-binary vendors (packaging/native-components.json; an unknown vendored library fails);
@@ -25,6 +26,9 @@ const LICENCE_FILE = /^(licen[cs]e|copying|notice|unlicense)(\.(md|txt|markdown|
 const read = (file) => fs.readFileSync(file, 'utf8');
 const json = (file) => JSON.parse(read(file));
 const exists = (file) => fs.existsSync(file);
+
+/** Where electron-builder leaves Chromium's licence list (app-builder-lib, retainElectronLicenseFiles). */
+const CHROMIUM_LIST_PLACE = 'in the folder of the AEL program on Windows and Linux, and in AEL.app/Contents/Resources on macOS';
 
 /** `os` of a target: linux, mac or win. */
 const osOf = (target) => target.split('-')[0];
@@ -155,7 +159,8 @@ function electronComponents(appDir) {
       licence: 'MIT',
       source: `https://github.com/electron/electron/releases/tag/v${version}`,
       purl: `pkg:github/electron/electron@v${version}`,
-      texts: [{ label: 'LICENSE', text: read(path.join(electronDir, 'dist', 'LICENSE')) }],
+      // The npm package carries the same LICENSE as the release zips, so no Electron download is needed here.
+      texts: [{ label: 'LICENSE', text: read(path.join(electronDir, 'LICENSE')) }],
     },
     {
       part: 'electron',
@@ -164,7 +169,7 @@ function electronComponents(appDir) {
       licence: 'BSD-3-Clause and others',
       source: 'https://www.chromium.org/',
       texts: [],
-      note: 'Chromium and the libraries it includes are listed with their licence texts in LICENSES.chromium.html, next to this file',
+      note: `Chromium and the libraries it includes are listed with their licence texts in LICENSES.chromium.html, ${CHROMIUM_LIST_PLACE}`,
     },
   ];
 }
@@ -483,8 +488,9 @@ export function renderNotices({ version, target, bundled, downloaded }) {
   lines.push(
     'AEL includes software written by other people. This file lists it with its licences, and the',
     'licence texts follow at the end. Chromium and the libraries inside it are listed in',
-    'LICENSES.chromium.html, next to this file. A machine-readable list (a CycloneDX SBOM) is in',
-    'sbom.cdx.json, also next to this file.',
+    'LICENSES.chromium.html, in the folder of the AEL program on Windows and Linux, and in',
+    'AEL.app/Contents/Resources on macOS. A machine-readable list (a CycloneDX SBOM) is in',
+    'sbom.cdx.json, next to this file.',
     '',
     'Part 2 lists what AEL downloads only when you ask for it (setup, Modules, MCP servers). Those',
     'downloads come with their own licence texts.',
@@ -608,7 +614,7 @@ function commitTime(appDir) {
   }
 }
 
-/** Writes THIRD_PARTY_NOTICES.txt, sbom.cdx.json and Chromium's LICENSES.chromium.html into outDir. */
+/** Writes THIRD_PARTY_NOTICES.txt and sbom.cdx.json into outDir. */
 export function writeNotices({ appDir, target, version, engineDir, editorDir, pgvectorDir, outDir, commit }) {
   const { bundled, downloaded } = collect({ appDir, target, engineDir, editorDir, pgvectorDir });
   const missing = missingTexts(bundled);
@@ -617,6 +623,5 @@ export function writeNotices({ appDir, target, version, engineDir, editorDir, pg
   fs.writeFileSync(path.join(outDir, 'THIRD_PARTY_NOTICES.txt'), renderNotices({ version, target, bundled, downloaded }));
   const sbom = renderSbom({ version, target, commit: commit ?? process.env.GITHUB_SHA ?? null, timestamp: commitTime(appDir), bundled, downloaded });
   fs.writeFileSync(path.join(outDir, 'sbom.cdx.json'), `${JSON.stringify(sbom, null, 2)}\n`);
-  fs.copyFileSync(path.join(appDir, 'node_modules', 'electron', 'dist', 'LICENSES.chromium.html'), path.join(outDir, 'LICENSES.chromium.html'));
   return { components: bundled.length + downloaded.length, bundled: bundled.length, downloaded: downloaded.length };
 }

@@ -1206,8 +1206,10 @@ The app code goes into `app.asar`, and the engine bundle into `resources/engine`
 manifests. The app ships no `node_modules`: everything is bundled at build time. Every build also gets
 `resources/build.json` (version, target, commit, engine version, how it was signed) and
 `resources/notices/`: `THIRD_PARTY_NOTICES.txt` (every bundled component with its licence text, and what
-AEL downloads on request), `sbom.cdx.json` (the same as a CycloneDX 1.6 SBOM) and Chromium's
-`LICENSES.chromium.html`, written by `app/scripts/notices.mjs`. Settings → About opens the notices.
+AEL downloads on request) and `sbom.cdx.json` (the same as a CycloneDX 1.6 SBOM), written by
+`app/scripts/notices.mjs`. Settings → About opens the notices. electron-builder keeps Electron's
+`LICENSE.electron.txt` and Chromium's `LICENSES.chromium.html` next to the program on Windows and Linux,
+and in `AEL.app/Contents/Resources` on macOS.
 The icon is `app/packaging/icon.svg`, rendered to PNGs by `app/scripts/render-icon.mjs`.
 
 The packaged app runs the engine from the bundle's `BUNDLE.json` `entry`, for example

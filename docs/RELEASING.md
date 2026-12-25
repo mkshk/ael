@@ -60,8 +60,9 @@ Per target, from `app/scripts/package.mjs --installers`:
 | `SHA256SUMS` | the SHA-256 of every file above (`shasum -a 256 -c SHA256SUMS --ignore-missing`) |
 
 GitHub also shows a SHA-256 next to each file, which the website repeats. Inside every app:
-`resources/build.json` (version, target, commit, engine, signing) and `resources/notices/` (the
-notices, the SBOM and Chromium's `LICENSES.chromium.html`).
+`resources/build.json` (version, target, commit, engine, signing), `resources/notices/` (the
+notices and the SBOM), and Electron's `LICENSE.electron.txt` with Chromium's `LICENSES.chromium.html`
+(next to the program on Windows and Linux, in `AEL.app/Contents/Resources` on macOS).
 
 The installers carry the sign-in project when the repository has its variables
 (`AEL_SUPABASE_URL`, `AEL_SUPABASE_PUBLISHABLE_KEY`, `AEL_SITE_URL`; [supabase/SETUP.md](../supabase/SETUP.md),
