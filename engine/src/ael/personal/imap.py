@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import imaplib
 import re
+import select as selecting
 import smtplib
 import ssl
+import threading
+import time
 from contextlib import contextmanager
 from datetime import date
 from email.message import EmailMessage
@@ -127,6 +130,81 @@ def special(conn: imaplib.IMAP4, account: Account, which: str) -> str | None:
             return name
     present = {n for n, _ in found}
     return next((n for n in names if n in present), None)
+
+
+def next_uid(conn: imaplib.IMAP4, folder: str) -> int:
+    """The folder's UIDNEXT: messages that arrive from now on have this UID or a higher one."""
+    typ, data = conn.status(_quote(folder), "(UIDNEXT)")
+    found = re.search(rb"UIDNEXT (\d+)", b" ".join(d for d in data or [] if isinstance(d, bytes)))
+    if typ == "OK" and found:
+        return int(found.group(1))
+    typ, data = conn.uid("SEARCH", "ALL")
+    uids = [int(u) for u in (_ok(typ, data, "SEARCH")[0] or b"").split()]
+    return max(uids, default=0) + 1
+
+
+def newer(conn: imaplib.IMAP4, after: int) -> list[int]:
+    """UIDs above `after` in the selected folder, oldest first."""
+    typ, data = conn.uid("SEARCH", f"UID {after + 1}:*")
+    uids = [int(u) for u in (_ok(typ, data, "SEARCH")[0] or b"").split()]
+    return sorted(u for u in uids if u > after)  # "n:*" also matches the last message when n is past it
+
+
+def idle(conn: imaplib.IMAP4, stop: threading.Event, seconds: float) -> bool | None:
+    """Wait in IDLE (RFC 2177) for at most `seconds`: True when the server says the folder changed, False when
+    the time ran out or `stop` was set, None when the server refuses IDLE. The caller re-issues it: servers drop
+    an IDLE after 30 minutes."""
+    sock = conn.sock
+    tag = conn._new_tag()
+    conn.send(tag + b" IDLE\r\n")
+    sent = time.monotonic()
+    buffer, started, changed = b"", False, False
+    deadline = time.monotonic() + seconds
+
+    def lines():
+        """Each line the server sends, or None after half a second without one."""
+        nonlocal buffer
+        while True:
+            while b"\r\n" in buffer:
+                line, buffer = buffer.split(b"\r\n", 1)
+                yield line
+            if not (getattr(sock, "pending", lambda: 0)() or selecting.select([sock], [], [], 0.5)[0]):
+                yield None
+                continue
+            chunk = sock.recv(65536)
+            if not chunk:
+                raise OSError("the server closed the connection")
+            buffer += chunk
+
+    reader = lines()
+    while True:
+        line = next(reader)
+        if line is None:
+            if started and (stop.is_set() or time.monotonic() >= deadline):
+                break
+            if not started and time.monotonic() >= sent + 30:
+                raise OSError("the server did not start IDLE")
+            continue
+        if line.startswith(b"+"):
+            started = True
+        elif line.startswith(tag + b" "):
+            return None  # NO or BAD before the continuation: no IDLE here
+        elif re.match(rb"^\* \d+ (EXISTS|RECENT)", line):
+            changed = True
+            if started:
+                break
+    conn.send(b"DONE\r\n")
+    give_up = time.monotonic() + 30
+    while True:
+        line = next(reader)
+        if line is None:
+            if time.monotonic() > give_up:
+                raise OSError("the server did not end IDLE")
+            continue
+        if re.match(rb"^\* \d+ (EXISTS|RECENT)", line):
+            changed = True
+        if line.startswith(tag + b" "):
+            return changed
 
 
 def make_id(folder: str, validity: int, uid: int) -> str:

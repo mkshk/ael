@@ -101,6 +101,7 @@ class Policy:
     accounts: dict = field(default_factory=dict)  # ael.personal.accounts.Account by name, from [accounts.*]
     mail: Any = None  # ael.personal.accounts.MailConfig (defaults unless [mail] changes them)
     keys: dict = field(default_factory=dict)  # ael.keys.ApiKey by name, from [keys.*]: where API keys may go
+    triggers: Any = None  # ael.triggers.TriggersConfig: [[triggers]] and [webhooks]
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -126,6 +127,10 @@ class Policy:
             from .personal.accounts import MailConfig
 
             self.mail = MailConfig()
+        if self.triggers is None:
+            from .triggers import TriggersConfig
+
+            self.triggers = TriggersConfig()
         if self.memory is None:
             from .ingest import MemoryConfig
 
@@ -166,7 +171,8 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys"}
+                               "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys",
+                               "triggers", "webhooks"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -249,6 +255,11 @@ class Policy:
                 policy.keys = parse_keys(data["keys"], where)
             if policy.mcp is not None:
                 policy.mcp.check_keys(policy.keys, where)
+            if "triggers" in data or "webhooks" in data:
+                from .triggers import parse_triggers
+
+                policy.triggers = parse_triggers(data.get("triggers"), data.get("webhooks"), where, base,
+                                                 policy.accounts)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 
@@ -324,6 +335,7 @@ class Policy:
         lines.extend(f"  {a.describe()}" for _, a in sorted(self.accounts.items()))
         if self.permissions.has("mail.send"):
             lines.append(f"  {self.mail.describe()}")
+        lines.extend(f"  {line}" for line in self.triggers.describe())
         for name, key in sorted(self.keys.items()):
             lines.append(f"  key {name}: sent in {key.header} to {', '.join(key.urls)} (from ${key.env})")
         return "\n".join(lines)

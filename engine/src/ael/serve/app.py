@@ -30,6 +30,8 @@ from .accounts_api import accounts_routes
 from .browser_api import browser_routes
 from .computer_api import computer_routes
 from .mcp_api import mcp_routes
+from .automations import Automations
+from .triggers_api import triggers_routes
 from .memory_api import memory_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
@@ -150,6 +152,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
     manager.computer = hands
     signins = tokens_mod.AppAccounts(expected=os.environ.get(tokens_mod.APP_ENV) == "1")
+    automations = Automations(manager, profile)
     ingest = None
     if memory is not None:
         from ..ingest import INTERVAL_S, Ingest
@@ -530,6 +533,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         tokens_mod.install(signins)
         if ingest is not None:
             ingest.start()
+        await asyncio.to_thread(automations.start)
         if on_ready is not None:
             on_ready()
         try:
@@ -538,6 +542,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             browser.install(None, renderer)
             computer.install(None, hands)
             tokens_mod.install(None, signins)
+            await asyncio.to_thread(automations.stop)
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
@@ -571,6 +576,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *computer_routes(hands),
         *accounts_routes(signins, profile),
         *mcp_routes(manager),
+        *triggers_routes(automations),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
@@ -579,5 +585,6 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     guarded.renderer = renderer  # for tests
     guarded.computer = hands  # for tests
     guarded.accounts = signins  # for tests
+    guarded.automations = automations  # for tests
     guarded.on_stop = (renderer.close, hands.close, signins.close)  # serve.server.Server calls these first when it stops
     return guarded

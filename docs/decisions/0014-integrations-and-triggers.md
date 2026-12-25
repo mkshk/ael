@@ -99,9 +99,11 @@ Registration (now deprecated); PKCE with S256, refused when the server does not 
    does not run; a time that repeats runs once.
 10. **Folder triggers** reuse `ael watch`'s poller: a file that stopped changing starts one run with
     its path as the named input; the same content does not start another.
-11. **Webhooks** listen on `127.0.0.1` only, on `[triggers] webhook_port` (default 47100), and only
-    while a webhook trigger is on. `POST /hooks/<name>` with `Authorization: Bearer <token>`, a token
-    of 256 random bits per trigger that the app keeps and shows once. A request with an `Origin`
+11. **Webhooks** listen on `127.0.0.1` only, on `[webhooks] port` (default 47100; TOML cannot have a
+    `[triggers]` table next to `[[triggers]]`), and only while a webhook trigger is on.
+    `POST /hooks/<name>` with `Authorization: Bearer <token>`, a token of 256 random bits per trigger
+    that the app makes and shows once; the policy keeps only its SHA-256 (`token_sha256`), so no
+    secret is stored and a new token needs no engine restart. A request with an `Origin`
     header is refused, so a web page cannot fire one. The body is a JSON object of at most 64 KiB
     whose keys must be the workflow's inputs. The answer is 202 with the run id, or 429 while the
     trigger's run is busy.

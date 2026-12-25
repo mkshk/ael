@@ -43,6 +43,8 @@ class FakeIMAP:
         self.flags = {"INBOX": "", "Drafts": "\\Drafts", "Sent": "\\Sent"}
         self.commands: list[str] = []
         self.literals: list[bytes] = []
+        self.arrived = threading.Condition()  # notified by add(): wakes IDLE sessions
+        self.idle = True  # offer IDLE
         fake = self
 
         class Handler(socketserver.StreamRequestHandler):
@@ -53,10 +55,12 @@ class FakeIMAP:
         self.port = self.server.server_address[1]
 
     def add(self, folder, raw, seen=False):
-        box = self.folders[folder]
-        box["messages"].append({"uid": box["next"], "raw": raw, "seen": seen})
-        box["next"] += 1
-        return box["next"] - 1
+        with self.arrived:
+            box = self.folders[folder]
+            box["messages"].append({"uid": box["next"], "raw": raw, "seen": seen})
+            box["next"] += 1
+            self.arrived.notify_all()
+            return box["next"] - 1
 
     def close(self):
         self.server.shutdown()
@@ -88,7 +92,32 @@ class FakeIMAP:
             command = command.upper()
             self.commands.append(f"{command} {args}".strip() if command != "LOGIN" else "LOGIN")
             if command == "CAPABILITY":
-                send("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n" f"{tag} OK done\r\n")
+                send(f"* CAPABILITY IMAP4rev1 AUTH=PLAIN{' IDLE' if self.idle else ''}\r\n" f"{tag} OK done\r\n")
+            elif command == "IDLE" and self.idle and selected:
+                box = self.folders[selected]
+                count = len(box["messages"])
+                send("+ idling\r\n")
+                done = threading.Event()
+
+                def tell(count=count, box=box, done=done):
+                    with self.arrived:
+                        while not done.is_set():
+                            if len(box["messages"]) != count:
+                                count = len(box["messages"])
+                                send(f"* {count} EXISTS\r\n")
+                            self.arrived.wait(0.1)
+
+                teller = threading.Thread(target=tell, daemon=True)
+                teller.start()
+                line = rfile.readline()
+                done.set()
+                teller.join()
+                send(f"{tag} OK IDLE terminated\r\n" if line.strip().upper() == b"DONE" else f"{tag} BAD expected DONE\r\n")
+            elif command == "STATUS":
+                name = re.match(r'"((?:[^"\\]|\\.)*)"', args).group(1)
+                if name.upper() == "INBOX":
+                    name = "INBOX"
+                send(f'* STATUS "{name}" (UIDNEXT {self.folders[name]["next"]})\r\n{tag} OK done\r\n')
             elif command == "LOGIN":
                 parts = [p.strip('"') for p in re.findall(r'"(?:[^"\\]|\\.)*"|\S+', args)]
                 if parts[:2] == [self.user, self.password]:
@@ -114,7 +143,9 @@ class FakeIMAP:
                 sub, _, uargs = args.partition(" ")
                 box = self.folders[selected]
                 if sub.upper() == "SEARCH":
-                    found = [m["uid"] for m in box["messages"] if self.matches(m, uargs, literal)]
+                    last = box["messages"][-1]["uid"] if box["messages"] else None
+                    found = [m["uid"] for m in box["messages"]
+                             if self.matches({**m, "last": m["uid"] == last}, uargs, literal)]
                     send(f"* SEARCH {' '.join(map(str, found))}\r\n{tag} OK done\r\n")
                 elif sub.upper() == "FETCH":
                     uid, _, what = uargs.partition(" ")
@@ -156,6 +187,16 @@ class FakeIMAP:
                 continue
             if key in ("ALL",):
                 i += 1
+                continue
+            if key == "UID":
+                low, _, high = tokens[i + 1].partition(":")
+                biggest = msg.get("max", 10 ** 9)
+                low_n = int(low) if low != "*" else biggest
+                high_n = int(high) if high and high != "*" else (low_n if not high else biggest)
+                lo, hi = sorted((low_n, high_n))
+                if not lo <= msg["uid"] <= hi and not (high == "*" and msg.get("last")):
+                    return False
+                i += 2
                 continue
             if key == "UNSEEN":
                 if msg["seen"]:

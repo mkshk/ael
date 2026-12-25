@@ -285,6 +285,16 @@ grants and the sites' wishes:
 - **Effect `external`.** Each call is approved by default, and a call is never retried, since it may have changed something.
 - robots.txt is not read: an API call goes only where a grant names it, and the API's terms are the person's to keep. The answer is untrusted text, capped at `web.max_bytes`; `Set-Cookie` headers are dropped.
 
+## Automations
+
+Triggers (`[[triggers]]`, decision 0014) start runs without a click, so they add no power of their own:
+
+- They are policy sections: only the person adds, changes or turns them on, through the user-presence token. A workflow or an agent cannot.
+- Each pins its workflow file by SHA-256. A changed file stops the trigger until the person confirms it again, so editing a file cannot change what an automation does behind their back.
+- A triggered run gets the policy's grants and approvals like any run. An approval it needs waits for the person.
+- Webhooks listen on 127.0.0.1 only, need a 256-bit token per trigger (the policy keeps only its SHA-256), refuse requests with an `Origin` header (so a web page cannot fire one) and Host headers other than the loopback address, and take only the workflow's declared inputs, at most 64 KiB, never the fixed ones.
+- What reaches a workflow from a webhook body, a file or a message is untrusted input, like any input.
+
 ## The browser
 
 `browser.fetch` runs a page's JavaScript in a browser: the desktop app's own

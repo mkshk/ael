@@ -401,11 +401,62 @@ For Settings → MCP servers (decision 0014, item 6; docs/MCP.md). Every endpoin
 Servers, their `effects` and the `mcp.<name>` grant are policy sections, written with `PUT /v1/policy`
 (presence). An HTTP server's key is `AEL_APIKEY_<NAME>`, which the app passes when it starts the engine.
 
+### Automations
+
+Triggers start runs while `ael serve` runs (decision 0014, items 8-12). Each is a `[[triggers]]` table in
+the policy, written by the app with `PUT /v1/policy` (presence); `[webhooks] port` sets the webhook
+port (default 47100):
+
+```toml
+[[triggers]]
+name = "morning-digest"
+workflow = "workflows/digest.ael"   # relative to the policy file
+sha256 = "<the file's SHA-256 when the person saved the trigger>"
+entry = "digest"                    # the workflow in the file, when it has several
+inputs = { account = "work" }       # fixed inputs
+on = true
+schedule = "0 8 * * 1-5"            # five-field cron, local time
+# folder = "~/Inbox", input = "path", pattern = "*.pdf", recursive = false
+# webhook = true, token_sha256 = "<SHA-256 of the webhook's token>"
+# mail = { account = "work", folder = "INBOX" }, input = "message"
+```
+
+- A triggered run is an ordinary run under the policy's grants and approvals; its creator is
+  `trigger:<name>`. One run per trigger at a time: a schedule, webhook or mail trigger that fires
+  while its last run has not finished (waiting for an approval counts) is skipped, and schedules and
+  webhooks record it. A file or a message that arrives meanwhile waits for the run to finish.
+- If the workflow file's SHA-256 no longer matches `sha256`, or it does not compile, or its inputs do
+  not fit, the trigger does not fire and says why (`problem`, `changed`).
+- **Schedules** follow the local wall clock: a time a clock change skips does not run, and a time that
+  repeats runs once. Times missed while the engine was not running, or the computer slept, are
+  recorded as missed and not run.
+- **Folders** use `ael watch`'s poller every 5 seconds. Files already in the folder when the trigger is
+  first turned on are not new.
+- **Webhooks** listen on 127.0.0.1 only, and only while a webhook trigger is on: `POST
+  /hooks/<name>` with `Authorization: Bearer <token>`. The policy holds only the token's SHA-256; the
+  app makes the token and shows it once. A request with an `Origin` header (a web page) gets 403, a
+  Host other than `127.0.0.1:<port>` or `localhost:<port>` 421, a bad token 401. The body is a JSON
+  object of at most 64 KiB whose keys are inputs of the workflow and not fixed by the trigger (413,
+  400, 422). The answer is 202 `{run_id}`, 429 while the last run is busy, 409 when the workflow
+  changed, 503 while automations are paused.
+- **Mail**: IMAP IDLE (re-issued every 25 minutes) for IMAP accounts, or a check every 2 minutes
+  without IDLE and for Google and Microsoft. Each message that arrives after the trigger is on starts
+  one run with its id. Nothing is marked read.
+- **Pause** stops every trigger. Schedule times while paused are not run; files and messages that
+  arrived wait until automations resume. "Run now" works while paused.
+- State (when each trigger fired, its last run, skipped and missed times, mail marks) is
+  `automations/state.json` in the profile.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/triggers` | `{paused, webhook_port, webhooks_listening, triggers: [{name, workflow, sha256, kind, entry, inputs, on, input, schedule, folder, pattern, recursive, webhook, mail, fired, last_fired, last_run: {id, status}, skipped, missed, problem, changed, next, listening}]}`. |
+| `POST /v1/triggers/{name}/run` | Starts a schedule or webhook trigger's run now: 202 `{run_id}`; 429 while its last run is busy; 409 when it cannot run. Needs the user-presence token. |
+| `POST /v1/triggers/pause` | `{"paused": true}` or `false`. Needs the user-presence token. |
+
 ## Not built yet
 
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:
 
 - `POST /models/pull`. The desktop app's setup pulls models through Ollama itself (desktop app
   docs, "Setup");
-- `GET/POST /triggers` (M6);
 - a free-text note on approval decisions. The run store has no column for it yet.

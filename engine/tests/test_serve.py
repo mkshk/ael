@@ -976,3 +976,38 @@ def test_mcp_servers_are_listed_checked_and_synced(client):
     assert "mcp.notes.search_notes" in [c["name"] for c in client.get("/v1/capabilities")[2]["capabilities"]]
     assert client.post("/v1/mcp/nope/check", {})[0] == 404
     assert client.get("/v1/mcp", token="editor")[0] == 403
+
+
+# ------------------------------------------------------------------ automations (the Automations screen)
+
+
+def test_triggers_are_listed_run_now_and_paused(client):
+    import hashlib as _hashlib
+
+    source = 'workflow note {\n  input { word: String = "hi" }\n  output { got = input.word }\n}\n'
+    (client.profile.root / "note.ael").write_text(source)
+    digest = _hashlib.sha256(source.encode()).hexdigest()
+    text = (f'[[triggers]]\nname = "daily"\nworkflow = "note.ael"\nsha256 = "{digest}"\nschedule = "0 8 * * *"\n'
+            'inputs = { word = "morning" }\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    status, _, data = client.get("/v1/triggers")
+    assert status == 200 and not data["paused"] and data["triggers"][0]["name"] == "daily"
+    assert data["triggers"][0]["kind"] == "schedule" and data["triggers"][0]["next"].endswith("T08:00")
+    assert client.post("/v1/triggers/daily/run", {})[2]["error"]["code"] == "presence_required"
+    status, _, data = client.post("/v1/triggers/daily/run", {}, presence=True)
+    assert status == 202
+    run_id = data["run_id"]
+    deadline = time.monotonic() + 15
+    while client.get(f"/v1/runs/{run_id}")[2]["run"]["status"] != "succeeded":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    run = client.get(f"/v1/runs/{run_id}")[2]["run"]
+    assert run["outputs"] == {"got": "morning"} and client.manager.launch_spec(run_id)["creator"] == "trigger:daily"
+    assert client.get("/v1/triggers")[2]["triggers"][0]["last_run"]["status"] == "succeeded"
+    assert client.post("/v1/triggers/nope/run", {}, presence=True)[0] == 404
+    assert client.post("/v1/triggers/pause", {"paused": True})[0] == 403
+    assert client.post("/v1/triggers/pause", {"paused": True}, presence=True)[2] == {"paused": True}
+    assert client.get("/v1/triggers")[2]["paused"]
+    (client.profile.root / "note.ael").write_text(source.replace("hi", "hello"))
+    status, _, data = client.post("/v1/triggers/daily/run", {}, presence=True)
+    assert status == 409 and "confirm it again" in data["error"]["message"]
