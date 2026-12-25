@@ -15,7 +15,7 @@ import { Modal } from '../components/ui/modal';
 import { Tooltip } from '../components/ui/tooltip';
 import { t, type MessageKey } from '../i18n';
 import { cn } from '../lib/cn';
-import { bytes } from '../lib/format';
+import { bytes, sentences } from '../lib/format';
 import {
   downloadFor,
   initialChoice,
@@ -125,14 +125,6 @@ function acceleratorLabel(accelerator: string): string {
 }
 
 /** A reason from a manifest ("needs macOS 14 or later") as a sentence. */
-function sentences(reasons: readonly string[]): string {
-  return reasons
-    .map((r) => r.trim())
-    .filter(Boolean)
-    .map((r) => `${r.charAt(0).toUpperCase()}${r.slice(1)}${/[.!?]$/.test(r) ? '' : '.'}`)
-    .join(' ');
-}
-
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x) => b.includes(x));
 }

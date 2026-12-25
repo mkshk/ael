@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bytes, duration, memory, rate, timeAgo, valueText } from '../../src/renderer/src/lib/format';
+import { bytes, duration, memory, rate, sentences, timeAgo, valueText } from '../../src/renderer/src/lib/format';
 
 describe('format', () => {
   it('prints download and disk sizes in decimal units, memory in binary units', () => {
@@ -41,5 +41,14 @@ describe('format', () => {
     expect(valueText('a\nb')).toBe('a\nb');
     expect(valueText({ a: 1 })).toBe('{\n  "a": 1\n}');
     expect(valueText('x'.repeat(30), 10)).toBe(`${'x'.repeat(10)}\n…`);
+  });
+
+  it('turns reasons into sentences without changing words such as macOS', () => {
+    expect(sentences(['needs 16 GB of memory'])).toBe('Needs 16 GB of memory.');
+    expect(sentences(['macOS and Windows read text with their own OCR'])).toBe('macOS and Windows read text with their own OCR.');
+    expect(sentences(['the NVIDIA driver is too old: install one for CUDA 13 (version 580 or later)', ' done! ', ''])).toBe(
+      'The NVIDIA driver is too old: install one for CUDA 13 (version 580 or later). Done!',
+    );
+    expect(sentences(['AMD GPUs are not supported yet'])).toBe('AMD GPUs are not supported yet.');
   });
 });
