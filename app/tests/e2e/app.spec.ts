@@ -54,7 +54,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'auth', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'memory', 'models', 'policy', 'runs', 'search', 'setup', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'memory', 'models', 'policy', 'runs', 'search', 'setup', 'workspace'],
     app: ['info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.

@@ -182,10 +182,13 @@ describe('finding a program on PATH', () => {
     const dir = tempDir('ael-path-');
     fs.writeFileSync(path.join(dir, 'node'), '');
     fs.mkdirSync(path.join(dir, 'sub', 'node'), { recursive: true });
-    expect(findOnPath('node', `relative:${path.join(dir, 'sub')}:${dir}`, 'linux')).toBe(path.join(dir, 'node'));
-    expect(findOnPath('nope', dir, 'linux')).toBeNull();
+    // This computer's own PATH rules: Windows paths have a colon, so its list uses ';'.
+    const platform = process.platform === 'win32' ? 'win32' : 'linux';
+    const pathVar = ['relative', path.join(dir, 'sub'), dir].join(platform === 'win32' ? ';' : ':');
+    expect(findOnPath('node', pathVar, platform)).toBe(path.join(dir, 'node'));
+    expect(findOnPath('nope', dir, platform)).toBeNull();
     fs.writeFileSync(path.join(dir, 'tool.exe'), '');
-    if (process.platform !== 'win32') expect(findOnPath('tool', `${dir}`, 'win32')).toBe(path.join(dir, 'tool.exe'));
+    expect(findOnPath('tool', dir, 'win32')).toBe(path.join(dir, 'tool.exe'));
   });
 });
 
