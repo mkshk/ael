@@ -206,8 +206,10 @@ function checkTarGz(target, file, launch) {
 function checkWinZip(target, file, launch) {
   const work = tempDir('zip');
   try {
-    // Windows 10 and later ship bsdtar, which reads zip files.
-    execFileSync('tar', ['-xf', file, '-C', work]);
+    // Windows 10 and later ship bsdtar, which reads zip files. Call it by its full path: the first tar on
+    // the PATH can be Git's GNU tar, which takes "D:\..." for a remote host and cannot read zip files.
+    const bsdtar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+    execFileSync(bsdtar, ['-xf', file, '-C', work]);
     const root = fs.existsSync(path.join(work, 'AEL.exe')) ? work : path.join(work, fs.readdirSync(work)[0] ?? '');
     check('the zip holds AEL.exe', fs.existsSync(path.join(root, 'AEL.exe')));
     runCheckPackage(target, root, launch);
