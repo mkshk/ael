@@ -129,6 +129,125 @@ const RawDiffPreview = z.looseObject({
   truncated: z.boolean().optional(),
 });
 
+const short = (max: number) => z.string().nullish().transform((v) => (v ? v.slice(0, max) : null));
+const RawBox = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+
+/** A computer-use action's preview (engine ael.computer.Resolved.preview); unknown fields are dropped. */
+const RawComputerPreview = z.looseObject({
+  action: z.enum(['click', 'type', 'key', 'scroll', 'observe', 'look']),
+  app: z.looseObject({ app: short(300), name: short(300), title: short(300) }).nullish(),
+  element: z.looseObject({ role: short(40), name: short(300) }).nullish(),
+  irreversible: short(500),
+  unknown_focus: z.boolean().nullish(),
+  via: short(20),
+  description: short(300),
+  text: z.string().max(2000).nullish(),
+  keys: z.array(z.string().max(20)).max(5).nullish(),
+  button: short(10),
+  count: z.number().int().nullish(),
+  dy: z.number().int().nullish(),
+  dx: z.number().int().nullish(),
+  question: short(2000),
+  shot: z.looseObject({ id: z.string().regex(/^[0-9a-f]{24}$/), box: RawBox }).nullish(),
+});
+
+const RawSessionPreview = z.looseObject({
+  session: z.looseObject({ apps: z.array(z.string().max(300)).max(100), minutes: z.number().int().positive(), first: short(200) }),
+});
+
+const addresses = z.array(z.string().max(2000)).max(100);
+/** mail.send's preview (engine capabilities/impl/personal.py, send_preview). */
+const RawMailPreview = z.looseObject({
+  kind: z.literal('mail'),
+  account: z.string().max(40),
+  from: z.string().max(400),
+  to: addresses,
+  cc: addresses,
+  bcc: addresses,
+  subject: z.string().max(400),
+  text: z.string().max(110_000),
+  marketing: z.boolean(),
+  reply: z.boolean().nullish(),
+  recipients: z.number().int(),
+  left_today: z.number().int(),
+  daily_limit: z.number().int(),
+});
+
+/** calendar.create's preview. */
+const RawEventPreview = z.looseObject({
+  kind: z.literal('event'),
+  account: z.string().max(40),
+  title: z.string().max(400),
+  start: z.string().max(40),
+  end: z.string().max(40),
+  all_day: z.boolean(),
+  location: short(400),
+  calendar: short(200),
+});
+
+function preview(capability: string, raw: unknown): Approval['preview'] {
+  const diff = RawDiffPreview.safeParse(raw);
+  if (diff.success) {
+    const p = diff.data;
+    return { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
+  }
+  const name = capability.split('@')[0] ?? capability;
+  if (name === 'mail.send') {
+    const mail = RawMailPreview.safeParse(raw);
+    if (!mail.success) return undefined;
+    const m = mail.data;
+    return {
+      kind: 'mail',
+      account: m.account,
+      from: m.from,
+      to: m.to,
+      cc: m.cc,
+      bcc: m.bcc,
+      subject: m.subject,
+      text: m.text,
+      marketing: m.marketing,
+      reply: m.reply === true,
+      leftToday: Math.max(0, m.left_today - m.recipients),
+      dailyLimit: m.daily_limit,
+    };
+  }
+  if (name === 'calendar.create') {
+    const event = RawEventPreview.safeParse(raw);
+    if (!event.success) return undefined;
+    const e = event.data;
+    return { kind: 'event', account: e.account, title: e.title, start: e.start, end: e.end, allDay: e.all_day, location: e.location, calendar: e.calendar };
+  }
+  if (name === 'computer.session') {
+    const session = RawSessionPreview.safeParse(raw);
+    if (!session.success) return undefined;
+    const s = session.data.session;
+    return { kind: 'computer-session', apps: s.apps, minutes: s.minutes, first: s.first };
+  }
+  if (!name.startsWith('computer.')) return undefined;
+  const parsed = RawComputerPreview.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const p = parsed.data;
+  const element = p.element ? (p.element.name ? `${p.element.role ?? 'element'} '${p.element.name}'` : (p.element.role ?? null)) : null;
+  return {
+    kind: 'computer',
+    action: p.action,
+    app: p.app?.name ?? p.app?.app ?? null,
+    title: p.app?.title ?? null,
+    element,
+    irreversible: p.irreversible,
+    unknownFocus: p.unknown_focus === true,
+    via: p.via,
+    description: p.description,
+    text: p.text ?? null,
+    keys: p.keys ?? null,
+    button: p.action === 'click' ? (p.button ?? 'left') : null,
+    count: p.action === 'click' ? (p.count ?? 1) : null,
+    scroll: p.action === 'scroll' ? { dy: p.dy ?? 0, dx: p.dx ?? 0 } : null,
+    question: p.question,
+    shot: p.shot ? { id: p.shot.id, box: p.shot.box } : null,
+  };
+}
+
 function approval(raw: z.infer<typeof RawApproval>): Approval {
   const out: Approval = {
     runId: raw.run_id,
@@ -142,11 +261,8 @@ function approval(raw: z.infer<typeof RawApproval>): Approval {
     requestedAt: raw.requested_at,
   };
   if (raw.reason) out.reason = raw.reason;
-  const preview = RawDiffPreview.safeParse(raw.preview);
-  if (preview.success) {
-    const p = preview.data;
-    out.preview = { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
-  }
+  const shown = preview(raw.capability, raw.preview);
+  if (shown) out.preview = shown;
   return out;
 }
 
@@ -329,8 +445,17 @@ const RawCapability = z.looseObject({
   resources: z.array(z.string()).nullish(),
   ui: z.looseObject({ display_name: optStr, category: optStr, icon: optStr, summary: optStr }).nullish(),
   requirements: z.looseObject({ modules: z.array(z.string()).nullish() }).nullish(),
+  status: z.looseObject({ state: z.unknown(), reasons: z.array(z.string()).nullish() }).nullish(),
   tool: z.boolean().nullish(),
 });
+
+const READINESS = new Set(['ready', 'needs_setup', 'unsupported']);
+
+function readiness(raw: z.infer<typeof RawCapability>['status']): Capability['status'] {
+  const state = raw?.state;
+  if (typeof state !== 'string' || !READINESS.has(state)) return { state: 'unknown', reasons: [] };
+  return { state: state as Capability['status']['state'], reasons: (raw?.reasons ?? []).slice(0, 10) };
+}
 
 export function toCapabilities(body: unknown): Capability[] {
   const parsed = parse(z.looseObject({ capabilities: z.array(RawCapability) }), body, 'a capability list');
@@ -346,6 +471,7 @@ export function toCapabilities(body: unknown): Capability[] {
       scopes: [...new Set((raw.permissions ?? []).map((p) => p.scope))],
       resources: raw.resources ?? [],
       modules: raw.requirements?.modules ?? [],
+      status: readiness(raw.status),
       inputs: Object.entries(raw.input ?? {}).map(([name, p]) => {
         const input: Capability['inputs'][number] = { name, type: printType(p.type), required: p.required ?? false };
         if (p.description) input.description = p.description;

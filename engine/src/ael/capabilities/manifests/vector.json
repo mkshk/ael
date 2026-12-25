@@ -1,10 +1,31 @@
 {
   "manifest_version": 1,
-  "description": "Vector operations. Pure: no model, no I/O.",
+  "description": "Vectors and the memory index. vector.rank is pure; vector.index and vector.search keep texts and their embeddings between runs (see docs/CAPABILITIES.md, Memory).",
   "types": {
     "Match": {
       "index": "Int",
       "score": "Float"
+    },
+    "MemoryItem": {
+      "text": "String",
+      "source": "String?",
+      "id": "String?",
+      "metadata": "Map<String, Any>?"
+    },
+    "MemoryHit": {
+      "id": "String",
+      "text": "String",
+      "source": "String?",
+      "metadata": "Map<String, Any>?",
+      "score": "Float"
+    },
+    "Indexed": {
+      "collection": "String",
+      "indexed": "Int",
+      "unchanged": "Int",
+      "removed": "Int",
+      "model": "String",
+      "dimensions": "Int"
     }
   },
   "capabilities": [
@@ -29,6 +50,85 @@
       "timeout": "30s",
       "ui": {"display_name": "Rank by similarity", "category": "memory", "icon": "list-ordered", "summary": "Order vectors by how close they are to a query"},
       "implementation": "ael.capabilities.impl.vector:rank"
+    },
+    {
+      "name": "vector.index",
+      "version": "1.0.0",
+      "description": "Embed texts into a memory collection with the embed model. Items stored already, as they are, are not embedded again (unchanged). replace_source removes that source's other items. Other fields (a chunk's index, start, end) become metadata.",
+      "input": {
+        "collection": {
+          "type": "String",
+          "description": "the collection's name: letters, digits, '_', '.', ':' or '-'"
+        },
+        "items": "List<MemoryItem>",
+        "replace_source": {
+          "type": "String?",
+          "description": "remove this source's items that are not in `items`"
+        },
+        "role": {
+          "type": "String",
+          "default": "embed",
+          "description": "model role from the policy's [models.roles] (default \"embed\")"
+        }
+      },
+      "output": "Indexed",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "memory.write",
+          "target": "collection"
+        }
+      ],
+      "timeout": "600s",
+      "resources": [
+        "gpu"
+      ],
+      "ui": {"display_name": "Add to memory", "category": "memory", "icon": "database", "summary": "Keep texts in a memory collection, searchable by meaning"},
+      "requirements": {"modules": ["models"]},
+      "implementation": "ael.capabilities.impl.vector:index"
+    },
+    {
+      "name": "vector.search",
+      "version": "1.0.0",
+      "description": "The items of a memory collection closest in meaning to a query, best first; untrusted text. A collection that does not exist yet has no items.",
+      "input": {
+        "collection": "String",
+        "query": "String",
+        "top_k": {
+          "type": "Int",
+          "default": 5
+        },
+        "min_score": {
+          "type": "Float?",
+          "description": "drop items below this similarity (cosine, -1 to 1)"
+        },
+        "source": {
+          "type": "String?",
+          "description": "only items from this source"
+        },
+        "role": {
+          "type": "String",
+          "default": "embed",
+          "description": "model role from the policy's [models.roles]; it must be the one the collection was indexed with"
+        }
+      },
+      "output": "List<MemoryHit>",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "memory.read",
+          "target": "collection"
+        }
+      ],
+      "timeout": "120s",
+      "resources": [
+        "gpu"
+      ],
+      "ui": {"display_name": "Search memory", "category": "memory", "icon": "search", "summary": "Find what a memory collection holds about a question"},
+      "requirements": {"modules": ["models"]},
+      "implementation": "ael.capabilities.impl.vector:search"
     }
   ]
 }

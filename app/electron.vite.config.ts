@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
@@ -12,9 +13,9 @@ import { checkAuthConfig } from './src/main/auth/config';
 // screen shows the renderer's; both ship inside app.asar.
 const license = { fileName: 'third-party-licenses.md' };
 
-// The renderer is one bundle of about 0.9 MB, read from inside app.asar rather than over a
+// The renderer is one bundle of about 1.5 MB, read from inside app.asar rather than over a
 // network, so Vite's 500 kB chunk warning (written for websites) does not apply.
-const chunkSizeWarningLimit = 1500;
+const chunkSizeWarningLimit = 2500;
 
 // @xyflow/react ships React-Compiler output and depends on react-compiler-runtime, whose
 // module-level "use no memo" directive only means something to the React Compiler. The app
@@ -55,7 +56,11 @@ export default defineConfig({
       // Every asset is a file of its own. Vite would inline small ones as data: URLs, and the
       // CSP (font-src 'self') refuses fonts from data: URLs, so a small font subset was lost.
       assetsInlineLimit: 0,
-      rolldownOptions: { onwarn: quietRendererWarnings },
+      // Two pages: the app, and the banner computer use shows while it has a session (overlay.html).
+      rolldownOptions: {
+        onwarn: quietRendererWarnings,
+        input: { index: resolve(__dirname, 'src/renderer/index.html'), overlay: resolve(__dirname, 'src/renderer/overlay.html') },
+      },
     },
   },
 });

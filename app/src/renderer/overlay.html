@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The banner shown while computer use has a session (src/main/computer/overlay.ts). The
+         Content-Security-Policy comes as a response header, as for the app's own page. -->
+    <title>AEL is controlling this computer</title>
+  </head>
+  <body>
+    <div id="banner" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="text">AEL is controlling this computer</span>
+      <button id="stop" type="button">Stop</button>
+      <span id="hotkey"></span>
+    </div>
+    <script type="module" src="./src/overlay/main.ts"></script>
+  </body>
+</html>

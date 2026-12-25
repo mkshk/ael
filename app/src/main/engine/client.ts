@@ -51,7 +51,7 @@ export class EngineClient {
   constructor(private readonly deps: EngineClientDeps) {}
 
   /** Sends one request and returns the parsed JSON answer. */
-  async request(method: 'GET' | 'POST' | 'PUT', path: string, options: RequestOptions = {}): Promise<unknown> {
+  async request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, options: RequestOptions = {}): Promise<unknown> {
     const response = await this.send(method, path, options, 'application/json', options.timeoutMs ?? this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const text = await response.text().catch(() => {
       throw new EngineRequestError('network', 'The engine closed the connection before answering.');

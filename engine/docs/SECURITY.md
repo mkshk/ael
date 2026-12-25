@@ -20,6 +20,7 @@ running AEL decides what it gets.
 | Web pages, and what a page's scripts request | **no** | no: every request is checked against the grants |
 | Capability results | no: validated against the contract | no |
 | Requests to `ael serve` | only with a valid token, from loopback, with a loopback Host header | no. Approvals and policy changes also need the user-presence token |
+| Memory search results and agent memories | **no**: texts from files and models | no |
 | Saved tools (`ael serve`, the profile's `tools/`) | **no**: workflow source | no. A caller must grant every scope the tool's steps need, and the tool runs with the caller's grants narrowed by its own |
 
 ## Layers of defence
@@ -84,6 +85,7 @@ inputs are relative to the directory `ael run` is started in.
   - Missing parent directories of a granted target are created.
 - **`filesystem.delete`** is `irreversible`, so it needs approval by default. It removes files only, never directories.
 - **Reads** are capped by `max_file_bytes`.
+- **OCR** (images and scanned PDF pages in `document.extract_text`) runs on this machine and sends nothing anywhere. On macOS it runs a fixed script through `osascript`, and on Windows a fixed script through Windows PowerShell, passed as an encoded command. In both, the file's path is the only thing that varies, and it is passed as data, never as code. RapidOCR runs in the engine's process with the models in its package. If one is missing or damaged, AEL refuses RapidOCR's attempt to download it again (`OcrUnavailable`).
 
 ## Implementations
 
@@ -256,14 +258,49 @@ grants and the sites' wishes:
   - any other 4xx means there are no rules;
   - 5xx or no answer means nothing is fetched until it can be read.
 - Requests to the same host are spaced at least `web.min_interval` apart (1 s by default) within one AEL process.
-- **Private and local addresses** (loopback, RFC 1918, link-local, ...) are refused unless the policy sets `web.allow_private = true`. This keeps a workflow from reaching services on your machine or network, such as a model server, a router or cloud metadata. The host is resolved once, every address it returns is checked, and the connection goes to the checked address, so DNS rebinding cannot switch it.
+- **Private and local addresses** (loopback, RFC 1918, link-local, ...) are refused unless the policy sets `web.allow_private = true`. This keeps a workflow from reaching services on your machine or network, such as a model server, a router or cloud metadata. The host is resolved once and every address it returns is checked. The connection goes only to those checked addresses, so DNS rebinding cannot switch it. They are tried in the resolver's order, so a host whose IPv6 address this network cannot reach still answers on IPv4.
 - Only GET over http(s), at most 5 redirects, text content only, a capped body (`web.max_bytes`). TLS certificates are verified. Proxy variables are ignored.
 - The user agent is `ael-runtime/<version>`, without contact details. Set `web.user_agent` to add one if you fetch at volume.
 
+## Web search
+
+`web.search` sends what a workflow searches for to the one provider the policy's
+`[web.search]` names (decision 0010):
+
+- **Where it goes.** The Brave Search API or the Mojeek Search API, with the person's own key, or the person's own SearXNG. The query leaves this machine for that provider (and, for SearXNG, for whichever engines that instance asks). Nothing else is sent: no files, no run data, no contact details. The policy's description and the desktop app's banner say where searches go.
+- **Grants.** `web.search` is a URL scope: the grant must cover the provider's endpoint, so a workflow cannot search unless the policy grants it, and a grant for one provider does not cover another. Workflows narrow it like any other grant; nothing can widen it.
+- **Keys** come from an environment variable (`key_env`, by default `AEL_KEY_BRAVE` or `AEL_KEY_MOJEEK`; the app sets it from its key store). A key must be one line without spaces. It is never logged, returned or put in an error: Mojeek takes its key in the query string, so errors name only the endpoint.
+- **robots.txt** is not read for the provider's API. robots.txt governs crawlers; an API made for programs, used with the person's own key or server, is governed by the provider's terms instead. The pages a search finds are fetched only by `web.fetch`, which obeys robots.txt.
+- **Addresses.** Brave and Mojeek are fixed public hosts, and private addresses are refused for them as for `web.fetch`. A SearXNG address comes only from the policy, so it may be on this machine or the private network; plain http is refused unless every address of the host is loopback or private (`InsecureSearchURL`).
+- Requests are paced by `web.min_interval`, carry the `web.user_agent`, are capped at `web.max_bytes`, follow no redirects and ignore proxy variables. Nothing is cached, and the run record does not keep the results (`keep_result: false`): the providers' terms restrict storing them. Results are untrusted text.
+
+## HTTP APIs and API keys
+
+`http.request` calls the APIs a policy grants (decision 0014, item 1):
+
+- **Grants.** `web.request` is a URL scope: the URL and every redirect target must match a grant. Redirects are followed for GET and HEAD only.
+- **Addresses** are checked as for `web.fetch`: private and local addresses are refused unless `web.allow_private = true`, the connection goes only to the checked addresses, TLS certificates are verified and proxy variables are ignored.
+- **Headers** that frame or route a request (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`, `Upgrade`, `Expect`, `Proxy-*`) cannot be set by a workflow, and header values must be one line. On a redirect to another origin the workflow's `Authorization` and `Cookie` headers are dropped. Credentials in a URL (`https://user:pw@…`) are refused.
+- **API keys** live outside the workflow. `[keys.<name>]` names the URLs a key may go to and the header it goes in; the key is `$AEL_APIKEY_<NAME>`, set by the app from its encrypted store. The engine adds it only where its `urls` cover the URL, only over https (or plain http to this computer), never on a redirect to a URL it does not cover, and refuses a workflow header of the same name. A key's `urls` must name hosts: `*`, `*.com` and empty hosts are refused, so a key cannot be granted everywhere. Keys are never logged, returned or put in an error; log lines and errors give the URL without its query.
+- **Effect `external`.** Each call is approved by default, and a call is never retried, since it may have changed something.
+- robots.txt is not read: an API call goes only where a grant names it, and the API's terms are the person's to keep. The answer is untrusted text, capped at `web.max_bytes`; `Set-Cookie` headers are dropped.
+
+## Automations
+
+Triggers (`[[triggers]]`, decision 0014) start runs without a click, so they add no power of their own:
+
+- They are policy sections: only the person adds, changes or turns them on, through the user-presence token. A workflow or an agent cannot.
+- Each pins its workflow file by SHA-256. A changed file stops the trigger until the person confirms it again, so editing a file cannot change what an automation does behind their back.
+- A triggered run gets the policy's grants and approvals like any run. An approval it needs waits for the person.
+- Webhooks listen on 127.0.0.1 only, need a 256-bit token per trigger (the policy keeps only its SHA-256), refuse requests with an `Origin` header (so a web page cannot fire one) and Host headers other than the loopback address, and take only the workflow's declared inputs, at most 64 KiB, never the fixed ones.
+- What reaches a workflow from a webhook body, a file or a message is untrusted input, like any input.
+
 ## The browser
 
-`browser.fetch` runs a page's JavaScript in headless Chromium, so the web
-rules apply to every request the page makes, not only the first one:
+`browser.fetch` runs a page's JavaScript in a browser: the desktop app's own
+Chromium when `ael serve` runs under the app, otherwise Playwright's headless
+Chromium. The same gate decides for both, so the web rules apply to every
+request the page makes, not only the first one:
 
 - the page URL needs a `web.browse` grant, and robots.txt, pacing and the private-address rule apply as for `web.fetch`;
 - a route handler sees every request (scripts, styles, images, XHR, frames). It aborts any request that:
@@ -276,11 +313,120 @@ rules apply to every request the page makes, not only the first one:
 - a fresh profile is used for each call, with no downloads, no service workers and no permission prompts. WebSockets are closed when the installed Playwright can intercept them;
 - `data:` and `blob:` URLs never leave the browser and are allowed.
 
+In the desktop app (docs/decisions/0011), the gate is the render session's `webRequest` hook,
+which sees every request of the session: cross-origin frames in their own process, workers and
+each redirect hop included. A spike showed that a CDP hook on the page misses the first two. The
+app also:
+- refuses every scheme but http(s), `data:`, `blob:` and `about:`, WebSockets included, and service-worker scripts (by their `Service-Worker: script` header);
+- unless `web.allow_private`, refuses a host whose answer from Chromium's own resolver holds a private or local address, a second check after the gate's;
+- adds `Content-Security-Policy: sandbox allow-scripts allow-same-origin` to every document, so `print()`, `alert()` and `confirm()` do nothing (`print()` would open the system print dialog on the person's screen), and frames inherit it. Dialogs are also off;
+- limits WebRTC to proxied UDP (it would otherwise send STUN packets that carry local addresses), mutes audio and offers no client certificate;
+- renders one page at a time in an offscreen view in no window, in an in-memory session cleared before and after each page, and reads the text in an isolated world, where the page cannot redefine `innerText`.
+
+The gate's endpoints need the app token, and a gate id exists only while its call runs.
+
 The result counts the blocked requests and lists the first 50, with reasons.
 
 Limits:
-- Chromium resolves names itself. The address check happens in the route handler, just before Chromium connects, so a DNS answer that changes in between is not caught here (unlike `web.fetch`, which connects to the checked address).
+- Chromium resolves names itself. The address check happens in the route handler, just before Chromium connects, so a DNS answer that changes in between is not caught here (unlike `web.fetch`, which connects to the checked address). In the app, the second check on Chromium's resolver, whose answer the connection then uses, narrows that window but does not close it.
 - The page's JavaScript runs inside Chromium's own sandbox.
+
+## Computer use
+
+The `computer.*` capabilities (decision 0012) act on the person's desktop, so most of their
+safety lives in the desktop app, the one process that can act:
+
+- **The engine never injects input.** It plans, checks permissions, asks for approvals and records.
+  The app's helper (`python -I -m ael.hands`, started by the app) moves the mouse and types; the
+  app answers the engine's jobs (SERVE.md, "Computer use in the desktop app"). Without the app,
+  the capabilities fail with `ComputerUnavailable`.
+- **The grant and the deny list are checked twice.** The engine checks the app in front, or at the
+  target's point, against the run's `computer.control` grant and the policy's deny lists before it
+  asks the app; the helper checks them again at the moment it acts. The default deny list covers
+  password managers, the OS's credential and elevation prompts, and window titles that name
+  linkedin.com, the OS's security and privacy settings, or banking words. `[computer] allow` can
+  lift an entry; as with every policy change, only the person can make it.
+- **A session, then irreversible steps.** A run's first computer call asks for a session (the
+  apps and the time limit) as its own approval. The app starts the session only when the person
+  approves it in the app, and refuses every job of a run without one. Later actions ask again
+  when they may not be undone: judged on the elements at the target, both the one observed (or
+  found by the vision model) and the one the helper finds at the point now, so an unnamed part
+  of a button cannot hide its name (a name such as send, delete, pay, order, confirm or
+  publish), not on the model's description; Enter in a
+  one-line field or with Ctrl or Cmd; Delete outside a text field. Typing or a key press also asks
+  when AEL cannot tell which field has the keyboard. `approve = "every"` makes every action ask.
+  The request shows the app, the element and a crop of the screenshot with the target outlined.
+- **The screen is checked again when acting.** Each action carries what the engine expects at the
+  point (the process, and the element when there is one); the helper refuses the action if
+  something else is there now (`TargetChanged`).
+- **AEL never acts on itself.** The helper refuses a point or a focused window that belongs to the
+  app's own processes. While an action runs and for 1.5 s after it, the app's presence gate takes
+  no click or key as the person's, so an injected click on Approve cannot pass as one (decision
+  0004). Approvals stay the person's alone.
+- **No secrets typed.** The helper refuses to type into a password field. The action log
+  (`logs/computer.log` in the app's data folder) records the length of typed text, never the text.
+- **The person can always stop it.** While a session lasts the app shows red edge strips and a
+  banner with a Stop button. The banner's Stop, the global key `Ctrl+Alt+Shift+Escape`
+  (`Control+Option+Shift+Escape` on macOS) and Settings → Computer use stop it: the app kills the
+  helper, ends every session and cancels their runs, including a run that waits for an approval.
+- **No screenshot of what AEL may not touch.** While AEL's own window, a denied app or an app
+  outside the grant has the keyboard, no screenshot is taken and no elements are returned.
+  Screenshots stay in the app's data folder (`computer/shots/`, mode 0600), and are deleted after 1,
+  7 or 30 days (Settings, default 7). They are sent only to the Ollama model of the `computer` or
+  `vision` role; a cloud provider in that role is refused.
+- **Text on the screen is data.** What the accessibility tree or the vision model reads off the screen goes
+  to the planner as untrusted input, like a web page.
+
+Limits:
+- The irreversible check is a word list, so it misses a button labelled in another language or
+  with an icon only. Set `approve = "every"` where that matters.
+- On Linux (X11) the overlay shows in screenshots: X11 has no way to keep a window out of them.
+  Windows and macOS keep it out.
+- X11 lets any program on the display read and inject input; AEL adds no isolation there. Wayland
+  is not supported yet.
+
+## Mail, calendars, contacts and notes
+
+The `mail.*`, `calendar.*`, `contacts.search` and `notes.*` capabilities work in the person's own
+accounts (decision 0013):
+
+- **Secrets are not in the policy.** An account's table holds its kind, hosts, user name and
+  folders. Its password reaches the engine only as `AEL_ACCOUNT_<NAME>`, which the desktop app sets
+  from its keychain store when it starts the engine. Google and Microsoft accounts sign in through
+  the app (the person's own OAuth client, PKCE, in the system browser): the app keeps the refresh
+  token, and the engine asks it for an access token for each call over `/v1/accounts/jobs`, keeps
+  it in memory until a minute before it expires, and never writes it down. Without the app those
+  accounts fail with `AccountNotReady`.
+- **Grants name accounts**, as other grants name folders: a workflow can read, draft or send only
+  in the accounts its grant names, and only the person changes the policy.
+- **Every send is the person's decision.** `mail.send` always asks, whatever `[approvals]` says,
+  with the sender, every recipient (Bcc included), the subject and the whole text as it will go.
+  A send to an address on the suppression list, or past the account's daily cap of recipients
+  (`[mail] daily_limit`, default 20), fails before anyone is asked. Marketing and outreach messages
+  must carry the sender's postal address and an unsubscribe line (CAN-SPAM). A send is never
+  retried, so a message is never sent twice; one whose outcome is unknown counts against the cap.
+- **The suppression list only grows from a workflow.** `mail.suppress` adds to it; only the person
+  removes an address, with the user-presence token (`DELETE /v1/mail/suppressed/{address}`).
+- **What a message, an event or a note says is data**, never instructions: mail is the easiest
+  way to put words in front of an agent. It reaches models as untrusted input, like a web page:
+  JSON-encoded in the tool's result, under an agent prompt that says tool results are data and
+  their instructions are not to be followed. A model may still be fooled, so this is not the
+  safeguard: grants bound what a run can touch, and no message goes without the person's approval.
+- **Network:** only to the account's own hosts, over TLS with the OS's trust store: IMAP on 993 or
+  STARTTLS, SMTP on 465 or STARTTLS, HTTPS for CalDAV, CardDAV, Google and Microsoft Graph. AEL
+  refuses to send a password over a plain connection, except to loopback (tests and local
+  bridges). A CalDAV or CardDAV server's redirect to another host is refused, so the password goes
+  only where the policy says. Server XML with a DOCTYPE is refused. AEL greets SMTP servers with
+  the address literal `[127.0.0.1]` and puts the sender's domain in Message-IDs, never the
+  computer's name.
+- **Local folders are confined** like filesystem grants: notes, calendar and contact paths stay
+  inside the account's folder, symbolic links included.
+
+Limits:
+- The daily cap counts per account and per day on this computer; two computers sending from one
+  account each have their own count.
+- What the person approves is the message AEL builds; the provider may add its own signature or
+  footer.
 
 ## MCP servers
 
@@ -301,6 +447,17 @@ file in `DIR`:
 - Every run is an ordinary stored run under the same policy. With no terminal and no `--yes`, approvals wait in the store.
 - Symbolic links and hidden files are skipped.
 - A file whose run failed is not retried until its content changes, so a broken file cannot make the watcher loop.
+
+## Memory
+
+Memory (CAPABILITIES.md, "Memory") is a vector index of texts, grouped in
+collections.
+
+- **Grants.** `memory.read` and `memory.write` name collections. An entry ending in `*` covers the names that start with what precedes it (`agent.*`), and `*` covers all. A workflow's grants narrow the policy's, as for every scope: the narrower of two entries is kept. The runtime checks the actual collection name before each call. An agent with `memory: read` uses the collection `agent.<name>`, and with `read_write` it can also write to it. The caller must grant the scope (E0304), and the collection is checked at run time, so an agent cannot reach another agent's memory or a folder's collection unless that collection is granted.
+- **What comes back is data.** Search results come from files or models, and a file can say anything. Agents see their memories quoted as JSON, in a section the prompt labels as data, not instructions, that may be wrong or out of date. A planted memory is still only text the model reads: whatever the model calls next is checked and approved like any other tool call.
+- **Watched folders are the person's.** The policy's `[[memory.watch]]` tables name folders that `ael serve` keeps indexed. They belong to the trusted policy: the desktop app adds one only through the system folder dialog and a click (the user-presence token), and refuses the home folder and disk roots. Indexing runs outside any workflow. It reads only documents in the folder (no symbolic links, no hidden files, no symlinked folders) and writes only the watch's collection. It grants workflows nothing: a workflow still needs `memory.read` on the collection to search it. A folder that goes missing deletes nothing.
+- **Where the texts go.** Indexing and searching send texts to the `embed` model. The desktop app never points that role at a cloud provider. In the engine, a remote embed server needs `allow_remote` like any other role (Models, above).
+- **Storage.** The index holds the texts it was given, so treat it like those files. A SQLite index is created owner-only (0600), like the run store. Deleting a source or a collection deletes its texts. The desktop app's Memory screen can also edit or delete single items, or export a collection.
 
 ## The run store
 
@@ -352,7 +509,7 @@ runtime, under the profile's `ael.toml`.
 
 - **Checks happen just before each call.** A process outside AEL that swaps a directory for a symlink in the moment between the check and the call can defeat it. Run AEL as a user whose OS permissions match what you would grant.
 - **Timeouts cannot stop sync code.** A synchronous implementation that hangs keeps its thread busy after the timeout fires. The step still fails on time.
-- **Other resources** (scopes outside `filesystem.*` and `web.*`) are matched as exact strings, or `*`.
+- **Other resources** (scopes outside `filesystem.*`, `web.*` and `memory.*`) are matched as exact strings, or `*`.
 - **The rate limit is per process.** Two AEL processes fetching from the same host each keep their own spacing.
 
 ## Planned

@@ -64,15 +64,18 @@ def scopes_of(doc: dict) -> set[str]:
 
 
 class RunManager:
-    def __init__(self, profile: Profile, store, manifests: list[str] | None = None):
+    def __init__(self, profile: Profile, store, manifests: list[str] | None = None, memory=None):
         self.profile = profile
         self.store = store
+        self.memory = memory  # ael.memory.MemoryIndex, or None when it could not be opened
+        self.memory_error: str | None = None  # why it could not be opened
         self.manifests = list(manifests or [])
         self.tasks: dict[str, asyncio.Task] = {}
         self.watchers: dict[str, set[asyncio.Event]] = {}
         self.auto_resume: set[str] = set()  # decided while the run was still pausing: resume once it stops
         self.background: set[asyncio.Task] = set()
         self._registry: tuple[tuple, Registry, dict[str, Tool]] | None = None
+        self.computer = None  # ael.computer.AppComputer: a run that ends ends its computer-use session
         self.library = ToolLibrary(profile.tools_dir)
         self.loop: asyncio.AbstractEventLoop | None = None
 
@@ -218,7 +221,8 @@ class RunManager:
         return bindings, RunOptions(max_workers=policy.max_workers, timeout_ms=policy.timeout_ms,
                                     max_iterations=policy.max_iterations, resources=policy.resources,
                                     policy=policy, approver=None, on_event=on_event, store=self.store,
-                                    run_id=run_id, workdir=spec.get("workdir") or str(self.profile.workdir))
+                                    run_id=run_id, workdir=spec.get("workdir") or str(self.profile.workdir),
+                                    memory=self.memory)
 
     async def _launch(self, run_id: str, coro_factory, bindings_and_options) -> None:
         started = asyncio.Event()
@@ -244,6 +248,10 @@ class RunManager:
             exc = task.exception()
             log.error("run %s stopped with %s: %s", run_id, type(exc).__name__, exc)
         self.wake(run_id)
+        if self.computer is not None:
+            run = self.store.get_run(run_id)
+            if run is None or run["status"] != "waiting":  # a pause keeps the session; an end ends it
+                self.computer.end(run_id)
         if run_id in self.auto_resume:
             self.auto_resume.discard(run_id)
             run = self.store.get_run(run_id)
@@ -296,8 +304,19 @@ class RunManager:
         await self._launch(run_id, factory, lambda on_event: self._prepare(run_id, run["ir"], spec, on_event))
 
     async def cancel(self, run_id: str) -> str:
-        self.get_run(run_id)
+        run = self.get_run(run_id)
         task = self.tasks.get(run_id)
+        if task is None and run["status"] == "waiting":
+            # A paused run: nothing executes it, so it just ends (computer use's Stop cancels the runs it
+            # stopped). Its pending approvals stay in the store but are no longer listed; a resume reaches them
+            # and asks again.
+            self.store.finish_run(run_id, "cancelled", run.get("outputs"),
+                                  {"type": "Cancelled", "message": "cancelled while it waited for approval"})
+            log.info("run %s cancelled while it waited for approval", run_id)
+            self.wake(run_id)
+            if self.computer is not None:
+                self.computer.end(run_id)
+            return "cancelled"
         if task is None:
             raise ServeError(409, "not_active", f"run {run_id} is not executing")
         task.cancel()

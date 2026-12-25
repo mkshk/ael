@@ -1,0 +1,43 @@
+// Search the web with the provider you chose, read the top result politely and answer from it.
+// web.search sends the question to that provider: the Brave Search API or Mojeek Search API with
+// your key, or your own SearXNG (Settings → Web search in the app, or [web.search] in ael.toml).
+// web.fetch obeys robots.txt. Needs a [models] section with a `default` role (docs/MODELS.md).
+//
+//   ael run web_answer.ael -i question="Why do cats purr?"
+//   ael run web_answer.ael -i question="Why do cats purr?" --mock mocks/web_answer.json
+
+workflow web_answer {
+  description: "Answer a question from the top web search result"
+
+  input { question: String }
+
+  permissions {
+    web.search: ["*"]
+    web.fetch: ["*"]
+  }
+
+  step found {
+    use web.search
+    query: input.question
+    count: 5
+    verify { expect len(found.results) > 0, "the search found nothing" }
+  }
+
+  step page {
+    use web.fetch
+    url: found.results[0].url
+    max_bytes: 20000
+  }
+
+  step answer {
+    use llm.generate
+    system: "Answer from the page only. If the page does not answer the question, say so."
+    prompt: "Question: ${input.question}\n\nPage (${page.final_url}):\n${page.text}"
+    max_tokens: 300
+  }
+
+  output {
+    answer = answer.text
+    source = page.final_url
+  }
+}

@@ -32,12 +32,25 @@ This is v0.7, an early release. What exists:
   [PLANNER.md](docs/PLANNER.md);
 - agents: a local model works toward an objective with a fixed set of tools.
   Every tool call is checked and recorded like a step, within budgets for turns,
-  tool calls and tokens. An agent can pause for approval and resume. See
+  tool calls and tokens. An agent can pause for approval and resume, and with
+  `memory: read_write` it can keep what it learns for later runs. See
   [RUNTIME_SPEC.md](docs/RUNTIME_SPEC.md#agents);
+- memory: `vector.index` and `vector.search` keep texts in a persistent vector
+  index next to the run store (SQLite, or Postgres with pgvector), grouped in
+  collections that are granted by name. `document.chunk` splits documents for it,
+  and `document.extract_text` also reads Word, PowerPoint and Excel files, and
+  images and scanned PDF pages with local OCR (macOS Vision, Windows OCR, or
+  RapidOCR with `pip install 'ael[ocr]'`). `ael serve` can keep folders the
+  policy names indexed. See
+  [CAPABILITIES.md](docs/CAPABILITIES.md#memory);
 - `code.python`: Python in a fresh Docker container with no network, no host
   files and resource limits, never on the host; and `web.fetch`, which obeys
   robots.txt, spaces out requests and refuses private addresses. See
   [SECURITY.md](docs/SECURITY.md#the-code-sandbox);
+- `web.search`: a web search through the one provider the policy names, the
+  Brave Search API or the Mojeek Search API with your own key, or your own
+  SearXNG. The query goes to that provider. See
+  [CAPABILITIES.md](docs/CAPABILITIES.md#built-in-contracts);
 - the desktop app's coding agent (`examples/coding_agent.ael`): workspace, terminal and git
   capabilities confined to the folders the policy grants, with every edit and commit, and every
   command no allow rule of yours covers, waiting for your approval. See
@@ -46,8 +59,9 @@ This is v0.7, an early release. What exists:
   with effects you decide and schemas pinned against drift. See
   [MCP.md](docs/MCP.md);
 - `ael watch DIR FILE`, which runs a workflow for each new or changed file, and
-  an optional headless browser (`browser.fetch`) that applies the web rules to
-  every request a page makes;
+  a browser for pages that need JavaScript (`browser.fetch`: the desktop app's
+  own Chromium, or else optional Playwright) that applies the web rules to every
+  request a page makes;
 - `ael serve`, an optional local HTTP and SSE API over all of the above, for the
   desktop app. It listens on loopback only, needs a token for every request,
   checks the Host and Origin headers, and decides approvals only with a separate
@@ -71,7 +85,6 @@ every call, and irreversible effects need approval. See
 
 **Not implemented yet:**
 
-- agent memory (`memory: read` / `read_write`);
 - MCP over HTTP, and MCP resources and prompts.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the PR-by-PR plan and the research
@@ -102,6 +115,7 @@ ael run summarize_documents.ael -i directory=data/docs
 ael run compare_sources.ael -i left=data/compare/left.txt -i right=data/compare/right.txt
 ael run triage_invoices.ael -i invoice=data/invoices/acme-2026-11.txt --mock mocks/data_extract.json
 ael run ask_documents.ael -i question="What is local-first?" --mock mocks/ask_documents.json
+ael run web_answer.ael -i question="Why do cats purr?" --mock mocks/web_answer.json
 ael watch data/invoices triage_invoices.ael --file-input invoice --once --mock mocks/data_extract.json
 ```
 

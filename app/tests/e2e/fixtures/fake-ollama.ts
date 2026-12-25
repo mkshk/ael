@@ -15,6 +15,18 @@ export interface FakeOllama {
   close(): Promise<void>;
 }
 
+/** A deterministic embedding: word counts hashed into 64 dimensions, plus a constant so none is zero. */
+export function bagOfWords(text: string): number[] {
+  const v = new Array<number>(64).fill(0);
+  for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+    let h = 2166136261;
+    for (const ch of word) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    v[h % 63] = (v[h % 63] ?? 0) + 1;
+  }
+  v[63] = 0.1;
+  return v;
+}
+
 export async function startFakeOllama(options: { holdPulls?: boolean } = {}): Promise<FakeOllama> {
   const pulls: string[] = [];
   const models = new Set<string>();
@@ -68,8 +80,10 @@ export async function startFakeOllama(options: { holdPulls?: boolean } = {}): Pr
       return json(res, { model: 'x', response: '', done: true });
     }
     if (route === 'POST /api/embed') {
-      await body(req);
-      return json(res, { model: 'x', embeddings: [[0.1, 0.2]] });
+      // One vector per input: hashed word counts, so texts that share words are close (memory.spec.ts).
+      const request = await body(req);
+      const inputs = Array.isArray(request.input) ? request.input.map(String) : [String(request.input ?? '')];
+      return json(res, { model: String(request.model ?? 'x'), embeddings: inputs.map(bagOfWords), prompt_eval_count: inputs.length });
     }
     json(res, { error: `not found: ${route}` }, 404);
   });

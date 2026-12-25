@@ -30,7 +30,10 @@ PROVIDERS = ("ollama", "openai", "anthropic")
 DEFAULT_URLS = {"ollama": "http://127.0.0.1:11434", "openai": "http://127.0.0.1:8080",
                 "anthropic": "https://api.anthropic.com"}
 ROLE_KEYS = {"model", "provider", "url", "options", "think", "max_input_chars", "timeout", "api_key_env",
-             "allow_remote"}
+             "allow_remote", "coords"}
+# How a vision model gives points on an image (computer use, ael.computer): 0 to 1000 of its width and height
+# (Qwen3-VL, Qwen3.5), or pixels of the image it was given (Qwen2.5-VL). Unset: from the model's family.
+COORDS = ("norm1000", "pixels")
 MODEL_KEYS = {"provider", "url", "options", "think", "max_input_chars", "timeout", "api_key_env", "allow_remote",
               "seed", "roles"}
 
@@ -51,6 +54,7 @@ class Role:
     timeout_s: float = 300.0
     api_key_env: str | None = None  # an environment variable holding a key, for servers that want one
     allow_remote: bool = False  # this role may use a server outside this machine and private networks
+    coords: str | None = None  # a vision model's point convention (COORDS); None: from the model's family
 
     def describe(self) -> str:
         extra = f", options {self.options}" if self.options else ""
@@ -97,6 +101,9 @@ class ModelConfig:
             role_remote = spec.get("allow_remote", False)
             if not isinstance(role_remote, bool):
                 raise ModelConfigError(f"{where}: role {name}: allow_remote must be true or false")
+            coords = spec.get("coords")
+            if coords is not None and coords not in COORDS:
+                raise ModelConfigError(f"{where}: role {name}: coords must be one of {', '.join(COORDS)}")
             # The shared url is for the shared provider: a role on another provider gets that provider's
             # own default unless it names a url itself.
             same = provider == base.get("provider", "ollama")
@@ -105,7 +112,7 @@ class ModelConfig:
                                options=merged["options"], think=merged.get("think"),
                                max_input_chars=merged.get("max_input_chars", 24000),
                                timeout_s=merged.get("timeout_s", 300.0), api_key_env=merged.get("api_key_env"),
-                               allow_remote=role_remote)
+                               allow_remote=role_remote, coords=coords)
         allow_remote = data.get("allow_remote", False)
         seed = data.get("seed", 0)
         if not isinstance(allow_remote, bool):

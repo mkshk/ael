@@ -7,7 +7,7 @@
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/{release}/{asset}"
   },
   "uv": "0.14.0",
-  "extras": ["serve", "pdf", "postgres", "anthropic"],
+  "extras": ["serve", "pdf", "postgres", "anthropic", "computer", "personal"],
   "targets": {
     "linux-x64": {
       "triple": "x86_64-unknown-linux-gnu",

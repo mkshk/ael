@@ -11,7 +11,7 @@ from ael.parser import parse, parses_as_expression
 from ael.planner import draft, sample, synth_bindings
 from ael.planner.evals import dry_run, load_tasks, run_eval, score, used_capabilities
 from ael.planner.fallback import SCHEMA, render
-from ael.planner.prompt import catalog, extract_source, repair_prompt, system_prompt
+from ael.planner.prompt import catalog, extract_source, repair_prompt, system_prompt, wanted
 from ael.policy import Policy
 from ael.runtime import Bindings, RunOptions, Runtime
 from fake_server import FakeServer
@@ -67,7 +67,7 @@ def fenced(src):
 # ------------------------------------------------------------------ prompts
 
 
-def test_system_prompt_lists_every_capability_and_fits_a_small_context():
+def test_system_prompt_lists_every_capability_without_a_task():
     text = system_prompt(REG)
     for name in REG.names():
         if name.startswith(("workspace.", "terminal.", "git.", "preview.")):  # the coding agent's own tools
@@ -75,8 +75,31 @@ def test_system_prompt_lists_every_capability_and_fits_a_small_context():
         else:
             assert f"- {name}(" in text
     assert "record File {" in text and "len(List|Map|String) -> Int" in text
-    assert len(text) < 10_000  # ~2.5k tokens: leaves room in an 8k context
     assert "filesystem.scan(path: Path, pattern: String = \"*\"" in catalog(REG)
+
+
+@pytest.mark.parametrize("task,shown,hidden", [
+    ("Summarise every PDF in a folder into a report", ["filesystem.scan", "document.extract_text", "llm.generate"],
+     ["vector.search", "web.fetch", "browser.fetch", "code.python"]),
+    ("Index my notes folder so I can search it later", ["vector.index", "vector.search", "document.chunk"],
+     ["code.python"]),
+    ("Download the page at a URL and summarise it", ["web.fetch", "browser.fetch"], ["vector.index"]),
+    ("Search the web for reviews of a laptop", ["web.search", "web.fetch"], ["code.python"]),
+    ("Use code.python to add the numbers", ["code.python"], ["web.fetch"]),
+])
+def test_a_task_sees_the_capabilities_it_may_need_in_a_small_context(task, shown, hidden):
+    text = system_prompt(REG, task)
+    assert all(f"- {n}(" in text for n in shown) and not any(f"- {n}(" in text for n in hidden)
+    assert len(text) < 10_000  # ~2.5k tokens: leaves room in an 8k context
+
+
+def test_a_personal_task_sees_only_the_services_it_names():
+    mail = [n for n in wanted(REG, "Email the summary of my inbox to Ada") if n.startswith(("mail.", "calendar."))]
+    assert set(mail) == {"mail.search", "mail.read", "mail.draft", "mail.send", "mail.suppress"}
+    both = system_prompt(REG, "Find meetings on my calendar next week and email a reminder")
+    assert "- calendar.events(" in both and "- mail.send(" in both and "- notes.search(" not in both
+    assert len(both) < 13_000
+    assert "- notes.write(" in system_prompt(REG, "Add a note to my Obsidian vault")
 
 
 def test_the_reference_example_compiles():

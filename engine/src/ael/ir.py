@@ -206,7 +206,7 @@ class Lowerer:
         output = type_json(info.output, self.named)
         tools = [s.ref for s in info.tools]
         tool_types: dict[str, dict] = {}  # typed signatures, for argument schemas and checks at run time
-        for spec in info.tools:
+        for spec in info.tools + info.memory:
             self.capabilities[spec.ref] = spec.to_dict()
             tool_types[spec.ref] = {
                 "input": {p.name: type_json(p.type, self.named) for p in spec.inputs.values()},
@@ -227,6 +227,8 @@ class Lowerer:
             "timeout_ms": decl.timeout_ms,
             "budget": dict(sorted(decl.budget.items())),
             "memory": decl.memory,
+            # pinned refs of vector.search and vector.index, which memory read and read_write use
+            "memory_tools": {spec.name.split(".", 1)[1]: spec.ref for spec in info.memory},
             "permissions": self.permissions(decl.permissions),
         }
 

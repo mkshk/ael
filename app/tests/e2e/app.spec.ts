@@ -42,6 +42,10 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       workspace: Object.keys(window.ael.workspace).sort(),
       agent: Object.keys(window.ael.workspace.agent).sort(),
       cloud: Object.keys(window.ael.cloud).sort(),
+      memory: Object.keys(window.ael.memory).sort(),
+      search: Object.keys(window.ael.search).sort(),
+      computer: Object.keys(window.ael.computer).sort(),
+      accounts: Object.keys(window.ael.accounts).sort(),
     };
   });
   expect(globals).toEqual({
@@ -50,7 +54,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['app', 'approvals', 'auth', 'capabilities', 'cloud', 'editor', 'engine', 'models', 'policy', 'runs', 'setup', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'memory', 'models', 'policy', 'runs', 'search', 'setup', 'workspace'],
     app: ['info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -84,6 +88,17 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     // The coding agent: requests and its two policy changes, each of which needs a click.
     agent: ['allowCommand', 'allowFolder', 'clear', 'info', 'onChange', 'send', 'stop'],
     cloud: ['info', 'onChange', 'removeKey', 'setKey', 'useRole'],
+    // Web search: keys go in, never out; choosing a provider is a policy change that needs a click.
+    search: ['info', 'onChange', 'removeKey', 'setKey', 'use'],
+    // Memory: views, edits and deletes. Watching a folder is a policy change: only through the
+    // system folder dialog, and stopping needs a click. Export writes only where the person picks.
+    memory: ['addWatch', 'drop', 'edit', 'export', 'items', 'remove', 'removeWatch', 'search', 'view'],
+    // Computer use: views, Stop (it only takes permission away) and the screenshot crop for an approval.
+    // Sessions begin only from an approval decided in the app; there is no call that starts one.
+    computer: ['addModel', 'info', 'onChange', 'openPermission', 'setRetention', 'shot', 'stop'],
+    // Accounts: passwords and sign-ins go in, never out. Saving, removing, the mail settings and
+    // taking an address off the do-not-mail list each change the policy and need a click.
+    accounts: ['cancelSignIn', 'chooseFolder', 'info', 'onChange', 'remove', 'save', 'setMail', 'signIn', 'signOut', 'unsuppress'],
   });
 });
 

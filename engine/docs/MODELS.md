@@ -15,7 +15,8 @@ decision, like permissions.
 > The desktop app's M5 added the Anthropic provider (bring your own key, below) and `allow_remote` for
 > one role.
 >
-> Not yet: a persistent vector index. `vector.rank` ranks the vectors it is given.
+> The desktop app's M6a added a persistent vector index: `vector.index` and `vector.search` embed with the
+> `embed` role (CAPABILITIES.md, "Memory"). `vector.rank` still ranks only the vectors it is given.
 
 ## Configuration
 
@@ -35,9 +36,10 @@ embed = { model = "qwen3-embedding:0.6b", options = {} }
 extract = { model = "qwen3:8b", think = false }
 ```
 
-- A role is a model name, or a table with `model` plus any of `provider`, `url`, `options`, `think`, `max_input_chars`, `timeout`, `api_key_env` and `allow_remote`. Its keys override the shared ones. A role's `options` **replace** the shared `options` rather than merging with them. A role on another provider than the shared one does not take the shared `url`: it gets its own provider's default unless it names one.
+- A role is a model name, or a table with `model` plus any of `provider`, `url`, `options`, `think`, `max_input_chars`, `timeout`, `api_key_env`, `allow_remote` and `coords`. Its keys override the shared ones. A role's `options` **replace** the shared `options` rather than merging with them. A role on another provider than the shared one does not take the shared `url`: it gets its own provider's default unless it names one.
 - `allow_remote = true` on a role lets that role, and no other, use a server outside this machine and private networks.
 - `llm.generate`, `llm.classify` and `data.extract` use the role `default` unless the step passes `role:`. `llm.embed` uses `embed`.
+- Computer use (CAPABILITIES.md) asks the role `computer`, else `vision`, which must be on Ollama. `coords` says how that model gives a point: `norm1000` (0 to 1000 of the image's width and height: Qwen3-VL, Qwen3.5) or `pixels` (in the image it was given: Qwen2.5-VL). Without it, AEL goes by the model's name: `qwen2.5vl` is `pixels`, everything else `norm1000`.
 - `api_key_env` names an environment variable holding a key, for a server that wants one. Keys never go in the policy or the workflow.
 - `ael models` lists the roles. `ael models --check` asks each server whether it has the model. That request loads nothing.
 - Without a `[models]` section, model capabilities fail with `ModelUnavailable` and nothing is called.
@@ -139,9 +141,25 @@ the budget reasoning), the step fails with `ModelOutputInvalid`.
 | `llm.embed@1` | `texts: List<String>`, `role = "embed"` | `Embeddings {vectors: List<List<Float>>, model, dimensions}` |
 | `data.extract@1` | `text`, `schema: Schema`, `instructions?`, `role`, `max_tokens = 2048` | the schema's record |
 | `vector.rank@1` | `query: List<Float>`, `vectors: List<List<Float>>`, `top_k = 5`, `min_score?` | `List<Match {index, score}>`, best first; ties keep index order |
+| `vector.index@1` | `collection`, `items: List<MemoryItem>`, `replace_source?`, `role = "embed"` | `Indexed {collection, indexed, unchanged, removed, model, dimensions}` |
+| `vector.search@1` | `collection`, `query`, `top_k = 5`, `min_score?`, `source?`, `role = "embed"` | `List<MemoryHit {id, text, source?, metadata?, score}>`, best first |
 
-All are `read` effects. The model capabilities hold the `gpu` resource, so by
-default one model call runs at a time (`[resources] gpu = 1`).
+All are `read` effects except `vector.index`, which writes to the memory index.
+The model capabilities hold the `gpu` resource, so by default one model call runs
+at a time (`[resources] gpu = 1`).
+
+`vector.index` embeds up to 64 texts per request, each request within the
+role's `max_input_chars`. A collection records the embed role's model (its
+`model` setting, as written in the policy). If the policy later names another
+embedding model, the collection can no longer be searched or added to
+(`EmbeddingModelChanged`) until it is cleared and indexed again: vectors from two
+models are not comparable. The desktop app keeps the embed role local, and a
+cloud provider never serves it.
+
+`examples/remember_documents.ael` indexes `data/docs` into the collection
+`notes` and answers a question from the closest chunks. With qwen3-embedding:0.6b
+and qwen3.5:9b on Ollama (RTX 3070), the first run took 75 s, most of it loading
+both models. A second run took 9 s: it embedded no chunk again (3 unchanged).
 
 `examples/ask_documents.ael` puts them together: it embeds documents and a
 question, ranks them, classifies the question and answers from the best

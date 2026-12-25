@@ -33,6 +33,33 @@ import {
 import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, ResetResultSchema, SetupViewSchema } from './setup';
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
+import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
+import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsSchema } from './accounts';
+import {
+  CatalogAddSchema,
+  ApiKeySaveSchema,
+  IntegrationsInfoSchema,
+  KeyNameSchema,
+  McpCheckSchema,
+  McpEffectsSchema,
+  McpServerSaveSchema,
+  ServerNameSchema,
+} from './integrations';
+import { AutomationsInfoSchema, TriggerNameSchema, TriggerSaveSchema, TriggerSavedSchema, WorkflowFileSchema } from './automations';
+import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
+import {
+  CollectionNameSchema,
+  MemoryDeleteSchema,
+  MemoryEditSchema,
+  MemoryExportedSchema,
+  MemoryHitSchema,
+  MemoryItemSchema,
+  MemoryItemsRequestSchema,
+  MemoryItemsSchema,
+  MemorySearchSchema,
+  MemoryViewSchema,
+  WatchKeySchema,
+} from './memory';
 import {
   AgentCommandSchema,
   AgentInfoSchema,
@@ -211,6 +238,77 @@ export const invokeContract = {
   [Invoke.cloudSetKey]: { args: z.tuple([CloudKeySchema]), result: resultOf(CloudInfoSchema) },
   [Invoke.cloudRemoveKey]: { args: z.tuple([CloudProviderSchema]), result: resultOf(CloudInfoSchema) },
   [Invoke.cloudUseRole]: { args: z.tuple([CloudUseSchema]), result: resultOf(CloudInfoSchema) },
+  [Invoke.searchInfo]: { args: noArgs, result: resultOf(SearchInfoSchema) },
+  [Invoke.searchSetKey]: { args: z.tuple([SearchKeySchema]), result: resultOf(SearchInfoSchema) },
+  [Invoke.searchRemoveKey]: { args: z.tuple([SearchKeyProviderSchema]), result: resultOf(SearchInfoSchema) },
+  [Invoke.searchUse]: { args: z.tuple([SearchUseSchema]), result: resultOf(SearchInfoSchema) },
+  // Settings → Accounts and Email (main/accounts/manager.ts). Saving or removing an account, the mail
+  // settings and taking an address off the suppression list change the policy or the list, and a sign-in
+  // opens the browser, so they need a click or key press in the app just before. Passwords go in;
+  // nothing secret comes back.
+  [Invoke.accountsInfo]: { args: noArgs, result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsSave]: { args: z.tuple([AccountSaveSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsRemove]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsSignIn]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.accountsCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.accountsSignOut]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
+  // null: the person cancelled the folder dialog.
+  [Invoke.accountsChooseFolder]: { args: z.tuple([FolderChoiceSchema]), result: resultOf(z.string().nullable()) },
+  [Invoke.mailSettings]: { args: z.tuple([MailSettingsSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.mailUnsuppress]: { args: z.tuple([z.string().min(3).max(254)]), result: resultOf(AccountsInfoSchema) },
+  // The Memory screen (main/memory.ts). Adding and removing a watched folder change the policy's
+  // [[memory.watch]] tables, so they need a click or key press in the app just before; the folder
+  // comes from the system's folder dialog, never from the renderer.
+  [Invoke.memoryView]: { args: noArgs, result: resultOf(MemoryViewSchema) },
+  [Invoke.memoryItems]: { args: z.tuple([MemoryItemsRequestSchema]), result: resultOf(MemoryItemsSchema) },
+  [Invoke.memorySearch]: { args: z.tuple([MemorySearchSchema]), result: resultOf(z.array(MemoryHitSchema)) },
+  [Invoke.memoryEdit]: { args: z.tuple([MemoryEditSchema]), result: resultOf(MemoryItemSchema) },
+  [Invoke.memoryDelete]: { args: z.tuple([MemoryDeleteSchema]), result: resultOf(z.number().int()) },
+  [Invoke.memoryDrop]: { args: z.tuple([CollectionNameSchema]), result: resultOf(z.null()) },
+  // null: the person cancelled the save dialog.
+  [Invoke.memoryExport]: { args: z.tuple([CollectionNameSchema]), result: resultOf(MemoryExportedSchema.nullable()) },
+  // null: the person cancelled the folder dialog.
+  [Invoke.memoryAddWatch]: { args: noArgs, result: resultOf(MemoryViewSchema.nullable()) },
+  [Invoke.memoryRemoveWatch]: { args: z.tuple([WatchKeySchema]), result: resultOf(MemoryViewSchema) },
+  // Computer use (main/computer/manager.ts). Stop needs no click first: it only takes permission away.
+  // A shot is the part of a saved screenshot an approval shows; null when it has been deleted.
+  [Invoke.computerInfo]: { args: noArgs, result: resultOf(ComputerInfoSchema) },
+  [Invoke.computerStop]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.computerShot]: { args: z.tuple([ShotRequestSchema]), result: resultOf(ShotViewSchema.nullable()) },
+  [Invoke.computerSetRetention]: { args: z.tuple([RetentionSchema]), result: resultOf(ComputerInfoSchema) },
+  [Invoke.computerOpenPermission]: { args: z.tuple([PermissionPaneSchema]), result: resultOf(z.null()) },
+  [Invoke.computerAddModel]: { args: noArgs, result: resultOf(ProgressSchema) },
+  // Settings → API keys and MCP servers (main/integrations/manager.ts). Every policy change, sync, install
+  // and sign-in needs a click or key press in the app just before. Keys go in; nothing secret comes back.
+  [Invoke.integrationsInfo]: { args: noArgs, result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.apiKeySave]: { args: z.tuple([ApiKeySaveSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.apiKeyRemove]: { args: z.tuple([KeyNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpSave]: { args: z.tuple([McpServerSaveSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpRemove]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpEffects]: { args: z.tuple([McpEffectsSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpCheck]: { args: z.tuple([ServerNameSchema]), result: resultOf(McpCheckSchema) },
+  [Invoke.mcpSync]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpAddFromCatalog]: { args: z.tuple([CatalogAddSchema]), result: resultOf(IntegrationsInfoSchema) },
+  // null: the person cancelled the folder dialog.
+  [Invoke.mcpChooseFolder]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.mcpSignIn]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.mcpSignOut]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  // The Automations screen (main/automations.ts). Saving, changing, removing, running now and pausing
+  // need a click or key press just before. A new webhook's token comes back once, from the save.
+  [Invoke.automationsInfo]: { args: noArgs, result: resultOf(AutomationsInfoSchema) },
+  [Invoke.automationsInspect]: { args: z.tuple([z.string().min(1).max(4096)]), result: resultOf(WorkflowFileSchema) },
+  [Invoke.automationsChooseWorkflow]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.automationsChooseFolder]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.automationsSave]: { args: z.tuple([z.object({ trigger: TriggerSaveSchema, newToken: z.boolean().optional() }).strict()]), result: resultOf(TriggerSavedSchema) },
+  [Invoke.automationsRemove]: { args: z.tuple([TriggerNameSchema]), result: resultOf(AutomationsInfoSchema) },
+  [Invoke.automationsUpdate]: {
+    args: z.tuple([z.object({ name: TriggerNameSchema, on: z.boolean().optional(), confirm: z.boolean().optional() }).strict()]),
+    result: resultOf(AutomationsInfoSchema),
+  },
+  [Invoke.automationsRunNow]: { args: z.tuple([TriggerNameSchema]), result: resultOf(z.object({ runId: z.string() }).strict()) },
+  [Invoke.automationsPause]: { args: z.tuple([z.boolean()]), result: resultOf(AutomationsInfoSchema) },
+  [Invoke.automationsOpenAtLogin]: { args: z.tuple([z.boolean()]), result: resultOf(AutomationsInfoSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

@@ -6,6 +6,7 @@ the app at build time. Nothing in them comes from a server at run time.
 - `catalog/models.json`: the local models, and the model set for each hardware tier.
 - `catalog/runtimes.json`: Ollama and PostgreSQL, the release asset for each target, and the
   pgvector version and commit that CI builds.
+- `catalog/mcp.json`: the MCP servers Settings → MCP servers offers (see [MCP servers](#mcp-servers)).
 
 The app reads them in `app/src/main/setup/catalog.ts`, and a unit test checks them
 (`app/tests/unit/setup/catalog.test.ts`). Every model must have its pins. Every tier needs both
@@ -106,13 +107,58 @@ same as the engine bundle's (`scripts/bundle/pins.json`). nodejs.org is the down
 outside GitHub's release hosts, and only its `/dist/` path ([decision 0002](decisions/0002-editor-integration.md),
 decision 6).
 
+## MCP servers
+
+`catalog/mcp.json` is AEL's list of MCP servers ([decision 0014](decisions/0014-integrations-and-triggers.md),
+item 7). The app reads it in `app/src/main/integrations/catalog.ts`, and
+`app/tests/unit/mcp-installer.test.ts` checks it. Choosing a server from the list is still the
+person's policy change, and each of its tools counts as `external` until they classify it.
+
+Remote servers run at their publisher, which receives each call's arguments. The app's banner names
+them while the policy has them. Checked 2026-12-25 with `pin_mcp.py --check`:
+
+| Id | Publisher | Address | Sign-in | Documentation |
+|---|---|---|---|---|
+| `linear` | Linear | `https://mcp.linear.app/mcp` | OAuth (CIMD and DCR) | [linear.app/docs/mcp](https://linear.app/docs/mcp) |
+| `notion` | Notion | `https://mcp.notion.com/mcp` | OAuth (CIMD and DCR) | [developers.notion.com/docs/mcp](https://developers.notion.com/docs/mcp) |
+| `sentry` | Sentry | `https://mcp.sentry.dev/mcp` | OAuth (CIMD and DCR) | [docs.sentry.io/product/sentry-mcp](https://docs.sentry.io/product/sentry-mcp/) |
+| `stripe` | Stripe | `https://mcp.stripe.com` | OAuth (DCR) | [docs.stripe.com/mcp](https://docs.stripe.com/mcp) |
+| `supabase` | Supabase | `https://mcp.supabase.com/mcp` | OAuth (DCR) | [supabase.com/docs/guides/getting-started/mcp](https://supabase.com/docs/guides/getting-started/mcp) |
+| `vercel` | Vercel | `https://mcp.vercel.com` | OAuth (CIMD and DCR) | [vercel.com/docs/mcp/vercel-mcp](https://vercel.com/docs/mcp/vercel-mcp) |
+| `github` | GitHub | `https://api.githubcopilot.com/mcp/` | a personal access token (the server offers neither CIMD nor DCR) | [github/github-mcp-server](https://github.com/github/github-mcp-server) |
+| `deepwiki` | Cognition | `https://mcp.deepwiki.com/mcp` | none | [docs.devin.ai](https://docs.devin.ai/work-with-devin/deepwiki-mcp) |
+| `cloudflare_docs` | Cloudflare | `https://docs.mcp.cloudflare.com/mcp` | none | [cloudflare/mcp-server-cloudflare](https://github.com/cloudflare/mcp-server-cloudflare) |
+| `huggingface` | Hugging Face | `https://huggingface.co/mcp` | none | [huggingface.co/docs/hub/hf-mcp-server](https://huggingface.co/docs/hub/hf-mcp-server) |
+
+Every OAuth server above requires PKCE with S256. All are signed in to as the app's
+[MCP OAuth](decisions/0014-integrations-and-triggers.md) describes. CIMD means AEL's client document
+at `https://ael.run/mcp/client.json`, which the app uses only once the website serves it.
+
+Local servers are npm packages that the app installs into `<data>/mcp/<name>/` and runs on the
+Node.js it bundles (24.24.0, as `ael-node`; all three need Node.js 24 or later). The list pins every
+package of each one's tree (path, version, registry URL, SHA-512 integrity). The app checks each
+tarball against its pin before unpacking it with its own reader, and never runs npm or an install
+script. Sizes are unpacked.
+
+| Id | Package | Version | Packages | Size | Licence | Source |
+|---|---|---|---|---|---|---|
+| `filesystem` | `@modelcontextprotocol/server-filesystem` | 2.5.0 | 13 | 21.2 MB | Apache-2.0 and MIT (the MCP project's licence transition) | [servers/src/filesystem](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem) |
+| `memory` | `@modelcontextprotocol/server-memory` | 2.2.4 | 8 | 19.1 MB | Apache-2.0 and MIT | [servers/src/memory](https://github.com/modelcontextprotocol/servers/tree/main/src/memory) |
+| `sequential_thinking` | `@modelcontextprotocol/server-sequential-thinking` | 2.2.2 | 9 | 19.1 MB | Apache-2.0 and MIT | [servers/src/sequentialthinking](https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking) |
+
+- The filesystem server gets the one folder the person chooses when adding it.
+- The memory server keeps its graph in `<data>/mcp/<name>/memory.jsonl` (`MEMORY_FILE_PATH`).
+  Removing the server removes its packages and keeps that file.
+
 ## Updating a pin
 
 ```
 python scripts/catalog/pin_models.py
 python scripts/catalog/pin_runtimes.py
+python scripts/catalog/pin_mcp.py
 python scripts/catalog/pin_models.py --check
 python scripts/catalog/pin_runtimes.py --check
+python scripts/catalog/pin_mcp.py --check
 ```
 
 - `pin_models.py` fetches each model's manifest from `registry.ollama.ai` and fills in
@@ -120,7 +166,13 @@ python scripts/catalog/pin_runtimes.py --check
 - `pin_runtimes.py` takes each asset's SHA-256 from GitHub's digest of the upload. It checks it
   against the project's own checksums (Ollama's `sha256sum.txt`, the `.sha256` file next to each
   PostgreSQL archive) and stops if they differ.
-- `--check` changes nothing and fails if a pin no longer matches.
+- `pin_mcp.py` resolves each local server's tree with `npm install --package-lock-only
+  --ignore-scripts` (npm's cache stays in `.cache/npm`), refuses packages with install scripts or
+  from outside the registry, and writes the lock and the unpacked size. Its `--check` re-reads every
+  lock entry from the registry and probes each remote server: the 401 and its protected resource
+  metadata, the issuer, S256, CIMD or DCR, or for servers without sign-in a plain `initialize`.
+- `--check` changes nothing and fails if a pin no longer matches. Run all three before a release.
+  CI does not run them, because a server or registry being down would fail unrelated pull requests.
 
 To change a version or a model, edit the name or tag, run the script, and bump `version` (the
 date). A PostgreSQL major version change also needs the upgrade path described in

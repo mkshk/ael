@@ -2,6 +2,12 @@
 // It is the renderer's only way to reach the main process.
 import type { AuthView, SitePage } from './auth';
 import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
+import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './search';
+import type { AccountSave, AccountsInfo, FolderChoice, MailSettings } from './accounts';
+import type { ApiKeySave, CatalogAdd, Effect, IntegrationsInfo, McpCheck, McpServerSave } from './integrations';
+import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
+import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
+import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
 import type {
@@ -161,6 +167,22 @@ export interface AelApi {
     get(): Promise<IpcResult<Policy>>;
   };
   /** Cloud model providers with the person's own key (docs/desktop-app.md, "Cloud providers"). */
+  memory: {
+    /** The memory index (open or not, and why), its collections and the watched folders. */
+    view(): Promise<IpcResult<MemoryView>>;
+    items(request: MemoryItemsRequest): Promise<IpcResult<MemoryItems>>;
+    search(request: MemorySearch): Promise<IpcResult<MemoryHit[]>>;
+    edit(request: MemoryEdit): Promise<IpcResult<MemoryItem>>;
+    /** How many items were deleted. */
+    remove(request: MemoryDelete): Promise<IpcResult<number>>;
+    drop(collection: string): Promise<IpcResult<null>>;
+    /** Saves the collection's items as JSON Lines where the person picks; null if they cancel. */
+    export(collection: string): Promise<IpcResult<MemoryExported | null>>;
+    /** The folder dialog, then the folder is kept indexed. Needs a click just before; null if cancelled. */
+    addWatch(): Promise<IpcResult<MemoryView | null>>;
+    /** Stops keeping a folder indexed (its collection stays). Needs a click just before. */
+    removeWatch(key: string): Promise<IpcResult<MemoryView>>;
+  };
   cloud: {
     /** Which keys are saved (never the keys), the roles, and which of them send data off this machine. */
     info(): Promise<IpcResult<CloudInfo>>;
@@ -170,6 +192,92 @@ export interface AelApi {
     /** Switches a role to a cloud model, or back to this computer. Needs a click just before. */
     useRole(request: CloudUse): Promise<IpcResult<CloudInfo>>;
     onChange(listener: (info: CloudInfo) => void): () => void;
+  };
+  /** Web search for workflows (Settings → Web search): the provider, and the person's own keys. */
+  search: {
+    /** Which keys are saved (never the keys), the provider the policy names, and whether workflows may use it. */
+    info(): Promise<IpcResult<SearchInfo>>;
+    /** Saves a key with the OS keychain and restarts the engine with it. */
+    setKey(request: SearchKey): Promise<IpcResult<SearchInfo>>;
+    removeKey(provider: SearchKeyProvider): Promise<IpcResult<SearchInfo>>;
+    /** Chooses the provider workflows search with, or none. Needs a click just before. */
+    use(request: SearchUse): Promise<IpcResult<SearchInfo>>;
+    onChange(listener: (info: SearchInfo) => void): () => void;
+  };
+  /** Computer use (Settings → Computer use, the overlay, the approval card; docs/decisions/0012). */
+  /** Mail, calendars, contacts and notes in the person's accounts (Settings → Accounts and Email). */
+  accounts: {
+    info(): Promise<IpcResult<AccountsInfo>>;
+    /** Adds or changes an account and its grants. Needs a click just before. */
+    save(account: AccountSave): Promise<IpcResult<AccountsInfo>>;
+    /** Removes an account, its grants and its saved password or sign-in. Needs a click just before. */
+    remove(name: string): Promise<IpcResult<AccountsInfo>>;
+    /** Google and Microsoft: signs in in the system browser and waits for it. */
+    signIn(name: string): Promise<IpcResult<AccountsInfo>>;
+    cancelSignIn(): Promise<IpcResult<null>>;
+    signOut(name: string): Promise<IpcResult<AccountsInfo>>;
+    /** The system's folder (or file) dialog; null when cancelled. */
+    chooseFolder(what: FolderChoice): Promise<IpcResult<string | null>>;
+    /** The daily cap and the postal address. Needs a click just before. */
+    setMail(settings: MailSettings): Promise<IpcResult<AccountsInfo>>;
+    /** Takes an address off the suppression list. Needs a click just before. */
+    unsuppress(address: string): Promise<IpcResult<AccountsInfo>>;
+    onChange(listener: (info: AccountsInfo) => void): () => void;
+  };
+  integrations: {
+    /** API keys (never their values), MCP servers with their tools, and AEL's list of servers. */
+    info(): Promise<IpcResult<IntegrationsInfo>>;
+    /** Adds or changes an API key; the value goes to the key store only. Needs a click just before. */
+    saveKey(save: ApiKeySave): Promise<IpcResult<IntegrationsInfo>>;
+    removeKey(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    /** Adds or changes an MCP server and its grant. Needs a click just before. */
+    saveServer(save: McpServerSave): Promise<IpcResult<IntegrationsInfo>>;
+    removeServer(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    /** What each tool does (read, write, external, irreversible); syncs the tools again. Needs a click just before. */
+    setEffects(request: { name: string; effects: Record<string, Effect> }): Promise<IpcResult<IntegrationsInfo>>;
+    /** Connects and compares the server's tools with the synced ones. */
+    check(name: string): Promise<IpcResult<McpCheck>>;
+    /** Accepts the server's tools as they are now. Needs a click just before. */
+    sync(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    /** Adds a server from AEL's list (a local one is installed first). Needs a click just before. */
+    addFromCatalog(add: CatalogAdd): Promise<IpcResult<IntegrationsInfo>>;
+    chooseFolder(): Promise<IpcResult<string | null>>;
+    /** Signs in to an MCP server in the system browser and waits for it. Needs a click just before. */
+    signIn(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    cancelSignIn(): Promise<IpcResult<null>>;
+    signOut(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    onChange(listener: (info: IntegrationsInfo) => void): () => void;
+  };
+  automations: {
+    info(): Promise<IpcResult<AutomationsInfo>>;
+    /** Compiles a workflow file: its workflows and their inputs, and its SHA-256. */
+    inspect(file: string): Promise<IpcResult<WorkflowFile>>;
+    chooseWorkflow(): Promise<IpcResult<string | null>>;
+    chooseFolder(): Promise<IpcResult<string | null>>;
+    /** Adds or changes an automation; a new webhook's token comes back once. Needs a click just before. */
+    save(request: { trigger: TriggerSave; newToken?: boolean }): Promise<IpcResult<TriggerSaved>>;
+    remove(name: string): Promise<IpcResult<AutomationsInfo>>;
+    /** Turns one on or off, or confirms its workflow again after an edit. Needs a click just before. */
+    update(request: { name: string; on?: boolean; confirm?: boolean }): Promise<IpcResult<AutomationsInfo>>;
+    runNow(name: string): Promise<IpcResult<{ runId: string }>>;
+    pause(paused: boolean): Promise<IpcResult<AutomationsInfo>>;
+    setOpenAtLogin(on: boolean): Promise<IpcResult<AutomationsInfo>>;
+    onChange(listener: (info: AutomationsInfo) => void): () => void;
+  };
+  computer: {
+    /** The helper's backend and permissions, the active sessions, the stop key and the model. */
+    info(): Promise<IpcResult<ComputerInfo>>;
+    /** Ends every session, stops the helper and cancels the runs. Needs no click first. */
+    stop(): Promise<IpcResult<null>>;
+    /** The part of a saved screenshot an approval targets; null when it has been deleted. */
+    shot(request: ShotRequest): Promise<IpcResult<ShotView | null>>;
+    /** How many days screenshots are kept. */
+    setRetention(days: Retention): Promise<IpcResult<ComputerInfo>>;
+    /** macOS: opens the System Settings pane for a permission. */
+    openPermission(pane: PermissionPane): Promise<IpcResult<null>>;
+    /** Downloads the offered model for the computer role (setup's steps; then Apply in Setup). */
+    addModel(): Promise<IpcResult<Progress>>;
+    onChange(listener: (info: ComputerInfo) => void): () => void;
   };
   /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
   setup: {

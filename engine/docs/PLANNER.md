@@ -29,8 +29,13 @@ role `planner` if there is one, otherwise `default`, or `--role`.
    about 2,200 tokens (PR 10 and 11 added `code.python`, `web.fetch` and
    `browser.fetch` to the catalog), so it fits small contexts. Tools of MCP
    servers the policy configures, once synced, are in the catalog too, so a
-   draft can use them. The model replies with one
-   AEL file.
+   draft can use them. Since the desktop app's M6a the catalog is chosen for the
+   task, so the prompt stays under 10,000 characters as capabilities are added.
+   It always holds the files, documents, data and models categories, saved tools,
+   MCP tools and any capability the task names. It also holds the memory, web,
+   browser, code, computer, personal, HTTP and media categories when the task
+   uses one of their words (for example "remember", "search" or "notes" for
+   memory). The model replies with one AEL file.
 2. **Check and repair.** The file is parsed and checked. If there are errors,
    the model gets each one back with its code, message, the line it is on and
    the compiler's hint, and is asked for the whole corrected file. This

@@ -188,7 +188,7 @@ agent reviewer {
   max_iterations: 5
   timeout: 2m
   budget { tokens: 20000, tool_calls: 10 }
-  memory: none                    // none (read | read_write: planned)
+  memory: none                    // none, read or read_write
   permissions: read_only
   // or, for a deterministic agent: workflow: some_workflow
 }
@@ -211,7 +211,7 @@ grant every scope the tool's steps need. See CAPABILITIES.md, "Saved tools".
   - it needs an `objective` or a `workflow` (E0231), and an objective needs a `model` (E0239);
   - `max_iterations` must be between 1 and 50 (E0232);
   - the budget keys are `tokens`, `tool_calls` and `model_calls` (E0233);
-  - `memory` is `none`, `read` or `read_write` (E0241);
+  - `memory` is `none`, `read` or `read_write` (E0241). Memory needs `vector.search`, and `read_write` also `vector.index`, in the capability registry (E0242). A deterministic agent cannot have memory (E0243): its workflow uses those capabilities itself;
   - an agent's own permissions must cover its tools.
 - **Running a deterministic agent** (`workflow:`) runs its workflow with the caller's permissions narrowed by the agent's.
 - **Running a model-backed agent** (`objective:`) is a loop of model turns: each turn the model calls one of the agent's `tools` or finishes with a result of the `output` type. See RUNTIME_SPEC.md, "Agents".
@@ -219,7 +219,7 @@ grant every scope the tool's steps need. See CAPABILITIES.md, "Saved tools".
   - `max_iterations` is the number of model turns (default 3). The last turn can only finish.
   - `objective`, `context` and `instructions` are expressions over `input`; `instructions` can be a list of strings.
   - `timeout` limits the whole agent.
-  - *(planned)* `memory: read` and `read_write`. Today an agent with memory other than `none` fails when it runs (`ImplementationMissing`).
+  - `memory: read` gives the agent memories from earlier runs: before its first turn, the runtime searches the collection `agent.<name>` for the texts closest to the objective and shows them to the model as data. `read_write` also gives it the tool `memory.remember`, which keeps a text there for later runs. Memory needs the scopes `memory.read` (and `memory.write` for `read_write`) on `agent.<name>`, granted like a tool's. See RUNTIME_SPEC.md, "Agents".
 
 ## Permissions (static checks)
 
@@ -325,6 +325,8 @@ Precedence, from loosest to tightest:
 | E0239 | agent has an objective but no model |
 | E0240 | capability reference used as a value |
 | E0241 | unknown agent memory mode |
+| E0242 | agent memory, but no `vector.search` or `vector.index` in the registry |
+| E0243 | memory on an agent that runs a workflow |
 | E0301 | unknown capability, workflow or agent |
 | E0302 | unknown permission scope |
 | E0303 | unknown permission preset |

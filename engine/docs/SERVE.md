@@ -118,6 +118,8 @@ DIR/profiles/NAME/
     work/             the working directory of real runs that name none
     runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed as it began
     tools/            saved tools: <name>.ael (the source) and <name>.json (version, ui, when it was saved)
+    memory.sqlite3    the memory index, next to a SQLite run store (with PostgreSQL it is in that database)
+    memory/watch/     progress of each watched folder (which files were indexed, with what content)
     .ael/mcp/         synced MCP manifests (`ael mcp sync --policy DIR/profiles/NAME/ael.toml`)
 ```
 
@@ -142,8 +144,8 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
 | `GET /health` | both | | `{ok, version, ir_version, pid, profile, role}` |
-| `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them; saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
-| `GET /capabilities/{name}` | both | | one contract, with `ui` and `requirements`; `name` may carry a pin, e.g. `filesystem.scan@1` |
+| `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them, and a `status`: `{state, reasons}`, where `state` is `ready`, `needs_setup` or `unsupported` (CAPABILITIES.md, "Readiness"); saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
+| `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
@@ -251,14 +253,16 @@ the run is executing and `409 not_resumable` when it succeeded or is a replay. A
 `running` that this server is not executing (its process died) answers `409 marked_running`; resume
 it with `{"force": true}` only if no other process runs it.
 
-**Cancel** stops an executing run. It ends `cancelled`, and its checkpoints stay, so it can be
-resumed.
+**Cancel** stops an executing run, or ends a `waiting` one (the desktop app's Stop for computer use
+cancels the runs it stopped). It ends `cancelled`, and its checkpoints stay, so it can be resumed. A
+cancelled run's pending approvals are no longer listed by `GET /approvals`; a resume reaches them and
+waits for them again.
 
 ### Policy and models
 
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
-| `GET /policy` | app | | `{path, text, describe, problem}`; `problem` names an error in the file, if any |
+| `GET /policy` | app | | `{path, text, describe, problem, memory: {watch}}`; `problem` names an error in the file, if any, and `memory.watch` lists its watched folders |
 | `PUT /policy` | app + presence | `{text}` | `{path, describe}`; `422 bad_policy` if the TOML or the policy is invalid |
 | `GET /models?check=1` | app | | `{roles: [{name, model, provider, url, describe, remote, available?, problem?}], allow_remote, remote}` |
 
@@ -269,11 +273,197 @@ file atomically, owner-only. Runs that are executing keep the policy they starte
 networks, and the policy allows it (`allow_remote`, for the role or in `[models]`). The desktop app shows
 its "data leaves this machine" banner while the list is not empty.
 
+### Memory
+
+The memory index (CAPABILITIES.md, "Memory") and the policy's watched folders. Every endpoint needs
+the app token, because memories hold the person's documents and what agents kept. Watched folders
+are not changed here: they are `[[memory.watch]]` tables in the policy, changed only through
+`PUT /policy` with the user-presence token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /memory` | app | | `{available, error, backend, collections, watches, watch_error}` |
+| `GET /memory/collections/{name}?offset&limit&source` | app | | `{collection, items, offset, sources}`; `limit` is at most 500 |
+| `DELETE /memory/collections/{name}` | app | | `{collection, deleted: true}` |
+| `POST /memory/collections/{name}/search` | app | `{query, top_k?, source?}` | `{collection, hits}`; `top_k` 1 to 100 (default 10), a query of at most 2000 characters |
+| `POST /memory/collections/{name}/delete` | app | `{ids}` or `{source}` | `{collection, deleted}` |
+| `PUT /memory/collections/{name}/items/{id}` | app | `{text}` | the item, embedded again with the `embed` role |
+
+- `backend` is `sqlite` or `postgres`. When the index could not be opened (for instance PostgreSQL without pgvector), `available` is false, `error` says why, and the other endpoints answer `503 MemoryUnavailable`.
+- Each collection is `{name, model, dimensions, count, created_ms, updated_ms, agent}`; `agent` names the agent for `agent.<name>` collections.
+- Each watch is `{folder, collection, pattern, recursive, key, state, error, files, pending, last_scan_ms, problems}`. `files` counts files by status (`indexed`, `skipped`, `failed`), `pending` is the number still to read, and `problems` lists up to 20 failed files with the reason. `watch_error` reports a policy file that cannot be read; the watches keep their last state until it is fixed.
+- Items are `{id, text, source, metadata, created_ms, updated_ms}`, newest first, without vectors.
+- Errors: `400 InvalidCollection` or `InvalidItem`, `404 no_collection` or `no_item`, `409 EmbeddingModelChanged` (the policy's embed model is not the one the collection was built with) or `ModelUnavailable`, `502 ModelError`.
+
+**Watched folders.** While it runs, the server polls each watched folder every 5 seconds. It
+indexes a file once it has not been modified for 2 seconds: it extracts the text,
+chunks it (1500 characters, 200 overlapping) and embeds the chunks, with the file's path as their
+source, replacing the file's older chunks. It reads at most 50 files per poll. A file that is
+deleted has its items deleted. A folder that is missing (an unplugged drive) deletes nothing and
+is reported until it is back. A file that cannot be indexed now, because the embed model or its
+server is not available, waits and is tried again; a file that fails for its own reasons is not
+tried again until it changes. Each watch keeps its progress in `memory/watch/`, which is
+forgotten when the watch leaves the policy. A folder watched again is read again, but chunks that
+are unchanged are not embedded again, and the items of files deleted in the meantime go. If the
+collection of a watched folder is deleted, the folder is indexed again. These are not runs:
+nothing appears in `GET /runs`.
+
+### Rendering pages in the desktop app
+
+When the desktop app starts `ael serve`, it sets `AEL_APP_RENDERER=1` and renders `browser.fetch`
+pages in its own Chromium (docs/decisions/0011). The app follows a job stream; for every request
+of the page it asks the call's gate, which applies the rules of `web.fetch` (SECURITY.md, "The
+browser"); then it sends the page back. Every endpoint needs the app token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /browser/jobs` | app | | a server-sent event stream: `event: job` with `{id, gate, url, timeout_ms, max_bytes, wait_until, user_agent, allow_private}`, and a keep-alive comment every 15 s |
+| `POST /browser/gate` | app | `{gate, url, method, navigation?}` | `{allow: true}`, or `{allow: false, reason}` |
+| `POST /browser/jobs/{id}` | app | `{final_url, status, title, text, truncated, blocked, blocked_count}`, or `{error: {code, message}}` | `{ok: true}` |
+
+- One app connection at a time: a newer one replaces the older, and jobs still waiting move to it.
+  A job that was sent to a connection that closes fails (`FetchFailed`, retryable).
+- A gate id is random and exists only while its `browser.fetch` call runs; afterwards the gate
+  answers `{allow: false}` and the job's endpoint `404 no_job`.
+- `error.code` is `blocked` (the page itself was refused: `PermissionDenied`), `timeout`,
+  `load_failed` or `gone` (`FetchFailed`).
+- What the app sends back is checked like any input: the final URL must still be granted, a
+  non-2xx status fails as `HTTPError`, and the text is cut to the policy's `browser.max_bytes`.
+- With `AEL_APP_RENDERER=1`, a call waits up to 15 s for the app to connect (after an engine
+  restart) and never falls back to Playwright. Without it, `browser.fetch` uses Playwright unless an
+  app is connected.
+- When the engine stops (stdin closed, SIGTERM or Ctrl+C), it ends the job stream first. The stream
+  never ends by itself, and the server would otherwise wait out its 5 s graceful timeout at every
+  stop and restart.
+
+### Computer use in the desktop app
+
+When the desktop app starts `ael serve`, it sets `AEL_APP_COMPUTER=1` and does the `computer.*`
+capabilities' work (docs/decisions/0012, SECURITY.md, "Computer use"). The app follows a job
+stream like the page renderer's, with the same rules: one connection at a time, and a job sent to
+a connection that closes fails (`ComputerUnavailable`, retryable). Every endpoint needs the app
+token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /computer/jobs` | app | | a server-sent event stream: `event: job` with `{id, op, run_id, ...}`, and a keep-alive comment every 15 s |
+| `POST /computer/jobs/{id}` | app | the answer, or `{error: {code, message}}` | `{ok: true}` |
+| `POST /computer/status` | app | `{backend, accessibility, accessibility_note, permissions, note, error, platform, size}` | `{ok: true}` |
+
+The jobs:
+- `observe` (`scope`, `tree`, `image`): the app in front, its accessibility tree and a screenshot
+  the app keeps, and with `image` the screenshot scaled to that size too, for the vision role;
+- `target` (`x`, `y`, `scope`): who is at a point, or with no point who has the keyboard;
+- `act` (`action`, `expect`, `scope`): one click, typing, key combination or scroll;
+- `end`: the run is over, and so is its session (no answer).
+
+`scope` holds the run's `computer.control` grant and the policy's deny lists, which the app's
+helper checks again when it acts. The engine checks every field of an answer before it uses it.
+`error.code` is `protected`, `password`, `denied` or `outside` (`PermissionDenied`), `changed`
+(`TargetChanged`), `no_session` or `expired` (`SessionEnded`), `stopped` (`Stopped`),
+`off_screen` or `bad_request` (`InputError`), or `permission`, `unsupported`, `failed` or `gone`
+(`ComputerUnavailable`).
+
+The app posts its helper's status when the engine starts; the Tools roster reads it (the backend,
+whether accessibility is on, and on macOS whether Accessibility and Screen Recording are granted).
+A run's session is an approval of its own, capability `computer.session`, path
+`<node>@session<n>`, with the preview `{session: {apps, minutes, first}}`.
+
+### Accounts and mail in the desktop app
+
+For mail, calendars and contacts in the person's accounts (decision 0013). Every endpoint needs the
+app token; the editor server's cannot reach them.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/accounts/jobs` | A server-sent event stream of `job` events, `{"id", "op": "token", "account", "kind", "fresh"}`, which the app follows (`fresh`: the provider refused the last token, so refresh it). The app answers each with an access token for a Google or Microsoft account it holds the sign-in of. With `AEL_APP_ACCOUNTS=1` (the app sets it when it starts the engine), calls wait for the app to connect. |
+| `POST /v1/accounts/jobs/{id}` | The app's answer: `{"access_token", "expires_in"}`, or `{"error": {"code", "message"}}` with code `not_signed_in`, `refused`, `gone` or `failed`. |
+| (job) `{"op": "token", "kind": "mcp", "server", "fresh", "scope"?}` | The same stream asks for an access token for an MCP server with `oauth = true` (decision 0014, item 5). `scope` comes after a 403 `insufficient_scope`: answer with a token that has it, or with an error saying to sign in again. |
+| `POST /v1/accounts/forget` | `{"account": name}` or `{}`: drop the engine's cached access tokens, when the person signs out or changes an account. |
+| `GET /v1/mail` | `{suppressed: [{address, since, reason, by}], sent_today: {account: n}, config: {daily_limit, postal_address, unsubscribe}}`. |
+| `DELETE /v1/mail/suppressed/{address}` | Takes an address off the suppression list. Needs the user-presence token. |
+
+Accounts, their grants and `[mail]` are policy sections: the app writes them with `PUT /v1/policy`
+(presence), and `GET /v1/policy` returns them as parsed under `accounts` (`accounts`, `grants`,
+`mail`). The policy holds no secrets: the app passes each account's password to the engine as
+`AEL_ACCOUNT_<NAME>` when it starts it.
+
+### MCP servers in the desktop app
+
+For Settings → MCP servers (decision 0014, item 6; docs/MCP.md). Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/mcp` | `{servers: [{name, transport, where, remote, command, url, env, env_pass, key, oauth, trust_annotations, effects, timeout_ms, granted, synced, tools: [{capability, tool, effect, idempotent, description, schema_sha256}]}]}`, from the policy and the synced manifests. Starts nothing. |
+| `POST /v1/mcp/{name}/check` | Connects and compares the server's tools with its manifest: `{era, version, server: {name, version}, synced, tools: [{tool, status}], excluded, drift}`, status `same`, `changed`, `new` or `gone`. Errors carry the MCP error type (`McpSignIn` and `KeyMissing` 409, `McpRefused` 403, `McpTimeout` 504, `McpUnsupported` 422, others 502). |
+| `POST /v1/mcp/{name}/sync` | Writes the manifest from the server's tools as they are now (`ael mcp sync`). Needs the user-presence token: syncing accepts what the server offers. |
+
+Servers, their `effects` and the `mcp.<name>` grant are policy sections, written with `PUT /v1/policy`
+(presence). An HTTP server's key is `AEL_APIKEY_<NAME>`, which the app passes when it starts the engine.
+
+
+API keys (`[keys]`), MCP servers (`[mcp.servers.*]`) and their `mcp.<name>` grants, and automations
+(`[[triggers]]`, `[webhooks]`) are policy sections too: `GET /v1/policy` returns them as parsed under
+`integrations` (`keys`, each with `set` but never its value; `mcp`, each with its `grants`; `triggers`;
+`webhook_port`). The app passes each API key to the engine as `AEL_APIKEY_<NAME>` when it starts it, and
+`POST /v1/accounts/forget` with `{"mcp": name}` drops the engine's cached token for an MCP server's sign-in.
+
+### Automations
+
+Triggers start runs while `ael serve` runs (decision 0014, items 8-12). Each is a `[[triggers]]` table in
+the policy, written by the app with `PUT /v1/policy` (presence); `[webhooks] port` sets the webhook
+port (default 47100):
+
+```toml
+[[triggers]]
+name = "morning-digest"
+workflow = "workflows/digest.ael"   # relative to the policy file
+sha256 = "<the file's SHA-256 when the person saved the trigger>"
+entry = "digest"                    # the workflow in the file, when it has several
+inputs = { account = "work" }       # fixed inputs
+on = true
+schedule = "0 8 * * 1-5"            # five-field cron, local time
+# folder = "~/Inbox", input = "path", pattern = "*.pdf", recursive = false
+# webhook = true, token_sha256 = "<SHA-256 of the webhook's token>"
+# mail = { account = "work", folder = "INBOX" }, input = "message"
+```
+
+- A triggered run is an ordinary run under the policy's grants and approvals; its creator is
+  `trigger:<name>`. One run per trigger at a time: a schedule, webhook or mail trigger that fires
+  while its last run has not finished (waiting for an approval counts) is skipped, and schedules and
+  webhooks record it. A file or a message that arrives meanwhile waits for the run to finish.
+- If the workflow file's SHA-256 no longer matches `sha256`, or it does not compile, or its inputs do
+  not fit, the trigger does not fire and says why (`problem`, `changed`).
+- **Schedules** follow the local wall clock: a time a clock change skips does not run, and a time that
+  repeats runs once. Times missed while the engine was not running, or the computer slept, are
+  recorded as missed and not run.
+- **Folders** use `ael watch`'s poller every 5 seconds. Files already in the folder when the trigger is
+  first turned on are not new.
+- **Webhooks** listen on 127.0.0.1 only, and only while a webhook trigger is on: `POST
+  /hooks/<name>` with `Authorization: Bearer <token>`. The policy holds only the token's SHA-256; the
+  app makes the token and shows it once. A request with an `Origin` header (a web page) gets 403, a
+  Host other than `127.0.0.1:<port>` or `localhost:<port>` 421, a bad token 401. The body is a JSON
+  object of at most 64 KiB whose keys are inputs of the workflow and not fixed by the trigger (413,
+  400, 422). The answer is 202 `{run_id}`, 429 while the last run is busy, 409 when the workflow
+  changed, 503 while automations are paused.
+- **Mail**: IMAP IDLE (re-issued every 25 minutes) for IMAP accounts, or a check every 2 minutes
+  without IDLE and for Google and Microsoft. Each message that arrives after the trigger is on starts
+  one run with its id. Nothing is marked read.
+- **Pause** stops every trigger. Schedule times while paused are not run; files and messages that
+  arrived wait until automations resume. "Run now" works while paused.
+- State (when each trigger fired, its last run, skipped and missed times, mail marks) is
+  `automations/state.json` in the profile.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/triggers` | `{paused, webhook_port, webhooks_listening, triggers: [{name, workflow, sha256, kind, entry, inputs, on, input, schedule, folder, pattern, recursive, webhook, mail, fired, last_fired, last_run: {id, status}, skipped, missed, problem, changed, next, listening}]}`. |
+| `POST /v1/triggers/{name}/run` | Starts a schedule or webhook trigger's run now: 202 `{run_id}`; 429 while its last run is busy; 409 when it cannot run. Needs the user-presence token. |
+| `POST /v1/triggers/pause` | `{"paused": true}` or `false`. Needs the user-presence token. |
+
 ## Not built yet
 
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:
 
 - `POST /models/pull`. The desktop app's setup pulls models through Ollama itself (desktop app
   docs, "Setup");
-- `GET/POST /triggers` (M6);
 - a free-text note on approval decisions. The run store has no column for it yet.

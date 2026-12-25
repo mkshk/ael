@@ -1,7 +1,7 @@
 # The engine bundle
 
 The desktop app ships the engine as one relocatable folder: a standalone CPython 3.12 with
-`ael[serve,pdf,postgres,anthropic]` installed into it. This page describes that folder, how it is built and
+`ael[serve,pdf,postgres,anthropic,computer]` installed into it. This page describes that folder, how it is built and
 tested, what it costs in size, and what is left for M9. It is the result of the M1c packaging spike
 ([plan, M1c](plan/DESKTOP_PLAN.md)).
 
@@ -118,6 +118,18 @@ every build.
 
 The `anthropic` extra (M5) is most of site-packages: on Linux it grew from 16.3 MB to 36.9 MB, and
 the archive from 27.1 MB to 36.0 MB.
+
+The `computer` extra (M6c) adds only jeepney 0.9.0 (MIT, pure Python, 0.2 MB, 0.3 MB with its bytecode), on Linux alone:
+the computer-use helper (`python -I -m ael.hands`) reads the accessibility tree over D-Bus with it.
+Its input and its macOS and Windows backends use `ctypes`, which the bundle keeps
+([decision 0012](decisions/0012-computer-use.md)).
+
+The `personal` extra (M6d) adds python-dateutil 2.9.0.post0 (Apache-2.0 or BSD-3-Clause, pure Python,
+230 KB wheel) and its dependency six 1.17.0 (MIT, 11 KB wheel). `calendar.events` expands repeating
+events (RRULE) with it; mail, the rest of calendars, contacts and notes use the standard library
+([decision 0013](decisions/0013-personal-data.md)). Hashes from the lock, checked against PyPI's
+JSON API: `a8b2bc7b…7470427` (python_dateutil-2.9.0.post0-py2.py3-none-any.whl) and
+`4721f391…6c3274` (six-1.17.0-py2.py3-none-any.whl).
 
 **What is trimmed**, and why it is safe:
 

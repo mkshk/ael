@@ -157,6 +157,28 @@ def test_private_addresses_are_refused_by_default(site):
     assert site.hits == []
 
 
+def test_every_checked_address_is_tried_in_turn(site, monkeypatch):
+    """`localhost` is often ::1 first, and a server may listen on 127.0.0.1 only: the next address is tried.
+    Only addresses that were checked are connected to."""
+    site.page("/a", "both", content_type="text/plain")
+    port = int(site.host.rsplit(":", 1)[1])
+    real = web.socket.getaddrinfo
+
+    def addresses(host, *args, **kwargs):
+        if host == "dual.test":
+            return [(web.socket.AF_INET6, web.socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0)),
+                    (web.socket.AF_INET, web.socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+        return real(host, *args, **kwargs)
+
+    monkeypatch.setattr(web.socket, "getaddrinfo", addresses)
+    assert web.resolve("dual.test", port, True) == ["::1", "127.0.0.1"]
+    out = web.fetch(f"http://dual.test:{port}/a", CONFIG, lambda url: True, robots=web.Robots(), pace=web.Pacer())
+    assert out["text"] == "both"
+    assert [p for p, _ in site.hits] == ["/robots.txt", "/a"]
+    with pytest.raises(PermissionDenied):  # the check still covers every address
+        web.resolve("dual.test", port, False)
+
+
 def test_redirects_are_followed_only_to_granted_urls(site):
     site.page("/old", "", status=301, Location="/new")
     site.page("/new", "moved here", content_type="text/plain")

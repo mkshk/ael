@@ -1,4 +1,5 @@
-"""Directory watching: run a workflow once for every new or changed file. Used by `ael watch`.
+"""Directory watching: run a workflow once for every new or changed file. Used by `ael watch`, and by
+`ael serve` for the policy's watched memory folders (ael.ingest), which also follow deletions (`gone`).
 
 Polling, standard library only. A file is handed over when it has stopped
 changing: its size and modification time are the same as at the previous
@@ -104,9 +105,27 @@ class Watcher:
         self.previous = current
         return ready
 
-    def record(self, path: Path, fingerprint: dict, run_id: str | None, status: str) -> None:
+    def record(self, path: Path, fingerprint: dict, run_id: str | None, status: str, **extra) -> None:
         self.state["files"][str(path.relative_to(self.directory))] = {
-            **fingerprint, "run_id": run_id, "status": status, "at": round(self.clock(), 3)}
+            **fingerprint, "run_id": run_id, "status": status, "at": round(self.clock(), 3), **extra}
+        self._save()
+
+    def gone(self) -> list[str]:
+        """Handled files that are no longer in the directory (deleted, renamed, or no longer matching), by
+        relative path. A directory that is itself gone raises OSError, so a missing drive is never taken
+        for an empty folder."""
+        if not self.directory.is_dir():
+            raise FileNotFoundError(2, "No such directory", str(self.directory))
+        present = {str(p.relative_to(self.directory)) for p in self.files()}
+        return sorted(rel for rel in self.state["files"] if rel not in present)
+
+    def forget(self, rel: str) -> None:
+        if self.state["files"].pop(rel, None) is not None:
+            self._save()
+
+    def reset(self) -> None:
+        """Forget every file, so each is handed over again (memory: the collection was deleted)."""
+        self.state["files"] = {}
         self._save()
 
 

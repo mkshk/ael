@@ -11,6 +11,9 @@ import { AccountBanner } from './components/account-banner';
 import { EngineBanner } from './components/engine-banner';
 import { RemoteBanner } from './components/remote-banner';
 import { useCloudEvents } from './lib/cloud';
+import { useSearchEvents } from './lib/search';
+import { useAccountsEvents } from './lib/accounts';
+import { useComputerEvents } from './lib/computer';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ApprovalsScreen } from './screens/approvals';
@@ -19,10 +22,14 @@ import { HomeScreen } from './screens/home';
 import { RunDetailScreen } from './screens/run-detail';
 import { RunsScreen } from './screens/runs';
 import { SettingsScreen } from './screens/settings';
+import { AutomationsScreen } from './screens/automations';
+import { useAutomationsEvents } from './lib/automations';
+import { useIntegrationsEvents } from './lib/integrations';
 import { SetupScreen } from './screens/setup';
 import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
 import { t } from './i18n';
+import { MemoryScreen } from './screens/memory';
 import { ToolsScreen } from './screens/tools';
 import { WorkspaceScreen } from './screens/workspace';
 import { useWorkspaceEvents } from './lib/workspace';
@@ -64,6 +71,11 @@ function AppShell(): React.JSX.Element {
   useFirstRunSetup();
   useWorkspaceEvents();
   useCloudEvents();
+  useSearchEvents();
+  useAccountsEvents();
+  useIntegrationsEvents();
+  useAutomationsEvents();
+  useComputerEvents();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">
@@ -132,11 +144,20 @@ const toolsRoute = createRoute({
   component: ToolsScreen,
 });
 
+const memoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/memory',
+  validateSearch: z.object({ collection: z.string().max(128).optional().catch(undefined) }),
+  component: MemoryScreen,
+});
+
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
+
+const automationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/automations', component: AutomationsScreen });
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

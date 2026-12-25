@@ -78,6 +78,27 @@ describe('engine views (from real engine answers)', () => {
     expect(policy.problem).toBeUndefined();
   });
 
+  it("maps each capability's readiness, and anything unexpected to unknown", () => {
+    const base = { version: '1.0.0', effect: 'read' };
+    const caps = views.toCapabilities({
+      capabilities: [
+        { ...base, name: 'a.ready', status: { state: 'ready', reasons: [] } },
+        { ...base, name: 'b.setup', requirements: { modules: ['search'] }, status: { state: 'needs_setup', reasons: ['no search provider'] } },
+        { ...base, name: 'c.elsewhere', status: { state: 'unsupported', reasons: ['runs on macos, not on linux'] } },
+        { ...base, name: 'd.older' },
+        { ...base, name: 'e.odd', status: { state: 'on_fire', reasons: ['x'] } },
+      ],
+    });
+    expect(caps.map((c) => c.status)).toEqual([
+      { state: 'ready', reasons: [] },
+      { state: 'needs_setup', reasons: ['no search provider'] },
+      { state: 'unsupported', reasons: ['runs on macos, not on linux'] },
+      { state: 'unknown', reasons: [] },
+      { state: 'unknown', reasons: [] },
+    ]);
+    expect(invokeContract['capabilities:list'].result.parse(ok(caps))).toBeTruthy();
+  });
+
   it('maps model roles and their problems', () => {
     const models = views.toModels({
       roles: [
@@ -105,6 +126,50 @@ describe('engine views (from real engine answers)', () => {
     expect(withDiff!.preview).toEqual(diff);
     expect(strange!.preview).toBeUndefined();
     expect(invokeContract['approvals:list'].result.parse(ok([withDiff, strange]))).toBeTruthy();
+  });
+
+  it("shows a mail.send approval's whole message, and what is left of the day's cap after it", () => {
+    const base = { run_id: 'r', path: 'send', capability: 'mail.send@1.0.0', effect: 'external', args_hash: 'a'.repeat(64), status: 'pending', requested_at: 'now' };
+    const mail = {
+      kind: 'mail',
+      account: 'work',
+      from: 'Me <me@example.org>',
+      to: ['Ada <ada@example.org>'],
+      cc: [],
+      bcc: ['boss@example.org'],
+      subject: 'Hello',
+      text: 'Hi Ada,\n\nSee you Friday.',
+      marketing: false,
+      reply: null,
+      recipients: 2,
+      left_today: 5,
+      daily_limit: 20,
+    };
+    const event = { kind: 'event', account: 'cal', title: 'Lunch', start: '2026-12-28T12:00:00+00:00', end: '2026-12-28T13:00:00+00:00', all_day: false, location: null, calendar: null };
+    const [send, create, odd] = views.toApprovals({
+      approvals: [
+        { ...base, preview: mail },
+        { ...base, path: 'add', capability: 'calendar.create@1.0.0', preview: event },
+        { ...base, path: 'odd', preview: { ...mail, to: 'ada@example.org' } },
+      ],
+    });
+    expect(send!.preview).toEqual({
+      kind: 'mail',
+      account: 'work',
+      from: 'Me <me@example.org>',
+      to: ['Ada <ada@example.org>'],
+      cc: [],
+      bcc: ['boss@example.org'],
+      subject: 'Hello',
+      text: 'Hi Ada,\n\nSee you Friday.',
+      marketing: false,
+      reply: false,
+      leftToday: 3,
+      dailyLimit: 20,
+    });
+    expect(create!.preview).toEqual({ kind: 'event', account: 'cal', title: 'Lunch', start: event.start, end: event.end, allDay: false, location: null, calendar: null });
+    expect(odd!.preview).toBeUndefined();
+    expect(invokeContract['approvals:list'].result.parse(ok([send, create, odd]))).toBeTruthy();
   });
 });
 

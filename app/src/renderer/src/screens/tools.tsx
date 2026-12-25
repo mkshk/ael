@@ -1,15 +1,16 @@
 // Tools (plan section 7.1): the engine's capabilities by category, with search. Each card
-// shows what it does, its effect, the permissions it needs and the modules it depends on;
-// the details list its inputs and output. Readiness checks and "Try it" come with M3 and M6.
+// shows what it does, its effect, the permissions it needs, and whether it can run here now
+// (the engine's readiness: ready, needs setup with the reasons, or not on this computer);
+// the details list its inputs, output and the modules it depends on. "Try it" is not built yet.
 import { getRouteApi } from '@tanstack/react-router';
-import { ChevronDown, Search, SearchX } from 'lucide-react';
+import { ChevronDown, CircleAlert, Search, SearchX } from 'lucide-react';
 import { useState } from 'react';
 import type { Capability } from '../../../shared/views';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
 import { EmptyState, QueryView } from '../components/states';
 import { ToolIcon } from '../components/tool-icon';
-import { Badge } from '../components/ui/badge';
+import { Badge, type Tone } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { t, tDynamic, tn } from '../i18n';
@@ -17,6 +18,21 @@ import { useCapabilities } from '../lib/api';
 import { cn } from '../lib/cn';
 
 const route = getRouteApi('/tools');
+
+const STATUS_TONE: Record<Exclude<Capability['status']['state'], 'unknown'>, Tone> = {
+  ready: 'success',
+  needs_setup: 'warning',
+  unsupported: 'neutral',
+};
+
+function StatusBadge({ status }: { status: Capability['status'] }): React.JSX.Element | null {
+  if (status.state === 'unknown') return null;
+  return (
+    <Badge tone={STATUS_TONE[status.state]} data-testid="tool-status" data-state={status.state}>
+      {t(`tools.status.${status.state}`)}
+    </Badge>
+  );
+}
 
 const categoryLabel = (category: string): string =>
   tDynamic(`category.${category}`, category.charAt(0).toUpperCase() + category.slice(1));
@@ -40,14 +56,24 @@ function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
           <EffectBadge effect={cap.effect} />
         </div>
         <p className="text-fg-muted">{cap.summary ?? cap.description}</p>
+        {cap.status.state !== 'ready' && cap.status.reasons.length > 0 && (
+          <ul className="flex flex-col gap-1 text-sm text-fg-muted" data-testid="tool-status-reasons">
+            {cap.status.reasons.map((reason) => (
+              <li key={reason} className="flex items-start gap-1.5">
+                <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-warning" />
+                <span>{reason}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+          <StatusBadge status={cap.status} />
           {cap.tool && <Badge tone="accent">{t('tools.saved')}</Badge>}
           {cap.scopes.map((scope) => (
             <Badge key={scope}>
               <code>{scope}</code>
             </Badge>
           ))}
-          {cap.modules.length > 0 && <Badge tone="violet">{t('tools.needs', { modules: cap.modules.join(', ') })}</Badge>}
         </div>
       </div>
       <Button
@@ -84,6 +110,7 @@ function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
             {cap.scopes.length ? cap.scopes.map((s) => <code key={s} className="mr-2">{s}</code>) : t('tools.noScopes')}
           </p>
           {cap.resources.length > 0 && <p className="text-fg-muted">{t('tools.resources', { resources: cap.resources.join(', ') })}</p>}
+          {cap.modules.length > 0 && <p className="text-fg-muted">{t('tools.modules', { modules: cap.modules.join(', ') })}</p>}
         </div>
       )}
     </li>

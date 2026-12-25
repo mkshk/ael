@@ -6,7 +6,14 @@
 "filesystem.read"  = ["data", "out"]
 "filesystem.write" = ["out"]
 "web.fetch"        = ["example.com"]   # page_report.ael; add the sites you want to read
+# "web.search"     = ["*"]             # web_answer.ael, with a provider in [web.search] below
 "code.python"      = ["*"]             # runs in the Docker sandbox ([sandbox] below)
+"memory.read"      = ["notes", "agent.*"]   # memory collections: remember_documents.ael, agents' memory
+"memory.write"     = ["notes", "agent.*"]
+# "computer.control" = ["org.gnome.texteditor", "gedit", "kate", "notepad.exe"]   # note_in_editor.ael, in the desktop app
+# "mail.read"      = ["work"]          # inbox_digest.ael, with the accounts in [accounts] below
+# "notes.write"    = ["notes"]
+# "web.request"    = ["https://api.weather.example/v1"]   # weather_today.ael, with [keys.weather] below
 
 [approvals]
 effects = ["irreversible", "external"]
@@ -17,7 +24,8 @@ max_workers    = 4
 max_iterations = 100
 timeout        = "5m"
 
-# Local models for llm.*, data.extract, ask_documents.ael and research_agent.ael.
+# Local models for llm.*, data.extract, vector.index/search, ask_documents.ael, remember_documents.ael
+# and research_agent.ael.
 # Uncomment and name models your server has (`ael models --check` tells you). If the server is
 # shared with other apps, set `options` to what they send for the same model
 # (Ollama reloads a model whose num_ctx changes). See docs/MODELS.md.
@@ -40,9 +48,56 @@ timeout        = "5m"
 # pids = 64
 # timeout = "30s"
 #
+# web.search (web_answer.ael): one provider, with your key in the environment variable,
+# or your own SearXNG. What is searched for goes to that provider. See docs/CAPABILITIES.md.
+#
+# [web.search]
+# provider = "brave"            # AEL_KEY_BRAVE; or "mojeek" (AEL_KEY_MOJEEK)
+# provider = "searxng"          # your own instance, with its JSON format on
+# url = "http://127.0.0.1:8888"
+#
 # web.fetch (defaults). Put a contact address in user_agent if you fetch a lot.
 #
 # [web]
 # user_agent = "ael-runtime/0.6"
 # min_interval = "1s"
 # max_bytes = 2000000
+#
+# Your own accounts for mail.*, calendar.*, contacts.search and notes.* (inbox_digest.ael). The
+# desktop app writes these from Settings → Mail, calendars, contacts and notes. A password is never
+# in this file: AEL reads it from AEL_ACCOUNT_<NAME> (AEL_ACCOUNT_WORK here). Every mail.send asks
+# first, under [mail] daily_limit. See docs/CAPABILITIES.md.
+#
+# [accounts.work]
+# kind = "imap"
+# address = "me@example.org"
+# imap_host = "imap.example.org"
+# smtp_host = "smtp.example.org"
+#
+# [accounts.notes]
+# kind = "local"
+# notes = "/home/me/Notes"         # a folder of Markdown notes, such as an Obsidian vault
+#
+# [mail]
+# daily_limit = 20                 # recipients a day per account
+# postal_address = "1 Example Street, Springfield"   # marketing and outreach messages carry it
+#
+# API keys for http.request and MCP servers over HTTP (weather_today.ael). The desktop app writes these
+# from Settings → API keys. The key is never in this file: AEL reads it from AEL_APIKEY_<NAME>
+# (AEL_APIKEY_WEATHER here), and sends it only to these addresses. See docs/CAPABILITIES.md.
+#
+# [keys.weather]
+# urls = ["https://api.weather.example"]
+# header = "X-Api-Key"
+# prefix = ""
+#
+# Automations: run a workflow on a schedule, for each new file in a folder, when a webhook is
+# called, or for each new message (`ael serve` runs them; the desktop app's Automations screen
+# writes these). sha256 is the workflow file's: the automation stops if the file changes.
+#
+# [[triggers]]
+# name = "morning-weather"
+# workflow = "weather_today.ael"
+# sha256 = "<sha256 of weather_today.ael>"
+# schedule = "0 7 * * 1-5"         # minute hour day-of-month month day-of-week, local time
+# inputs = { city = "Lisbon" }

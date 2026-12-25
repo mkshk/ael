@@ -131,6 +131,8 @@ export type ThemeChoice = z.infer<typeof ThemeChoiceSchema>;
 export const NavigateSchema = z.discriminatedUnion('to', [
   z.object({ to: z.literal('approvals') }).strict(),
   z.object({ to: z.literal('editor'), doc: DocumentIdSchema }).strict(),
+  /** A run an automation started (a notification was clicked; main/background.ts). */
+  z.object({ to: z.literal('run'), runId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict(),
 ]);
 export type Navigate = z.infer<typeof NavigateSchema>;
 

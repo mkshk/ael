@@ -5,6 +5,11 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { AelApi } from '../shared/api';
 import type { AuthView } from '../shared/auth';
 import type { CloudInfo } from '../shared/cloud';
+import type { SearchInfo } from '../shared/search';
+import type { AccountsInfo } from '../shared/accounts';
+import type { ComputerInfo } from '../shared/computer';
+import type { IntegrationsInfo } from '../shared/integrations';
+import type { AutomationsInfo } from '../shared/automations';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -103,12 +108,80 @@ const api: AelApi = {
   policy: {
     get: () => ipcRenderer.invoke(Invoke.policyGet),
   },
+  memory: {
+    view: () => ipcRenderer.invoke(Invoke.memoryView),
+    items: (request) => ipcRenderer.invoke(Invoke.memoryItems, request),
+    search: (request) => ipcRenderer.invoke(Invoke.memorySearch, request),
+    edit: (request) => ipcRenderer.invoke(Invoke.memoryEdit, request),
+    remove: (request) => ipcRenderer.invoke(Invoke.memoryDelete, request),
+    drop: (collection) => ipcRenderer.invoke(Invoke.memoryDrop, collection),
+    export: (collection) => ipcRenderer.invoke(Invoke.memoryExport, collection),
+    addWatch: () => ipcRenderer.invoke(Invoke.memoryAddWatch),
+    removeWatch: (key) => ipcRenderer.invoke(Invoke.memoryRemoveWatch, key),
+  },
   cloud: {
     info: () => ipcRenderer.invoke(Invoke.cloudInfo),
     setKey: (request) => ipcRenderer.invoke(Invoke.cloudSetKey, request),
     removeKey: (provider) => ipcRenderer.invoke(Invoke.cloudRemoveKey, provider),
     useRole: (request) => ipcRenderer.invoke(Invoke.cloudUseRole, request),
     onChange: (listener) => subscribe<CloudInfo>(Events.cloudChanged, listener),
+  },
+  search: {
+    info: () => ipcRenderer.invoke(Invoke.searchInfo),
+    setKey: (request) => ipcRenderer.invoke(Invoke.searchSetKey, request),
+    removeKey: (provider) => ipcRenderer.invoke(Invoke.searchRemoveKey, provider),
+    use: (request) => ipcRenderer.invoke(Invoke.searchUse, request),
+    onChange: (listener) => subscribe<SearchInfo>(Events.searchChanged, listener),
+  },
+  accounts: {
+    info: () => ipcRenderer.invoke(Invoke.accountsInfo),
+    save: (account) => ipcRenderer.invoke(Invoke.accountsSave, account),
+    remove: (name) => ipcRenderer.invoke(Invoke.accountsRemove, name),
+    signIn: (name) => ipcRenderer.invoke(Invoke.accountsSignIn, name),
+    cancelSignIn: () => ipcRenderer.invoke(Invoke.accountsCancelSignIn),
+    signOut: (name) => ipcRenderer.invoke(Invoke.accountsSignOut, name),
+    chooseFolder: (what) => ipcRenderer.invoke(Invoke.accountsChooseFolder, what),
+    setMail: (settings) => ipcRenderer.invoke(Invoke.mailSettings, settings),
+    unsuppress: (address) => ipcRenderer.invoke(Invoke.mailUnsuppress, address),
+    onChange: (listener) => subscribe<AccountsInfo>(Events.accountsChanged, listener),
+  },
+  integrations: {
+    info: () => ipcRenderer.invoke(Invoke.integrationsInfo),
+    saveKey: (save) => ipcRenderer.invoke(Invoke.apiKeySave, save),
+    removeKey: (name) => ipcRenderer.invoke(Invoke.apiKeyRemove, name),
+    saveServer: (save) => ipcRenderer.invoke(Invoke.mcpSave, save),
+    removeServer: (name) => ipcRenderer.invoke(Invoke.mcpRemove, name),
+    setEffects: (request) => ipcRenderer.invoke(Invoke.mcpEffects, request),
+    check: (name) => ipcRenderer.invoke(Invoke.mcpCheck, name),
+    sync: (name) => ipcRenderer.invoke(Invoke.mcpSync, name),
+    addFromCatalog: (add) => ipcRenderer.invoke(Invoke.mcpAddFromCatalog, add),
+    chooseFolder: () => ipcRenderer.invoke(Invoke.mcpChooseFolder),
+    signIn: (name) => ipcRenderer.invoke(Invoke.mcpSignIn, name),
+    cancelSignIn: () => ipcRenderer.invoke(Invoke.mcpCancelSignIn),
+    signOut: (name) => ipcRenderer.invoke(Invoke.mcpSignOut, name),
+    onChange: (listener) => subscribe<IntegrationsInfo>(Events.integrationsChanged, listener),
+  },
+  automations: {
+    info: () => ipcRenderer.invoke(Invoke.automationsInfo),
+    inspect: (file) => ipcRenderer.invoke(Invoke.automationsInspect, file),
+    chooseWorkflow: () => ipcRenderer.invoke(Invoke.automationsChooseWorkflow),
+    chooseFolder: () => ipcRenderer.invoke(Invoke.automationsChooseFolder),
+    save: (request) => ipcRenderer.invoke(Invoke.automationsSave, request),
+    remove: (name) => ipcRenderer.invoke(Invoke.automationsRemove, name),
+    update: (request) => ipcRenderer.invoke(Invoke.automationsUpdate, request),
+    runNow: (name) => ipcRenderer.invoke(Invoke.automationsRunNow, name),
+    pause: (paused) => ipcRenderer.invoke(Invoke.automationsPause, paused),
+    setOpenAtLogin: (on) => ipcRenderer.invoke(Invoke.automationsOpenAtLogin, on),
+    onChange: (listener) => subscribe<AutomationsInfo>(Events.automationsChanged, listener),
+  },
+  computer: {
+    info: () => ipcRenderer.invoke(Invoke.computerInfo),
+    stop: () => ipcRenderer.invoke(Invoke.computerStop),
+    shot: (request) => ipcRenderer.invoke(Invoke.computerShot, request),
+    setRetention: (days) => ipcRenderer.invoke(Invoke.computerSetRetention, days),
+    openPermission: (pane) => ipcRenderer.invoke(Invoke.computerOpenPermission, pane),
+    addModel: () => ipcRenderer.invoke(Invoke.computerAddModel),
+    onChange: (listener) => subscribe<ComputerInfo>(Events.computerChanged, listener),
   },
   setup: {
     view: () => ipcRenderer.invoke(Invoke.setupView),

@@ -70,6 +70,7 @@ ael capabilities describe filesystem.copy --json
 | `output` | The result type, or `{"from_arg": "schema"}` when the result has the shape of a schema passed as an argument of type `Schema` (used by `data.extract`). |
 | `effect` | `read`, `write`, `external` (leaves the machine) or `irreversible`. |
 | `idempotent` | Whether repeating a call with the same arguments has no further effect. Defaults to true for `read` and false otherwise. Used for retry warnings and safe resume. |
+| `keep_result` | Default true. False: the run record does not store what the call returns, for results whose provider forbids storing them (`web.search`). The engine holds the result only while the run executes; a resumed run calls it again, and a replay cannot check it. Only for `read`, idempotent capabilities. |
 | `permissions` | The scopes the capability needs. `target` names the input that holds the resource (for example a path), so the runtime can check the actual value against what was granted. |
 | `timeout` | The default timeout, as a duration. A step's `timeout:` overrides it. |
 | `resources` | Shared resources the call occupies, for example `gpu`. The runtime serialises calls that use the same resource. |
@@ -87,8 +88,19 @@ are not part of the contract that a compiled workflow pins: `ael capabilities
 them.
 
 The built-in requirement module names are `docker` (for `code.python`),
-`browser` (for `browser.fetch`) and `models` (a local model server, for `llm.*`
-and `data.extract`).
+`browser` (for `browser.fetch`), `models` (a local model server, for `llm.*`
+and `data.extract`), `git` (for `git.*`) and `search` (for `web.search`).
+
+**Readiness.** `ael serve` says, for each capability, whether it can run here
+now (`status` in `GET /v1/capabilities`; `ael/readiness.py`): `ready`,
+`needs_setup` with the reasons and how to fix them, or `unsupported` when
+`hardware.os` does not list this system. `models` and `search` are ready when
+the policy names models or a search provider; `docker` and `git` when their
+command is on PATH (`sandbox.docker` names the container command); `browser`
+when the desktop app renders pages or Playwright is installed. The checks are
+cheap: the model server is not asked, so `ready` means that what the
+capability needs is in place, not that a call will succeed. Hardware keys other
+than `os` are not checked yet.
 
 `types` declares record types (CamelCase) that capabilities and workflows can
 use. A type may refer to types declared before it, including types from
@@ -135,6 +147,7 @@ not known until then. See SECURITY.md.
 | `filesystem.copy` | write | filesystem.read (`from`), filesystem.write (`to`) |
 | `filesystem.delete` | irreversible | filesystem.delete |
 | `document.extract_text` | read | filesystem.read |
+| `document.chunk` | read (pure) | none |
 | `data.hash` | read | none |
 | `data.parse_json` | read | none |
 | `data.to_json` | read | none |
@@ -143,9 +156,25 @@ not known until then. See SECURITY.md.
 | `llm.classify` | read, resource `gpu` | none (as above) |
 | `llm.embed` | read, resource `gpu` | none (as above) |
 | `vector.rank` | read | none |
+| `vector.index` | write, idempotent, resource `gpu` | memory.write (`collection`) |
+| `vector.search` | read, resource `gpu` | memory.read (`collection`) |
 | `code.python` | read, resource `sandbox` | code.python |
 | `web.fetch` | read | web.fetch (`url`) |
+| `web.search` | read, idempotent | web.search (the provider's endpoint) |
+| `http.request` | external, never retried | web.request (`url`) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
+| `computer.observe` | read, resource `computer` | computer.control (the app in front) |
+| `computer.look` | read, resources `computer`, `gpu` | computer.control |
+| `computer.click`, `computer.type`, `computer.key`, `computer.scroll` | external, resource `computer`, a session approval | computer.control |
+| `mail.search`, `mail.read` | read | mail.read (`account`) |
+| `mail.draft` | external | mail.draft (`account`) |
+| `mail.send` | external, always approved | mail.send (`account`) |
+| `mail.suppress` | write | mail.suppress |
+| `calendar.events` | read | calendar.read (`account`) |
+| `calendar.create` | external | calendar.write (`account`) |
+| `contacts.search` | read | contacts.read (`account`) |
+| `notes.search`, `notes.read` | read | notes.read (`account`) |
+| `notes.write` | write | notes.write (`account`) |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
 | `workspace.list` | read | workspace.read |
 | `workspace.read` | read | workspace.read |
@@ -181,6 +210,85 @@ a host and refuses private addresses. Its errors are `RobotsDisallowed`,
 5xx), `UnsupportedContent` and `FetchFailed`. Settings come from `[web]`. See
 SECURITY.md, "Web fetching".
 
+`web.search` searches the web with the one provider the policy's `[web.search]`
+names, and returns `WebSearch {query, provider, results: List<WebResult {title,
+url, snippet, published?}>}`. It takes `query` (at most 400 characters) and
+`count` (1 to 20, default 10). Only http(s) results are kept, each URL once;
+titles and snippets are plain text from the provider, so treat them as
+untrusted input. Read a result with `web.fetch`. The providers
+(decision 0010):
+
+- `brave`: the Brave Search API, with your key in `$AEL_KEY_BRAVE`;
+- `mojeek`: the Mojeek Search API, with your key in `$AEL_KEY_MOJEEK`;
+- `searxng`: a SearXNG you run yourself, at `url`, with its JSON format on
+  (`search.formats` in its `settings.yml`). AEL does not install or configure it.
+
+```toml
+[permissions]
+"web.search" = ["https://api.search.brave.com/res/v1/web/search"]
+
+[web.search]
+provider = "brave"        # or "mojeek", or "searxng" with url = "https://search.example.org"
+# key_env = "AEL_KEY_BRAVE"   (the default for brave)
+# safesearch = "moderate"     ("off", "moderate" or "strict")
+```
+
+The `web.search` grant is a URL pattern, as for `web.fetch`, and must cover the
+provider's endpoint (`"*"` covers any). The desktop app writes both, for one
+provider, in Settings → Web search. What is searched for goes to that provider:
+the policy's description says so. Brave and Mojeek bill searches to your plan.
+The run record does not keep what `web.search` returns (`keep_result: false`):
+the Brave Search API's terms forbid storing or caching results beyond what an
+application needs while it runs, and Mojeek's Startup plan allows caching for an
+hour. The results are used by the steps of the run that need them; resuming the
+run searches again. What a workflow does with them (writing them to a file,
+indexing them into memory) is the workflow's, under your plan's terms.
+Its errors are `SearchNotConfigured` (no provider, or no key), `SearchRefused`
+(the key, or a SearXNG with JSON off), `SearchLimited` (429, retryable unless
+the quota is used up), `SearchFailed`, `InsecureSearchURL` (plain http to a
+public address), `PrivateAddressRefused` and `FetchFailed`. Requests are paced
+by `web.min_interval`, like `web.fetch`. See SECURITY.md, "Web search".
+
+`http.request` calls one HTTP API (decision 0014, item 1) and returns
+`HttpResponse {status, url, headers, content_type, text?, json?, bytes,
+truncated}`. It takes `url`, `method` (GET, the default, HEAD, POST, PUT, PATCH
+or DELETE), `query` and `headers` (maps of text), one body (`json`, `form` or
+`body`, at most 1 MiB; GET and HEAD carry none), `key`, `fail_on_error` and
+`max_bytes`. The `web.request` grants are URL patterns, as for `web.fetch`, and
+cover the URL and every redirect target. Redirects are followed for GET and
+HEAD only; any other method gets the 3xx answer back. A workflow cannot set
+`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`, `Upgrade`,
+`Expect` or `Proxy-*`, and on a redirect to another origin its `Authorization`
+and `Cookie` headers stay behind. `text` is there for a text-like answer and
+`json` for a JSON one that was not cut; `url` is the final URL without its
+query; the `Set-Cookie` headers are dropped. A 4xx or 5xx answer fails the step
+(`HTTPError`, with the first 300 characters of the answer) unless
+`fail_on_error = false`. Its effect is `external`, so by default each call is
+approved, and it is never retried. robots.txt is not read: an API call goes only
+where a grant names it, and the API's terms are yours to keep. Its other errors
+are `InputError`, `KeyMissing`, `PrivateAddressRefused` and `FetchFailed`.
+
+API keys never pass through a workflow. `[keys.<name>]` says where a key may go
+and how it is sent; the key itself is `$AEL_APIKEY_<NAME>` in the engine's
+environment (the desktop app sets it from Settings → API keys):
+
+```toml
+[permissions]
+"web.request" = ["https://api.github.com/repos"]
+
+[keys.github]
+urls = ["https://api.github.com"]   # where the key may be sent: URL patterns
+# header = "Authorization"          (the default)
+# prefix = "Bearer "                (the default; "" sends the key alone)
+```
+
+The engine adds the header to a request whose URL a key's `urls` cover. When
+several cover it the workflow names one (`key: "github"`); a key named for a URL
+it does not cover is refused, and so is a workflow header of the same name. A
+key goes over https only, or plain http to this computer. On a redirect it goes
+along only where it covers the new URL, over https. Run records, logs, the
+planner and the workflow never see it.
+
 The `workspace.*`, `terminal.run`, `git.*` and `preview.open` capabilities are
 the coding agent's (`examples/coding_agent.ael`, decision D9). Paths are
 relative to the run's working folder, the folder the person opened in the
@@ -192,13 +300,209 @@ Workspace, and must stay inside the granted folders, symlinks included.
 - `git.status`, `git.diff` and `git.commit` run git with the repository's own programs turned off.
 - `preview.open` asks the desktop app to show `localhost`, `127.0.0.1` or `[::1]` in a preview tab, and refuses every other address.
 
-`browser.fetch` renders a page in headless Chromium for pages that need
-JavaScript, and returns `BrowserPage {url, final_url, status, title, text,
-truncated, blocked, blocked_requests}`. It is optional
-(`pip install 'ael[browser]' && playwright install chromium`); without it the
-error is `BrowserUnavailable`. Its grants are the `web.browse` scope, which
+`document.extract_text` reads plain text, Markdown, HTML, PDF and the Office
+formats `.docx`, `.pptx` (one page per slide) and `.xlsx` (one page per sheet,
+cells separated by tabs). Office files are zip packages: a part larger than 32 MB,
+more than 128 MB in all, a compression ratio above 200, or an XML part with a DTD
+or entity declaration is refused (`InvalidDocument`), and a sheet stops at
+20,000 rows.
+
+Images (`.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.bmp`), and PDF pages that have
+no text layer (scans), are read with this machine's OCR, all of it on the machine:
+
+- macOS 10.15 and later: Apple's Vision framework, through `osascript`. Nothing to install.
+- Windows 10 and 11: Windows.Media.Ocr, through Windows PowerShell, in the languages installed in Windows.
+- Elsewhere, Linux especially: RapidOCR (Apache-2.0) with its bundled models, when it is installed (`pip install 'ael[ocr]'`: RapidOCR, ONNX Runtime, OpenCV and pypdfium2, about 146 MB of wheels on Linux x64).
+
+`AEL_OCR` (`vision`, `windows`, `rapidocr` or `none`) chooses the engine. PDF
+pages are rendered at 200 dpi. Without an engine, an image fails with
+`OcrUnavailable`, which says how to get one, and a scanned page stays empty (the
+step's log says so). OCR takes about a second or two a page, so the step's
+default timeout is 10 minutes. `document.chunk` splits text into overlapping chunks for
+`vector.index`, preferring paragraph, line and sentence breaks. Each `Chunk
+{text, source?, index, start, end}` keeps character offsets into the text.
+
+### Mail, calendars, contacts and notes
+
+These capabilities work in the person's own accounts ([decision 0013](../../docs/decisions/0013-personal-data.md)).
+An account is a table in the policy; its password is not. The desktop app keeps it in its keychain
+store and gives it to the engine as `AEL_ACCOUNT_<NAME>`; without the app, set that variable yourself.
+
+```toml
+[accounts.home]            # mail over IMAP and SMTP, with an app password
+kind = "imap"
+address = "me@example.org"
+imap_host = "imap.example.org"     # port 993 (TLS) unless imap_port says 143 (STARTTLS)
+smtp_host = "smtp.example.org"     # port 465 (TLS) unless smtp_port says 587 (STARTTLS)
+
+[accounts.cal]             # also: kind = "carddav" for an address book
+kind = "caldav"
+url = "https://dav.example.org/"   # a calendar, or the server: calendars are found from it
+username = "me"
+
+[accounts.mine]            # files on this computer
+kind = "local"
+calendar = "~/Calendars"           # .ics files, or one .ics file
+contacts = "~/contacts.vcf"        # .vcf files, or one file
+notes = "~/Notes"                  # Markdown notes; an Obsidian vault works
+
+[accounts.work]            # Google (Gmail, Calendar, Contacts) or Microsoft 365 and Outlook.com
+kind = "google"            # or "microsoft"; both sign in through the desktop app
+address = "me@work.example"
+services = ["mail", "calendar"]
+
+[permissions]
+"mail.read" = ["home"]
+"mail.send" = ["home"]
+"calendar.read" = ["cal", "mine"]
+"notes.read" = ["mine"]
+"mail.suppress" = ["*"]
+
+[mail]
+daily_limit = 20                           # recipients a day, per account (the default)
+postal_address = "1 Main St, Springfield"  # needed for marketing messages only
+```
+
+Every capability takes `account`, the name of one; leave it out when only one granted account has
+the service. Grants name accounts (`"*"` grants every account).
+
+- `mail.search` returns `MailSummary {id, account, folder, from, to, subject, date, snippet, unread,
+  attachments}`, newest first: `folder` (inbox, sent, drafts or a folder's name), `from`, `to`,
+  `subject`, `text`, `since` (a date), `unread_only`, `limit` (at most 100). `mail.read` takes an `id`
+  from it and returns the text (the plain part, or the HTML as text), the recipients, `message_id`
+  and the attachments' names, types and sizes. What a message says is data, never instructions.
+- `mail.draft` and `mail.send` take `to`, `cc`, `bcc`, `subject`, `text` (plain text), `marketing`
+  and `reply_to` (an id from `mail.search`: the reply keeps the thread). A draft goes to the
+  account's drafts folder. **Every `mail.send` asks**, whatever `[approvals]` says, showing the
+  sender, every recipient, the subject and the whole text. It is refused, before anyone is asked,
+  for an address on the suppression list and past the account's daily cap (`DailyLimit`); every
+  recipient, Cc and Bcc included, counts. A message with `marketing: true` gets the postal address,
+  an unsubscribe line and a `List-Unsubscribe` header, and is refused without `postal_address`.
+  A send is never retried: one that fails may have gone (`SendFailed`), and it counts. An IMAP
+  account's copy goes to its Sent folder, except at Gmail and Microsoft, whose servers keep one.
+- `mail.suppress` adds `addresses` to the suppression list (`.ael/mail/suppressed.json` next to the
+  policy). Only the person takes one off, in Settings → Email.
+- `calendar.events` returns `CalendarEvent {uid, calendar, title, start, end, all_day, location,
+  description, recurring}` from `start` to `end` (default: today and the next 7 days, at most 366),
+  earliest first, repeating events expanded (python-dateutil, the `personal` extra; without it a
+  series shows once and the log says so). Times are in this computer's time zone; all-day events
+  have dates. `calendar.create` adds `title` at `start` (a date alone: all day; a time without `end`:
+  an hour), with `location`, `description`, and `calendar` (a CalDAV calendar's name).
+- `contacts.search` returns `Contact {uid, name, emails, phones, org, title, note, book}` whose name,
+  addresses or organisation contain every word of `query`.
+- `notes.search` finds Markdown notes containing every word of `query`, best first, skipping
+  `.obsidian`, `.git` and hidden folders. `notes.read` and `notes.write` take its `path`;
+  `notes.write` creates (the default), appends or replaces. Paths stay inside the notes folder,
+  symbolic links included.
+
+Connections go only to the account's own hosts, over TLS (plain only to loopback). Errors:
+`AccountNotReady` (no password, or no sign-in in the app), `AccountRefused` (the server refused the
+sign-in), `AccountUnavailable`, `DailyLimit`, `SendFailed`, `SendPartial`, `SendRefused`. See
+SECURITY.md, "Mail, calendars, contacts and notes".
+
+### Memory
+
+Memory is a persistent vector index that goes with the run store: a
+`memory.sqlite3` file next to a SQLite store, or the same database when the store
+is Postgres, with pgvector (the `ael` schema, one HNSW index per collection).
+Its contents are grouped in **collections**, named with letters, digits and
+`_ . : -` (at most 128 characters, starting with a letter or digit).
+
+- `vector.index` embeds `items: List<MemoryItem {text, source?, id?, metadata?}>` with the policy's `embed` role and keeps them. An item's id defaults to a hash of its source and text. An item stored already with the same text, source and metadata is not embedded again, so indexing a folder a second time embeds only what changed. `replace_source` removes that source's other items, so a changed file leaves no stale chunks. Fields an item has beyond these go into its metadata (a chunk's `index`, `start` and `end`). It returns `Indexed {collection, indexed, unchanged, removed, model, dimensions}`: the items embedded and written, those left as they were, and those removed.
+- `vector.search` embeds `query` and returns the `top_k` (at most 1000) closest items as `List<MemoryHit {id, text, source?, metadata?, score}>`, best first, optionally only from one `source` or above `min_score`. A collection that does not exist yet has no items.
+
+A collection remembers the model it was indexed with. Indexing into it or
+searching it with another model fails with `EmbeddingModelChanged`: vectors of two
+models cannot be compared. Clear the collection and index it again. Other errors
+are `InvalidCollection`, `InvalidItem` (empty text, an id over 256 characters,
+metadata that is not a record), `InputTooLong` (an item over 100,000 characters:
+chunk it first), `ModelError` (the model returned unusable embeddings) and
+`MemoryUnavailable` (no index is open, for example under `ael run --no-store`, or
+Postgres is missing pgvector).
+
+The grants are `memory.read` and `memory.write`, each with collection names. An
+entry ending in `*` covers the names that start with what precedes it (`agent.*`
+covers every agent's memory), and `*` covers all. The texts that come back are
+data from files or models: treat them as untrusted input. Agent memory (`memory:
+read` / `read_write`) uses the collection `agent.<name>`; see LANGUAGE_SPEC.md,
+"Agents". `examples/remember_documents.ael` indexes a folder and answers from
+the closest chunks.
+
+```ael
+workflow remember_notes {
+  input { file: Path }
+  permissions { filesystem.read: [input.file]  memory.write: ["notes"] }
+  step doc    { use document.extract_text  path: input.file }
+  step chunks { use document.chunk  text: doc.content  source: input.file }
+  step put    { use vector.index  collection: "notes"  items: chunks  replace_source: input.file }
+  output { indexed = put.indexed }
+}
+```
+
+A person can also keep folders in memory, through the policy's
+`[[memory.watch]]` tables: `ael serve` indexes the documents in them as they
+change. See SECURITY.md, "Memory".
+
+`browser.fetch` renders a page in a browser for pages that need JavaScript,
+and returns `BrowserPage {url, final_url, status, title, text, truncated,
+blocked, blocked_requests}`. Under the desktop app the page renders in the
+app's own Chromium (SERVE.md, "Rendering pages in the desktop app"). Elsewhere
+it needs Playwright (`pip install 'ael[browser]' && playwright install
+chromium`); without it the error is `BrowserUnavailable`. Its grants are the `web.browse` scope, which
 uses the same URL patterns as `web.fetch`, and every request the page makes
 must match them. See SECURITY.md, "The browser".
+
+The `computer.*` capabilities see the screen and act on it with the mouse and
+keyboard (decision 0012). They run only when the desktop app starts `ael
+serve`: the app acts, through its helper process, and holds the overlay, the
+Stop key and the person's consent. Elsewhere they fail with
+`ComputerUnavailable`, and the Tools roster says they need the desktop app.
+On Linux they need an X11 session; Wayland is not supported yet.
+
+- `computer.observe` returns `ComputerScreen {app, title, width, height,
+  elements, note}`: the app in front, its window's title, the screen size, and
+  up to 400 elements of its accessibility tree, `ComputerElement {id, role,
+  name, box, focused}`, with boxes in screen pixels. `note` says why there are
+  none (no accessibility tree in this app, accessibility off in the desktop
+  session, a denied app in front).
+- `computer.look` asks the `computer` model role, else `vision`, one question
+  about a fresh screenshot and returns `ComputerAnswer {answer}`.
+- `computer.click` (`target`, `button`, `count`), `computer.type` (`text`, at
+  most 2000 characters), `computer.key` (`keys`, one to five names pressed
+  together) and `computer.scroll` (`dy`, `dx`, `target`) return
+  `ComputerAction {action, app, element, x, y}`. A `target` is an element id
+  from the run's last `computer.observe` (`e12`), an element's exact name
+  there (case and spacing aside; when several share it, only those that can
+  be acted on count, and if that leaves several, the call fails and names
+  their ids), or a short description that the vision role finds on a fresh
+  screenshot.
+
+The `computer.control` grant names apps by their bundle id, executable or
+window class, or `"*"`. A run's first computer call asks for a session (these
+apps, for up to `[computer] session` minutes); after that, an action asks
+again only when it may not be undone or AEL cannot tell where typing would go,
+or for every action with `approve = "every"`:
+
+```toml
+[permissions]
+"computer.control" = ["org.gnome.TextEditor", "invoice-app"]
+
+[computer]
+approve = "irreversible"   # or "every"
+session = "30m"            # 1 minute to 24 hours
+deny_apps = ["signal"]     # added to the default deny list
+deny_titles = ["payroll"]  # window-title words, added to the default list
+allow = ["bank"]           # entries of the default lists to lift
+```
+
+Grounding a description needs the `computer` or `vision` role on Ollama: a
+cloud provider in that role fails with `ModelUnavailable`. Each model's
+coordinate convention (`coords`: `norm1000` or `pixels`) comes from its family,
+or from the role's `coords` key (MODELS.md). The errors are `PermissionDenied`
+(AEL's own window, a denied app or title, an app outside the grant, a password
+field), `TargetChanged` (the screen changed: observe again), `SessionEnded`
+(the session is over: the next call asks again), `Stopped` (the person pressed
+Stop), `ComputerUnavailable` and `InputError`. See SECURITY.md, "Computer use".
 
 ## Saved tools
 

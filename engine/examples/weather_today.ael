@@ -1,0 +1,30 @@
+// Today's weather from an HTTP API (http.request). The API key never appears here, in the run or in
+// a log: the engine adds it, only for the addresses its [keys] table names. Needs the "web.request"
+// grant and [keys.weather] (commented out in ael.toml), and the key saved in Settings → API keys in
+// the app (or AEL_APIKEY_WEATHER for `ael run`). ael.toml also shows an automation that runs it every
+// weekday morning. api.weather.example is a placeholder: use your API's address.
+//
+//   ael run weather_today.ael -i city=Lisbon --mock mocks/weather_today.json
+
+workflow weather_today {
+  description: "Today's weather for a city, from an HTTP API"
+
+  input { city: String }
+
+  permissions {
+    web.request: ["https://api.weather.example/v1"]
+  }
+
+  step answer {
+    use http.request
+    url: "https://api.weather.example/v1/today"
+    query: {city: input.city}
+    key: "weather"
+  }
+
+  output {
+    city = input.city
+    summary = answer.json.summary
+    high = answer.json.high_c
+  }
+}

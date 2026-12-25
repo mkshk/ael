@@ -70,6 +70,95 @@ export const NodeRowSchema = z
   .strict();
 export type NodeRow = z.infer<typeof NodeRowSchema>;
 
+export const DiffPreviewSchema = z
+  .object({
+    kind: z.literal('diff'),
+    path: z.string(),
+    created: z.boolean(),
+    diff: z.string(),
+    truncated: z.boolean(),
+  })
+  .strict();
+
+/** A computer-use action, as the engine resolved it before asking (docs/decisions/0012). */
+export const ComputerPreviewSchema = z
+  .object({
+    kind: z.literal('computer'),
+    /** click, type, key, scroll, observe or look. */
+    action: z.string(),
+    /** The app at the target (its name, else its identifier), and its window's title. */
+    app: z.string().nullable(),
+    title: z.string().nullable(),
+    /** The element at the target, as "role 'name'"; null when the app shows AEL none. */
+    element: z.string().nullable(),
+    /** Why the action may not be undone, when the engine thinks so. */
+    irreversible: z.string().nullable(),
+    /** Typing where AEL cannot tell which field has the keyboard. */
+    unknownFocus: z.boolean(),
+    /** How the target was found: tree (an element id), vision (a description), focus or screen. */
+    via: z.string().nullable(),
+    /** The description the vision model looked for. */
+    description: z.string().nullable(),
+    text: z.string().nullable(),
+    keys: z.array(z.string()).nullable(),
+    button: z.string().nullable(),
+    count: z.number().int().nullable(),
+    scroll: z.object({ dy: z.number().int(), dx: z.number().int() }).strict().nullable(),
+    question: z.string().nullable(),
+    /** The saved screenshot and the target's box in it (screen coordinates), for the card's picture. */
+    shot: z.object({ id: z.string(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]) }).strict().nullable(),
+  })
+  .strict();
+export type ComputerPreview = z.infer<typeof ComputerPreviewSchema>;
+
+/** A run's computer-use session: these apps, for this long (docs/decisions/0012). */
+export const ComputerSessionPreviewSchema = z
+  .object({
+    kind: z.literal('computer-session'),
+    apps: z.array(z.string()),
+    minutes: z.number().int().positive(),
+    /** The step's capability that asked first. */
+    first: z.string().nullable(),
+  })
+  .strict();
+export type ComputerSessionPreview = z.infer<typeof ComputerSessionPreviewSchema>;
+
+/** A message mail.send would send, exactly as it would go (docs/decisions/0013). */
+export const MailPreviewSchema = z
+  .object({
+    kind: z.literal('mail'),
+    account: z.string(),
+    from: z.string(),
+    to: z.array(z.string()),
+    cc: z.array(z.string()),
+    bcc: z.array(z.string()),
+    subject: z.string(),
+    /** The whole text, with the marketing footer when there is one. */
+    text: z.string(),
+    marketing: z.boolean(),
+    reply: z.boolean(),
+    /** Recipients today on this account after this one, of the daily cap. */
+    leftToday: z.number().int(),
+    dailyLimit: z.number().int(),
+  })
+  .strict();
+export type MailPreview = z.infer<typeof MailPreviewSchema>;
+
+/** An event calendar.create would add. */
+export const EventPreviewSchema = z
+  .object({
+    kind: z.literal('event'),
+    account: z.string(),
+    title: z.string(),
+    start: z.string(),
+    end: z.string(),
+    allDay: z.boolean(),
+    location: z.string().nullable(),
+    calendar: z.string().nullable(),
+  })
+  .strict();
+export type EventPreview = z.infer<typeof EventPreviewSchema>;
+
 export const ApprovalSchema = z
   .object({
     runId: RunIdSchema,
@@ -81,16 +170,9 @@ export const ApprovalSchema = z
     reason: z.string().optional(),
     status: z.string(),
     requestedAt: z.string(),
-    /** What the call would change, from the capability itself (workspace.edit's diff). */
+    /** What the call would do, from the capability itself: workspace.edit's diff, computer use's target, the message mail.send would send. */
     preview: z
-      .object({
-        kind: z.literal('diff'),
-        path: z.string(),
-        created: z.boolean(),
-        diff: z.string(),
-        truncated: z.boolean(),
-      })
-      .strict()
+      .discriminatedUnion('kind', [DiffPreviewSchema, ComputerPreviewSchema, ComputerSessionPreviewSchema, MailPreviewSchema, EventPreviewSchema])
       .optional(),
   })
   .strict();
@@ -193,6 +275,8 @@ export const CapabilitySchema = z
     resources: z.array(z.string()),
     /** Optional modules it needs (models, browser, docker, ...). */
     modules: z.array(z.string()),
+    /** Whether it can run here now (engine ael/readiness.py); `unknown` if the engine did not say. */
+    status: z.object({ state: z.enum(['ready', 'needs_setup', 'unsupported', 'unknown']), reasons: z.array(z.string()) }).strict(),
     inputs: z.array(
       z
         .object({ name: z.string(), type: z.string(), required: z.boolean(), description: z.string().optional() })

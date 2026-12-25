@@ -1,0 +1,57 @@
+// Memory: keep a directory's documents in the memory collection "notes" and
+// answer a question from the closest chunks. Run it again after editing a file:
+// only chunks that changed are embedded again, and a removed passage leaves no
+// stale chunk behind. Needs [models] with the roles `default` and `embed`, and
+// the memory grants, in ael.toml (see docs/CAPABILITIES.md, "Memory").
+//
+//   ael run remember_documents.ael -i question="What does local-first mean here?"
+workflow remember_documents {
+  description: "Keep documents in memory and answer a question from the closest chunks"
+
+  input {
+    question: String
+    directory: Path = "data/docs"
+  }
+
+  permissions {
+    filesystem.read: [input.directory]
+    memory.write: ["notes"]
+    memory.read: ["notes"]
+  }
+
+  step files {
+    use filesystem.scan
+    path: input.directory
+    verify { expect len(files) > 0, "no documents in ${input.directory}" }
+  }
+
+  for each file in files limit 50 parallel 4 {
+    step doc { use document.extract_text  path: file.path }
+    step parts { use document.chunk  text: doc.content  source: file.path }
+    step put { use vector.index  collection: "notes"  items: parts  replace_source: file.path }
+  }
+
+  step found {
+    use vector.search
+    collection: "notes"
+    query: input.question
+    top_k: 3
+    after: [put]
+    verify { expect len(found) > 0, "nothing in memory" }
+  }
+
+  step answer {
+    use llm.generate
+    system: "Answer in one or two sentences, using only the context. Say so if the context does not answer it."
+    prompt: "Context:\n${join(found.text, "\n\n")}\n\nQuestion: ${input.question}"
+    max_tokens: 200
+    retry: 2
+  }
+
+  output {
+    answer = answer.text
+    sources = unique(found.source)
+    embedded = sum(put.indexed)
+    unchanged = sum(put.unchanged)
+  }
+}

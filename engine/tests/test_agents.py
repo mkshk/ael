@@ -250,11 +250,9 @@ def test_agent_timeout(server):
     assert r.error["type"] == "Timeout" and "agent reader timed out after 100 ms" in r.error["message"]
 
 
-def test_without_models_or_with_memory_the_agent_fails_clearly(server):
+def test_without_models_the_agent_fails_clearly(server):
     r = go(agent_doc(), server, policy=policy(server, models=False))
     assert r.error["type"] == "ModelUnavailable" and "[models]" in r.error["message"]
-    r = go(agent_doc("", (ITER, ITER + "\n  memory: read")), server)
-    assert r.error["type"] == "ImplementationMissing" and "memory is not implemented" in r.error["message"]
     assert server.bodies("/api/chat") == []
 
 
@@ -349,6 +347,13 @@ def test_resume_asks_the_model_again_when_the_conversation_changed(server, store
 def test_memory_modes_are_checked():
     result = check_source('agent a { model: m objective: "x" memory: forever }', REG)
     assert [d.code for d in result.diagnostics.errors] == ["E0241"]
+
+
+def test_a_deterministic_agent_cannot_have_memory():
+    src = 'workflow w { output { n = 1 } }\nagent a { workflow: w  memory: read }'
+    result = check_source(src, REG)
+    assert [d.code for d in result.diagnostics.errors] == ["E0243"]
+    assert not check_source(src.replace("memory: read", "memory: none"), REG).diagnostics.errors
 
 
 def test_agent_ir_carries_tool_signatures():

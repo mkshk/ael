@@ -37,6 +37,7 @@ from typing import Any, Callable, Mapping
 from ..ir import IR_VERSION, iter_nodes, validate
 from ..plan import fmt
 from ..policy import Policy
+from .. import computer
 from ..store.base import args_hash, canonical
 from .agent import run_agent
 from .bindings import Bindings, CallContext, invoke
@@ -78,6 +79,8 @@ class RunOptions:
     # dry run: every implementation must be synthesized (ael.planner.synth); argument values are not checked
     # against grants, because they are samples. A real implementation is refused.
     dry_run: bool = False
+    # the memory index (ael.memory) that vector.index, vector.search and agent memory use; None: none is open
+    memory: Any = None
 
 
 @dataclass
@@ -96,13 +99,14 @@ class NodeRecord:
     args_hash: str | None = None
     restored: bool = False  # taken from a checkpoint, not executed
     execution: int = 0  # which execution of the run produced this state
+    keep: bool = True  # False: the result is not stored (the capability's keep_result), only used in this execution
     saved: tuple | None = field(default=None, repr=False)
 
     def store_dict(self) -> dict:
         return {"path": self.path, "kind": self.kind, "state": self.state, "call": self.call, "effect": self.effect,
                 "idempotent": self.idempotent, "attempts": self.attempts, "args_hash": self.args_hash,
                 "started_ms": self.started_ms, "finished_ms": self.finished_ms, "error": self.error,
-                "result": self.result if self.state == SUCCEEDED and self.kind == "step" else None,
+                "result": self.result if self.state == SUCCEEDED and self.kind == "step" and self.keep else None,
                 "execution": self.execution}
 
     def to_dict(self) -> dict:
@@ -203,6 +207,7 @@ class _Run:
         self.execution = 0  # set by the store; 0 means nothing is persisted
         self.event_lock = threading.Lock()  # capability logs may arrive from worker threads
         self.paused: list[str] = []  # nodes waiting for a stored approval
+        self.previews: dict[str, dict | None] = {}  # computer calls: the resolved target, as approved or shown
         self.parked: list[asyncio.Future] = []  # replay: nodes that did not finish in the recorded run
         self.progress = 0
         self.evaluator = Evaluator(self.doc.get("types", {}))
@@ -249,6 +254,8 @@ class _Run:
             c = node["call"]
             rec.call = c["ref"] if c["type"] == "capability" else f"{c['type']}.{c['name']}"
             rec.effect, rec.idempotent = node.get("effect"), node.get("idempotent")
+            if c["type"] == "capability":
+                rec.keep = self.doc["capabilities"].get(c["ref"], {}).get("keep_result", True)
         rec.execution = self.execution
         self.records[path] = rec
         return rec
@@ -607,10 +614,15 @@ class _Run:
         implementation, such as workspace.edit's diff): the request carries it as `preview`. A preview
         that fails (the edit cannot apply) fails the step before anyone is asked."""
         call = node["call"]
+        computer_use = call["name"] in computer.CAPABILITIES and self.real(call) and perms is not None
+        if computer_use:  # the run's session first (decision 0012): it may pause the run
+            await self.computer_session(call, rec, perms)
         stored = self.persist(self.store.approval, self.run_id, rec.path) if self.store is not None else None
         if stored is not None and stored["args_hash"] != h:
             stored = None  # it was for other arguments: ask again
         if stored is not None and stored["status"] == "approved":
+            if computer_use:  # the action does exactly what the person approved
+                self.previews[rec.path] = stored.get("preview")
             self.emit("approval_granted", {"node": rec.path, "by": stored.get("decided_by"), "stored": True})
             return
         if stored is not None and stored["status"] == "denied":
@@ -619,12 +631,23 @@ class _Run:
                                    + (f" by {stored['decided_by']}" if stored.get("decided_by") else ""),
                                    type="ApprovalDenied")
         reason = forced or (stored or {}).get("reason")
-        if stored is None and not reason and not self.policy.needs_approval(call["name"], node["effect"], args):
+        preview = None
+        if computer_use:
+            # the preview always: it resolves the target, and says whether the action asks within the session
+            preview = await self.preview(call, args, rec.path, perms)
+            self.previews[rec.path] = preview
+            if not reason and call["name"] in self.policy.approval_capabilities:
+                reason = f"Your policy asks for every call of {call['name']} ([approvals] capabilities)."
+            reason = reason or computer.action_approval(call["name"], preview or {}, self.policy.computer)
+            if stored is None and not reason:
+                return  # the session covers it
+        elif stored is None and not reason and not self.policy.needs_approval(call["name"], node["effect"], args):
             return
         reason = reason or self.policy.approval_reason(call["name"])
         request = {"run_id": self.run_id, "node": rec.path, "capability": call["ref"], "effect": node["effect"],
                    "args": _summarise(args), "args_hash": h, **({"reason": reason} if reason else {})}
-        preview = await self.preview(call, args, rec.path, perms)
+        if not computer_use:
+            preview = await self.preview(call, args, rec.path, perms)
         if preview is not None:
             request["preview"] = preview
         rec.state = WAITING
@@ -653,10 +676,61 @@ class _Run:
                                    type="ApprovalDenied")
         self.emit("approval_granted", {"node": rec.path})
 
-    async def preview(self, call: dict, args: dict, path: str, perms: PermissionSet | None) -> dict | None:
+    def real(self, call: dict) -> bool:
+        """Whether the call runs the capability's own implementation (not a mock, a Python binding or a dry
+        run): only those have previews, and only those use the computer."""
         fn = self.rt.bindings.lookup(call["name"], call["version"])
         source = self.rt.bindings.source_of(call["name"], call["version"]) or ""
-        if fn is None or perms is None or self.opts.dry_run or ":" not in source:
+        return fn is not None and not self.opts.dry_run and ":" in source
+
+    async def computer_session(self, call: dict, rec: NodeRecord, perms: PermissionSet) -> None:
+        """A run's computer calls need its session: approved by the person, not over (decision 0012). Asks for
+        one, as its own approval (`<node>@session<n>`), when there is none."""
+        if self.store is None and self.opts.approver is None:
+            raise PermissionDenied(f"{call['ref']} needs a computer-use session, which only the desktop app can "
+                                   "approve", type="ApprovalDenied")
+        hub = computer.app_computer()
+        records = self.persist(self.store.approvals, self.run_id, None) if self.store is not None else []
+        state, record = computer.session_state(records, rec.path, hub.ended.get(self.run_id) if hub else None)
+        if state == "active":
+            return
+        if state == "denied":
+            self.emit("approval_denied", {"node": record["path"], "by": record.get("decided_by"), "stored": True})
+            raise PermissionDenied(f"{call['ref']}: the computer-use session was denied"
+                                   + (f" by {record['decided_by']}" if record.get("decided_by") else ""),
+                                   type="ApprovalDenied")
+        if state == "pending":
+            self.paused.append(record["path"])
+            raise Paused([record["path"]])
+        n = 1 + sum(1 for r in records if str(r.get("path", "")).startswith(rec.path + "@session"))
+        apps = list(perms.grants.get(computer.SCOPE, []))
+        request = computer.session_request(self.run_id, rec.path, n, apps, self.policy.computer, call["ref"])
+        path = request["node"]
+        rec.state = WAITING
+        self.checkpoint(rec)
+        self.emit("approval_requested", request)
+        if self.opts.approver is not None:
+            async with self.approval_lock:
+                answer = self.opts.approver(request)
+                approved = bool(await answer if asyncio.iscoroutine(answer) else answer)
+            if self.store is not None:
+                self.persist(self.store.request_approval, self.run_id, path, request)
+                self.persist(self.store.decide, self.run_id, path, approved, "approver")
+            rec.state = RUNNING
+            if not approved:
+                self.emit("approval_denied", {"node": path})
+                raise PermissionDenied(f"{call['ref']}: the computer-use session was not approved",
+                                       type="ApprovalDenied")
+            self.emit("approval_granted", {"node": path})
+            return
+        self.persist(self.store.request_approval, self.run_id, path, request)
+        self.paused.append(path)
+        self.emit("approval_pending", {"node": path})
+        raise Paused([path])
+
+    async def preview(self, call: dict, args: dict, path: str, perms: PermissionSet | None) -> dict | None:
+        fn = self.rt.bindings.lookup(call["name"], call["version"])
+        if perms is None or not self.real(call):
             return None  # mocks and Python bindings have no preview
         module = inspect.getmodule(fn)
         show = getattr(module, f"{getattr(fn, '__name__', '')}_preview", None) if module else None
@@ -664,7 +738,7 @@ class _Run:
             return None
         ctx = CallContext(self.run_id, path, call["ref"], 0, self.emit, self.doc["capabilities"].get(call["ref"], {}),
                           perms, self.opts.workdir, {"max_file_bytes": self.policy.max_file_bytes}, "",
-                          self.policy.models, self.policy)
+                          self.policy.models, self.policy, self.opts.memory)
         return await invoke(show, args, ctx)  # a CapabilityError fails the step: there is nothing to approve
 
     def check_grants(self, call: dict, args: dict, requirements: list[dict], perms: PermissionSet) -> None:
@@ -727,9 +801,13 @@ class _Run:
                                                   "workflow may not use"))
         rec.args_hash = h = args_hash(args)
         cp = self.checkpoints.get(rec.path)
-        if cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h:
+        if cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h and rec.keep:
             return self.restore(rec, cp, {sid: cp.get("result"), OUTCOME + sid: {"error": None}})
         if self.mode == "replay":
+            if not rec.keep and cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h:
+                raise self.fail(rec, ReplayDiverged(f"replay cannot check {rec.path}: the run record does not keep "
+                                                    f"what {rec.call} returned (its provider's terms), so it "
+                                                    "cannot be replayed"))
             return await self.replay_miss(node, rec, cp, h)
         self.announce(rec)
         if node["call"]["type"] == "capability":
@@ -836,7 +914,8 @@ class _Run:
         ctx = CallContext(self.run_id, path, call["ref"], attempt, self.emit,
                           self.doc["capabilities"].get(call["ref"], {}), perms, self.opts.workdir,
                           {"max_file_bytes": self.policy.max_file_bytes},
-                          f"{self.run_id}:{path}:{args_hash(args)[:16]}", self.policy.models, self.policy)
+                          f"{self.run_id}:{path}:{args_hash(args)[:16]}", self.policy.models, self.policy,
+                          self.opts.memory, self.previews.get(path))
         sems = [self.resources.setdefault(r, asyncio.Semaphore(self.opts.resources.get(r, 1)))
                 for r in sorted(resources)]
         async with self.workers:

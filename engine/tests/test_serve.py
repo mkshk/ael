@@ -589,6 +589,24 @@ def test_decide_without_resuming_then_resume(serve):
     assert (client.profile.workdir / "out" / "hello.txt").read_text(encoding="utf-8") == "later"
 
 
+def test_cancel_a_waiting_run_then_resume(serve):
+    client = serve(SAVE_POLICY)
+    run_id = start_run(client, {"source": SAVE, "inputs": {"text": "stop"}})
+    wait_for_approval(client, run_id)
+    status, _, data = client.post(f"/v1/runs/{run_id}/cancel")
+    assert status == 200 and data["status"] == "cancelled"
+    run = client.get(f"/v1/runs/{run_id}")[2]["run"]
+    assert run["status"] == "cancelled" and run["error"]["type"] == "Cancelled"
+    assert not [a for a in client.get("/v1/approvals")[2]["approvals"] if a["run_id"] == run_id]
+    assert client.post(f"/v1/runs/{run_id}/cancel")[2]["error"]["code"] == "not_active"
+    # a resume reaches the same request and waits for it again
+    assert client.post(f"/v1/runs/{run_id}/resume")[0] == 202
+    client.wait_status(run_id, "waiting")
+    pending = [a for a in client.get("/v1/approvals")[2]["approvals"] if a["run_id"] == run_id]
+    assert [a["path"] for a in pending] == ["saved"]
+    assert not (client.profile.workdir / "out" / "hello.txt").exists()
+
+
 def test_cancel_and_resume(client):
     slow = {**SUMMARIZE_MOCKS, "filesystem.scan": {**SUMMARIZE_MOCKS["filesystem.scan"], "delay_ms": 60000}}
     run_id = start_run(client, {"source": SUMMARIZE, "mode": "mock", "mocks": slow, "inputs": {"directory": "/docs"}})
@@ -626,6 +644,22 @@ def test_policy_needs_presence_to_change(client):
     if os.name == "posix":
         assert client.profile.policy_path.stat().st_mode & 0o777 == 0o600
     assert client.get("/v1/policy")[2]["text"] == text
+
+
+def test_policy_answer_names_the_search_provider_and_its_grants(client):
+    assert client.get("/v1/policy")[2]["web"] == {"search": None, "search_grants": [], "search_granted": False}
+    text = ('[permissions]\n"web.search" = ["https://api.search.brave.com/res/v1/web/search"]\n\n'
+            '[web.search]\nprovider = "brave"\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    web = client.get("/v1/policy")[2]["web"]
+    assert web["search_grants"] == ["https://api.search.brave.com/res/v1/web/search"] and web["search_granted"]
+    assert web["search"] == {"provider": "brave", "label": "Brave Search API", "url": None, "key_env": "AEL_KEY_BRAVE",
+                             "safesearch": "moderate", "endpoint": "https://api.search.brave.com/res/v1/web/search"}
+    text = '[permissions]\n"web.search" = ["api.mojeek.com"]\n\n[web.search]\nprovider = "brave"\n'
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    assert client.get("/v1/policy")[2]["web"]["search_granted"] is False  # granted, but not for Brave
+    bad = client.request("PUT", "/v1/policy", {"text": '[web.search]\nprovider = "google"\n'}, presence=True)
+    assert bad[0] == 422 and "web.search.provider" in bad[2]["error"]["message"]
 
 
 def test_models_and_draft_without_models(client):
@@ -827,3 +861,161 @@ def test_doctor_is_for_the_app_only(client):
     assert status == 403, data
     status, _, data = client.get("/v1/doctor?" + "&".join(["ollama=127.0.0.1:1"] * 5))
     assert status == 400 and data["error"]["code"] == "bad_request"
+
+
+# ------------------------------------------------------------------ computer use (ael.computer)
+
+def test_computer_status_reaches_the_roster_and_only_the_app_may_post_it(client):
+    status, _, data = client.get("/v1/capabilities/computer.observe")
+    assert status == 200 and data["status"]["state"] == "needs_setup"
+    assert "desktop app" in " ".join(data["status"]["reasons"])
+    assert client.post("/v1/computer/status", {"backend": "x11"}, token="editor")[0] == 403
+    assert client.get("/v1/computer/jobs", token="editor")[0] == 403
+    status, _, _ = client.post("/v1/computer/status", {"backend": "mac", "accessibility": True,
+                                                      "permissions": {"accessibility": True, "screen_recording": False,
+                                                                      "evil": "x"}, "extra": 1})
+    assert status == 200
+    hub = client.manager.computer
+    assert hub.status == {"backend": "mac", "accessibility": True,
+                          "permissions": {"accessibility": True, "screen_recording": False}}
+
+
+def test_computer_answers_for_unknown_jobs_are_refused(client):
+    assert client.post("/v1/computer/jobs/not-a-job-id-at-all", {"screen": {}})[0] == 404
+    assert client.post("/v1/computer/jobs/!!", {})[0] == 404
+    assert client.post("/v1/computer/jobs/abcdefgh12345678", {"error": "nope"})[0] == 400
+
+
+# ------------------------------------------------------------------ accounts and mail (decision 0013)
+
+ACCOUNTS_POLICY = """\
+[permissions]
+"mail.send" = ["home"]
+"calendar.read" = ["cal"]
+
+[accounts.home]
+kind = "imap"
+address = "me@example.org"
+imap_host = "imap.example.org"
+smtp_host = "smtp.example.org"
+
+[accounts.cal]
+kind = "local"
+calendar = "cal"
+
+[mail]
+daily_limit = 7
+postal_address = "1 Main St, Springfield"
+"""
+
+
+def test_the_policy_shows_accounts_grants_and_mail_settings(serve):
+    client = serve(ACCOUNTS_POLICY)
+    status, _, data = client.get("/v1/policy")
+    assert status == 200 and data["problem"] is None
+    section = data["accounts"]
+    assert section["accounts"]["home"]["kind"] == "imap" and section["accounts"]["home"]["smtp_port"] == 465
+    assert section["accounts"]["cal"]["calendar"].endswith("cal") and section["grants"]["mail.send"] == ["home"]
+    assert section["mail"]["daily_limit"] == 7
+    bad = ACCOUNTS_POLICY.replace('kind = "local"', 'kind = "pop3"')
+    status, _, data = client.request("PUT", "/v1/policy", {"text": bad}, presence=True)
+    assert status == 422 and "kind must be" in data["error"]["message"]
+
+
+def test_the_suppression_list_is_read_by_the_app_and_only_the_person_takes_an_address_off(serve):
+    from ael.personal.mail import MailState
+
+    client = serve(ACCOUNTS_POLICY)
+    state = MailState(client.profile.root / ".ael" / "mail")
+    state.suppress(["ada@example.org"], "unsubscribed", "run r1")
+    state.count("home", 3)
+    status, _, data = client.get("/v1/mail")
+    assert status == 200 and data["suppressed"][0]["address"] == "ada@example.org"
+    assert data["sent_today"] == {"home": 3} and data["config"]["daily_limit"] == 7
+    assert client.get("/v1/mail", token="editor")[0] == 403
+    path = "/v1/mail/suppressed/ada%40example.org"
+    assert client.request("DELETE", path)[2]["error"]["code"] == "presence_required"
+    assert client.request("DELETE", path, presence=True)[0] == 200
+    assert client.request("DELETE", path, presence=True)[0] == 404
+    assert state.suppressed() == {}
+
+
+def test_account_tokens_reach_the_engine_only_from_the_app(client):
+    assert client.get("/v1/accounts/jobs", token="editor")[0] == 403
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"access_token": "x" * 20}, token="editor")[0] == 403
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"access_token": "x" * 20})[0] == 404
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"token": "x"})[0] == 400
+    assert client.post("/v1/accounts/jobs/abcdefgh12345678", {"error": "nope"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"account": "Bad Name"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"account": "home"})[0] == 200
+    assert client.post("/v1/accounts/forget", {})[0] == 200
+    assert client.post("/v1/accounts/forget", {"mcp": "tracker"})[0] == 200
+    assert client.post("/v1/accounts/forget", {"mcp": "Bad-Name"})[0] == 400
+    assert client.post("/v1/accounts/forget", {"mcp": "tracker", "account": "home"})[0] == 400
+
+
+# ------------------------------------------------------------------ MCP servers (Settings → MCP servers)
+
+
+def test_mcp_servers_are_listed_checked_and_synced(client):
+    import sys as _sys
+
+    server = Path(__file__).parent / "fake_mcp_server.py"
+    text = (f'[permissions]\n"mcp.notes" = ["*"]\n\n[mcp.servers.notes]\ncommand = [{json.dumps(_sys.executable)}, '
+            f'{json.dumps(str(server))}]\neffects = {{ searchNotes = "read" }}\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    status, _, data = client.get("/v1/mcp")
+    assert status == 200 and data["servers"][0]["name"] == "notes" and data["servers"][0]["transport"] == "stdio"
+    assert data["servers"][0]["synced"] is None and data["servers"][0]["tools"] == [] and data["servers"][0]["granted"]
+    assert data["servers"][0]["command"][1] == str(server) and data["servers"][0]["url"] is None
+    integrations = client.get("/v1/policy")[2]["integrations"]
+    assert integrations["mcp"]["notes"]["grants"] == ["*"] and integrations["mcp"]["notes"]["effects"] == {
+        "searchNotes": "read"}
+    assert integrations["keys"] == {} and integrations["triggers"] == [] and integrations["webhook_port"] == 47100
+    status, _, data = client.post("/v1/mcp/notes/check", {})
+    assert status == 200 and data["era"] == "legacy" and data["drift"]
+    assert {t["status"] for t in data["tools"]} == {"new"}
+    assert client.post("/v1/mcp/notes/sync", {})[2]["error"]["code"] == "presence_required"
+    status, _, data = client.post("/v1/mcp/notes/sync", {}, presence=True)
+    assert status == 200 and data["synced"]
+    assert {t["tool"]: t["effect"] for t in data["tools"]}["searchNotes"] == "read"
+    status, _, data = client.post("/v1/mcp/notes/check", {})
+    assert not data["drift"] and {t["status"] for t in data["tools"]} == {"same"}
+    assert "mcp.notes.search_notes" in [c["name"] for c in client.get("/v1/capabilities")[2]["capabilities"]]
+    assert client.post("/v1/mcp/nope/check", {})[0] == 404
+    assert client.get("/v1/mcp", token="editor")[0] == 403
+
+
+# ------------------------------------------------------------------ automations (the Automations screen)
+
+
+def test_triggers_are_listed_run_now_and_paused(client):
+    import hashlib as _hashlib
+
+    source = 'workflow note {\n  input { word: String = "hi" }\n  output { got = input.word }\n}\n'
+    (client.profile.root / "note.ael").write_bytes(source.encode())  # bytes: the digest is of the bytes
+    digest = _hashlib.sha256(source.encode()).hexdigest()
+    text = (f'[[triggers]]\nname = "daily"\nworkflow = "note.ael"\nsha256 = "{digest}"\nschedule = "0 8 * * *"\n'
+            'inputs = { word = "morning" }\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    status, _, data = client.get("/v1/triggers")
+    assert status == 200 and not data["paused"] and data["triggers"][0]["name"] == "daily"
+    assert data["triggers"][0]["kind"] == "schedule" and data["triggers"][0]["next"].endswith("T08:00")
+    assert client.post("/v1/triggers/daily/run", {})[2]["error"]["code"] == "presence_required"
+    status, _, data = client.post("/v1/triggers/daily/run", {}, presence=True)
+    assert status == 202
+    run_id = data["run_id"]
+    deadline = time.monotonic() + 15
+    while client.get(f"/v1/runs/{run_id}")[2]["run"]["status"] != "succeeded":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    run = client.get(f"/v1/runs/{run_id}")[2]["run"]
+    assert run["outputs"] == {"got": "morning"} and client.manager.launch_spec(run_id)["creator"] == "trigger:daily"
+    assert client.get("/v1/triggers")[2]["triggers"][0]["last_run"]["status"] == "succeeded"
+    assert client.post("/v1/triggers/nope/run", {}, presence=True)[0] == 404
+    assert client.post("/v1/triggers/pause", {"paused": True})[0] == 403
+    assert client.post("/v1/triggers/pause", {"paused": True}, presence=True)[2] == {"paused": True}
+    assert client.get("/v1/triggers")[2]["paused"]
+    (client.profile.root / "note.ael").write_text(source.replace("hi", "hello"))
+    status, _, data = client.post("/v1/triggers/daily/run", {}, presence=True)
+    assert status == 409 and "confirm it again" in data["error"]["message"]

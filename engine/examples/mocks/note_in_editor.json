@@ -1,0 +1,9 @@
+{
+  "computer.observe": {"result": {"app": "org.gnome.texteditor", "title": "notes.txt", "width": 1280, "height": 800,
+                                  "elements": [{"id": "e1", "role": "textbox", "name": "notes.txt", "box": [0, 80, 1280, 720],
+                                                "focused": true}], "note": null}},
+  "computer.type": {"result": {"action": "type", "app": "org.gnome.texteditor", "element": "textbox 'notes.txt'",
+                               "x": null, "y": null}},
+  "computer.key": {"result": {"action": "key", "app": "org.gnome.texteditor", "element": null, "x": null, "y": null}},
+  "computer.look": {"result": {"answer": "no"}}
+}

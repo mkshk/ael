@@ -132,9 +132,63 @@ def planner_names(registry: Registry) -> list[str]:
     return [n for n in registry.names() if not n.startswith(CODING_AGENT)]
 
 
-def system_prompt(registry: Registry) -> str:
+# The planner shows the model the capabilities a task may need, so the prompt fits an 8k context however many
+# capabilities there are: the core groups always, another group when the task says one of its words (a word
+# that starts with one of these stems), or names one of its capabilities.
+CORE_CATEGORIES = ("files", "documents", "data", "models")
+CATEGORY_WORDS = {
+    "memory": ("memor", "rememb", "recall", "index", "embed", "vector", "semantic", "similar", "knowledge",
+               "notes", "search", "find", "look up", "rag", "collection"),
+    # not "search": searching notes is memory; "search the web", "online" and "internet" still say web
+    "web": ("web", "url", "http", "site", "page", "link", "online", "internet", "fetch", "download", "google"),
+    "browser": ("browser", "javascript", "render", "screenshot", "page", "site"),
+    "code": ("python", "code", "script", "comput", "calculat", "program"),
+    "computer": ("computer", "desktop", "screen", "click", "app", "window"),
+    "personal": (),  # by service: SERVICE_WORDS
+    "http": ("http", "api", "webhook", "request", "endpoint", "rest"),
+    "media": ("image", "photo", "picture", "audio", "video", "ocr", "scan"),
+}
+
+
+# The personal capabilities, one service at a time: a task about mail sees mail.*, not the calendar's.
+SERVICE_WORDS = {
+    "mail.": ("mail", "email", "inbox", "imap", "draft", "reply", "unsubscrib", "newsletter"),
+    "calendar.": ("calendar", "event", "meeting", "agenda", "appointment", "schedul"),
+    "contacts.": ("contact", "address book", "phone number"),
+    "notes.": ("obsidian", "vault", "note "),
+}
+
+
+def wanted(registry: Registry, task: str | None) -> list[str]:
+    """The capabilities to show for `task`; all of them without a task."""
     names = planner_names(registry)
-    scopes = ", ".join(sorted(s for s in registry.scopes() if not s.startswith(CODING_AGENT)))
+    if task is None:
+        return names
+    text = task.lower()
+    found = set(re.findall(r"[a-z][a-z0-9_.]*", text))
+    starts = [w for w in re.findall(r"[a-z]+", text)]
+
+    def says(stem: str) -> bool:
+        return (" " in stem and stem in text) or any(w.startswith(stem) for w in starts)
+
+    def says_service(name: str) -> bool:
+        prefix = next((p for p in SERVICE_WORDS if name.startswith(p)), None)
+        return prefix is not None and any((" " in w and w in text + " ") or says(w) for w in SERVICE_WORDS[prefix])
+
+    out = []
+    for name in names:
+        category = (registry.resolve(name).ui or {}).get("category")
+        if category in CORE_CATEGORIES or name in found or category not in CATEGORY_WORDS \
+                or any(says(stem) for stem in CATEGORY_WORDS[category]) or says_service(name):
+            out.append(name)
+    return out
+
+
+def system_prompt(registry: Registry, task: str | None = None) -> str:
+    names = wanted(registry, task)
+    # the scopes of the capabilities shown: the prompt stays small however many capabilities there are
+    shown = {p.scope for n in names for p in registry.resolve(n).permissions}
+    scopes = ", ".join(sorted(s for s in shown if not s.startswith(CODING_AGENT)))
     return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n\n"
             f"Capabilities:\n{catalog(registry, names)}\n\n{builtins_line()}\n")
 

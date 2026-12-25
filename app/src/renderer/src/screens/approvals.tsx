@@ -7,7 +7,9 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { Check, CircleCheck, CircleX, Inbox, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Approval, Capability } from '../../../shared/views';
+import { ComputerActionPreview, ComputerSessionCard } from '../components/computer-preview';
 import { DiffView } from '../components/diff-view';
+import { EventCreatePreview, MailSendPreview } from '../components/mail-preview';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
 import { EmptyState, QueryView } from '../components/states';
@@ -23,6 +25,9 @@ const route = getRouteApi('/approvals');
 
 const keyOf = (a: Approval): string => `${a.runId}/${a.node}`;
 const nameOf = (capability: string): string => capability.split('@')[0] ?? capability;
+/** What a request is called: the capability's name for people; a computer-use session is not a capability. */
+const titleOf = (name: string, capability: Capability | undefined): string =>
+  name === 'computer.session' ? t('approvals.session.name') : (capability?.displayName ?? name);
 
 function decisionError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -53,7 +58,7 @@ function Request({ approval, capability, workflow, onDecided }: { approval: Appr
           </span>
           <div className="min-w-0">
             <h2 id="approval-title" className="text-xl font-semibold">
-              {t('approvals.question', { capability: capability?.displayName ?? name })}
+              {t('approvals.question', { capability: titleOf(name, capability) })}
             </h2>
             <p className="text-fg-muted">
               {t('approvals.where', { node: approval.node, workflow })} ·{' '}
@@ -72,16 +77,45 @@ function Request({ approval, capability, workflow, onDecided }: { approval: Appr
           <span className="text-fg-muted">{t(`effect.${approval.effect}.help`)}</span>
         </div>
         <p>
-          {capability?.summary ?? capability?.description ?? name} <code className="text-sm text-fg-muted">({approval.capability})</code>
+          {name === 'computer.session' ? t('approvals.session.summary') : (capability?.summary ?? capability?.description ?? name)}{' '}
+          <code className="text-sm text-fg-muted">({approval.capability})</code>
         </p>
       </section>
 
-      {approval.preview && (
+      {approval.preview?.kind === 'diff' && (
         <section aria-labelledby="approval-diff" className="flex flex-col gap-2">
           <h3 id="approval-diff" className="text-sm font-semibold">{t('approvals.diff')}</h3>
           {approval.preview.created && <p className="text-fg-muted">{t('approvals.diff.new', { path: approval.preview.path })}</p>}
           <DiffView diff={approval.preview.diff} path={approval.preview.path} />
           {approval.preview.truncated && <p className="text-xs text-fg-subtle">{t('approvals.diff.truncated')}</p>}
+        </section>
+      )}
+
+      {approval.preview?.kind === 'computer' && (
+        <section aria-labelledby="approval-computer" className="flex flex-col gap-2">
+          <h3 id="approval-computer" className="text-sm font-semibold">{t('approvals.computer')}</h3>
+          <ComputerActionPreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'mail' && (
+        <section aria-labelledby="approval-mail" className="flex flex-col gap-2">
+          <h3 id="approval-mail" className="text-sm font-semibold">{t('approvals.mail')}</h3>
+          <MailSendPreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'event' && (
+        <section aria-labelledby="approval-event" className="flex flex-col gap-2">
+          <h3 id="approval-event" className="text-sm font-semibold">{t('approvals.event')}</h3>
+          <EventCreatePreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'computer-session' && (
+        <section aria-labelledby="approval-session" className="flex flex-col gap-2">
+          <h3 id="approval-session" className="text-sm font-semibold">{t('approvals.session')}</h3>
+          <ComputerSessionCard preview={approval.preview} />
         </section>
       )}
 
@@ -181,7 +215,7 @@ export function ApprovalsScreen(): React.JSX.Element {
                             )}
                           >
                             <span className="flex w-full items-center gap-2">
-                              <span className="min-w-0 flex-1 truncate font-medium">{capabilityOf.get(nameOf(a.capability))?.displayName ?? nameOf(a.capability)}</span>
+                              <span className="min-w-0 flex-1 truncate font-medium">{titleOf(nameOf(a.capability), capabilityOf.get(nameOf(a.capability)))}</span>
                               <EffectBadge effect={a.effect} />
                             </span>
                             <span className="w-full truncate text-sm text-fg-muted">

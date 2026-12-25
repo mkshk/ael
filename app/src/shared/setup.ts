@@ -6,7 +6,8 @@ import { z } from 'zod';
 export const TierIdSchema = z.enum(['T0', 'T1', 'T2', 'T3']);
 export type TierId = z.infer<typeof TierIdSchema>;
 
-export const RoleSchema = z.enum(['default', 'vision', 'coder', 'embed']);
+/** `computer` grounds computer use (docs/decisions/0012); setup offers it on first use, not in its plans. */
+export const RoleSchema = z.enum(['default', 'vision', 'coder', 'embed', 'computer']);
 export type Role = z.infer<typeof RoleSchema>;
 export const ROLES: readonly Role[] = RoleSchema.options;
 

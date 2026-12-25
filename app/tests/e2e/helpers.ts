@@ -43,8 +43,10 @@ export function allowCspViolations(launched: Launched): void {
   launched.csp.allowed = true;
 }
 
+/** Removed after the test, unless AEL_E2E_KEEP=1 (to read the app's logs after a failure). */
 function removeLater(dir: string): void {
-  cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  if (process.env.AEL_E2E_KEEP === '1') return;
+  cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }));
 }
 
 /**
@@ -104,13 +106,18 @@ export interface LaunchedDemo extends Launched {
 
 /**
  * The app on the demo profile, with the engine's address and app token for seeding runs.
- * `policyExtra` is added to the demo policy (a [models] section, for example); `env` is added to the app's.
+ * `policyExtra` is added to the demo policy (a [models] section, for example), and `policyEdit` may rewrite it
+ * (to add grants to its [permissions] table); `env` is added to the app's.
  */
-export async function launchDemo(options: { policyExtra?: string; env?: Record<string, string> } = {}): Promise<LaunchedDemo> {
+export async function launchDemo(
+  options: { policyExtra?: string; policyEdit?: (policy: string) => string; env?: Record<string, string> } = {},
+): Promise<LaunchedDemo> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-demo-'));
   removeLater(dir);
   const { dataDir, workDir } = prepareDemo(dir);
-  if (options.policyExtra) fs.appendFileSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'), `\n${options.policyExtra}\n`);
+  const policyFile = path.join(dataDir, 'profiles', 'default', 'ael.toml');
+  if (options.policyExtra) fs.appendFileSync(policyFile, `\n${options.policyExtra}\n`);
+  if (options.policyEdit) fs.writeFileSync(policyFile, options.policyEdit(fs.readFileSync(policyFile, 'utf8')), { mode: 0o600 });
   const tapFile = path.join(dir, 'engine.json');
   const launched = await launch({ ...options.env, AEL_ENGINE_COMMAND: tappedEngineCommand(tapFile) }, dataDir);
   const tap = await waitForTap(tapFile);

@@ -1,0 +1,149 @@
+"""Whether a capability can run here now: the roster's status (desktop plan M6, "the roster shows the right status
+per machine profile").
+
+- `ready`: everything its manifest asks for (`requirements`) is in place;
+- `needs_setup`: something is missing that the person can add; `reasons` says what and how;
+- `unsupported`: it cannot run on this computer (`hardware.os` does not list this system).
+
+Modules, checked against the policy and this machine:
+- `models`: the policy names models (`[models]`). The model server itself is not asked; Setup and Settings show it;
+- `browser`: the desktop app renders pages (docs/decisions/0011), or Playwright is installed;
+- `docker`: the sandbox's container command (`sandbox.docker`, by default `docker`) is on PATH;
+- `git`: git is on PATH;
+- `search`: the policy names a web.search provider (`[web.search]`);
+- `computer`: the desktop app does computer use here (decision 0012): it is connected, this is not a Wayland
+  session (X11 only for now), and the OS has given the app what it needs (macOS: Accessibility and Screen
+  Recording), as the app reports;
+- `vision`: the policy has a `computer` or `vision` model role;
+- `mail`, `calendar`, `contacts`, `notes`: the policy has an account with that service (`[accounts.*]`,
+  decision 0013). Whether its server answers, or the app has its sign-in, is not checked;
+- any other module is not known here and counts as missing.
+
+Only cheap checks (no network, no processes started): the roster asks for every capability. Hardware keys other than
+`os` are not checked yet. The status says what is in place, not that a call will succeed.
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import shutil
+import sys
+from typing import Any, Callable
+
+STATES = ("ready", "needs_setup", "unsupported")
+SYSTEMS = {"darwin": "macos", "win32": "windows"}
+
+
+def this_system(platform: str = sys.platform) -> str:
+    return SYSTEMS.get(platform, "linux" if platform.startswith("linux") else platform)
+
+
+class Machine:
+    """What the checks look at; tests replace it."""
+
+    def __init__(self, platform: str = sys.platform, which: Callable[[str], str | None] = shutil.which,
+                 has_module: Callable[[str], bool] | None = None, app_renders: Callable[[], bool] | None = None,
+                 computer: Callable[[], Any] | None = None, environ: dict | None = None):
+        self.platform = platform
+        self.which = which
+        self.has_module = has_module or (lambda name: importlib.util.find_spec(name) is not None)
+        if app_renders is None:
+            def app_renders() -> bool:
+                from .browser import app_renderer
+
+                return app_renderer() is not None
+        self.app_renders = app_renders
+        if computer is None:
+            def computer():
+                from .computer import app_computer
+
+                return app_computer()
+        self.computer = computer  # the app's computer-use hub, or None
+        self.environ = os.environ if environ is None else environ
+
+
+def _models(policy: Any, machine: Machine) -> str | None:
+    if policy is not None and policy.models is not None:
+        return None
+    return "no models: Setup installs them, or name them in the policy's [models]"
+
+
+def _browser(policy: Any, machine: Machine) -> str | None:
+    if machine.app_renders() or machine.has_module("playwright"):
+        return None
+    return "no browser: pip install 'ael[browser]' && playwright install chromium (the desktop app has its own)"
+
+
+def _docker(policy: Any, machine: Machine) -> str | None:
+    command = policy.sandbox.docker if policy is not None and policy.sandbox is not None else "docker"
+    if machine.which(command):
+        return None
+    return f"no container runtime: {command!r} is not on PATH (install Docker or Podman; sandbox.docker names it)"
+
+
+def _git(policy: Any, machine: Machine) -> str | None:
+    return None if machine.which("git") else "git is not installed"
+
+
+def _search(policy: Any, machine: Machine) -> str | None:
+    if policy is not None and policy.web is not None and policy.web.search is not None:
+        return None
+    return "no search provider: choose one in Settings → Web search, or set [web.search] in the policy"
+
+
+def _computer(policy: Any, machine: Machine) -> str | None:
+    if this_system(machine.platform) == "linux" and (
+            machine.environ.get("XDG_SESSION_TYPE") == "wayland"
+            or (machine.environ.get("WAYLAND_DISPLAY") and not machine.environ.get("DISPLAY"))):
+        return "not supported yet on Wayland: computer use works in X11 sessions (log in to an \"on Xorg\" session)"
+    hub = machine.computer()
+    if hub is None:
+        return "runs only in the desktop app, which holds the overlay, the stop key and your consent"
+    status = hub.status or {}
+    if status.get("error"):
+        return str(status["error"])[:300]
+    missing = [name for name, ok in (status.get("permissions") or {}).items() if ok is False]
+    if missing:
+        names = {"accessibility": "Accessibility", "screen_recording": "Screen Recording"}
+        return ("macOS has not given AEL " + " and ".join(names.get(m, m) for m in missing)
+                + ": System Settings → Privacy & Security")
+    return None
+
+
+def _vision(policy: Any, machine: Machine) -> str | None:
+    models = policy.models if policy is not None else None
+    if models is not None and ("computer" in models.roles or "vision" in models.roles):
+        return None
+    return "no vision model: Setup offers one, or add a computer or vision role to the policy's [models]"
+
+
+def _service(service: str) -> Callable[[Any, Machine], str | None]:
+    def check(policy: Any, machine: Machine) -> str | None:
+        accounts = getattr(policy, "accounts", None) or {}
+        if any(service in a.services for a in accounts.values()):
+            return None
+        return f"no account with {service}: add one in Settings → Accounts, or in the policy's [accounts]"
+
+    return check
+
+
+MODULES: dict[str, Callable[[Any, Machine], str | None]] = {
+    "models": _models, "browser": _browser, "docker": _docker, "git": _git, "search": _search,
+    "computer": _computer, "vision": _vision, **{s: _service(s) for s in ("mail", "calendar", "contacts", "notes")}}
+
+
+def status(requirements: dict | None, policy: Any, machine: Machine | None = None) -> dict:
+    """`{"state": ..., "reasons": [...]}` for a capability's `requirements`, under `policy` (None: no policy)."""
+    machine = machine or Machine()
+    requirements = requirements or {}
+    systems = (requirements.get("hardware") or {}).get("os")
+    here = this_system(machine.platform)
+    if systems and here not in systems:
+        return {"state": "unsupported", "reasons": [f"runs on {', '.join(systems)}, not on {here}"]}
+    reasons = []
+    for module in requirements.get("modules") or []:
+        check = MODULES.get(module)
+        why = check(policy, machine) if check is not None else f"needs the {module} module, which this engine does not know"
+        if why is not None:
+            reasons.append(why)
+    return {"state": "needs_setup" if reasons else "ready", "reasons": reasons}

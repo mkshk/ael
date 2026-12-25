@@ -28,6 +28,14 @@ Without a policy file nothing that needs a permission scope can run.
     folders = ["~/code/site"]                     # the coding agent may work here (WORKSPACE_SCOPES)
     allow = ["npm run lint"]                      # more command rules, as in [terminal]
 
+    [computer]                                    # computer use (see ael.computer, decision 0012)
+    approve = "irreversible"                      # or "every"
+    session = "30m"
+
+    [[memory.watch]]                              # written by the desktop app (see ael.ingest)
+    folder = "~/Notes"                            # `ael serve` keeps this folder indexed
+    collection = "notes"                          # into this memory collection
+
 Relative paths are relative to the directory of the policy file.
 
 The coding agent's changes always need approval (decision D9): every
@@ -49,13 +57,14 @@ from .types import EFFECTS
 
 DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
 # D9: the coding agent's changes are approved one by one, whatever [approvals] says.
-ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit"})
+ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit", "mail.send"})
 COMMANDS = "terminal.run"
 # Why the person is asked (the approval request's `reason`), in their words.
 D9_REASONS = {
     "workspace.edit": "The coding agent's changes to files always wait for your approval.",
     "git.commit": "The coding agent's commits always wait for your approval.",
     COMMANDS: "The coding agent's commands wait for your approval unless one of your allow rules covers them.",
+    "mail.send": "Every email AEL sends waits for your approval.",  # decision 0013, item 6
 }
 # What a [workspace] folder grants: the coding agent's scopes, each change still approved (above).
 WORKSPACE_SCOPES = ("workspace.read", "workspace.write", "terminal.run", "git.commit")
@@ -87,6 +96,12 @@ class Policy:
     workspace_folders: list[str] = field(default_factory=list)  # [workspace] folders, as written
     workspace_allow: list[str] = field(default_factory=list)  # [workspace] command rules, as written
     base: str | None = None  # the policy file's directory (where `.ael/mcp` manifests live)
+    memory: Any = None  # ael.ingest.MemoryConfig: the watched folders from [[memory.watch]]
+    computer: Any = None  # ael.computer.ComputerConfig (defaults unless [computer] changes them)
+    accounts: dict = field(default_factory=dict)  # ael.personal.accounts.Account by name, from [accounts.*]
+    mail: Any = None  # ael.personal.accounts.MailConfig (defaults unless [mail] changes them)
+    keys: dict = field(default_factory=dict)  # ael.keys.ApiKey by name, from [keys.*]: where API keys may go
+    triggers: Any = None  # ael.triggers.TriggersConfig: [[triggers]] and [webhooks]
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -108,6 +123,22 @@ class Policy:
             from .terminal import TerminalConfig
 
             self.terminal = TerminalConfig()
+        if self.mail is None:
+            from .personal.accounts import MailConfig
+
+            self.mail = MailConfig()
+        if self.triggers is None:
+            from .triggers import TriggersConfig
+
+            self.triggers = TriggersConfig()
+        if self.memory is None:
+            from .ingest import MemoryConfig
+
+            self.memory = MemoryConfig()
+        if self.computer is None:
+            from .computer import ComputerConfig
+
+            self.computer = ComputerConfig()
 
     @classmethod
     def deny_all(cls) -> "Policy":
@@ -140,7 +171,8 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser", "terminal", "workspace"}
+                               "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys",
+                               "triggers", "webhooks"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -201,6 +233,33 @@ class Policy:
                 from .mcp import MCPConfig
 
                 policy.mcp = MCPConfig.from_dict(data["mcp"], where, base, section_duration)
+            if "memory" in data:
+                from .ingest import MemoryConfig
+
+                policy.memory = MemoryConfig.from_dict(data["memory"], where, base)
+            if "computer" in data:
+                from .computer import ComputerConfig
+
+                policy.computer = ComputerConfig.from_dict(data["computer"], where, section_duration)
+            if "accounts" in data:
+                from .personal.accounts import parse_accounts
+
+                policy.accounts = parse_accounts(data["accounts"], where, base)
+            if "mail" in data:
+                from .personal.accounts import MailConfig
+
+                policy.mail = MailConfig.from_dict(data["mail"], where)
+            if "keys" in data:
+                from .keys import parse_keys
+
+                policy.keys = parse_keys(data["keys"], where)
+            if policy.mcp is not None:
+                policy.mcp.check_keys(policy.keys, where)
+            if "triggers" in data or "webhooks" in data:
+                from .triggers import parse_triggers
+
+                policy.triggers = parse_triggers(data.get("triggers"), data.get("webhooks"), where, base,
+                                                 policy.accounts)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 
@@ -255,6 +314,8 @@ class Policy:
         if any(self.permissions.has(s) for s in ("workspace.write", "terminal.run", "git.commit")):
             lines.append("  the coding agent's edits, commits and commands need approval, each one")
         lines.extend(self.terminal.describe())
+        for w in self.memory.watches:
+            lines.append(f"  memory: {w.written} is watched into the collection {w.collection}")
         if self.models is None:
             lines.append("  models: none configured (llm.* and data.extract cannot run)")
         else:
@@ -264,7 +325,19 @@ class Policy:
             lines.append(f"  {self.sandbox.describe()}")
         if self.permissions.has("web.fetch") or self.permissions.has("web.browse"):
             lines.append(f"  {self.web.describe()}")
+        if self.permissions.has("web.search"):
+            search = self.web.search
+            lines.append(f"  {search.describe()}" if search is not None else
+                         "  web.search: no provider ([web.search] is not set), so searches fail")
         lines.extend(f"  {line}" for line in self.mcp.describe())
+        if self.permissions.has("computer.control"):
+            lines.extend(f"  {line}" for line in self.computer.describe())
+        lines.extend(f"  {a.describe()}" for _, a in sorted(self.accounts.items()))
+        if self.permissions.has("mail.send"):
+            lines.append(f"  {self.mail.describe()}")
+        lines.extend(f"  {line}" for line in self.triggers.describe())
+        for name, key in sorted(self.keys.items()):
+            lines.append(f"  key {name}: sent in {key.header} to {', '.join(key.urls)} (from ${key.env})")
         return "\n".join(lines)
 
 

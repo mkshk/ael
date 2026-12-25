@@ -10,7 +10,11 @@ cannot escape a granted directory. Web scopes (`web.*`) hold URL patterns:
     *.example.com               any subdomain of example.com (not example.com itself)
     https://example.com/docs    that scheme and host, and paths under /docs
 
-Other scopes hold plain strings. In every scope, `*` covers everything.
+Memory scopes (`memory.*`) hold collection names, and an entry ending in `*`
+covers the names that start with what precedes it: `agent.*` covers every
+agent's memory. `computer.control` holds app names (a bundle id, an executable
+or an X11 window class), compared without case. Other scopes hold plain
+strings. In every scope, `*` covers everything.
 
 Permissions only ever shrink: the policy grants the most, a workflow narrows
 it, and a sub-workflow or agent narrows it again (intersection).
@@ -35,6 +39,21 @@ def is_path_scope(scope: str) -> bool:
 
 def is_url_scope(scope: str) -> bool:
     return scope.split(".")[0] == "web"
+
+
+def is_name_scope(scope: str) -> bool:
+    """Scopes whose grants are names with optional prefix patterns: memory.read and memory.write."""
+    return scope.split(".")[0] == "memory"
+
+
+def is_app_scope(scope: str) -> bool:
+    """computer.control: app names, compared without case (Mail, com.apple.mail, OUTLOOK.EXE)."""
+    return scope == "computer.control"
+
+
+def name_covers(pattern: str, name: str) -> bool:
+    """`agent.*` covers `agent.x` and the narrower pattern `agent.x*`; a plain name covers only itself."""
+    return name.startswith(pattern[:-1]) if pattern.endswith("*") else name == pattern
 
 
 class URLPattern(NamedTuple):
@@ -115,6 +134,9 @@ class PermissionSet:
         """Grants written by people (policy file or workflow): normalise paths against `base`."""
         out: dict[str, list[str]] = {}
         for scope, values in raw.items():
+            if is_app_scope(scope):
+                out[scope] = [v.lower() for v in values]
+                continue
             out[scope] = [v if (v == ANY or not is_path_scope(scope)) else normalize(v, base) for v in values]
         return cls(out)
 
@@ -138,6 +160,10 @@ class PermissionSet:
             return any(within(path, root) for root in granted)
         if is_url_scope(scope):
             return any(URLPattern.parse(g).matches(str(resource)) for g in granted)
+        if is_name_scope(scope):  # a resource is a name, never a pattern: `*` in it is only a character
+            return any(name_covers(g, str(resource)) for g in granted)
+        if is_app_scope(scope):
+            return str(resource).lower() in {g.lower() for g in granted}
         return str(resource) in granted
 
     def intersect(self, other: "PermissionSet") -> "PermissionSet":
@@ -167,6 +193,15 @@ class PermissionSet:
                         if pb.covers(pa):
                             keep.add(a)
                         elif pa.covers(pb):
+                            keep.add(b)
+                out[scope] = sorted(keep)
+            elif is_name_scope(scope):
+                keep = set()
+                for a in mine:
+                    for b in theirs:
+                        if name_covers(b, a):
+                            keep.add(a)
+                        elif name_covers(a, b):
                             keep.add(b)
                 out[scope] = sorted(keep)
             else:

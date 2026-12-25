@@ -131,10 +131,10 @@ def test_document_formats(tmp_path):
     (tmp_path / "p.html").write_text("<html><head><style>x{}</style></head><body><h1>Hi</h1><p>one &amp; two</p>"
                                      "<script>bad()</script></body></html>")
     assert document.extract_text({"path": "p.html"}, ctx)["content"] == "Hi\n\none & two"
-    (tmp_path / "x.docx").write_bytes(b"PK")
+    (tmp_path / "x.odt").write_bytes(b"PK")
     with pytest.raises(CapabilityError) as exc:
-        document.extract_text({"path": "x.docx"}, ctx)
-    assert exc.value.type == "UnsupportedFormat"
+        document.extract_text({"path": "x.odt"}, ctx)
+    assert exc.value.type == "UnsupportedFormat" and "docx" in exc.value.message  # Office files: test_documents.py
 
 
 def test_pdf_extraction(tmp_path):

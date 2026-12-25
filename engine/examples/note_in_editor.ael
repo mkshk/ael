@@ -1,0 +1,46 @@
+// Computer use (docs/decisions/0012): type a line into the text editor in front, save it, and ask
+// the vision model whether it saved. Runs only in the AEL desktop app, which shows the overlay and
+// the Stop key (Ctrl+Alt+Shift+Escape). The first computer step asks for a session: these apps, for
+// up to 30 minutes. Typing asks again only when AEL cannot tell which field has the keyboard.
+// computer.look needs a `computer` or `vision` model role on Ollama (docs/MODELS.md).
+//
+// Steps that use the computer run in the order they are written. On macOS, save is ["meta", "s"],
+// and TextEdit is com.apple.textedit. computer.observe's `app` shows the name to grant. Outside the
+// app it runs only with mocks, once ael.toml's "computer.control" line is uncommented (this folder's
+// policy asks before each external step: `ael approve`, then `ael resume`):
+//
+//   ael run note_in_editor.ael -i line="Call the printer company" --mock mocks/note_in_editor.json
+
+workflow note_in_editor {
+  description: "Type a line into the text editor in front and save it"
+
+  input { line: String }
+
+  permissions {
+    computer.control: ["org.gnome.texteditor", "gedit", "kate", "notepad.exe"]
+  }
+
+  step seen {
+    use computer.observe
+  }
+
+  step typed {
+    use computer.type
+    text: input.line
+  }
+
+  step saved {
+    use computer.key
+    keys: ["ctrl", "s"]
+  }
+
+  step asked {
+    use computer.look
+    question: "Does the window's title still show that there are unsaved changes? Answer yes or no."
+  }
+
+  output {
+    app = seen.app
+    unsaved = asked.answer
+  }
+}

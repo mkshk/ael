@@ -34,6 +34,8 @@ PRESETS = {
 }
 BUDGET_KEYS = {"tokens", "tool_calls", "model_calls"}
 MEMORY_MODES = ("none", "read", "read_write")
+# the capabilities an agent's memory uses, on the collection agent.<name> (ael.memory)
+MEMORY_CAPABILITIES = {"read": ("vector.search",), "read_write": ("vector.search", "vector.index")}
 MAX_RETRY_ATTEMPTS = 10
 MAX_AGENT_ITERATIONS = 50
 
@@ -92,6 +94,8 @@ class AgentInfo:
     inputs: dict[str, Param]
     output: Type
     tools: list[CapabilitySpec] = field(default_factory=list)
+    # what `memory: read` (vector.search) and `memory: read_write` (also vector.index) use
+    memory: list[CapabilitySpec] = field(default_factory=list)
 
 
 @dataclass
@@ -322,11 +326,19 @@ class Checker:
                          "capabilities", ref.span, hint="give the agent the capabilities the tool uses instead")
             elif spec is not None:
                 tools.append(spec)
-        return AgentInfo(decl.name, decl, inputs, output, tools)
+        memory = []
+        for name in MEMORY_CAPABILITIES.get(decl.memory, ()):
+            spec = self.registry.resolve(name, "1")
+            if spec is None:
+                self.err("E0242", f"agent '{decl.name}' has memory: {decl.memory}, which needs {name}@1, and the "
+                         "capability registry has none", decl.span)
+            else:
+                memory.append(spec)
+        return AgentInfo(decl.name, decl, inputs, output, tools, memory)
 
     def agent_requirements(self, info: AgentInfo) -> tuple[str, list[Requirement]]:
         effect, reqs = "read", []
-        for spec in info.tools:
+        for spec in info.tools + info.memory:
             effect = _merge_effect(effect, spec.effect)
             reqs.extend(Requirement(p.scope, spec.effect, p.target) for p in spec.permissions)
         delegate = self.result.workflows.get(info.decl.workflow or "")
@@ -350,6 +362,9 @@ class Checker:
             self.err("E0232", f"max_iterations must be between 1 and {MAX_AGENT_ITERATIONS}", decl.span)
         if decl.memory not in MEMORY_MODES:
             self.err("E0241", f"agent memory must be one of {', '.join(MEMORY_MODES)}, not '{decl.memory}'", decl.span)
+        elif decl.memory != "none" and decl.objective is None and decl.workflow:
+            self.err("E0243", f"agent '{decl.name}' runs a workflow, so it has no model to give memories to", decl.span,
+                     hint="use vector.search and vector.index in the workflow, or give the agent an objective")
         for key in decl.budget:
             if key not in BUDGET_KEYS:
                 self.err("E0233", f"unknown budget '{key}'", decl.span,
@@ -363,10 +378,12 @@ class Checker:
                 self.expr(value, scope)
         if decl.permissions is not None:
             granted, preset = self.permission_decl(decl.permissions, Scope())
-            for spec in info.tools:
+            for spec in info.tools + info.memory:
+                who = f"tool {spec.name} of agent '{decl.name}'" if spec in info.tools else \
+                    f"memory: {decl.memory} of agent '{decl.name}' ({spec.name})"
                 for p in spec.permissions:
                     self.check_grant(granted, preset, Requirement(p.scope, spec.effect), decl.permissions.span,
-                                     f"tool {spec.name} of agent '{decl.name}'", owner=f"agent '{decl.name}'")
+                                     who, owner=f"agent '{decl.name}'")
                 if not spec.permissions:
                     self.check_grant(granted, preset, Requirement(None, spec.effect), decl.permissions.span,
                                      f"tool {spec.name} of agent '{decl.name}'", owner=f"agent '{decl.name}'")

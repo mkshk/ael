@@ -16,14 +16,23 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__
+from .. import __version__, browser, computer, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
 from ..parser import parse
+from ..personal import tokens as tokens_mod
+from ..personal.accounts import PERSONAL_SCOPES
 from ..plan import render_plan
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
+from .accounts_api import accounts_routes
+from .browser_api import browser_routes
+from .computer_api import computer_routes
+from .mcp_api import mcp_routes
+from .automations import Automations
+from .triggers_api import triggers_routes
+from .memory_api import memory_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
@@ -135,12 +144,34 @@ def stream(gen) -> StreamingResponse:
 # ---------------------------------------------------------------- the app
 
 def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] | None = None,
-              allow_origins: tuple[str, ...] = (), on_ready: Callable[[], None] | None = None) -> Guard:
-    manager = RunManager(profile, store, manifests)
+              allow_origins: tuple[str, ...] = (), on_ready: Callable[[], None] | None = None,
+              memory=None, memory_error: str | None = None, watch_interval_s: float | None = None) -> Guard:
+    manager = RunManager(profile, store, manifests, memory)
+    manager.memory_error = memory_error
+    renderer = browser.AppRenderer(expected=os.environ.get(browser.APP_ENV) == "1")
+    hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
+    manager.computer = hands
+    signins = tokens_mod.AppAccounts(expected=os.environ.get(tokens_mod.APP_ENV) == "1")
+    automations = Automations(manager, profile)
+    ingest = None
+    if memory is not None:
+        from ..ingest import INTERVAL_S, Ingest
+
+        ingest = Ingest(memory, profile.policy, profile.root / "memory" / "watch",
+                        interval_s=watch_interval_s or INTERVAL_S)
 
     async def health(request: Request):
         return JSONResponse({"ok": True, "version": __version__, "ir_version": IR_VERSION, "pid": os.getpid(),
                              "profile": profile.name, "role": role(request)})
+
+    def roster_entry(spec, policy) -> dict:
+        return {**spec.roster_dict(), "status": readiness.status(spec.requirements, policy)}
+
+    def roster_policy():
+        try:
+            return profile.policy()
+        except PolicyError:
+            return None  # a broken policy: what needs it shows as needing setup
 
     async def capabilities(request: Request):
         category = request.query_params.get("category")
@@ -148,14 +179,15 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             raise ServeError(400, "bad_query", f"category must be one of {', '.join(CATEGORIES)}")
         specs = [s for s in manager.registry().all()
                  if category is None or (s.ui or {}).get("category") == category]
-        return JSONResponse({"capabilities": [s.roster_dict() for s in specs]})
+        policy = roster_policy()
+        return JSONResponse({"capabilities": [roster_entry(s, policy) for s in specs]})
 
     async def capability(request: Request):
         name, _, pin = request.path_params["name"].partition("@")
         spec = manager.registry().resolve(name, pin or None)
         if spec is None:
             raise ServeError(404, "no_capability", f"unknown capability {request.path_params['name']}")
-        return JSONResponse(spec.roster_dict())
+        return JSONResponse(roster_entry(spec, roster_policy()))
 
     async def list_tools(request: Request):
         registry, tools = manager.registry(), manager.tools()
@@ -396,22 +428,49 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
 
     async def approvals(request: Request):
         require(request, app_only=True)
-        return JSONResponse({"approvals": store.approvals()})
+        pending = store.approvals()
+        # a cancelled run's requests wait for a resume, not for a decision
+        cancelled = {r for r in {a["run_id"] for a in pending} if (store.get_run(r) or {}).get("status") == "cancelled"}
+        return JSONResponse({"approvals": [a for a in pending if a["run_id"] not in cancelled]})
 
     async def get_policy(request: Request):
         require(request, app_only=True)
         text = profile.policy_path.read_text(encoding="utf-8")
-        workspace = None
+        workspace = memory_section = web_section = accounts_section = integrations = None
         try:
             policy = profile.policy()
             described = policy.describe()
             problem = None
-            # the app's own section, as written, so the app can rewrite it (docs/SECURITY.md, D9)
+            # the app's own sections, as written, so the app can rewrite them (docs/SECURITY.md, D9)
             workspace = {"folders": policy.workspace_folders, "allow": policy.workspace_allow}
+            memory_section = {"watch": [w.to_dict() for w in policy.memory.watches]}
+            search = policy.web.search
+            # whether workflows can search: the grants cover the provider's endpoint
+            granted = search is not None and policy.permissions.allows("web.search", search.endpoint(),
+                                                                        str(profile.root))
+            web_section = {"search": search.to_dict() if search is not None else None,
+                           "search_grants": policy.permissions.grants.get("web.search", []),
+                           "search_granted": granted}
+            # the accounts as parsed (no secrets are in the policy) and their grants, for Settings → Accounts
+            accounts_section = {
+                "accounts": {n: {"kind": a.kind, "services": list(a.services), **a.settings}
+                             for n, a in sorted(policy.accounts.items())},
+                "grants": {s: policy.permissions.grants.get(s, []) for s in PERSONAL_SCOPES},
+                "mail": {"daily_limit": policy.mail.daily_limit, "postal_address": policy.mail.postal_address,
+                         "unsubscribe": policy.mail.unsubscribe}}
+            # API keys (no secrets: whether each is set), MCP servers and their grants, and automations, as
+            # parsed, for Settings → API keys and MCP servers and the Automations screen (decision 0014)
+            integrations = {
+                "keys": {n: k.to_dict() for n, k in sorted(policy.keys.items())},
+                "mcp": {n: {**s.to_dict(), "grants": policy.permissions.grants.get(f"mcp.{n}", [])}
+                        for n, s in sorted(policy.mcp.servers.items())},
+                "triggers": [t.to_dict() for t in policy.triggers.triggers.values()],
+                "webhook_port": policy.triggers.webhook_port}
         except PolicyError as exc:
             described, problem = None, str(exc)
         return JSONResponse({"path": str(profile.policy_path), "text": text, "describe": described,
-                             "problem": problem, "workspace": workspace})
+                             "problem": problem, "workspace": workspace, "memory": memory_section,
+                             "web": web_section, "accounts": accounts_section, "integrations": integrations})
 
     async def put_policy(request: Request):
         require(request, presence=True)
@@ -477,11 +536,23 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     @contextlib.asynccontextmanager
     async def lifespan(app):
         manager.loop = asyncio.get_running_loop()
+        browser.install(renderer)
+        computer.install(hands)
+        tokens_mod.install(signins)
+        if ingest is not None:
+            ingest.start()
+        await asyncio.to_thread(automations.start)
         if on_ready is not None:
             on_ready()
         try:
             yield
         finally:
+            browser.install(None, renderer)
+            computer.install(None, hands)
+            tokens_mod.install(None, signins)
+            await asyncio.to_thread(automations.stop)
+            if ingest is not None:
+                await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
 
     routes = [
@@ -508,9 +579,20 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/policy", put_policy, methods=["PUT"]),
         Route("/v1/models", models),
         Route("/v1/doctor", doctor),
+        *memory_routes(manager, ingest),
+        *browser_routes(renderer),
+        *computer_routes(hands),
+        *accounts_routes(signins, profile),
+        *mcp_routes(manager),
+        *triggers_routes(automations),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
     guarded = Guard(app, tokens, allow_origins)
     guarded.manager = manager  # for tests and the CLI
+    guarded.renderer = renderer  # for tests
+    guarded.computer = hands  # for tests
+    guarded.accounts = signins  # for tests
+    guarded.automations = automations  # for tests
+    guarded.on_stop = (renderer.close, hands.close, signins.close)  # serve.server.Server calls these first when it stops
     return guarded
