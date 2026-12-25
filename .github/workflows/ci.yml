@@ -491,6 +491,11 @@ jobs:
           pnpm --filter "@ael/workspace..." build
           node editor/workspace/scripts/fetch-plugins.mjs
           node editor/workspace/scripts/bundle.mjs --target ${{ matrix.target }}
+      # Spotlight indexes each disk image as dmgbuild mounts it, and then hdiutil cannot detach it
+      # ("Resource busy"). The runner is thrown away after the job.
+      - name: Turn Spotlight indexing off (macOS), so the disk image can be detached
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
       - name: The App Store Connect key for notarisation (release tags, once the secret exists)
         if: runner.os == 'macOS' && github.ref_type == 'tag'
         env:
