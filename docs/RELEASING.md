@@ -92,8 +92,10 @@ overrides.
 
 ## Signing
 
-Signing is wired, and stays off until the secrets exist. CI passes them only to tag builds:
-pull requests are never signed. Add them in the repository's Settings → Secrets and variables →
+Signing is wired, and stays off until the secrets exist. CI passes them only to tag builds: pull
+requests never see a certificate. Without one, the macOS app is signed ad hoc, with the hardened
+runtime, in pull requests too (`CSC_FOR_PULL_REQUEST`, set by `package.mjs` only for an ad hoc
+signature), so the checks see the signature a release gets. Add them in the repository's Settings → Secrets and variables →
 Actions. Never paste them anywhere else.
 
 **macOS** (Developer ID, hardened runtime, notarisation; electron-builder signs every Mach-O in the
@@ -145,9 +147,10 @@ tags, for each target, and runs `app/scripts/check-installers.mjs`:
     unpacked and launched;
   - Windows: the zip unpacked and launched; the installer run silently per user (no administrator),
     its uninstall entry and Start menu shortcut checked, the result launched, then uninstalled;
-  - macOS: the disk image mounted and the zip unpacked; every Mach-O signed (ad hoc, or by the
-    Developer ID with the hardened runtime, notarisation stapled, and Gatekeeper's assessment);
-    the Intel build launched (the Apple silicon one cannot run on the Intel runner);
+  - macOS: the disk image mounted and the zip unpacked; every Mach-O signed with the hardened
+    runtime (ad hoc, or by the Developer ID with notarisation stapled and Gatekeeper's assessment);
+    the Intel build launched, and its engine's Python run under that signature (the Apple silicon
+    one cannot run on the Intel runner);
 - a launch starts the bundled engine; a build with sign-in starts and waits for sign-in instead.
 
 The `app package` job builds the unpacked app without sign-in and checks that its bundled engine

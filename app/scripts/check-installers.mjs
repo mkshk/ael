@@ -14,7 +14,8 @@
 //    - win: the zip extracted; with --install, the NSIS installer run silently for this user, its
 //      uninstall entry and shortcut checked, then uninstalled;
 //    - mac: the dmg mounted and the zip extracted, each AEL.app checked for a valid signature on
-//      every Mach-O file (ad hoc, or Developer ID and notarised when build.json says so).
+//      every Mach-O file (ad hoc, or Developer ID and notarised when build.json says so) and, with
+//      --launch, its engine's Python run under that signature and the hardened runtime.
 //    With --install on Linux the deb is also installed with apt and removed again (CI only: it
 //    needs sudo).
 //
@@ -298,6 +299,17 @@ function checkMacSignature(app) {
   }
 }
 
+// The engine's Python under the app's signature and hardened runtime: the sign-in build's launch check
+// starts no engine before sign-in, so this runs the bundled Python with its native modules directly.
+const ENGINE_PROBE = 'import ael, ael.serve, psycopg, pydantic_core, jiter, dateutil.rrule; print(ael.__version__, psycopg.pq.__impl__)';
+
+function checkMacEngine(app) {
+  const python = path.join(app, 'Contents', 'Resources', 'engine', 'python', 'bin', 'python3');
+  const r = spawnSync(python, ['-I', '-B', '-c', ENGINE_PROBE], { encoding: 'utf8', timeout: 180_000 });
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').slice(-1)[0];
+  check('the signed engine runs under the hardened runtime, with its native modules', r.status === 0 && / binary$/.test((r.stdout ?? '').trim()), out);
+}
+
 function checkDmg(target, file, launch) {
   const work = tempDir('dmg');
   const mount = path.join(work, 'mnt');
@@ -314,6 +326,7 @@ function checkDmg(target, file, launch) {
     spawnSync('hdiutil', ['detach', mount, '-quiet']);
     attached = false;
     checkMacSignature(path.join(copy, 'AEL.app'));
+    if (launch) checkMacEngine(path.join(copy, 'AEL.app'));
     runCheckPackage(target, copy, launch);
   } finally {
     if (attached) spawnSync('hdiutil', ['detach', mount, '-force', '-quiet']);
@@ -327,6 +340,7 @@ function checkMacZip(target, file, launch) {
     execFileSync('ditto', ['-x', '-k', file, work]);
     check('the zip holds AEL.app', fs.existsSync(path.join(work, 'AEL.app')));
     checkMacSignature(path.join(work, 'AEL.app'));
+    if (launch) checkMacEngine(path.join(work, 'AEL.app'));
     runCheckPackage(target, work, launch);
   } finally {
     rm(work);

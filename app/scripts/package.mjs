@@ -142,6 +142,10 @@ async function main() {
   // Empty secrets from CI are unset; signing then stays off (or ad hoc on macOS).
   for (const name of SIGNING_ENV) if (name in process.env && !process.env[name]?.trim()) delete process.env[name];
   const signing = signingPlan(target, process.env);
+  // electron-builder skips macOS signing in pull-request builds unless CSC_FOR_PULL_REQUEST is set, to
+  // keep a certificate away from forks. An ad hoc signature uses no certificate, and the pull-request
+  // checks (scripts/check-installers.mjs) must see the signature a release gets, so it is forced there.
+  if (signing.mac === 'ad-hoc' && values.installers) process.env.CSC_FOR_PULL_REQUEST = 'true';
   if (signing.win === 'certificate' && !process.env.WIN_CSC_LINK) process.env.WIN_CSC_LINK = process.env.CSC_LINK;
 
   // What this build is, for the app's updater (src/main/updates) and for anyone reading it.
