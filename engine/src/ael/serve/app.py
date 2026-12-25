@@ -29,6 +29,7 @@ from ..tools import TOOL_NAME, Tool, ToolError
 from .accounts_api import accounts_routes
 from .browser_api import browser_routes
 from .computer_api import computer_routes
+from .mcp_api import mcp_routes
 from .memory_api import memory_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
@@ -569,6 +570,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *browser_routes(renderer),
         *computer_routes(hands),
         *accounts_routes(signins, profile),
+        *mcp_routes(manager),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})

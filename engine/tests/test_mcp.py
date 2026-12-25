@@ -234,3 +234,232 @@ def test_the_mcp_example_end_to_end(tmp_path, monkeypatch, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["files"]["files"] == ["agents.md", "local-first.txt", "notes.txt"]
     assert out["hits"].startswith("local-first.txt:1: Local-first software")
+
+
+# ------------------------------------------------------------------ both eras, HTTP, keys and sign-ins
+
+from fake_mcp_server import FakeHttpMcp  # noqa: E402
+
+
+def test_a_stateless_server_over_stdio(tmp_path):
+    p, reg, manifest = synced(tmp_path, env={"FAKE_MCP_ERA": "modern"})
+    server = p.mcp.servers["notes"]
+    client = mcp.POOL.get(server)
+    assert client.era == "modern" and client.version == "2026-07-28" and client.info["supportedVersions"]
+    out = mcp.call(reg.resolve("mcp.notes.search_notes").binding["mcp"], {"query": "purr"}, server)
+    assert out["text"] == "Cats purr when content."
+    with pytest.raises(CapabilityError) as e:  # an InputRequiredResult: AEL offers no elicitation or roots
+        mcp.call(reg.resolve("mcp.notes.ask_back").binding["mcp"], {}, server)
+    assert e.value.type == "McpUnsupported"
+
+
+def test_a_server_silent_before_initialize_is_still_reached(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp, "PROBE_S", 0.3)
+    p, reg, _ = synced(tmp_path, env={"FAKE_MCP_ERA": "silent"})
+    client = mcp.POOL.get(p.mcp.servers["notes"])
+    assert client.era == "legacy" and client.version == "2025-11-25"
+
+
+def test_a_server_of_a_later_version_is_refused(tmp_path):
+    p = policy(tmp_path, env={"FAKE_MCP_ERA": "future"})
+    with pytest.raises(CapabilityError, match="speaks MCP 2027-01-01") as e:
+        mcp.Client(p.mcp.servers["notes"])
+    assert e.value.type == "McpUnsupported"
+
+
+@pytest.fixture
+def remote():
+    servers = []
+
+    def make(**kw):
+        servers.append(FakeHttpMcp(**kw))
+        return servers[-1]
+
+    yield make
+    for s in servers:
+        s.close()
+
+
+def http_policy(tmp_path, url, **server):
+    data = {"permissions": {"mcp.remote": ["*"]}, "mcp": {"servers": {"remote": {"url": url, "timeout": "5s",
+                                                                                 **server}}}}
+    if "key" in server:
+        data["keys"] = {server["key"]: {"urls": [url.rsplit("/", 1)[0]]}}
+    return Policy.from_dict(data, base=str(tmp_path), source="test")
+
+
+def test_a_stateless_server_over_http(tmp_path, remote):
+    fake = remote()
+    p = http_policy(tmp_path, fake.url)
+    server = p.mcp.servers["remote"]
+    path = mcp.sync(server, p.base)
+    names = [c["name"] for c in json.loads(path.read_text())["capabilities"]]
+    assert "mcp.remote.weather" in names and "mcp.remote.bad_header" not in names  # its x-mcp-header is invalid
+    client = mcp.POOL.get(server)
+    assert client.era == "modern" and "bad_header" in client.excluded
+    reg = Registry.default([str(path)])
+    out = mcp.call(reg.resolve("mcp.remote.weather").binding["mcp"], {"region": "Zürich", "options": {"metric": True}},
+                   server)
+    assert out["text"] == "sunny in Zürich"
+    sent = fake.seen[-1]["headers"]
+    assert sent["Mcp-Method"] == "tools/call" and sent["Mcp-Name"] == "weather"
+    assert sent["Mcp-Param-Region"] == "=?base64?WsO8cmljaA==?=" and sent["Mcp-Param-Metric"] == "true"
+    assert sent["MCP-Protocol-Version"] == "2026-07-28" and "Mcp-Session-Id" not in sent
+    assert "text/event-stream" in sent["Accept"]
+    assert fake.seen[-1]["message"]["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"] == {}
+    assert mcp.call(reg.resolve("mcp.remote.search_notes").binding["mcp"], {"query": "bark"}, server)["text"]
+    assert "remote:" not in " ".join(p.mcp.describe()).replace("server remote:", "")  # on this computer
+
+
+def test_event_streams_and_sessions_of_the_handshake_era(tmp_path, remote):
+    fake = remote(era="legacy", stream=True)
+    p = http_policy(tmp_path, fake.url)
+    server = p.mcp.servers["remote"]
+    path = mcp.sync(server, p.base)
+    reg = Registry.default([str(path)])
+    client = mcp.POOL.get(server)
+    assert client.era == "legacy" and client.transport.session
+    assert "bad_header" in client.list_tools()  # x-mcp-header means nothing in this era
+    out = mcp.call(reg.resolve("mcp.remote.search_notes").binding["mcp"], {"query": "purr"}, server)
+    assert out["text"] == "Cats purr when content."
+    assert fake.answers and fake.answers[-1]["error"]["code"] == -32601  # the sampling request was refused
+    assert fake.answers[-1]["id"] == "srv-9"
+    fake.sessions.clear()  # the server forgets the session: AEL starts a new one and goes on
+    out = mcp.call(reg.resolve("mcp.remote.search_notes").binding["mcp"], {"query": "bark"}, server)
+    assert out["text"] == "Dogs bark at the mail."
+    assert [m["message"]["method"] for m in fake.seen if (m["message"] or {}).get("method")][-4:] == \
+        ["tools/call", "initialize", "notifications/initialized", "tools/call"]  # the 404, a new session, again
+    mcp.POOL.close()
+    assert fake.seen[-1]["verb"] == "DELETE" and not fake.sessions
+
+
+def test_a_key_from_the_policy(tmp_path, remote, monkeypatch):
+    fake = remote(token="sk-remote-1")
+    p = http_policy(tmp_path, fake.url, key="tracker")
+    server = p.mcp.servers["remote"]
+    monkeypatch.delenv("AEL_APIKEY_TRACKER", raising=False)
+    with pytest.raises(CapabilityError) as e:
+        mcp.Client(server, mcp.Auth(p.keys))
+    assert e.value.type == "KeyMissing" and fake.seen == []
+    monkeypatch.setenv("AEL_APIKEY_TRACKER", "wrong")
+    with pytest.raises(CapabilityError, match="refused the key 'tracker'") as e:
+        mcp.Client(server, mcp.Auth(p.keys))
+    assert e.value.type == "McpRefused"
+    monkeypatch.setenv("AEL_APIKEY_TRACKER", "sk-remote-1")
+    client = mcp.Client(server, mcp.Auth(p.keys))
+    assert "weather" in client.list_tools()
+    assert fake.seen[-1]["headers"]["Authorization"] == "Bearer sk-remote-1"
+    with pytest.raises(CapabilityError, match="refused requests without a key"):
+        mcp.Client(http_policy(tmp_path, fake.url).mcp.servers["remote"])
+
+
+def test_a_sign_in_held_by_the_app(tmp_path, remote):
+    fake = remote(token="fresh-token")
+    p = http_policy(tmp_path, fake.url, oauth=True)
+    server = p.mcp.servers["remote"]
+    with pytest.raises(CapabilityError) as e:
+        mcp.Client(server)
+    assert e.value.type == "McpSignIn"
+    asked = []
+
+    def tokens(name, fresh, scope):
+        asked.append((name, fresh, scope))
+        if scope:
+            return "wider-token"
+        return "fresh-token" if fresh else "stale-token"
+
+    client = mcp.Client(server, mcp.Auth(tokens=tokens))
+    assert asked[:2] == [("remote", False, None), ("remote", True, None)]  # a 401, then a fresh token
+    path = mcp.sync(server, p.base, auth=mcp.Auth(tokens=tokens))
+    reg = Registry.default([str(path)])
+    fake.scope_needed = "notes:write"
+    fake.granted = {"wider-token": "notes:read notes:write"}
+    out = mcp.call(reg.resolve("mcp.remote.search_notes").binding["mcp"], {"query": "purr"}, server,
+                   auth=mcp.Auth(tokens=tokens))
+    assert out["text"] and ("remote", True, "notes:write") in asked  # step-up: the scope the server named
+    fake.granted = {}
+    with pytest.raises(CapabilityError, match="needs more access") as e:
+        mcp.call(reg.resolve("mcp.remote.search_notes").binding["mcp"], {"query": "purr"}, server,
+                 auth=mcp.Auth(tokens=lambda *a: "fresh-token"))
+    assert e.value.type == "McpRefused"
+    client.close()
+
+
+def test_http_server_settings(tmp_path):
+    p = http_policy(tmp_path, "https://mcp.example.com/mcp", oauth=True)
+    server = p.mcp.servers["remote"]
+    assert server.transport == "http" and server.remote and server.cwd is None
+    assert "remote: each call's arguments go to this server" in p.describe()
+    assert server.to_dict()["where"] == "https://mcp.example.com/mcp"
+    for bad in ({"url": "http://mcp.example.com/mcp"}, {"url": "ftp://x/"}, {"url": "https://u:p@x.com/"},
+                {"url": "https://x.com/", "command": ["x"]}, {}, {"url": "https://x.com/", "env": {"A": "1"}},
+                {"url": "https://x.com/", "key": "k", "oauth": True}, {"command": ["x"], "oauth": True},
+                {"url": "https://x.com/", "key": "Bad Key"}, {"url": "https://x.com/", "oauth": "yes"}):
+        with pytest.raises(PolicyError):
+            Policy.from_dict({"mcp": {"servers": {"s": bad}}}, base="/")
+    with pytest.raises(PolicyError, match="which \\[keys\\] does not have"):
+        Policy.from_dict({"mcp": {"servers": {"s": {"url": "https://x.com/", "key": "k"}}}}, base="/")
+    with pytest.raises(PolicyError, match="may not be sent to"):
+        Policy.from_dict({"keys": {"k": {"urls": ["y.com"]}},
+                          "mcp": {"servers": {"s": {"url": "https://x.com/", "key": "k"}}}}, base="/")
+    assert Policy.from_dict({"mcp": {"servers": {"s": {"url": "http://localhost:3000/mcp"}}}}, base="/")
+
+
+def test_header_values_and_annotations():
+    assert mcp.header_value("Hello, 世界") == "=?base64?SGVsbG8sIOS4lueVjA==?="
+    assert mcp.header_value("us-west1") == "us-west1" and mcp.header_value(42) == "42"
+    assert mcp.header_value(True) == "true" and mcp.header_value(" padded").startswith("=?base64?")
+    assert mcp.header_value("=?base64?abc?=") == "=?base64?" + "PT9iYXNlNjQ/YWJjPz0=" + "?="
+    assert mcp.header_value("a\nb").startswith("=?base64?")
+
+    def tool(**props):
+        return {"inputSchema": {"type": "object", "properties": props}}
+
+    assert mcp.param_headers(tool(a={"type": "string", "x-mcp-header": "A"},
+                                  o={"type": "object", "properties": {"b": {"type": "integer", "x-mcp-header": "B"}}}))
+    assert mcp.param_headers(tool(a={"type": "string", "x-mcp-header": "A"}))[0] == [(("a",), "A")]
+    for bad in (tool(a={"type": "number", "x-mcp-header": "A"}), tool(a={"type": "string", "x-mcp-header": ""}),
+                tool(a={"type": "string", "x-mcp-header": "A B"}),
+                tool(a={"type": "string", "x-mcp-header": "Dup"}, b={"type": "string", "x-mcp-header": "dup"})):
+        assert mcp.param_headers(bad)[1]
+
+
+def test_the_app_gives_sign_ins_over_the_accounts_job_stream(tmp_path, remote):
+    import threading
+    import time
+
+    from ael.capabilities.impl.mcp import auth
+    from ael.personal import tokens
+
+    fake = remote(token="tok-mcp-0123456789")
+    p = http_policy(tmp_path, fake.url, oauth=True)
+    hub = tokens.AppAccounts()
+    tokens.install(hub)
+    jobs, loop = [], asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+
+    async def follow():
+        async for chunk in hub.follow():
+            if chunk.startswith("event: job"):
+                job = json.loads(chunk.split("data: ", 1)[1])
+                jobs.append(job)
+                hub.complete(job["id"], {"access_token": "tok-mcp-0123456789", "expires_in": 3600})
+
+    task = asyncio.run_coroutine_threadsafe(follow(), loop)
+    try:
+        deadline = time.monotonic() + 5
+        while not hub.attached:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        client = mcp.Client(p.mcp.servers["remote"], auth(p))
+        assert "weather" in client.list_tools()
+        assert [{k: j[k] for k in ("op", "kind", "server", "fresh")} for j in jobs] == \
+            [{"op": "token", "kind": "mcp", "server": "remote", "fresh": False}]  # one token, kept in memory
+        client.close()
+    finally:
+        loop.call_soon_threadsafe(task.cancel)
+        deadline = time.monotonic() + 5
+        while hub.attached and time.monotonic() < deadline:
+            time.sleep(0.01)
+        tokens.install(None, hub)
+        loop.call_soon_threadsafe(loop.stop)

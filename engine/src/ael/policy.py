@@ -247,6 +247,8 @@ class Policy:
                 from .keys import parse_keys
 
                 policy.keys = parse_keys(data["keys"], where)
+            if policy.mcp is not None:
+                policy.mcp.check_keys(policy.keys, where)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 

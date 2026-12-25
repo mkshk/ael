@@ -480,6 +480,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
+    from .capabilities.impl.mcp import auth
     from .mcp import MCPError, manifest_dir, sync
 
     policy = _policy(args)
@@ -500,7 +501,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     for name in names:
         if args.action == "sync":
             try:
-                path = sync(servers[name], policy.base or ".")
+                path = sync(servers[name], policy.base or ".", auth=auth(policy))
             except MCPError as exc:
                 print(f"{name}: {exc.type}: {exc.message}", file=sys.stderr)
                 ok = False

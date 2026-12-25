@@ -71,6 +71,34 @@ class AppAccounts(AppJobs):
             self.cache[account.name] = (token, time.monotonic() + max(0.0, float(expires) - 60))
         return token
 
+    def mcp_token(self, server: str, fresh: bool = False, scope: str | None = None) -> str:
+        """An access token for an MCP server the app holds a sign-in for (docs/decisions/0014, item 5).
+        `scope`, after a 403 insufficient_scope: what the server asked for; the app answers with a token that
+        has it, or says to sign in again (that sign-in asks for the union of scopes)."""
+        from ..mcp import MCPError
+
+        key = f"mcp:{server}"
+        with self.cache_lock:
+            hit = self.cache.get(key)
+            if hit and not fresh and hit[1] > time.monotonic():
+                return hit[0]
+        job = {"op": "token", "kind": "mcp", "server": server, "fresh": fresh}
+        if scope is not None:
+            job["scope"] = scope[:2000]
+        answer = self.submit(job, 90, MCPError(f"MCP server {server}: the app did not give a sign-in in time",
+                                               type="McpSignIn", retryable=True))
+        error = answer.get("error") if isinstance(answer, dict) else {"code": "failed"}
+        if error:
+            message = str(error.get("message", ""))[:300] if isinstance(error, dict) else ""
+            raise MCPError(f"MCP server {server}: {message or 'sign in to it in Settings → MCP servers'}",
+                           type="McpSignIn", retryable=False)
+        token, expires = answer.get("access_token"), answer.get("expires_in", 300)
+        if not isinstance(token, str) or not 10 < len(token) < 16384 or not isinstance(expires, (int, float)):
+            raise MCPError(f"MCP server {server}: the app sent no usable sign-in", type="McpSignIn", retryable=False)
+        with self.cache_lock:
+            self.cache[key] = (token, time.monotonic() + max(0.0, float(expires) - 60))
+        return token
+
     def forget(self, account: str | None = None) -> None:
         with self.cache_lock:
             if account is None:

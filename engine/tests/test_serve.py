@@ -949,3 +949,30 @@ def test_account_tokens_reach_the_engine_only_from_the_app(client):
     assert client.post("/v1/accounts/forget", {"account": "Bad Name"})[0] == 400
     assert client.post("/v1/accounts/forget", {"account": "home"})[0] == 200
     assert client.post("/v1/accounts/forget", {})[0] == 200
+
+
+# ------------------------------------------------------------------ MCP servers (Settings → MCP servers)
+
+
+def test_mcp_servers_are_listed_checked_and_synced(client):
+    import sys as _sys
+
+    server = Path(__file__).parent / "fake_mcp_server.py"
+    text = (f'[permissions]\n"mcp.notes" = ["*"]\n\n[mcp.servers.notes]\ncommand = [{json.dumps(_sys.executable)}, '
+            f'{json.dumps(str(server))}]\neffects = {{ searchNotes = "read" }}\n')
+    assert client.request("PUT", "/v1/policy", {"text": text}, presence=True)[0] == 200
+    status, _, data = client.get("/v1/mcp")
+    assert status == 200 and data["servers"][0]["name"] == "notes" and data["servers"][0]["transport"] == "stdio"
+    assert data["servers"][0]["synced"] is None and data["servers"][0]["tools"] == [] and data["servers"][0]["granted"]
+    status, _, data = client.post("/v1/mcp/notes/check", {})
+    assert status == 200 and data["era"] == "legacy" and data["drift"]
+    assert {t["status"] for t in data["tools"]} == {"new"}
+    assert client.post("/v1/mcp/notes/sync", {})[2]["error"]["code"] == "presence_required"
+    status, _, data = client.post("/v1/mcp/notes/sync", {}, presence=True)
+    assert status == 200 and data["synced"]
+    assert {t["tool"]: t["effect"] for t in data["tools"]}["searchNotes"] == "read"
+    status, _, data = client.post("/v1/mcp/notes/check", {})
+    assert not data["drift"] and {t["status"] for t in data["tools"]} == {"same"}
+    assert "mcp.notes.search_notes" in [c["name"] for c in client.get("/v1/capabilities")[2]["capabilities"]]
+    assert client.post("/v1/mcp/nope/check", {})[0] == 404
+    assert client.get("/v1/mcp", token="editor")[0] == 403

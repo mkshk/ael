@@ -378,6 +378,7 @@ app token; the editor server's cannot reach them.
 |---|---|
 | `GET /v1/accounts/jobs` | A server-sent event stream of `job` events, `{"id", "op": "token", "account", "kind", "fresh"}`, which the app follows (`fresh`: the provider refused the last token, so refresh it). The app answers each with an access token for a Google or Microsoft account it holds the sign-in of. With `AEL_APP_ACCOUNTS=1` (the app sets it when it starts the engine), calls wait for the app to connect. |
 | `POST /v1/accounts/jobs/{id}` | The app's answer: `{"access_token", "expires_in"}`, or `{"error": {"code", "message"}}` with code `not_signed_in`, `refused`, `gone` or `failed`. |
+| (job) `{"op": "token", "kind": "mcp", "server", "fresh", "scope"?}` | The same stream asks for an access token for an MCP server with `oauth = true` (decision 0014, item 5). `scope` comes after a 403 `insufficient_scope`: answer with a token that has it, or with an error saying to sign in again. |
 | `POST /v1/accounts/forget` | `{"account": name}` or `{}`: drop the engine's cached access tokens, when the person signs out or changes an account. |
 | `GET /v1/mail` | `{suppressed: [{address, since, reason, by}], sent_today: {account: n}, config: {daily_limit, postal_address, unsubscribe}}`. |
 | `DELETE /v1/mail/suppressed/{address}` | Takes an address off the suppression list. Needs the user-presence token. |
@@ -386,6 +387,19 @@ Accounts, their grants and `[mail]` are policy sections: the app writes them wit
 (presence), and `GET /v1/policy` returns them as parsed under `accounts` (`accounts`, `grants`,
 `mail`). The policy holds no secrets: the app passes each account's password to the engine as
 `AEL_ACCOUNT_<NAME>` when it starts it.
+
+### MCP servers in the desktop app
+
+For Settings → MCP servers (decision 0014, item 6; docs/MCP.md). Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/mcp` | `{servers: [{name, transport, where, remote, key, oauth, trust_annotations, effects, timeout_ms, granted, synced, tools: [{capability, tool, effect, idempotent, description, schema_sha256}]}]}`, from the policy and the synced manifests. Starts nothing. |
+| `POST /v1/mcp/{name}/check` | Connects and compares the server's tools with its manifest: `{era, version, server: {name, version}, synced, tools: [{tool, status}], excluded, drift}`, status `same`, `changed`, `new` or `gone`. Errors carry the MCP error type (`McpSignIn` and `KeyMissing` 409, `McpRefused` 403, `McpTimeout` 504, `McpUnsupported` 422, others 502). |
+| `POST /v1/mcp/{name}/sync` | Writes the manifest from the server's tools as they are now (`ael mcp sync`). Needs the user-presence token: syncing accepts what the server offers. |
+
+Servers, their `effects` and the `mcp.<name>` grant are policy sections, written with `PUT /v1/policy`
+(presence). An HTTP server's key is `AEL_APIKEY_<NAME>`, which the app passes when it starts the engine.
 
 ## Not built yet
 
