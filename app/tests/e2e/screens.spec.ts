@@ -205,6 +205,10 @@ test('the command palette opens with Ctrl+K and reaches every screen', async () 
   await expect(palette).toBeHidden();
   await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible();
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+  await page.keyboard.type('automations');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('automations-screen')).toBeVisible();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
   await page.keyboard.type('theme: dark');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

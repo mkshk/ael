@@ -2,7 +2,7 @@
 // approvals and recent runs (plan section 7.3).
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
-import { Blocks, BrainCircuit, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, type LucideIcon } from 'lucide-react';
+import { Blocks, BrainCircuit, CalendarClock, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { t } from '../i18n';
@@ -81,6 +81,7 @@ export function CommandPalette(): React.JSX.Element {
             <Item value={`${t('nav.approvals')} nav`} icon={Inbox} onSelect={run(() => navigate({ to: '/approvals' }))}>{t('nav.approvals')}</Item>
             <Item value={`${t('nav.tools')} nav`} icon={Blocks} onSelect={run(() => navigate({ to: '/tools' }))}>{t('nav.tools')}</Item>
             <Item value={`${t('nav.memory')} nav`} icon={BrainCircuit} onSelect={run(() => navigate({ to: '/memory' }))}>{t('nav.memory')}</Item>
+            <Item value={`${t('nav.automations')} nav`} icon={CalendarClock} onSelect={run(() => navigate({ to: '/automations' }))}>{t('nav.automations')}</Item>
             <Item value={`${t('nav.settings')} nav`} icon={Settings} onSelect={run(() => navigate({ to: '/settings' }))}>{t('nav.settings')}</Item>
           </Command.Group>
           {(approvals.data?.length ?? 0) > 0 && (

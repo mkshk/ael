@@ -4,6 +4,8 @@ import type { AuthView, SitePage } from './auth';
 import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
 import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './search';
 import type { AccountSave, AccountsInfo, FolderChoice, MailSettings } from './accounts';
+import type { ApiKeySave, CatalogAdd, Effect, IntegrationsInfo, McpCheck, McpServerSave } from './integrations';
+import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
@@ -221,6 +223,46 @@ export interface AelApi {
     /** Takes an address off the suppression list. Needs a click just before. */
     unsuppress(address: string): Promise<IpcResult<AccountsInfo>>;
     onChange(listener: (info: AccountsInfo) => void): () => void;
+  };
+  integrations: {
+    /** API keys (never their values), MCP servers with their tools, and AEL's list of servers. */
+    info(): Promise<IpcResult<IntegrationsInfo>>;
+    /** Adds or changes an API key; the value goes to the key store only. Needs a click just before. */
+    saveKey(save: ApiKeySave): Promise<IpcResult<IntegrationsInfo>>;
+    removeKey(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    /** Adds or changes an MCP server and its grant. Needs a click just before. */
+    saveServer(save: McpServerSave): Promise<IpcResult<IntegrationsInfo>>;
+    removeServer(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    /** What each tool does (read, write, external, irreversible); syncs the tools again. Needs a click just before. */
+    setEffects(request: { name: string; effects: Record<string, Effect> }): Promise<IpcResult<IntegrationsInfo>>;
+    /** Connects and compares the server's tools with the synced ones. */
+    check(name: string): Promise<IpcResult<McpCheck>>;
+    /** Accepts the server's tools as they are now. Needs a click just before. */
+    sync(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    /** Adds a server from AEL's list (a local one is installed first). Needs a click just before. */
+    addFromCatalog(add: CatalogAdd): Promise<IpcResult<IntegrationsInfo>>;
+    chooseFolder(): Promise<IpcResult<string | null>>;
+    /** Signs in to an MCP server in the system browser and waits for it. Needs a click just before. */
+    signIn(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    cancelSignIn(): Promise<IpcResult<null>>;
+    signOut(name: string): Promise<IpcResult<IntegrationsInfo>>;
+    onChange(listener: (info: IntegrationsInfo) => void): () => void;
+  };
+  automations: {
+    info(): Promise<IpcResult<AutomationsInfo>>;
+    /** Compiles a workflow file: its workflows and their inputs, and its SHA-256. */
+    inspect(file: string): Promise<IpcResult<WorkflowFile>>;
+    chooseWorkflow(): Promise<IpcResult<string | null>>;
+    chooseFolder(): Promise<IpcResult<string | null>>;
+    /** Adds or changes an automation; a new webhook's token comes back once. Needs a click just before. */
+    save(request: { trigger: TriggerSave; newToken?: boolean }): Promise<IpcResult<TriggerSaved>>;
+    remove(name: string): Promise<IpcResult<AutomationsInfo>>;
+    /** Turns one on or off, or confirms its workflow again after an edit. Needs a click just before. */
+    update(request: { name: string; on?: boolean; confirm?: boolean }): Promise<IpcResult<AutomationsInfo>>;
+    runNow(name: string): Promise<IpcResult<{ runId: string }>>;
+    pause(paused: boolean): Promise<IpcResult<AutomationsInfo>>;
+    setOpenAtLogin(on: boolean): Promise<IpcResult<AutomationsInfo>>;
+    onChange(listener: (info: AutomationsInfo) => void): () => void;
   };
   computer: {
     /** The helper's backend and permissions, the active sessions, the stop key and the model. */

@@ -32,6 +32,7 @@ import { EngineJobStream, type JobStreamOptions } from '../engine/jobs';
 import type { InvokeContext } from '../ipc';
 import type { PresenceGate, PresenceGrant } from '../presence';
 import { MultiLineGrant, splitTables, tableNamed, withScopeLine, withTables } from '../setup/policy-models';
+import { McpTokenJobSchema, type McpTokenJob } from '../integrations/manager';
 import {
   authorizeUrl,
   exchangeCode,
@@ -73,6 +74,8 @@ export interface AccountsDeps {
   openExternal(url: string): Promise<void>;
   chooseFolder(what: FolderChoice): Promise<string | null>;
   fetch: FetchLike;
+  /** Answers the engine's token jobs for MCP servers (Settings → MCP servers). */
+  mcpToken?(job: McpTokenJob): Promise<unknown>;
   streamOptions?: JobStreamOptions;
   now?: () => number;
 }
@@ -185,13 +188,16 @@ const MailAnswer = z.looseObject({
   sent_today: z.record(z.string(), z.number()),
 });
 
-const TokenJobSchema = z.looseObject({
+const AccountTokenJobSchema = z.looseObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   op: z.literal('token'),
   account: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/),
   kind: z.enum(['google', 'microsoft']),
   fresh: z.boolean().optional(),
 });
+type AccountTokenJob = z.infer<typeof AccountTokenJobSchema>;
+/** The engine asks over the same stream for MCP servers' sign-ins (main/integrations/manager.ts answers those). */
+const TokenJobSchema = z.union([AccountTokenJobSchema, McpTokenJobSchema]);
 type TokenJob = z.infer<typeof TokenJobSchema>;
 
 const ClientSchema = z.object({ kind: z.enum(['google', 'microsoft']), clientId: z.string(), clientSecret: z.string().optional(), services: z.array(z.string()) }).strict();
@@ -471,7 +477,7 @@ export class AccountsManager {
         path: '/v1/accounts/jobs',
         schema: TokenJobSchema,
         area: 'accounts',
-        connected: 'giving the engine access to Google and Microsoft accounts',
+        connected: 'giving the engine access to Google and Microsoft accounts and MCP sign-ins',
         refused: 'the engine refused the account sign-ins; Google and Microsoft accounts will not work',
         malformed: 'the engine sent an account job the app does not understand; skipped',
       },
@@ -513,6 +519,18 @@ export class AccountsManager {
 
   async answer(job: TokenJob): Promise<void> {
     let body: unknown;
+    if (job.kind === 'mcp') {
+      body = this.deps.mcpToken
+        ? await this.deps.mcpToken(job).catch((error: unknown) => ({ error: { code: 'failed', message: error instanceof Error ? error.message.slice(0, 200) : 'failed' } }))
+        : { error: { code: 'not_signed_in', message: `AEL holds no sign-in for the MCP server ${job.server}` } };
+    } else body = await this.accountBody(job);
+    await this.deps.client.request('POST', `/v1/accounts/jobs/${job.id}`, { body }).catch((error: unknown) => {
+      this.deps.log.warn('accounts', `could not answer the engine's account job: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+
+  private async accountBody(job: AccountTokenJob): Promise<unknown> {
+    let body: unknown;
     const client = this.client(job.account);
     if (!client || !this.safeNames().includes(`refresh:${job.account}`)) {
       body = { error: { code: 'not_signed_in', message: `AEL is not signed in to ${job.account}: sign in in Settings → Accounts` } };
@@ -535,9 +553,7 @@ export class AccountsManager {
           : { error: { code: 'failed', message: `the sign-in server did not answer (${message.slice(0, 160)})` } };
       }
     }
-    await this.deps.client.request('POST', `/v1/accounts/jobs/${job.id}`, { body }).catch((error: unknown) => {
-      this.deps.log.warn('accounts', `could not answer the engine's account job: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    return body;
   }
 
   private async changed(): Promise<AccountsInfo> {

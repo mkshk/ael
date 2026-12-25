@@ -8,6 +8,8 @@ import type { CloudInfo } from '../shared/cloud';
 import type { SearchInfo } from '../shared/search';
 import type { AccountsInfo } from '../shared/accounts';
 import type { ComputerInfo } from '../shared/computer';
+import type { IntegrationsInfo } from '../shared/integrations';
+import type { AutomationsInfo } from '../shared/automations';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -142,6 +144,35 @@ const api: AelApi = {
     setMail: (settings) => ipcRenderer.invoke(Invoke.mailSettings, settings),
     unsuppress: (address) => ipcRenderer.invoke(Invoke.mailUnsuppress, address),
     onChange: (listener) => subscribe<AccountsInfo>(Events.accountsChanged, listener),
+  },
+  integrations: {
+    info: () => ipcRenderer.invoke(Invoke.integrationsInfo),
+    saveKey: (save) => ipcRenderer.invoke(Invoke.apiKeySave, save),
+    removeKey: (name) => ipcRenderer.invoke(Invoke.apiKeyRemove, name),
+    saveServer: (save) => ipcRenderer.invoke(Invoke.mcpSave, save),
+    removeServer: (name) => ipcRenderer.invoke(Invoke.mcpRemove, name),
+    setEffects: (request) => ipcRenderer.invoke(Invoke.mcpEffects, request),
+    check: (name) => ipcRenderer.invoke(Invoke.mcpCheck, name),
+    sync: (name) => ipcRenderer.invoke(Invoke.mcpSync, name),
+    addFromCatalog: (add) => ipcRenderer.invoke(Invoke.mcpAddFromCatalog, add),
+    chooseFolder: () => ipcRenderer.invoke(Invoke.mcpChooseFolder),
+    signIn: (name) => ipcRenderer.invoke(Invoke.mcpSignIn, name),
+    cancelSignIn: () => ipcRenderer.invoke(Invoke.mcpCancelSignIn),
+    signOut: (name) => ipcRenderer.invoke(Invoke.mcpSignOut, name),
+    onChange: (listener) => subscribe<IntegrationsInfo>(Events.integrationsChanged, listener),
+  },
+  automations: {
+    info: () => ipcRenderer.invoke(Invoke.automationsInfo),
+    inspect: (file) => ipcRenderer.invoke(Invoke.automationsInspect, file),
+    chooseWorkflow: () => ipcRenderer.invoke(Invoke.automationsChooseWorkflow),
+    chooseFolder: () => ipcRenderer.invoke(Invoke.automationsChooseFolder),
+    save: (request) => ipcRenderer.invoke(Invoke.automationsSave, request),
+    remove: (name) => ipcRenderer.invoke(Invoke.automationsRemove, name),
+    update: (request) => ipcRenderer.invoke(Invoke.automationsUpdate, request),
+    runNow: (name) => ipcRenderer.invoke(Invoke.automationsRunNow, name),
+    pause: (paused) => ipcRenderer.invoke(Invoke.automationsPause, paused),
+    setOpenAtLogin: (on) => ipcRenderer.invoke(Invoke.automationsOpenAtLogin, on),
+    onChange: (listener) => subscribe<AutomationsInfo>(Events.automationsChanged, listener),
   },
   computer: {
     info: () => ipcRenderer.invoke(Invoke.computerInfo),

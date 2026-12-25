@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Page } from '../components/page';
 import { errorText, Row, selectClass } from '../components/settings-parts';
 import { Accounts, Email } from './settings-accounts';
+import { ApiKeys, McpServers } from './settings-integrations';
 import { QueryView } from '../components/states';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -1015,6 +1016,8 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#accounts')) document.getElementById('accounts-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#email')) document.getElementById('email-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#computer')) document.getElementById('computer-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#keys')) document.getElementById('keys-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#mcp')) document.getElementById('mcp-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -1028,6 +1031,8 @@ export function SettingsScreen(): React.JSX.Element {
         <WebSearch />
         <Accounts />
         <Email />
+        <ApiKeys />
+        <McpServers />
         <ComputerUse />
         <Policy />
         <DataLocation />

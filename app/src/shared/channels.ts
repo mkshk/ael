@@ -111,6 +111,29 @@ export const Invoke = {
   accountsChooseFolder: 'accounts:choose-folder',
   mailSettings: 'mail:settings',
   mailUnsuppress: 'mail:unsuppress',
+  integrationsInfo: 'integrations:info',
+  apiKeySave: 'api-keys:save',
+  apiKeyRemove: 'api-keys:remove',
+  mcpSave: 'mcp:save',
+  mcpRemove: 'mcp:remove',
+  mcpEffects: 'mcp:effects',
+  mcpCheck: 'mcp:check',
+  mcpSync: 'mcp:sync',
+  mcpAddFromCatalog: 'mcp:add-from-catalog',
+  mcpChooseFolder: 'mcp:choose-folder',
+  mcpSignIn: 'mcp:sign-in',
+  mcpCancelSignIn: 'mcp:cancel-sign-in',
+  mcpSignOut: 'mcp:sign-out',
+  automationsInfo: 'automations:info',
+  automationsInspect: 'automations:inspect',
+  automationsChooseWorkflow: 'automations:choose-workflow',
+  automationsChooseFolder: 'automations:choose-folder',
+  automationsSave: 'automations:save',
+  automationsRemove: 'automations:remove',
+  automationsUpdate: 'automations:update',
+  automationsRunNow: 'automations:run-now',
+  automationsPause: 'automations:pause',
+  automationsOpenAtLogin: 'automations:open-at-login',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -126,6 +149,8 @@ export const Events = {
   searchChanged: 'search:changed',
   computerChanged: 'computer:changed',
   accountsChanged: 'accounts:changed',
+  integrationsChanged: 'integrations:changed',
+  automationsChanged: 'automations:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

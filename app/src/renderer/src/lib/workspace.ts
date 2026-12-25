@@ -46,6 +46,7 @@ export function useWorkspaceEvents(): void {
     const offAgent = window.ael.workspace.agent.onChange((info: AgentInfo) => client.setQueryData(agentKey(info.folder), info));
     const offNavigate = window.ael.app.onNavigate((target) => {
       if (target.to === 'approvals') void navigate({ to: '/approvals' });
+      else if (target.to === 'run') void navigate({ to: '/runs/$runId', params: { runId: target.runId } });
       else {
         void client.invalidateQueries({ queryKey: ['editor', 'documents'] });
         void navigate({ to: '/editor', search: { doc: target.doc } });

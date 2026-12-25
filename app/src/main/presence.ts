@@ -24,6 +24,9 @@ export class PresenceGrant {
 
 let issuing = false;
 
+/** The sender id of grants for the app's own native menus (no WebContents has a negative id). */
+export const NATIVE_MENU = -1;
+
 /** What the gate reads from Electron's Input event. */
 export interface InputLike {
   type: string;
@@ -99,6 +102,21 @@ export class PresenceGate {
     issuing = true;
     try {
       return new PresenceGrant(senderId, at);
+    } finally {
+      issuing = false;
+    }
+  }
+
+  /**
+   * A grant for a click on one of the app's own native menus (the tray's "Pause automations"). Electron
+   * runs a MenuItem's click handler only for a real click, or when the main process's own code calls it,
+   * never for anything a page does. Refused while computer use is acting, as other input is.
+   */
+  nativeMenuClick(): PresenceGrant | null {
+    if (this.holds > 0 || this.now() < this.heldUntil) return null;
+    issuing = true;
+    try {
+      return new PresenceGrant(NATIVE_MENU, this.now());
     } finally {
       issuing = false;
     }

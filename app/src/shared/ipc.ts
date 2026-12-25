@@ -35,6 +35,17 @@ import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
 import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsSchema } from './accounts';
+import {
+  CatalogAddSchema,
+  ApiKeySaveSchema,
+  IntegrationsInfoSchema,
+  KeyNameSchema,
+  McpCheckSchema,
+  McpEffectsSchema,
+  McpServerSaveSchema,
+  ServerNameSchema,
+} from './integrations';
+import { AutomationsInfoSchema, TriggerNameSchema, TriggerSaveSchema, TriggerSavedSchema, WorkflowFileSchema } from './automations';
 import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
 import {
   CollectionNameSchema,
@@ -267,6 +278,37 @@ export const invokeContract = {
   [Invoke.computerSetRetention]: { args: z.tuple([RetentionSchema]), result: resultOf(ComputerInfoSchema) },
   [Invoke.computerOpenPermission]: { args: z.tuple([PermissionPaneSchema]), result: resultOf(z.null()) },
   [Invoke.computerAddModel]: { args: noArgs, result: resultOf(ProgressSchema) },
+  // Settings → API keys and MCP servers (main/integrations/manager.ts). Every policy change, sync, install
+  // and sign-in needs a click or key press in the app just before. Keys go in; nothing secret comes back.
+  [Invoke.integrationsInfo]: { args: noArgs, result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.apiKeySave]: { args: z.tuple([ApiKeySaveSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.apiKeyRemove]: { args: z.tuple([KeyNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpSave]: { args: z.tuple([McpServerSaveSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpRemove]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpEffects]: { args: z.tuple([McpEffectsSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpCheck]: { args: z.tuple([ServerNameSchema]), result: resultOf(McpCheckSchema) },
+  [Invoke.mcpSync]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpAddFromCatalog]: { args: z.tuple([CatalogAddSchema]), result: resultOf(IntegrationsInfoSchema) },
+  // null: the person cancelled the folder dialog.
+  [Invoke.mcpChooseFolder]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.mcpSignIn]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  [Invoke.mcpCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.mcpSignOut]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  // The Automations screen (main/automations.ts). Saving, changing, removing, running now and pausing
+  // need a click or key press just before. A new webhook's token comes back once, from the save.
+  [Invoke.automationsInfo]: { args: noArgs, result: resultOf(AutomationsInfoSchema) },
+  [Invoke.automationsInspect]: { args: z.tuple([z.string().min(1).max(4096)]), result: resultOf(WorkflowFileSchema) },
+  [Invoke.automationsChooseWorkflow]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.automationsChooseFolder]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.automationsSave]: { args: z.tuple([z.object({ trigger: TriggerSaveSchema, newToken: z.boolean().optional() }).strict()]), result: resultOf(TriggerSavedSchema) },
+  [Invoke.automationsRemove]: { args: z.tuple([TriggerNameSchema]), result: resultOf(AutomationsInfoSchema) },
+  [Invoke.automationsUpdate]: {
+    args: z.tuple([z.object({ name: TriggerNameSchema, on: z.boolean().optional(), confirm: z.boolean().optional() }).strict()]),
+    result: resultOf(AutomationsInfoSchema),
+  },
+  [Invoke.automationsRunNow]: { args: z.tuple([TriggerNameSchema]), result: resultOf(z.object({ runId: z.string() }).strict()) },
+  [Invoke.automationsPause]: { args: z.tuple([z.boolean()]), result: resultOf(AutomationsInfoSchema) },
+  [Invoke.automationsOpenAtLogin]: { args: z.tuple([z.boolean()]), result: resultOf(AutomationsInfoSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

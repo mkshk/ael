@@ -22,6 +22,9 @@ import { HomeScreen } from './screens/home';
 import { RunDetailScreen } from './screens/run-detail';
 import { RunsScreen } from './screens/runs';
 import { SettingsScreen } from './screens/settings';
+import { AutomationsScreen } from './screens/automations';
+import { useAutomationsEvents } from './lib/automations';
+import { useIntegrationsEvents } from './lib/integrations';
 import { SetupScreen } from './screens/setup';
 import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
@@ -70,6 +73,8 @@ function AppShell(): React.JSX.Element {
   useCloudEvents();
   useSearchEvents();
   useAccountsEvents();
+  useIntegrationsEvents();
+  useAutomationsEvents();
   useComputerEvents();
   return (
     <TooltipProvider delayDuration={500}>
@@ -148,9 +153,11 @@ const memoryRoute = createRoute({
 
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
 
+const automationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/automations', component: AutomationsScreen });
+
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, memoryRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

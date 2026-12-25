@@ -15,7 +15,7 @@ import { page } from '../auth/loopback';
 export type OAuthKind = 'google' | 'microsoft';
 export type OAuthService = 'mail' | 'calendar' | 'contacts';
 
-export const ENDPOINTS: Record<OAuthKind, { authorize: string; token: string; redirectHost: string }> = {
+export const ENDPOINTS: Record<OAuthKind, { authorize: string; token: string; redirectHost: '127.0.0.1' | 'localhost' }> = {
   google: {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
@@ -162,7 +162,23 @@ export interface Redirect {
   uri: string;
   /** Resolves with the code, once the browser comes back with the right state. */
   code: Promise<string>;
+  /** All the parameters the browser came back with (for the `iss` check of RFC 9207), once it has. */
+  params(): URLSearchParams | null;
   close(): void;
+}
+
+export function listenForCode(kind: OAuthKind, state: string, timeoutMs = 5 * 60_000): Promise<Redirect> {
+  return listenForRedirect({ host: ENDPOINTS[kind].redirectHost, path: '/', state, timeoutMs, again: 'Settings → Accounts' });
+}
+
+export interface RedirectOptions {
+  host: '127.0.0.1' | 'localhost';
+  /** The redirect URI's path, such as / or /callback. */
+  path: string;
+  state: string;
+  timeoutMs?: number;
+  /** Where to start the sign-in again, for the page a wrong answer gets. */
+  again: string;
 }
 
 /**
@@ -170,7 +186,10 @@ export interface Redirect {
  * it through DNS rebinding), only GET, and only once; closes after `timeoutMs`. An answer with another
  * state is turned away and the wait goes on, so a page that guesses the port cannot end the sign-in.
  */
-export async function listenForCode(kind: OAuthKind, state: string, timeoutMs = 5 * 60_000): Promise<Redirect> {
+export async function listenForRedirect(options: RedirectOptions): Promise<Redirect> {
+  const { host, state, again } = options;
+  const timeoutMs = options.timeoutMs ?? 5 * 60_000;
+  let returned: URLSearchParams | null = null;
   const servers: http.Server[] = [];
   let settle!: { resolve(code: string): void; reject(error: Error): void };
   const code = new Promise<string>((resolve, reject) => (settle = { resolve, reject }));
@@ -178,7 +197,6 @@ export async function listenForCode(kind: OAuthKind, state: string, timeoutMs = 
   let done = false;
   let port = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const host = ENDPOINTS[kind].redirectHost;
   const finish = (error: Error | null, value?: string): void => {
     if (done) return;
     done = true;
@@ -195,13 +213,14 @@ export async function listenForCode(kind: OAuthKind, state: string, timeoutMs = 
     };
     if (req.method !== 'GET' || !allowed.has(req.headers.host ?? '')) return reply(404, false, 'Not found', 'This address only finishes a sign-in to AEL.');
     const url = new URL(req.url ?? '/', `http://${host}:${port}`);
-    if (url.pathname !== '/' || (!url.searchParams.has('code') && !url.searchParams.has('error'))) {
+    if (url.pathname !== options.path || (!url.searchParams.has('code') && !url.searchParams.has('error'))) {
       return reply(404, false, 'Not found', 'This address only finishes a sign-in to AEL.');
     }
     if (done) return reply(410, false, 'Already done', 'You can close this tab.');
     if (url.searchParams.get('state') !== state) {
-      return reply(400, false, 'Sign-in not accepted', 'This answer is not for the sign-in AEL started. Start it again in Settings → Accounts.');
+      return reply(400, false, 'Sign-in not accepted', `This answer is not for the sign-in AEL started. Start it again in ${again}.`);
     }
+    returned = url.searchParams;
     const error = url.searchParams.get('error');
     if (error) {
       reply(200, false, 'Sign-in cancelled', 'AEL did not get access. You can close this tab.');
@@ -231,5 +250,10 @@ export async function listenForCode(kind: OAuthKind, state: string, timeoutMs = 
   }
   timer = setTimeout(() => finish(new OAuthError('cancelled', 'the sign-in was not finished in the browser in time')), timeoutMs);
   timer.unref();
-  return { uri: `http://${host}:${port}`, code, close: () => finish(new OAuthError('cancelled', 'the sign-in was cancelled')) };
+  return {
+    uri: `http://${host}:${port}${options.path === '/' ? '' : options.path}`,
+    code,
+    params: () => returned,
+    close: () => finish(new OAuthError('cancelled', 'the sign-in was cancelled')),
+  };
 }

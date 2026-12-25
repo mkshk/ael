@@ -16,11 +16,13 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  Notification,
   protocol,
   safeStorage,
   screen,
   session,
   shell,
+  Tray,
   webContents,
   WebContentsView,
   type BaseWindow,
@@ -75,6 +77,10 @@ import { CloudManager, withEngineKeys } from './cloud/cloud';
 import { cloudHandlers } from './cloud/handlers';
 import { SearchManager, searchHandlers } from './search';
 import { AccountsManager, accountsHandlers, withAccountSecrets } from './accounts/manager';
+import { IntegrationsManager, integrationsHandlers, withApiKeys } from './integrations/manager';
+import { AutomationsManager, automationsHandlers } from './automations';
+import { Background, BACKGROUND_ARG, findOnPath, loginItem, type MenuItemSpec } from './background';
+import { COLOR_16, COLOR_32, TEMPLATE_16, TEMPLATE_32 } from './tray-icon';
 import { MemoryManager, memoryHandlers } from './memory';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
@@ -239,6 +245,8 @@ async function main(): Promise<void> {
   let cloud: CloudManager | null = null;
   let search: SearchManager | null = null;
   let accounts: AccountsManager | null = null;
+  let integrations: IntegrationsManager | null = null;
+  let background: Background | null = null;
   /**
    * The engine's environment: the app's, plus where the coding agent's commands find the
    * Workspace runtimes (AEL_RUNTIMES_DIR) and its searches find ripgrep (AEL_RG, the editor's copy),
@@ -246,7 +254,9 @@ async function main(): Promise<void> {
    * AEL_APP_RENDERER: browser.fetch pages render in the app (./browser/renderer.ts, decision 0011),
    * AEL_APP_COMPUTER: computer use acts through the app (./computer/manager.ts, decision 0012),
    * and AEL_APP_ACCOUNTS: Google and Microsoft accounts get their access tokens from the app, plus the
-   * account passwords saved in Settings (AEL_ACCOUNT_*, and only those) (./accounts/manager.ts, decision 0013).
+   * account passwords saved in Settings (AEL_ACCOUNT_*, and only those) (./accounts/manager.ts, decision 0013),
+   * plus the API keys saved in Settings (AEL_APIKEY_*, and only those), and AEL_NODE, the Node.js the curated
+   * local MCP servers run on (./integrations/manager.ts, decision 0014).
    */
   function engineEnv(): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = {
@@ -260,10 +270,15 @@ async function main(): Promise<void> {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
       const rg = path.join(bundle.root, 'lib', 'backend', 'native', process.platform === 'win32' ? 'rg.exe' : 'rg');
       if (!env.AEL_RG && fs.existsSync(rg)) env.AEL_RG = rg;
+      const node = path.isAbsolute(bundle.node) ? bundle.node : findOnPath(bundle.node, process.env.PATH ?? '', process.platform);
+      if (node && fs.existsSync(node)) env.AEL_NODE = node;
     } catch {
       // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
     }
-    return withAccountSecrets(withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) }), accounts?.engineSecrets() ?? {});
+    return withApiKeys(
+      withAccountSecrets(withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) }), accounts?.engineSecrets() ?? {}),
+      integrations?.engineKeys() ?? {},
+    );
   }
   const supervisor = new EngineSupervisor({
     resolveCommand: () =>
@@ -547,8 +562,90 @@ async function main(): Promise<void> {
       return answer.canceled ? null : (answer.filePaths[0] ?? null);
     },
     fetch: (url, init) => fetch(url, init),
+    mcpToken: (job) => (integrations ? integrations.tokenAnswer(job) : Promise.resolve({ error: { code: 'failed', message: 'the app is starting' } })),
   });
   const accountsIpc = accountsHandlers(accounts, presence, log);
+  const chooseIn = async (options: Electron.OpenDialogOptions): Promise<string | null> => {
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    return answer.canceled ? null : (answer.filePaths[0] ?? null);
+  };
+  // API keys and MCP servers (./integrations/manager.ts, decision 0014).
+  integrations = new IntegrationsManager({
+    client,
+    keys: new SecretStore(path.join(paths.settingsDir, 'integration-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    restartEngine: () => supervisor.restart(),
+    log,
+    emit: (info) => broadcast(Events.integrationsChanged, info),
+    openExternal: (url) => shell.openExternal(url),
+    chooseFolder: () => chooseIn({ title: 'Choose the folder this MCP server may use', buttonLabel: 'Choose', properties: ['openDirectory'] }),
+    fetch: (url, init) => fetch(url, init),
+    mcpDir: path.join(paths.dataDir, 'mcp'),
+  });
+  const integrationsIpc = integrationsHandlers(integrations, presence, log);
+  // Automations, and AEL in the background while any is on (./automations.ts, ./background.ts; decision 0014).
+  const startedInBackground = process.argv.includes(BACKGROUND_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin === true);
+  const automations = new AutomationsManager({
+    client,
+    log,
+    emit: (info) => {
+      broadcast(Events.automationsChanged, info);
+      background?.update(info);
+    },
+    chooseWorkflow: () => chooseIn({ title: 'Choose the workflow to automate', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'AEL workflows', extensions: ['ael'] }] }),
+    chooseFolder: () => chooseIn({ title: 'Choose the folder to watch', buttonLabel: 'Watch', properties: ['openDirectory'] }),
+    loginItem: loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath }),
+  });
+  const automationsIpc = automationsHandlers(automations, presence, log);
+  const toldFile = path.join(paths.settingsDir, 'background.json');
+  background = new Background({
+    createTray: (onClick) => {
+      const mac = process.platform === 'darwin';
+      const image = nativeImage.createFromBuffer(Buffer.from(mac ? TEMPLATE_16 : COLOR_16, 'base64'));
+      image.addRepresentation({ scaleFactor: 2, buffer: Buffer.from(mac ? TEMPLATE_32 : COLOR_32, 'base64') });
+      if (mac) image.setTemplateImage(true);
+      const tray = new Tray(image);
+      if (!mac) tray.on('click', onClick);
+      return {
+        setToolTip: (text) => tray.setToolTip(text),
+        setMenu: (items: MenuItemSpec[]) =>
+          tray.setContextMenu(Menu.buildFromTemplate(items.map((item) => ({ ...item, ...(item.click ? { click: () => item.click?.() } : {}) })))),
+        destroy: () => tray.destroy(),
+      };
+    },
+    showWindow: () => {
+      if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    },
+    notify: (title, body, onClick) => {
+      if (!Notification.isSupported()) return;
+      const note = new Notification({ title, body, silent: false });
+      if (onClick) note.on('click', onClick);
+      note.show();
+    },
+    info: () => automations.info(),
+    pause: (paused) => {
+      const grant = presence.nativeMenuClick();
+      if (!grant) return Promise.reject(new Error('computer use is acting: try again in a moment'));
+      return automations.pause(paused, grant);
+    },
+    quit: () => app.quit(),
+    openRun: (runId) => broadcast(Events.navigate, { to: 'run', runId }),
+    told: {
+      get: () => fs.existsSync(toldFile),
+      set: () => {
+        try {
+          fs.writeFileSync(toldFile, '{"told": true}\n', { mode: 0o600 });
+        } catch {
+          // told again next time
+        }
+      },
+    },
+    log,
+    platform: process.platform,
+  });
   // The Memory screen (./memory.ts): the engine's memory index and the watched folders.
   const memoryIpc = memoryHandlers(
     new MemoryManager({
@@ -942,6 +1039,29 @@ async function main(): Promise<void> {
       [Invoke.accountsChooseFolder]: accountsIpc.accountsChooseFolder,
       [Invoke.mailSettings]: accountsIpc.mailSettings,
       [Invoke.mailUnsuppress]: accountsIpc.mailUnsuppress,
+      [Invoke.integrationsInfo]: integrationsIpc.integrationsInfo,
+      [Invoke.apiKeySave]: integrationsIpc.apiKeySave,
+      [Invoke.apiKeyRemove]: integrationsIpc.apiKeyRemove,
+      [Invoke.mcpSave]: integrationsIpc.mcpSave,
+      [Invoke.mcpRemove]: integrationsIpc.mcpRemove,
+      [Invoke.mcpEffects]: integrationsIpc.mcpEffects,
+      [Invoke.mcpCheck]: integrationsIpc.mcpCheck,
+      [Invoke.mcpSync]: integrationsIpc.mcpSync,
+      [Invoke.mcpAddFromCatalog]: integrationsIpc.mcpAddFromCatalog,
+      [Invoke.mcpChooseFolder]: integrationsIpc.mcpChooseFolder,
+      [Invoke.mcpSignIn]: integrationsIpc.mcpSignIn,
+      [Invoke.mcpCancelSignIn]: integrationsIpc.mcpCancelSignIn,
+      [Invoke.mcpSignOut]: integrationsIpc.mcpSignOut,
+      [Invoke.automationsInfo]: automationsIpc.automationsInfo,
+      [Invoke.automationsInspect]: automationsIpc.automationsInspect,
+      [Invoke.automationsChooseWorkflow]: automationsIpc.automationsChooseWorkflow,
+      [Invoke.automationsChooseFolder]: automationsIpc.automationsChooseFolder,
+      [Invoke.automationsSave]: automationsIpc.automationsSave,
+      [Invoke.automationsRemove]: automationsIpc.automationsRemove,
+      [Invoke.automationsUpdate]: automationsIpc.automationsUpdate,
+      [Invoke.automationsRunNow]: automationsIpc.automationsRunNow,
+      [Invoke.automationsPause]: automationsIpc.automationsPause,
+      [Invoke.automationsOpenAtLogin]: automationsIpc.automationsOpenAtLogin,
     },
     trustedSender(appOrigins),
     log,
@@ -986,10 +1106,22 @@ async function main(): Promise<void> {
     const contentsId = win.webContents.id;
     win.webContents.on('input-event', (_event, input) => presence.noteInput(contentsId, input));
     win.webContents.once('destroyed', () => presence.forget(contentsId));
-    win.once('ready-to-show', () => win.show());
+    // Started at login for the automations: no window until the person opens one (./background.ts), or
+    // until it turns out that no automation is on (below). The engine may still be starting here.
+    win.once('ready-to-show', () => {
+      if (startedInBackground && !shownOnce) return;
+      shownOnce = true;
+      win.show();
+    });
     // Unsaved work in the Workspace editor: ask before the window (and the editor) closes.
     let editorConfirmed = false;
     win.on('close', (event) => {
+      // While automations are on, closing hides the window: they keep running (./background.ts).
+      if (background?.hideOnClose()) {
+        event.preventDefault();
+        win.hide();
+        return;
+      }
       if (editorConfirmed || !workspaceView.isOpen) return;
       event.preventDefault();
       void workspaceManager.confirmClose().then((ok) => {
@@ -1005,7 +1137,18 @@ async function main(): Promise<void> {
     return win;
   };
 
+  let shownOnce = false;
   mainWindow = createWindow();
+  background.start();
+  if (startedInBackground) {
+    // Started at login: if no automation is on after all, show the window rather than nothing.
+    setTimeout(() => {
+      if (!background?.active && mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+        shownOnce = true;
+        mainWindow.show();
+      }
+    }, 60_000).unref();
+  }
   // PostgreSQL first: the engine's run store may be in it. Ollama starts alongside. The engine
   // starts once a profile is open (switchProfile).
   servicesReady = setup.startServices().catch((error: unknown) => log.error('setup', `could not start the services: ${String(error)}`));
@@ -1015,6 +1158,11 @@ async function main(): Promise<void> {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+    // A click on the Dock icon brings back a window that automations kept hidden (./background.ts).
+    else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      shownOnce = true;
+      mainWindow.show();
+    }
   });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
@@ -1024,6 +1172,7 @@ async function main(): Promise<void> {
   let quitting = false;
   let engineStopped = false;
   app.on('before-quit', (event) => {
+    if (background) background.quitting = true;
     if (engineStopped) return;
     event.preventDefault();
     if (quitting) return;
@@ -1042,6 +1191,8 @@ async function main(): Promise<void> {
     watches.stopAll();
     pages.stop();
     accounts?.stop();
+    integrations?.stop();
+    background?.stop();
     computer.dispose();
     workspaceRuntimes.stopAll();
     auth?.stop();
