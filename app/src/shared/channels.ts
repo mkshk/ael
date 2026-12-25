@@ -6,6 +6,7 @@ export const Invoke = {
   appInfo: 'app:info',
   openLogs: 'app:open-logs',
   openDataFolder: 'app:open-data-folder',
+  openNotices: 'app:open-notices',
   engineStatus: 'engine:status',
   engineRestart: 'engine:restart',
   runsList: 'runs:list',
@@ -176,6 +177,12 @@ export const Invoke = {
   modulesCancel: 'modules:cancel',
   modulesStop: 'modules:stop',
   modulesOpenLicence: 'modules:open-licence',
+  updatesInfo: 'updates:info',
+  updatesCheck: 'updates:check',
+  updatesSetAutomatic: 'updates:set-automatic',
+  updatesDownload: 'updates:download',
+  updatesInstall: 'updates:install',
+  updatesOpenRelease: 'updates:open-release',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -197,6 +204,7 @@ export const Events = {
   assistantChanged: 'assistant:changed',
   linkedinChanged: 'linkedin:changed',
   modulesChanged: 'modules:changed',
+  updatesChanged: 'updates:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

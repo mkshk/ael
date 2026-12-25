@@ -49,6 +49,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       packs: Object.keys(window.ael.packs).sort(),
       linkedin: Object.keys(window.ael.linkedin).sort(),
       modules: Object.keys(window.ael.modules).sort(),
+      updates: Object.keys(window.ael.updates).sort(),
     };
   });
   expect(globals).toEqual({
@@ -57,8 +58,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'assistant', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tools', 'workspace'],
-    app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
+    ael: ['accounts', 'app', 'approvals', 'assistant', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tools', 'updates', 'workspace'],
+    app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'openNotices', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
     auth: ['cancel', 'check', 'deleteAccount', 'onChange', 'openSite', 'sendLink', 'signOut', 'verifyCode', 'view'],
@@ -108,6 +109,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     linkedin: ['cancelSignIn', 'info', 'onChange', 'setClientId', 'signIn', 'signOut'],
     // Modules: no paths or URLs from the renderer; a licence is named by module and model or component.
     modules: ['cancel', 'info', 'install', 'onChange', 'openLicence', 'remove', 'stop'],
+    // Updates: no URL from the renderer; the release page is built from the version GitHub reported.
+    updates: ['check', 'download', 'info', 'install', 'onChange', 'openRelease', 'setAutomatic'],
   });
 });
 

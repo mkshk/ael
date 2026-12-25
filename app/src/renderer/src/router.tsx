@@ -21,6 +21,7 @@ import { useModulesEvents } from './lib/modules';
 import { usePacksEvents } from './lib/packs';
 import { useAssistantEvents } from './lib/assistant';
 import { useLinkedInEvents } from './lib/linkedin';
+import { useUpdatesEvents } from './lib/updates';
 import { ModulesScreen } from './screens/modules';
 import { PacksScreen } from './screens/packs';
 import { AssistantScreen } from './screens/assistant';
@@ -90,6 +91,7 @@ function AppShell(): React.JSX.Element {
   useModulesEvents();
   useAssistantEvents();
   useLinkedInEvents();
+  useUpdatesEvents();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">

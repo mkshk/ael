@@ -1,6 +1,6 @@
 // Settings (plan section 7.1): appearance, the engine, models and roles, the policy (read
-// only: the policy file is the only place permissions come from), data location, and about
-// with credits and the third-party licences.
+// only: the policy file is the only place permissions come from), data location, updates of AEL
+// itself, and about with credits and the third-party licences.
 import { Link, useNavigate } from '@tanstack/react-router';
 import { CircleCheck, CircleHelp, CircleX, FolderOpen, LogOut, RefreshCw, ScrollText, Sparkles, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -29,6 +29,8 @@ import { ANTHROPIC_MODELS, type CloudRole, type CloudUse } from '../../../shared
 import { SEARCH_LABELS, type SearchKeyProvider, type SearchProvider } from '../../../shared/search';
 import { useRemoveSearchKey, useSearchInfo, useSearchUse, useSetSearchKey } from '../lib/search';
 import { useAddComputerModel, useComputerInfo, useComputerStop, useRetention } from '../lib/computer';
+import { useUpdatesAutomatic, useUpdatesCheck, useUpdatesDownload, useUpdatesInfo, useUpdatesInstall, useUpdatesOpenRelease } from '../lib/updates';
+import type { UpdatesInfo } from '../../../shared/updates';
 import type { ComputerInfo, Retention } from '../../../shared/computer';
 
 function Appearance(): React.JSX.Element {
@@ -921,6 +923,123 @@ function DataLocation(): React.JSX.Element {
   );
 }
 
+function updateStatus(data: UpdatesInfo): string {
+  const version = data.latest?.version ?? '';
+  switch (data.state) {
+    case 'checking':
+      return t('updates.checking');
+    case 'available':
+      return t('updates.available', { version });
+    case 'downloading':
+      return t('updates.downloading', { version, percent: Math.floor(data.progress ?? 0) });
+    case 'ready':
+      return t('updates.ready', { version });
+    case 'error':
+      return data.error ?? '';
+    default:
+      return data.checkedAt ? `${t('updates.current')} ${t('updates.checked', { when: timeAgo(data.checkedAt) })}` : t('updates.notChecked');
+  }
+}
+
+/** Settings → Updates: AEL's own new versions, from GitHub Releases (main/updates/manager.ts). */
+function Updates(): React.JSX.Element {
+  const query = useUpdatesInfo();
+  const check = useUpdatesCheck();
+  const automatic = useUpdatesAutomatic();
+  const download = useUpdatesDownload();
+  const install = useUpdatesInstall();
+  const openRelease = useUpdatesOpenRelease();
+  const data = query.data;
+  const failure = errorText(query.error ?? check.error ?? automatic.error ?? download.error ?? install.error ?? openRelease.error);
+  const busy = data?.state === 'checking' || data?.state === 'downloading';
+  return (
+    <Card aria-labelledby="settings-updates" id="updates-card" data-testid="settings-updates">
+      <CardHeader
+        id="settings-updates"
+        title={t('settings.updates')}
+        actions={
+          data && data.mode !== 'off' ? (
+            <Button size="sm" onClick={() => check.mutate()} disabled={busy || data.state === 'ready' || check.isPending} data-testid="updates-check">
+              <RefreshCw aria-hidden="true" />
+              {t('updates.check')}
+            </Button>
+          ) : undefined
+        }
+      />
+      {!data ? (
+        <p className="px-4 py-3 text-fg-muted">{t('app.loading')}</p>
+      ) : (
+        <>
+          <div className="flex flex-col gap-2 px-4 py-3" data-testid="updates-state" data-state={data.state} data-mode={data.mode} data-why={data.why}>
+            <p className="font-medium">{t('about.version', { version: data.version })}</p>
+            {data.mode !== 'off' && (
+              <p role={data.state === 'error' ? 'alert' : 'status'} className={`text-sm ${data.state === 'error' ? 'text-danger' : data.latest ? 'text-fg' : 'text-fg-muted'}`} data-testid="updates-status">
+                {updateStatus(data)}
+                {data.state === 'available' && data.latest?.publishedAt && <span className="text-fg-muted"> {t('updates.published', { date: dateTime(data.latest.publishedAt) })}</span>}
+              </p>
+            )}
+            {data.state === 'downloading' && (
+              <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(data.progress ?? 0)} aria-label={t('updates.download', { version: data.latest?.version ?? '' })} className="h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-line">
+                <div className="h-full bg-accent transition-[width]" style={{ width: `${data.progress ?? 0}%` }} />
+              </div>
+            )}
+            <p className="text-sm text-fg-muted" data-testid="updates-why">
+              {t(`updates.why.${data.why}`)}
+            </p>
+            {data.latest && (
+              <div className="flex flex-wrap items-center gap-2">
+                {data.mode === 'auto' && (data.state === 'available' || data.state === 'error') && (
+                  <Button size="sm" variant="primary" onClick={() => download.mutate()} disabled={download.isPending} data-testid="updates-download">
+                    {t('updates.download', { version: data.latest.version })}
+                  </Button>
+                )}
+                {data.state === 'ready' && (
+                  <Button size="sm" variant="primary" onClick={() => install.mutate()} disabled={install.isPending} data-testid="updates-install">
+                    {t('updates.install')}
+                  </Button>
+                )}
+                {data.mode === 'notify' && (
+                  <Button size="sm" variant="primary" onClick={() => openRelease.mutate()} disabled={openRelease.isPending} data-testid="updates-open-release">
+                    {t('updates.openRelease')}
+                  </Button>
+                )}
+              </div>
+            )}
+            {data.latest && data.latest.notes && (
+              <details className="text-sm" data-testid="updates-notes">
+                <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('updates.notes')}</summary>
+                {/* Plain text from GitHub: never rendered as HTML or Markdown. */}
+                <pre className="mt-2 max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-sans text-sm whitespace-pre-wrap">{data.latest.notes}</pre>
+              </details>
+            )}
+            {failure && (
+              <p role="alert" className="text-sm text-danger" data-testid="updates-error">
+                {failure}
+              </p>
+            )}
+          </div>
+          {data.mode !== 'off' && (
+            <label className="flex items-start gap-3 border-t border-line px-4 py-3">
+              <input
+                type="checkbox"
+                className="mt-1 accent-accent"
+                checked={data.automatic}
+                disabled={automatic.isPending}
+                onChange={(event) => automatic.mutate(event.target.checked)}
+                data-testid="updates-automatic"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">{t('updates.automatic')}</span>
+                <span className="text-sm text-fg-muted">{t('updates.automaticHint')}</span>
+              </span>
+            </label>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 /** Bundled software: shown here; the full licence texts are in the dialog. */
 const CREDITS: [string, string][] = [
   ['Electron and Chromium', 'MIT, BSD-3-Clause and others'],
@@ -936,6 +1055,7 @@ const CREDITS: [string, string][] = [
   ['Zod', 'MIT'],
   ['Inter', 'OFL-1.1'],
   ['JetBrains Mono', 'OFL-1.1'],
+  ['electron-updater', 'MIT'],
   ['AEL engine and its Python packages', 'MIT and others (engine THIRD_PARTY_NOTICES.md)'],
 ];
 
@@ -974,7 +1094,21 @@ function About(): React.JSX.Element {
   const info = useAppInfo();
   return (
     <Card aria-labelledby="settings-about">
-      <CardHeader id="settings-about" title={t('settings.about')} actions={<Licences />} />
+      <CardHeader
+        id="settings-about"
+        title={t('settings.about')}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {info.data?.notices && (
+              <Button size="sm" onClick={() => void window.ael.app.openNotices()} data-testid="about-notices">
+                <ScrollText aria-hidden="true" />
+                {t('about.notices')}
+              </Button>
+            )}
+            <Licences />
+          </div>
+        }
+      />
       {info.data && (
         <div className="flex flex-col gap-1 px-4 py-3">
           <p className="font-medium">
@@ -1021,6 +1155,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#mcp')) document.getElementById('mcp-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#linkedin')) document.getElementById('linkedin-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#policy')) document.getElementById('policy-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#updates')) document.getElementById('updates-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -1040,6 +1175,7 @@ export function SettingsScreen(): React.JSX.Element {
         <ComputerUse />
         <Policy />
         <DataLocation />
+        <Updates />
         <About />
       </div>
     </Page>
