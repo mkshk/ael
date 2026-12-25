@@ -81,15 +81,17 @@ loading, offline (the engine is not running) or failed.
 | Screen | Route | What it shows |
 |---|---|---|
 | Home | `#/` | Requests waiting for a decision, recent runs, and setup health (engine, models, policy) |
+| Assistant | `#/assistant` | An objective in, a drafted workflow out: the planner's attempts, a plan card (steps, effects, permissions against the policy), Dry run, Run, Edit as AEL, and Save as a tool; the history on the left ([below](#the-assistant-and-the-tool-builder)). `?item=<id>` selects one |
 | Workspace | `#/workspace` | The folder the person opened, in the full editor (Theia), with tabs for previews, and the Servers, Runtimes and Agent panels ([below](#the-workspace)) |
 | Editor | `#/editor` | The open workflows, the selected one's text with highlighting and the engine's checks, a Problems panel, and Save, Dry run and Run ([below](#the-editor)). `?doc=<id>` selects a document |
 | Runs | `#/runs` | Every run, newest first, filtered by status or searched by workflow or run id |
 | Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it. Tabs: **Graph** (React Flow, read-only, one box per step, `if` and `foreach` as containers with their branches), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
-| Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer |
+| Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer. A saved tool has **Versions**: the kept versions, each one's AEL, and Bring back ([below](#the-assistant-and-the-tool-builder)) |
+| Packs | `#/packs` | The installed packs with what each was granted, their workflows (Dry run, Run), suggested automations and Test; the built-in packs; Import; trusted publishers. The **Tables** tab shows the packs' local tables: rows edited, copied or deleted, a table exported to CSV or emptied ([below](#packs-and-tables)). `?tab=tables&table=<name>` opens one |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
 | Automations | `#/automations` | Workflows that run on a schedule, for each new file in a folder, when a webhook is called, or for each new message: add, change, run now, turn off, pause all, confirm an edited workflow again, and "Start AEL when I log in" ([below](#automations)) |
-| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp` and `#computer` scroll to theirs |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), LinkedIn ([below](#linkedin)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp`, `#linkedin`, `#computer` and `#policy` scroll to theirs |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
@@ -377,6 +379,83 @@ The **Automations** screen (`main/automations.ts`, `main/background.ts`, `screen
   `--background`. Started that way, AEL opens no window. If no automation is on within 60 seconds,
   the window opens after all. Starting AEL again, or clicking its Dock icon, brings it back.
 
+## The Assistant and the tool builder
+
+The **Assistant** screen (`main/assistant.ts`, `screens/assistant.tsx`;
+[decision 0015](decisions/0015-packs-assistant-tool-builder.md), items 1, 12 and 13).
+
+- The person types what they want done and picks **Do a task** or **Build a tool**. Draft sends it
+  to the planner (`POST /v1/draft`, a stream of attempts); each attempt shows as it ends, with
+  "fixing" when the checker found problems. Stop ends the draft. The objective is saved as it is
+  typed.
+- **The plan card** comes from `POST /v1/compile`: each step with its effect badge, an "Asks you
+  first" badge where the policy wants approval, and each permission in plain words, marked
+  **allowed**, **not allowed** (a real run stops there; a link goes to Settings → Policy) or
+  **depends** (known only while it runs, such as an input). The checker's warnings follow.
+- **Dry run** and **Run** open the run form and start the run; the run is listed on the objective.
+  **Edit as AEL** opens the draft as a new document in the editor. **Copy** copies the AEL.
+- Nothing the planner writes runs by itself: a run is a separate click, and the engine checks every
+  call against the policy, with approvals as usual.
+- **Save as a tool** (in "Build a tool") takes a name, a title and a line about it, shows the version
+  the tool will get (`POST /v1/tools/plan`: new, major, minor, patch or the same), and saves it as
+  `tool.<name>` (`POST /v1/tools`). The Tools screen's **Versions** shows the last 20 versions with
+  their AEL; **Bring back** saves an old one again as the next version.
+- **History:** the last 100 objectives of the open profile, with their drafts and runs, in
+  `assistant/history.json` beside the editor's documents ([Data folders](#data-folders)). Each can
+  be deleted, or all of them.
+
+## Packs and tables
+
+The **Packs** screen (`main/packs/`, `screens/packs.tsx`;
+[engine/docs/PACKS.md](../engine/docs/PACKS.md);
+[decision 0015](decisions/0015-packs-assistant-tool-builder.md), items 2 and 4–8).
+
+- **Import** opens a `.aelpack` file or a pack folder with the system dialog; the built-in packs (in
+  the app's resources, `resources/packs/`) open from the list. The engine inspects the pack, and the
+  app checks its signature. Nothing is installed yet. The renderer names a pack only by an
+  inspection id, never by a path.
+- **The inspection** shows the signature (trusted publisher, unknown key, unsigned), the workflows,
+  problems and warnings, what the pack asks for, the setup it needs, the suggested automations and
+  its README.
+- **Granting:** each request is a row the person ticks. Fixed values are granted as the pack names
+  them; a folder or file comes only from the app's own dialog (or what this pack was granted
+  before); an account from the person's accounts; a web address as its host; a name as typed.
+  **Install and grant** is one presence-checked click: the engine installs exactly the manifest
+  the person saw (its SHA-256 goes with the install), and the app writes `[packs.<id>]` in the
+  policy. Only that pack's workflows get its grant, and only while its files are the ones granted.
+- **An installed pack** shows its grant, **Grant again** when its files changed, **Change what it
+  may do**, **Update** when a newer built-in copy ships, **Test** (its mock tests), and **Remove**,
+  which removes its folder and its grant. Each workflow has **Dry run** and **Run**; the run form
+  shows the pack's prompts under their inputs, and an empty prompt input uses the pack's text. A
+  suggested automation's **Set up** opens the Automations form filled in.
+- **Signatures** are minisign's (`manifest.json.minisig`), checked in the main process: Ed25519 from
+  Node's crypto, and BLAKE2b-512 in TypeScript (`main/packs/blake2b.ts`), since BoringSSL has none.
+  A key the person has not trusted counts as unsigned until they paste the publisher's public key;
+  the app adds it only if it signed this pack. Trusted keys are kept in
+  `<settings>/trusted-publishers.json` and listed on the screen, where they can be removed.
+- **Tables** (`table.*` in workflows) are local JSON rows in the profile's SQLite file. The Tables
+  tab pages through a table 100 rows at a time; a row can be added or edited as JSON, deleted, or
+  copied (its `text` if it has one, else the row). **Export CSV** writes the table where the person
+  picks; **Empty the table** (presence-checked) deletes it.
+
+## LinkedIn
+
+Settings → **LinkedIn** (`main/accounts/linkedin.ts`, `screens/settings-linkedin.tsx`;
+[decision 0015](decisions/0015-packs-assistant-tool-builder.md), items 3 and 11).
+
+- A **client ID** (not a secret) from a LinkedIn developer app with "Sign In with LinkedIn using
+  OpenID Connect" and "Share on LinkedIn", and LinkedIn's native PKCE flow turned on for it.
+  Without one, the LinkedIn assistant pack still drafts posts into the `linkedin_posts` table, and
+  the card links there to copy them.
+- **Sign in** opens LinkedIn's native PKCE authorization in the system browser with a loopback
+  redirect (`http://127.0.0.1:<port>`), asking for `openid profile w_member_social`. The token
+  (60 days) and the member's id are kept in the app's key store; the engine asks for them for each
+  post through the token job stream, and the page never sees them. The card says until when the
+  sign-in lasts, and to sign in again when it has run out.
+- `linkedin.post` always waits for approval with the exact text. Nothing in AEL reads LinkedIn:
+  `web.fetch`, `browser.fetch`, `feed.read` and `http.request` refuse `linkedin.com`, `lnkd.in` and
+  `licdn.com`, and computer use refuses LinkedIn windows.
+
 ## Rendering pages for workflows
 
 The engine's `browser.fetch` renders pages that need JavaScript. In the app it renders them in the
@@ -399,6 +478,19 @@ app's own Chromium, so nothing is downloaded for it (`main/browser/`;
 - The text is read in an isolated world and cut to `browser.max_bytes`; the engine checks the
   answer again (the final URL must be granted).
 - The log says how long each page took and how many requests the app refused, never the URL.
+
+## Notifications and PDF printing
+
+`main/desktop.ts` follows the engine's desktop job stream (`GET /v1/desktop/jobs`,
+[engine/docs/SERVE.md](../engine/docs/SERVE.md), "Desktop jobs").
+
+- **`notify.send`** shows a desktop notification; clicking it opens the run.
+- **`document.export` to PDF:** the engine writes the HTML, and the app prints it in a
+  `WebContentsView` that is in no window, in the in-memory session `ael-print`, with JavaScript off.
+  The HTML is served by that session's own protocol handler at one address; every other request is
+  cancelled, and the document carries a Content-Security-Policy of `default-src 'none'` (inline
+  styles and `data:` images only), so neither a web address nor a local file reaches the PDF.
+  Printing gives up after 60 seconds. Without the app, `ael` writes HTML, DOCX and Markdown, not PDF.
 
 ## Computer use
 
@@ -629,7 +721,27 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `computer:set-retention` | renderer → main | 1, 7 or 30 | the new view; deletes older screenshots |
 | `computer:open-permission` | renderer → main | `accessibility` or `screen` | opens that macOS System Settings pane |
 | `computer:add-model` | renderer → main | none | adds `qwen3-vl:8b` as the `computer` role through Setup; `no_setup` before setup |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed` | main → renderer | | the matching view, on every change |
+| `app:copy` | renderer → main | text | copies it to the clipboard |
+| `packs:info` | renderer → main | none | the installed packs with their grants and whether they changed, the built-in packs, grants whose pack is gone, the trusted publishers |
+| `packs:import`, `packs:inspect-built-in`, `packs:inspect-installed` | renderer → main | none, a built-in pack's id, or an installed pack's id | shows the system dialog (import); the inspection (an id, the engine's report, the signature state, the requests with their kinds), or nothing if cancelled |
+| `packs:choose` | renderer → main | inspection id, scope, folder or file | shows the system dialog; the chosen path, kept for that inspection |
+| `packs:install` | renderer → main | inspection id and the grant | installs and writes `[packs.<id>]` (only after a real click); `presence_required`, `grant`, `bad_pack`, `policy`, `not_found` |
+| `packs:remove` | renderer → main | a pack id, or a grant whose pack is gone | removes the pack and its grant (only after a real click) |
+| `packs:trust-key`, `packs:untrust-key` | renderer → main | inspection id, name and public key; or a key id | the trusted keys (only after a real click); `signature` when the key did not sign the pack |
+| `packs:run`, `packs:test` | renderer → main | pack id, workflow, inputs, mode; or a pack id | the run's id; the tests' results |
+| `tables:list`, `tables:page` | renderer → main | none, or a table, offset and limit | the tables with their row counts; a page of rows |
+| `tables:save-row`, `tables:delete-row` | renderer → main | table, key (and the row) | the saved row, or the number deleted |
+| `tables:drop`, `tables:export` | renderer → main | a table | empties it (only after a real click); shows a save dialog and writes CSV |
+| `assistant:info` | renderer → main | none | the open profile's history |
+| `assistant:save`, `assistant:set-source`, `assistant:add-run` | renderer → main | an objective and mode (and id), a draft's new source, or a run | the item |
+| `assistant:draft`, `assistant:stop` | renderer → main | an item id | starts or stops drafting; progress arrives on `assistant:changed` |
+| `assistant:remove`, `assistant:clear` | renderer → main | an item id, or none | the history |
+| `tools:plan`, `tools:save` | renderer → main | a name, source, title and summary (and the item it came from) | the version it would get (new, major, minor, patch, same), or the saved tool |
+| `tools:versions`, `tools:version`, `tools:restore` | renderer → main | a tool name (and version) | the kept versions; one version's AEL; the version it was brought back as |
+| `linkedin:info` | renderer → main | none | the client ID, whether signed in, the member's name, when the sign-in runs out (never the token) |
+| `linkedin:set-client`, `linkedin:sign-in` | renderer → main | a client ID or none; none | the new view (only after a real click); `no_client`, `sign_in` |
+| `linkedin:cancel-sign-in`, `linkedin:sign-out` | renderer → main | none | stops waiting for the browser; deletes the sign-in |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -981,7 +1093,11 @@ is `<data folder>/profiles/<user id>`, and its editor documents and drafts are i
 are in `<settings>/auth.json`, the cloud model keys in `<settings>/cloud-keys.json`, the web search keys in `<settings>/search-keys.json`, and the accounts' passwords and sign-ins in `<settings>/account-secrets.json`. The engine keeps the do-not-mail list and the day's send counts next to the policy, in `<profile>/.ael/mail/`. Each
 profile also has `workspace/` (recent folders, the coding agent's conversations, the editor's
 secrets) and `cloud.json` (the roles' lines from before a switch to a cloud model). The
-Workspace runtimes are in `<data folder>/runtimes/`. Computer use keeps its screenshots in
+Workspace runtimes are in `<data folder>/runtimes/`. Installed packs are in `<profile>/packs/<id>/`
+and the packs' tables in `<profile>/.ael/tables.sqlite3`. The Assistant's history is in
+`assistant/history.json` next to `editor/`. The trusted publishers are in
+`<settings>/trusted-publishers.json`, and the LinkedIn client ID and sign-in in
+`<settings>/linkedin-secrets.json` (encrypted with the OS keychain). Computer use keeps its screenshots in
 `<data folder>/computer/shots/`, its retention setting in `<settings>/computer.json`, and its
 action log in `logs/computer.log`.
 
@@ -1106,6 +1222,13 @@ instruct the agents working on this repository.
   PostgreSQL. The pieces: the downloader, archives, catalogs, Ollama, PostgreSQL, the installer,
   secrets, state, Reset, the policy section, the IPC handlers, and the setup manager's plans,
   installs, second runs, pauses, failures, policy change, services, backups and Reset.
+  `tests/unit/minisign.test.ts` checks BLAKE2b-512 against RFC 7693 and Node's crypto, and the
+  minisign verifier against signatures made by minisign 2.0.1 itself
+  (`tests/unit/fixtures/minisign/`: a public key, a signature of a pack manifest, a legacy one).
+  `packs.test.ts` covers import, grants and their refusals, signatures, update, removal and
+  orphaned grants against a fake engine; `assistant.test.ts`, `linkedin.test.ts` and
+  `desktop.test.ts` cover the Assistant, the LinkedIn sign-in and token answers, and the desktop
+  jobs.
   `tests/unit/auth/` runs the real auth-js client against a fake Supabase
   (`tests/support/fake-supabase.ts`): links by loopback, website and `ael://`, codes, refused
   and stale callbacks, offline starts, the 30 days, revoked sessions, sign-out on and offline,
@@ -1176,6 +1299,17 @@ instruct the agents working on this repository.
   not the text. A third run is stopped from Settings while it waits: its session ends, the run is
   cancelled, the overlay goes, and nothing more reaches the target.
 
+  `packs.spec.ts` grants and installs the built-in Lead magnets pack (its folder picked with the
+  stubbed dialog, the policy's `[packs.lead_magnets]` checked), runs its tests and a dry run with a
+  prompt input, installs Automation starters with nothing granted and sets up a suggested
+  automation from it, imports a signed copy (an unknown key, a wrong key refused, the right key
+  trusted, then removed), edits, copies, exports and empties a table, and removes the pack and its
+  grant. `assistant.spec.ts` drafts with a scripted planner whose first answer does not check, then
+  checks the plan card's marks (depends, not allowed, the approval badge), dry-runs the draft,
+  opens it in the editor, builds and saves a tool, brings an old version back from Tools, and
+  clears the history. `linkedin.spec.ts` saves a client ID and checks the authorization address
+  the sign-in opens (the browser stubbed), then cancels it. `export.spec.ts` prints a PDF through
+  the app.
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,
   and signs in as a second account by the code, checking that each account has its own profile
   and documents. It hands a link to a second instance as `ael://`, restarts offline, checks
@@ -1206,7 +1340,7 @@ instruct the agents working on this repository.
 - Editing the policy in Settings: it shows the policy read-only. The app changes it only through
   its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
   command rules, the cloud provider switch, the web search provider (with its one `web.search`
-  grant), the accounts and their grants, the mail settings, API keys, MCP servers and their grants, automations, and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
+  grant), the accounts and their grants, the mail settings, API keys, MCP servers and their grants, automations, the packs' grants, and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
   or `web.fetch`, are edited in the file.
 - Installing the OCR module on Linux. On macOS and Windows the engine reads images and scanned PDF
   pages with the OS's own OCR. On Linux it uses RapidOCR when that is installed, but the app cannot
@@ -1233,6 +1367,12 @@ instruct the agents working on this repository.
   deployed, and the tray, the login item and the notifications are not tested on a real desktop of
   each OS. A Linux desktop without a tray shows no icon: closing the window still hides it while
   automations are on, and starting AEL again brings it back.
+- Packs: publishing them on ael.run, AEL's own publisher key, update checks for imported packs,
+  and packs that bring saved tools, MCP servers or automations (automations are only suggested).
+  A pack's prompts are changed per run, not edited in place.
+- LinkedIn: tested against a fake API only. A real sign-in needs LinkedIn to turn on PKCE for the
+  app, and there is no token refresh (LinkedIn offers it only to some partners): the person signs
+  in again after 60 days.
 - Accounts:
   - sign-in with a password, Google or GitHub (D12 chose email links only);
   - a passphrase for the sign-in tokens where Linux has no keyring;

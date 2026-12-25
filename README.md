@@ -13,8 +13,8 @@ workflows:
 
 | Part | State |
 |---|---|
-| **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama (and, opt-in with your own key, Anthropic), planner, agents, the coding agent's workspace, terminal and git capabilities, sandboxed `code.python`, `web.fetch`, MCP bridge, `ael serve`, a local HTTP API for the desktop app (optional extra) with saved tools (workflows offered as capabilities), and `ael doctor`, which reports what the machine can run. See [engine/README.md](engine/README.md). |
-| **Desktop app** (`app/`) | **Early (M5 done; M6 in progress).** An Electron shell that starts and supervises the engine. Sign-in by email link or code, with one profile per account, the `ael://` link and 30 days offline, once the owner's Supabase project is set up ([supabase/SETUP.md](supabase/SETUP.md)); without one, the app runs without sign-in. A setup wizard sizes local models to the machine and installs Ollama, the models and PostgreSQL with pgvector into the app's data folder, or uses an Ollama already running. An AEL editor checks workflows as you type and runs or dry-runs them. Screens show runs (graph, steps, live timeline), approvals decided in the app, tools, and settings, with Reset. The Workspace opens a folder in a Theia editor with terminals, managed Node.js and Python runtimes, a Servers panel and preview tabs, and a coding agent whose edits, commits and commands wait for approval (decision D9). Settings can switch a model role to Anthropic with your own key, and a banner then says that data leaves the machine. See [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: installers and updates, a tool roster, agent packs and media modules. |
+| **Engine** (`engine/`) | **Works.** v0.7.0, a Python package and the `ael` CLI: language, checker, IR, runtime, policy, SQLite/Postgres store with checkpoints and resume, local models via Ollama (and, opt-in with your own key, Anthropic), planner, agents, the coding agent's workspace, terminal and git capabilities, sandboxed `code.python`, `web.fetch`, MCP bridge, `ael serve`, a local HTTP API for the desktop app (optional extra) with saved tools (workflows offered as capabilities, with versions), and `ael doctor`, which reports what the machine can run. Since M6 and M7 also: documents and a memory index, web search, mail, calendars, contacts and notes in your own accounts, `http.request` with API keys, MCP over HTTP, automations, local tables, feeds, document export, posting to your own LinkedIn profile, and packs (`ael pack`, [engine/docs/PACKS.md](engine/docs/PACKS.md)). See [engine/README.md](engine/README.md). |
+| **Desktop app** (`app/`) | **Early (M6 done; M7 in review).** An Electron shell that starts and supervises the engine. Sign-in by email link or code, with one profile per account, the `ael://` link and 30 days offline, once the owner's Supabase project is set up ([supabase/SETUP.md](supabase/SETUP.md)); without one, the app runs without sign-in. A setup wizard sizes local models to the machine and installs Ollama, the models and PostgreSQL with pgvector into the app's data folder, or uses an Ollama already running. An AEL editor checks workflows as you type and runs or dry-runs them. Screens show runs (graph, steps, live timeline), approvals decided in the app, tools, and settings, with Reset. The Workspace opens a folder in a Theia editor with terminals, managed Node.js and Python runtimes, a Servers panel and preview tabs, and a coding agent whose edits, commits and commands wait for approval (decision D9). Settings can switch a model role to Anthropic with your own key, and a banner then says that data leaves the machine. The tool roster (M6) adds Memory, web search, rendered pages, computer use, mail and calendar accounts, API keys, MCP servers and Automations. M7 adds the Assistant (an objective in, a checked workflow out, which can be saved as a versioned tool), packs with per-pack grants and signatures, six built-in packs, local tables, and Settings → LinkedIn. See [docs/desktop-app.md](docs/desktop-app.md). Planned, not built: installers and updates, and media modules. |
 | **Website** (`web/`) | **Built, not deployed.** Next.js pages: home, download (from GitHub Releases, none yet), docs, draft privacy policy and terms, and the sign-in hand-off page. See [docs/website.md](docs/website.md). |
 
 The plan and its milestone status table are in
@@ -32,17 +32,17 @@ supabase/    the sign-in service's setup, email templates and delete-account Edg
 docs/plan/   the desktop product plan and its milestone status
 docs/decisions/  changes of direction against the plan, one file each
 docs/engine-bundle.md  the relocatable engine folder the app ships
-docs/desktop-app.md    the desktop app: processes, screens, the editor, the Workspace and its coding agent, cloud providers, setup, accounts, security settings, IPC, engine supervisor
+docs/desktop-app.md    the desktop app: processes, screens, the editor, the Workspace and its coding agent, cloud providers, the tool roster, the Assistant, packs, setup, accounts, security settings, IPC, engine supervisor
 docs/website.md        the website: pages, the sign-in hand-off, deploying on Vercel
 docs/catalog.md        the pinned models and runtimes the setup wizard and the Workspace install
-catalog/     models.json and runtimes.json, the pinned catalogs
+catalog/     models.json, runtimes.json and mcp.json, the pinned catalogs
+packs/       the built-in packs the app ships (engine/docs/PACKS.md)
 scripts/     development environment scripts; scripts/bundle/ builds the engine bundle,
              scripts/pgvector/ builds pgvector, scripts/catalog/ pins the catalogs
 .github/     CI
 ```
 
-Further folders (`packs/`, ...) arrive with the milestones
-that need them. The JavaScript side is a pnpm workspace (`package.json`,
+Further folders arrive with the milestones that need them. The JavaScript side is a pnpm workspace (`package.json`,
 `pnpm-workspace.yaml` and `pnpm-lock.yaml` at the root).
 
 ## Development setup
