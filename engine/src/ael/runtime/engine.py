@@ -22,6 +22,7 @@ docs/RUNTIME_SPEC.md, "Persistence".
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import inspect
 import json
@@ -38,6 +39,7 @@ from ..ir import IR_VERSION, iter_nodes, validate
 from ..plan import fmt
 from ..policy import Policy
 from .. import computer
+from ..modules import gpu as module_gpu
 from ..store.base import args_hash, canonical
 from .agent import run_agent
 from .bindings import Bindings, CallContext, invoke
@@ -918,11 +920,14 @@ class _Run:
                           self.opts.memory, self.previews.get(path))
         sems = [self.resources.setdefault(r, asyncio.Semaphore(self.opts.resources.get(r, 1)))
                 for r in sorted(resources)]
+        # a model call shares the GPU with other model calls but waits for a media job (ael.modules.gpu)
+        shared = "gpu" in resources and call["name"] not in module_gpu.MEDIA_CAPABILITIES
         async with self.workers:
             for sem in sems:
                 await sem.acquire()
             try:
-                return await asyncio.wait_for(invoke(fn, args, ctx), timeout / 1000 if timeout else None)
+                async with module_gpu.ARBITER.call() if shared else contextlib.nullcontext():
+                    return await asyncio.wait_for(invoke(fn, args, ctx), timeout / 1000 if timeout else None)
             except asyncio.TimeoutError:
                 raise StepTimeout(f"{call['ref']} timed out after {timeout} ms") from None
             except AELRuntimeError:

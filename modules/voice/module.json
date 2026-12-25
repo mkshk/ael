@@ -1,0 +1,126 @@
+{
+  "schema": "ael-module/1",
+  "id": "voice",
+  "version": "1.0.0",
+  "name": "Voice",
+  "summary": "Reads text aloud into a WAV file, on this computer, with the Kokoro voices.",
+  "description": "Provides media.speak with Kokoro-82M on ONNX Runtime, on the CPU. 54 voices in American and British English, Spanish, French, Hindi, Italian, Brazilian Portuguese, Japanese and Mandarin Chinese.",
+  "capabilities": [
+    "media.speak"
+  ],
+  "components": [
+    {
+      "name": "kokoro-onnx",
+      "version": "0.6.1",
+      "licence": "MIT",
+      "url": "https://github.com/thewh1teagle/kokoro-onnx"
+    },
+    {
+      "name": "ONNX Runtime",
+      "licence": "MIT",
+      "url": "https://github.com/microsoft/onnxruntime"
+    },
+    {
+      "name": "phonemizer",
+      "licence": "GPL-3.0-or-later",
+      "url": "https://github.com/bootphon/phonemizer"
+    },
+    {
+      "name": "espeak-ng, through espeakng-loader",
+      "licence": "GPL-3.0-or-later",
+      "url": "https://github.com/espeak-ng/espeak-ng"
+    }
+  ],
+  "runtime": {
+    "kind": "job",
+    "entry": "runner.py"
+  },
+  "files": [
+    "runner.py"
+  ],
+  "variants": {
+    "linux-x64": {
+      "lock": "locks/linux-x64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 54700480
+    },
+    "win-x64": {
+      "lock": "locks/win-x64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 39954565
+    },
+    "mac-arm64": {
+      "lock": "locks/mac-arm64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 44402630
+    },
+    "mac-x64": {
+      "lock": "locks/mac-x64.txt",
+      "accelerator": "cpu",
+      "download_bytes": 52064281
+    }
+  },
+  "fit": [
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64"
+        ]
+      },
+      "variant": "{target}",
+      "state": "compatible"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64",
+          "mac-x64"
+        ],
+        "min_macos": 14.0
+      },
+      "variant": "{target}",
+      "state": "compatible"
+    },
+    {
+      "when": {
+        "target": [
+          "mac-arm64",
+          "mac-x64"
+        ]
+      },
+      "state": "unsupported",
+      "reason": "needs macOS 14 or later"
+    }
+  ],
+  "models": [
+    {
+      "id": "kokoro-82m",
+      "name": "Kokoro-82M v1.0",
+      "default": true,
+      "summary": "Natural voices, quick on the CPU; 0.35 GB.",
+      "licence": {
+        "name": "Apache-2.0",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M"
+      },
+      "options": {
+        "onnx": "kokoro-v1.0.onnx",
+        "voices": "voices-v1.0.bin"
+      },
+      "files": [
+        {
+          "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
+          "sha256": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+          "size": 325532387,
+          "dest": "kokoro-82m/kokoro-v1.0.onnx"
+        },
+        {
+          "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+          "sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+          "size": 28214398,
+          "dest": "kokoro-82m/voices-v1.0.bin"
+        }
+      ]
+    }
+  ]
+}

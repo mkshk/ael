@@ -108,19 +108,27 @@ export class ShotStore {
 
   /** Deletes shots older than `days`; how many. */
   cleanup(days: number): number {
+    return this.sweep(this.now() - days * 86_400_000);
+  }
+
+  /** Deletes every shot (Settings: "Delete screenshots now"), whatever its file time says. */
+  clear(): number {
+    return this.sweep(null);
+  }
+
+  private sweep(cutoff: number | null): number {
     let names: string[];
     try {
       names = fs.readdirSync(this.dir);
     } catch {
       return 0;
     }
-    const cutoff = this.now() - days * 86_400_000;
     let removed = 0;
     for (const name of names) {
       if (!/^[0-9a-f]{24}\.(jpg|json)$/.test(name)) continue;
       const file = path.join(this.dir, name);
       try {
-        if (fs.statSync(file).mtimeMs < cutoff) {
+        if (cutoff === null || fs.statSync(file).mtimeMs < cutoff) {
           fs.rmSync(file, { force: true });
           if (name.endsWith('.jpg')) removed += 1;
         }
@@ -129,10 +137,5 @@ export class ShotStore {
       }
     }
     return removed;
-  }
-
-  /** Deletes every shot (Settings: "Delete screenshots now"). */
-  clear(): number {
-    return this.cleanup(-1);
   }
 }

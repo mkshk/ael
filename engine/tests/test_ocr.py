@@ -92,7 +92,7 @@ def test_ael_ocr_picks_or_turns_off_the_engine(monkeypatch):
         monkeypatch.setenv("AEL_OCR", "none")
         assert ocr.engine() is None and ocr.status() == {"engine": None, "reason": "OCR is turned off (AEL_OCR=none)"}
         monkeypatch.setenv("AEL_OCR", "tesseract")
-        assert ocr.engine() is None and "AEL_OCR takes vision, windows, rapidocr or none" in ocr.status()["reason"]
+        assert ocr.engine() is None and "AEL_OCR takes vision, windows, rapidocr, module or none" in ocr.status()["reason"]
         monkeypatch.setenv("AEL_OCR", "vision" if sys.platform != "darwin" else "windows")
         assert ocr.engine() is None and "only on" in ocr.status()["reason"]
     finally:

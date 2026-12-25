@@ -130,6 +130,9 @@ DIR/profiles/NAME/
 Folders and files are created owner-only on POSIX. The policy is the only place permissions come
 from, as for the CLI. See [SECURITY.md](SECURITY.md).
 
+The optional modules that the desktop app installs are in `DIR/modules/`, shared by every profile ("Modules"
+below).
+
 When the server starts with another run store than the profile's `runs.sqlite3` (the desktop
 app's PostgreSQL), it copies the runs in that file into the store before it listens. The copy
 covers each run with its nodes, events and approvals. Runs the store already has
@@ -549,6 +552,19 @@ export waits for the app to connect. Every endpoint needs the app token.
 |---|---|
 | `GET /v1/desktop/jobs` | A server-sent event stream of `job` events: `{"id", "op": "notify", "title", "body", "run_id"}`, which needs no answer, and `{"id", "op": "pdf", "html", "page_size"}`. The app prints the HTML in a hidden window with scripts off and every network request refused. |
 | `POST /v1/desktop/jobs/{id}` | The answer to a `pdf` job: `{"pdf": base64}` (at most 32 MiB of PDF), or `{"error": {"code", "message"}}`. |
+
+### Modules
+
+These endpoints serve the Modules screen (decision 0016; [docs/modules.md](../../docs/modules.md)). The
+catalogue is `AEL_MODULES_DIR`, which the app sets to the manifests it ships, or else the repository's
+`modules/`. The installed modules are in `<data>/modules/`, where `<data>` is `--data-dir`. The app installs
+and removes modules; the engine reads what is installed and runs it. Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/modules` | `{machine: {target, accelerator, gpu, vram_gb, memory_gb, ram_gb, free_disk_bytes}, modules, errors, modules_dir}`. Each module is `{id, version, name, summary, description, capabilities, components, fit: {state, variant, reasons}, runtime, accelerator, download_bytes, models, installed, update, running, busy}`. Each model is `{id, name, summary, capabilities, default, verified, licence, accept_licence, download_bytes, fit, installed}`. `state` is `compatible`, `slow` or `unsupported`. `errors` lists manifests that could not be read. `?refresh=1` probes the computer again; otherwise the probe is kept for ten minutes. |
+| `POST /v1/modules/{id}/plan` | `{models, accept_licences}`: what an install with those models downloads and copies on this computer. It answers `{id, version, name, variant, accelerator, source, files, lock: {file, index, extra_index, download_bytes, packages}, archives, models: [{id, name, files, custom_nodes}], download_bytes, remove: {models, home}, installed, same_environment}`, and every file is pinned by URL, SHA-256 and size. Errors: `404 no_module`, `400 bad_request` for an unknown model or no model, `409 unsupported` (with the reason), `409 licence` (a model whose licence was not accepted). |
+| `POST /v1/modules/{id}/release` | Stops the module's server if it runs, and forgets what the engine cached about the module, so the app can change or remove its files. Answers `{id, stopped}`. `409 module_busy` while a run is using the module. |
 
 ## Not built yet
 

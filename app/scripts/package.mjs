@@ -92,6 +92,9 @@ async function main() {
         ...(pgvector ? [{ from: pgvectorDir, to: 'pgvector', filter: ['**/*'] }] : []),
         // The built-in packs (engine/docs/PACKS.md), as folders; a run's .ael folder is never shipped.
         { from: path.join(appDir, '..', 'packs'), to: 'packs', filter: ['*/**/*', '!**/.ael', '!**/.ael/**'] },
+        // The optional modules' manifests, locks, runners and graphs (docs/modules.md): what to install,
+        // not the modules themselves, which download only when the person asks for one.
+        { from: path.join(appDir, '..', 'modules'), to: 'modules', filter: ['**/*', '!**/__pycache__', '!**/__pycache__/**'] },
       ],
       electronLanguages: ['en-US'],
       npmRebuild: false,

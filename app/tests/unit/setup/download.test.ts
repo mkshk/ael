@@ -61,6 +61,26 @@ describe('checkedUrl', () => {
     }
   });
 
+  it('allows Hugging Face only for files at a pinned commit, its download CDN, and GitHub source archives', () => {
+    const pinned = `https://huggingface.co/Comfy-Org/z_image_turbo/resolve/${'0123456789abcdef'.repeat(2)}01234567/split_files/vae/ae.safetensors`;
+    expect(checkedUrl(pinned).hostname).toBe('huggingface.co');
+    expect(checkedUrl('https://us.aws.cdn.hf.co/repos/ab/cd/file?X-Amz-Signature=1').hostname).toBe('us.aws.cdn.hf.co');
+    expect(checkedUrl('https://cas-bridge.xethub.hf.co/xet-bridge-us/abc').hostname).toBe('cas-bridge.xethub.hf.co');
+    expect(checkedUrl('https://codeload.github.com/city96/ComfyUI-GGUF/tar.gz/6ea2651').hostname).toBe('codeload.github.com');
+    for (const bad of [
+      'https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors',
+      'https://huggingface.co/Comfy-Org/z_image_turbo/blob/0123456789abcdef0123456789abcdef01234567/ae.safetensors',
+      'https://huggingface.co/api/models/Comfy-Org/z_image_turbo',
+      'https://hf.co/x',
+      'https://evilhf.co/x',
+      'https://hf.co.evil.example/x',
+      'https://us.aws.cdn.hf.co:8443/x',
+      'http://us.aws.cdn.hf.co/x',
+    ]) {
+      expect(() => checkedUrl(bad), bad).toThrow(DownloadError);
+    }
+  });
+
   it('resolves a relative redirect against the current URL', () => {
     expect(checkedUrl('/a/b', URL0).href).toBe('https://github.com/a/b');
   });

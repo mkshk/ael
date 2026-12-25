@@ -62,6 +62,12 @@ export function describeEvent(event: RunEvent): DescribedEvent {
       text = t('ev.capability_log', vars);
       detail = str(d.message);
       break;
+    case 'capability_progress': {
+      text = t('ev.capability_progress', vars);
+      const fraction = typeof d.fraction === 'number' ? ` (${Math.round(d.fraction * 100)}%)` : '';
+      detail = `${str(d.message) ?? ''}${fraction}`;
+      break;
+    }
     default:
       if (event.event.startsWith('agent_')) text = t('ev.agent', vars);
       else text = tDynamic(`ev.${event.event}`, t('ev.other', vars), vars);
@@ -72,4 +78,34 @@ export function describeEvent(event: RunEvent): DescribedEvent {
   if (typeof d.execution === 'number') out.execution = d.execution;
   if (detail !== undefined) out.detail = detail;
   return out;
+}
+
+export interface StepProgress {
+  /** 0 to 1, or null while the capability cannot tell. */
+  fraction: number | null;
+  message: string;
+}
+
+/** The last `capability_progress` of each node (a long media job reports a few times a second). */
+export function latestProgress(events: readonly RunEvent[]): Map<string, StepProgress> {
+  const out = new Map<string, StepProgress>();
+  for (const event of events) {
+    if (event.event !== 'capability_progress') continue;
+    const node = str(event.data.node);
+    if (node === undefined) continue;
+    const fraction = typeof event.data.fraction === 'number' ? Math.min(1, Math.max(0, event.data.fraction)) : null;
+    out.set(node, { fraction, message: str(event.data.message) ?? '' });
+  }
+  return out;
+}
+
+/** Adds an event to the timeline's list, keeping only the newest progress event of each node. */
+export function appendEvent(events: readonly RunEvent[], event: RunEvent, max: number): RunEvent[] {
+  let next = events.length >= max ? events.slice(events.length - max + 1) : events.slice();
+  if (event.event === 'capability_progress') {
+    const node = event.data.node;
+    next = next.filter((e) => e.event !== 'capability_progress' || e.data.node !== node);
+  }
+  next.push(event);
+  return next;
 }

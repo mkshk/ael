@@ -483,6 +483,32 @@ manifest that **asks** for permissions (decision 0015; PACKS.md). A pack grants 
 - **Pack tests** are mock runs: no implementation runs, nothing is read or written, and every
   approval is given, since nothing real happens.
 
+## Modules
+
+Modules are optional programs that the desktop app installs on request: speech, voice, images and video,
+and OCR on Linux (decision 0016; [docs/modules.md](../../docs/modules.md)).
+
+- **What is installed is pinned.** The engine plans an install only from the catalogue that ships with the
+  app. Every file is pinned by URL, SHA-256 and size, from Hugging Face at a fixed commit or from GitHub.
+  Python packages come from a hash-locked list of wheels, installed with `--require-hashes --no-deps`.
+  The app installs, changes and removes a module only right after a click or key press in its window (its
+  presence gate); the engine itself only plans and reads.
+- **A module grants nothing.** Its capabilities are ordinary contracts. A workflow needs `filesystem.read`
+  for its inputs and `filesystem.write` for its outputs, checked by the engine before the module starts. The
+  module gets only the call's paths: the input, and a temporary file beside the granted output (ComfyUI
+  works in its own folders). The engine moves the result into place. The module never sees the policy.
+- **No secrets reach a module.** Its environment is a short allowlist (PATH, HOME, temp folders, locale and a
+  few OS variables) plus Hugging Face's offline settings. API keys, tokens and passwords stay behind. The
+  runners download nothing.
+- **Cancelling ends the work.** A cancelled run or a timeout kills the module's process tree, or interrupts
+  ComfyUI's job.
+- **The ComfyUI server has no token.** It listens on 127.0.0.1 on a random port, only while it is used
+  (stopped 10 minutes after the last call). It runs with `--offline` and loads no custom nodes except the
+  pinned ComfyUI-GGUF. While it runs, another program on this computer that finds the port can use it. That
+  is a deviation from the plan's rule that every local server has its own token, recorded in decision 0016
+  with its limits.
+- **The GPU arbiter** asks only loopback Ollama servers to unload models; it never contacts a remote one.
+
 ## MCP servers
 
 Tools of MCP servers become capabilities through `ael mcp sync` (see MCP.md):

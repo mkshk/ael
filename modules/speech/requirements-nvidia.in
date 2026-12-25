@@ -1,0 +1,4 @@
+# NVIDIA's CUDA 12 libraries for CTranslate2 (its release builds use CUDA 12 and cuDNN 9); the newest
+# release with a wheel for each OS
+nvidia-cublas-cu12>=12.4,<13
+nvidia-cudnn-cu12>=9.1,<10

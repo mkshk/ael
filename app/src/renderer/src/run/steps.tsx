@@ -6,8 +6,20 @@ import { StatusBadge } from '../components/status-badge';
 import { t } from '../i18n';
 import { cn } from '../lib/cn';
 import { duration } from '../lib/format';
+import type { StepProgress } from './events';
 
-export function Steps({ rows, selectedPaths, onSelect }: { rows: NodeRow[]; selectedPaths: Set<string>; onSelect: (path: string) => void }): React.JSX.Element {
+export function Steps({
+  rows,
+  selectedPaths,
+  onSelect,
+  progress,
+}: {
+  rows: NodeRow[];
+  selectedPaths: Set<string>;
+  onSelect: (path: string) => void;
+  /** The latest progress of long steps (a module making a video), shown while they run. */
+  progress?: Map<string, StepProgress>;
+}): React.JSX.Element {
   if (rows.length === 0) return <EmptyState title={t('run.steps.empty')} />;
   return (
     <table className="w-full border-collapse" data-testid="steps-table">
@@ -29,6 +41,7 @@ export function Steps({ rows, selectedPaths, onSelect }: { rows: NodeRow[]; sele
             </td>
             <td className="px-3 py-1.5">
               <StatusBadge state={row.state} kind="node" />
+              {row.state === 'running' && progress?.get(row.path) && <ProgressLine progress={progress.get(row.path)!} />}
             </td>
             <td className="px-3 py-1.5">
               <span className="flex items-center gap-2">
@@ -43,5 +56,29 @@ export function Steps({ rows, selectedPaths, onSelect }: { rows: NodeRow[]; sele
         ))}
       </tbody>
     </table>
+  );
+}
+
+function ProgressLine({ progress }: { progress: StepProgress }): React.JSX.Element {
+  const percent = progress.fraction === null ? null : Math.round(progress.fraction * 100);
+  return (
+    <div className="mt-1 flex max-w-56 flex-col gap-0.5" data-testid="step-progress">
+      <div
+        role="progressbar"
+        aria-label={progress.message || t('run.steps.progress')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        {...(percent !== null ? { 'aria-valuenow': percent } : {})}
+        className="h-1 overflow-hidden rounded-full bg-hover"
+      >
+        <div className={cn('h-full rounded-full bg-accent', percent === null && 'w-1/3 animate-pulse')} style={percent !== null ? { width: `${percent}%` } : undefined} />
+      </div>
+      {progress.message && (
+        <span className="truncate text-xs text-fg-muted" title={progress.message}>
+          {progress.message}
+          {percent !== null && ` · ${percent}%`}
+        </span>
+      )}
+    </div>
   );
 }

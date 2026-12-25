@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..models import client
 from ..models.schema import fit, json_schema
+from ..modules import gpu as module_gpu
 from ..store.base import args_hash
 from .errors import (AELRuntimeError, CapabilityError, InputError, LimitExceeded,
                      StepFailed, StepTimeout)
@@ -442,9 +443,10 @@ class AgentLoop:
                 for sem in sems:
                     await sem.acquire()
                 try:
-                    reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
-                                                    schema=schema, max_tokens=TURN_TOKENS, seed=config.seed,
-                                                    think=think, cache=True)
+                    async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
+                        reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
+                                                        schema=schema, max_tokens=TURN_TOKENS, seed=config.seed,
+                                                        think=think, cache=True)
                 finally:
                     for sem in sems:
                         sem.release()

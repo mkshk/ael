@@ -10,6 +10,7 @@ import type { PackChoose, PackGrant, PackInspection, PackRun, PacksInfo, PackTes
 import type { AssistantInfo, AssistantItem, AssistantSave, ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
 import type { Diagnostic } from './editor';
 import type { LinkedInInfo } from './linkedin';
+import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
@@ -115,6 +116,23 @@ export interface AelApi {
     cancelSignIn(): Promise<IpcResult<null>>;
     signOut(): Promise<IpcResult<LinkedInInfo>>;
     onChange(listener: (info: LinkedInInfo) => void): () => void;
+  };
+  /**
+   * The Modules screen: optional speech, voice, image, video and OCR modules. Installing (or changing
+   * which models are installed) and removing need a click or a key press on the button.
+   */
+  modules: {
+    /** `refresh` probes the machine again first. */
+    info(refresh?: boolean): Promise<IpcResult<ModulesInfo>>;
+    install(request: ModuleInstall): Promise<IpcResult<ModulesInfo>>;
+    remove(id: string): Promise<IpcResult<ModulesInfo>>;
+    /** Stops an install; what was downloaded stays for next time. */
+    cancel(id: string): Promise<IpcResult<ModulesInfo>>;
+    /** Stops the module's server (ComfyUI), to give its memory back. */
+    stop(id: string): Promise<IpcResult<ModulesInfo>>;
+    /** Opens a model's or a component's licence in the browser. */
+    openLicence(licence: ModuleLicence): Promise<IpcResult<null>>;
+    onChange(listener: (info: ModulesInfo) => void): () => void;
   };
   /**
    * The Workspace: a folder open in the code editor (docs/desktop-app.md, "Workspace"). Folders

@@ -80,6 +80,7 @@ import {
   ToolVersionsSchema,
 } from './assistant';
 import { LinkedInClientIdSchema, LinkedInInfoSchema } from './linkedin';
+import { ModuleIdSchema, ModuleInstallSchema, ModuleLicenceSchema, ModulesInfoSchema } from './modules';
 import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
 import {
   CollectionNameSchema,
@@ -389,6 +390,16 @@ export const invokeContract = {
   [Invoke.linkedinSignIn]: { args: noArgs, result: resultOf(LinkedInInfoSchema) },
   [Invoke.linkedinCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
   [Invoke.linkedinSignOut]: { args: noArgs, result: resultOf(LinkedInInfoSchema) },
+  // The Modules screen (main/modules/manager.ts). Installing, changing a module's models and removing it
+  // need a click or a key press just before; progress arrives as modules:changed events.
+  // modulesInfo's argument: true probes the machine again (a new GPU or driver).
+  [Invoke.modulesInfo]: { args: z.tuple([z.boolean()]), result: resultOf(ModulesInfoSchema) },
+  [Invoke.modulesInstall]: { args: z.tuple([ModuleInstallSchema]), result: resultOf(ModulesInfoSchema) },
+  [Invoke.modulesRemove]: { args: z.tuple([ModuleIdSchema]), result: resultOf(ModulesInfoSchema) },
+  [Invoke.modulesCancel]: { args: z.tuple([ModuleIdSchema]), result: resultOf(ModulesInfoSchema) },
+  [Invoke.modulesStop]: { args: z.tuple([ModuleIdSchema]), result: resultOf(ModulesInfoSchema) },
+  // Opens a licence page from the app's own manifests (never a URL the renderer names), after a click.
+  [Invoke.modulesOpenLicence]: { args: z.tuple([ModuleLicenceSchema]), result: resultOf(z.null()) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

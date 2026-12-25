@@ -89,6 +89,7 @@ loading, offline (the engine is not running) or failed.
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer. A saved tool has **Versions**: the kept versions, each one's AEL, and Bring back ([below](#the-assistant-and-the-tool-builder)) |
 | Packs | `#/packs` | The installed packs with what each was granted, their workflows (Dry run, Run), suggested automations and Test; the built-in packs; Import; trusted publishers. The **Tables** tab shows the packs' local tables: rows edited, copied or deleted, a table exported to CSV or emptied ([below](#packs-and-tables)). `?tab=tables&table=<name>` opens one |
+| Modules | `#/modules` | This computer (OS, accelerator, GPU and its memory, RAM) and the optional modules: speech to text, voice, images and video, and OCR on Linux. Each shows how well it runs here and why, its models with their sizes and licences, Install, Update, Apply changes, Remove, progress with Cancel, and Stop while its server runs ([below](#modules)) |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
 | Automations | `#/automations` | Workflows that run on a schedule, for each new file in a folder, when a webhook is called, or for each new message: add, change, run now, turn off, pause all, confirm an edited workflow again, and "Start AEL when I log in" ([below](#automations)) |
 | Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), LinkedIn ([below](#linkedin)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp`, `#linkedin`, `#computer` and `#policy` scroll to theirs |
@@ -438,6 +439,31 @@ The **Packs** screen (`main/packs/`, `screens/packs.tsx`;
   copied (its `text` if it has one, else the row). **Export CSV** writes the table where the person
   picks; **Empty the table** (presence-checked) deletes it.
 
+## Modules
+
+The **Modules** screen (`main/modules/manager.ts`, `screens/modules.tsx`; [docs/modules.md](modules.md);
+[decision 0016](decisions/0016-modules.md)).
+
+- **What fits** comes from the engine (`GET /v1/modules`), from the manifests the app ships in
+  `resources/modules/` (`AEL_MODULES_DIR`). **Check this computer again** probes the computer again.
+- **Installing** asks the engine for a plan (`POST /v1/modules/<id>/plan`), checks it, and carries it out:
+  - Python and uv for modules go into `<data>/modules/.runtime/`, apart from the Workspace's;
+  - uv installs the variant's lock (hash-checked wheels, no resolution);
+  - ComfyUI's source archive is unpacked;
+  - the models' files come through setup's downloader;
+  - `installed.json` is written last.
+
+  Install, Apply changes and Remove each need a click or key press just before. So does opening a licence,
+  which opens the browser. One install or removal runs at a time. Cancel stops an install; a removal
+  cannot be stopped.
+- **Before files change**, the app asks the engine to release the module (`POST /v1/modules/<id>/release`).
+  That stops its server, and is refused while a run is using the module. **Stop** does the same while
+  ComfyUI runs, which frees the GPU at once.
+- The screen follows the install through `modules:changed` events: the step, bytes done, and failures.
+  When the app quits, an install in progress is cancelled. What it downloaded stays for the next attempt.
+- **Runs.** A step that calls a module shows its progress (`capability_progress`) as a bar under the
+  running step.
+
 ## LinkedIn
 
 Settings → **LinkedIn** (`main/accounts/linkedin.ts`, `screens/settings-linkedin.tsx`;
@@ -741,7 +767,12 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `linkedin:info` | renderer → main | none | the client ID, whether signed in, the member's name, when the sign-in runs out (never the token) |
 | `linkedin:set-client`, `linkedin:sign-in` | renderer → main | a client ID or none; none | the new view (only after a real click); `no_client`, `sign_in` |
 | `linkedin:cancel-sign-in`, `linkedin:sign-out` | renderer → main | none | stops waiting for the browser; deletes the sign-in |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed` | main → renderer | | the matching view, on every change |
+| `modules:info` | renderer → main | whether to probe the computer again | this computer, each module with its fit, models, sizes, licences, what is installed and running, and the install in progress; `unavailable` while the engine is not running |
+| `modules:install` | renderer → main | a module id, the whole set of models wanted, the models whose licence was accepted | starts the install or the change of models (only after a real click), and returns at once; progress arrives on `modules:changed`, and a failure (no room on the disk, a plan refused as `unsupported` or `licence`, a module in use) shows on the module's card; `busy` while another install or removal runs |
+| `modules:remove` | renderer → main | a module id | removes the module's folder (only after a real click), as `modules:install` reports; `busy` while another install or removal runs |
+| `modules:cancel`, `modules:stop` | renderer → main | a module id | stops the install in progress (a removal cannot be stopped); stops the module's server |
+| `modules:open-licence` | renderer → main | a module id and a model or component name | opens that licence's page in the browser (only after a real click) |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed`, `modules:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -870,15 +901,24 @@ written. CI checks this with real downloads (below).
 
 ### Downloads
 
-`download.ts` fetches the Ollama and PostgreSQL archives pinned in `catalog/runtimes.json`:
+`download.ts` fetches the Ollama and PostgreSQL archives pinned in `catalog/runtimes.json`, the
+Workspace's runtimes, and the optional modules' files ([Modules](#modules)):
 
-- **Allowlisted.** HTTPS to GitHub release hosts only, on every redirect.
+- **Allowlisted.** Every hop, redirects included, must be HTTPS to one of these:
+  - GitHub release hosts;
+  - `nodejs.org/dist/`, for the Workspace's Node.js;
+  - for modules, a Hugging Face file at a pinned commit (`huggingface.co/<owner>/<repo>/resolve/<40 hex>/`,
+    then its `*.hf.co` CDN);
+  - for modules, a GitHub source archive (`codeload.github.com`).
+
+  URLs with a port or a user name are refused.
 - **Resumable.** Bytes go to `<name>.part`; a later attempt continues with an HTTP Range
   request.
 - **Checked.** The SHA-256 covers the whole file. A mismatch deletes it, and nothing unchecked
   is unpacked.
 - **Unpacked safely.** The system's own `tar` unpacks each archive into a staging folder (bsdtar
-  on macOS and Windows, which also reads zip). It refuses entries that climb out of the folder.
+  on macOS and Windows, which also reads zip; the modules' archives are tar.gz, which GNU tar on Linux
+  reads too). It refuses entries that climb out of the folder.
   The expected files are checked and an install marker is written. Only then is the folder
   renamed into place.
 
@@ -1079,7 +1119,7 @@ existed stays there. It is not moved into an account.
 
 `app/src/main/paths.ts`, following the plan's section 5.3:
 
-| OS | Data folder (engine profiles, logs, runtimes, models; later modules) | Settings | Cache |
+| OS | Data folder (engine profiles, logs, runtimes, models, modules) | Settings | Cache |
 |---|---|---|---|
 | macOS | `~/Library/Application Support/AEL` | the same folder | `~/Library/Caches/AEL` |
 | Windows | `%LOCALAPPDATA%\AEL` | `%APPDATA%\AEL` | `%LOCALAPPDATA%\AEL\Cache` |
@@ -1099,7 +1139,9 @@ and the packs' tables in `<profile>/.ael/tables.sqlite3`. The Assistant's histor
 `<settings>/trusted-publishers.json`, and the LinkedIn client ID and sign-in in
 `<settings>/linkedin-secrets.json` (encrypted with the OS keychain). Computer use keeps its screenshots in
 `<data folder>/computer/shots/`, its retention setting in `<settings>/computer.json`, and its
-action log in `logs/computer.log`.
+action log in `logs/computer.log`. The optional modules are in `<data folder>/modules/`: each module's
+version folder, models, working files and server log, plus Python and uv for modules in `.runtime/`
+([docs/modules.md](modules.md), "Folders"). Reset removes them with the rest.
 
 ## Packaging and fuses
 
@@ -1228,7 +1270,13 @@ instruct the agents working on this repository.
   `packs.test.ts` covers import, grants and their refusals, signatures, update, removal and
   orphaned grants against a fake engine; `assistant.test.ts`, `linkedin.test.ts` and
   `desktop.test.ts` cover the Assistant, the LinkedIn sign-in and token answers, and the desktop
-  jobs.
+  jobs. `modules.test.ts` installs a module end to end against a fake engine, a fake uv and a fake
+  downloader: the plan's checks and refusals, the runtimes, uv's arguments and environment, archives,
+  verified model files, a second install that downloads and runs nothing, a changed file hashed
+  again, a new version replacing the old, cancelling, removal, and the presence checks.
+  `tests/integration/modules.test.ts` does real installs with the real engine and real downloads, so it
+  runs only when asked (`AEL_MODULES_TEST=1`, [docs/modules.md](modules.md), "Tests"). CI's `modules`
+  job runs it.
   `tests/unit/auth/` runs the real auth-js client against a fake Supabase
   (`tests/support/fake-supabase.ts`): links by loopback, website and `ael://`, codes, refused
   and stale callbacks, offline starts, the 30 days, revoked sessions, sign-out on and offline,
@@ -1299,6 +1347,10 @@ instruct the agents working on this repository.
   not the text. A third run is stopped from Settings while it waits: its session ends, the run is
   cancelled, the overlay goes, and nothing more reaches the target.
 
+  `modules.spec.ts` checks the Modules screen: the four modules, the OCR module's fit on each OS,
+  the ComfyUI models with the two marked not verified, a licence button opening its page (stubbed),
+  an installed Voice module that keeps a model only when asked, and Remove with its confirmation.
+
   `packs.spec.ts` grants and installs the built-in Lead magnets pack (its folder picked with the
   stubbed dialog, the policy's `[packs.lead_magnets]` checked), runs its tests and a dry run with a
   prompt input, installs Automation starters with nothing granted and sets up a suggested
@@ -1342,10 +1394,10 @@ instruct the agents working on this repository.
   command rules, the cloud provider switch, the web search provider (with its one `web.search`
   grant), the accounts and their grants, the mail settings, API keys, MCP servers and their grants, automations, the packs' grants, and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
   or `web.fetch`, are edited in the file.
-- Installing the OCR module on Linux. On macOS and Windows the engine reads images and scanned PDF
-  pages with the OS's own OCR. On Linux it uses RapidOCR when that is installed, but the app cannot
-  install it yet: that comes with the Modules screen (M8), with its licence notices. Until then,
-  images are skipped in watched folders on Linux, and scanned pages stay empty.
+- In Modules ([decision 0016](decisions/0016-modules.md), "Not built in M8"): AMD and Intel GPUs
+  (they run the CPU variant), a token for the ComfyUI server, the Gemma terms link on the LTX-2.3
+  card, a setting for ComfyUI's idle stop, and real ComfyUI installs on Windows and Apple Silicon. The
+  Wan 2.2 14B GGUF and LTX-2.3 models are offered but have never run.
 - Importing into memory from the Memory screen (other than by watching a folder).
 - Mail, calendars, contacts and notes: tested against fake servers only. Real Gmail, Outlook.com
   and Microsoft 365, iCloud and Fastmail accounts, and real Google and Microsoft sign-ins, are not
@@ -1385,8 +1437,7 @@ instruct the agents working on this repository.
   - the PostgreSQL major-version upgrade ([above](#postgresql-upgrades));
   - a passphrase for the database passwords where Linux has no keyring (plan section 5.3).
     Settings says when they are not protected by a keyring;
-  - moving the models folder once models are in it;
-  - optional modules (M8).
+  - moving the models folder once models are in it.
 - After a crash, AEL's PostgreSQL (and on some systems its Ollama) keeps running until AEL starts
   again. It then stops the old PostgreSQL and starts it afresh, and reuses an Ollama that
   answers on its port.

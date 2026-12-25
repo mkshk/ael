@@ -17,9 +17,11 @@ import { useCloudEvents } from './lib/cloud';
 import { useSearchEvents } from './lib/search';
 import { useAccountsEvents } from './lib/accounts';
 import { useComputerEvents } from './lib/computer';
+import { useModulesEvents } from './lib/modules';
 import { usePacksEvents } from './lib/packs';
 import { useAssistantEvents } from './lib/assistant';
 import { useLinkedInEvents } from './lib/linkedin';
+import { ModulesScreen } from './screens/modules';
 import { PacksScreen } from './screens/packs';
 import { AssistantScreen } from './screens/assistant';
 import { Rail } from './components/rail';
@@ -85,6 +87,7 @@ function AppShell(): React.JSX.Element {
   useAutomationsEvents();
   useComputerEvents();
   usePacksEvents();
+  useModulesEvents();
   useAssistantEvents();
   useLinkedInEvents();
   return (
@@ -190,6 +193,8 @@ const packsRoute = createRoute({
   component: PacksScreen,
 });
 
+const modulesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/modules', component: ModulesScreen });
+
 const assistantRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/assistant',
@@ -199,7 +204,7 @@ const assistantRoute = createRoute({
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, modulesRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

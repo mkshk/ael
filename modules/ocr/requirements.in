@@ -1,0 +1,4 @@
+# the same as the engine's `ocr` extra (engine/pyproject.toml)
+rapidocr>=3.10.1,<4
+onnxruntime>=1.32,<2
+pypdfium2>=5.16,<6

@@ -43,9 +43,16 @@ def test_a_capability_for_other_systems_is_unsupported_here():
 
 
 def test_every_builtin_requirement_is_known():
+    from ael import modules
+
+    manifests, errors = modules.catalog()
+    offered = {cap for m in manifests.values() for cap in m.capabilities}
     for spec in Registry.default().all():
         for module in (spec.requirements or {}).get("modules", []):
-            assert module in readiness.MODULES, (spec.name, module)
+            if "." in module:  # a capability that an installable module in the catalogue provides
+                assert module in offered, (spec.name, module, errors)
+            else:
+                assert module in readiness.MODULES, (spec.name, module)
 
 
 def test_the_roster_says_what_is_ready(serve):

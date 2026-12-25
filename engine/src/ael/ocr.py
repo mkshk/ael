@@ -7,11 +7,12 @@ Engines, in order of preference (decision 0009):
 - **windows** (Windows 10 and 11): Windows.Media.Ocr, through Windows PowerShell 5.1. It is part of
   Windows and reads the languages the user has installed.
 - **rapidocr**: RapidOCR (Apache-2.0) on ONNX Runtime, with its bundled models, wherever it is installed:
-  `pip install 'ael[ocr]'`. The desktop app offers it on Linux as an optional module.
+  `pip install 'ael[ocr]'` in the engine's own environment, or the OCR module the desktop app installs on
+  Linux (`modules/ocr`, run in its own process: ael.modules).
 
-`AEL_OCR` (`vision`, `windows`, `rapidocr` or `none`) picks one, for tests and for people who prefer
-another. Everything runs on this machine: no engine downloads anything or sends anything anywhere. One
-recognition runs at a time per process, because each already uses every CPU core it is given.
+`AEL_OCR` (`vision`, `windows`, `rapidocr`, `module` (the OCR module only) or `none`) picks one, for tests and for
+people who prefer another. Everything runs on this machine: no engine downloads anything or sends anything anywhere.
+One recognition runs at a time per process, because each already uses every CPU core it is given.
 """
 from __future__ import annotations
 
@@ -307,6 +308,42 @@ class Rapid(Engine):
             doc.close()
 
 
+class ModuleRapid(Engine):
+    """RapidOCR in the OCR module the desktop app installs on Linux (ael.modules, `modules/ocr`): one process
+    per file, in the module's own Python environment."""
+    name = "rapidocr"
+
+    def __init__(self, module):
+        self.module = module
+
+    def _ask(self, request: dict, timeout: float) -> list[str]:
+        from .modules.jobs import ModuleFailed, run_job_sync
+
+        try:
+            texts = run_job_sync(self.module, request, timeout)
+        except ModuleFailed as exc:
+            raise OcrError(exc.message, "OcrUnavailable" if exc.type == "ModuleUnavailable" else "OcrFailed") from None
+        if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+            raise OcrError("the OCR module gave an unexpected answer")
+        return texts
+
+    def image(self, path):
+        if not os.path.isfile(path):
+            raise OcrError(f"no such image: {path}")
+        return self._ask({"op": "image", "path": path}, SCRIPT_TIMEOUT_S)[0]
+
+    def pdf_pages(self, path, pages):
+        return self._ask({"op": "pdf", "path": path, "pages": list(pages), "dpi": DPI},
+                         SCRIPT_TIMEOUT_S + PAGE_TIMEOUT_S * len(pages))
+
+
+def _module_engine() -> Engine | None:
+    from . import modules
+
+    found = modules.read_installed("ocr")
+    return ModuleRapid(found) if found is not None else None
+
+
 # ------------------------------------------------------------ choosing an engine
 def _texts(stdout: str) -> list[str]:
     try:
@@ -342,14 +379,38 @@ def _probe(name: str) -> tuple[Engine | None, str]:
         ps = _powershell()
         return (WindowsOcr(ps), "") if ps else (None, "Windows PowerShell is missing")
     if name == "rapidocr":
-        if importlib.util.find_spec("rapidocr") is None or importlib.util.find_spec("onnxruntime") is None:
-            return None, "the OCR module (RapidOCR) is not installed: pip install 'ael[ocr]'"
-        return Rapid(), ""
-    return None, f"unknown OCR engine {name!r}; AEL_OCR takes {', '.join(ENGINES)} or none"
+        if importlib.util.find_spec("rapidocr") is not None and importlib.util.find_spec("onnxruntime") is not None:
+            return Rapid(), ""
+        module = _module_engine()
+        if module is not None:
+            return module, ""
+        return None, ("the OCR module (RapidOCR) is not installed: install it in Modules, or "
+                      "pip install 'ael[ocr]'")
+    if name == "module":  # the OCR module's RapidOCR only, even where the engine has its own
+        module = _module_engine()
+        return (module, "") if module is not None else (None, "the OCR module is not installed: install it in Modules")
+    return None, f"unknown OCR engine {name!r}; AEL_OCR takes {', '.join(ENGINES)}, module or none"
 
 
 @functools.lru_cache(maxsize=None)
+def _choose_cached(choice: str) -> tuple[Engine | None, str]:
+    return _choose_now(choice)
+
+
 def _choose(choice: str) -> tuple[Engine | None, str]:
+    """The engine for `choice`. A found engine is kept; a missing one is looked for again each time, because
+    the desktop app may install the OCR module while the engine runs."""
+    found, why = _choose_cached(choice)
+    if found is None:
+        _choose_cached.cache_clear()
+        found, why = _choose_cached(choice)
+    return found, why
+
+
+_choose.cache_clear = _choose_cached.cache_clear  # type: ignore[attr-defined]
+
+
+def _choose_now(choice: str) -> tuple[Engine | None, str]:
     if choice == "none":
         return None, "OCR is turned off (AEL_OCR=none)"
     if choice:

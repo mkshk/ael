@@ -17,6 +17,8 @@ describe('tarCommand and tarArgs', () => {
     expect(tarArgs('tar.zst', '-', 'out', 'linux')).toEqual(['-x', '-f', '-', '-C', 'out', '--no-same-owner']);
     expect(tarArgs('zip', 'a.zip', 'out', 'win32')).toEqual(['-x', '-f', 'a.zip', '-C', 'out']);
     expect(() => tarArgs('zip', 'a.zip', 'out', 'linux')).toThrow(ArchiveError);
+    expect(tarArgs('tar.gz', 'a.tgz', 'out', 'linux', 1)).toEqual(['-x', '-z', '-f', 'a.tgz', '-C', 'out', '--no-same-owner', '--strip-components=1']);
+    expect(tarArgs('tar.gz', 'a.tgz', 'out', 'win32', 2)).toEqual(['-x', '-z', '-f', 'a.tgz', '-C', 'out', '--strip-components=2']);
   });
 });
 

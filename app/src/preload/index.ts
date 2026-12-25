@@ -13,6 +13,7 @@ import type { AutomationsInfo } from '../shared/automations';
 import type { PacksInfo } from '../shared/packs';
 import type { AssistantInfo } from '../shared/assistant';
 import type { LinkedInInfo } from '../shared/linkedin';
+import type { ModulesInfo } from '../shared/modules';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -83,6 +84,15 @@ const api: AelApi = {
     cancelSignIn: () => ipcRenderer.invoke(Invoke.linkedinCancelSignIn),
     signOut: () => ipcRenderer.invoke(Invoke.linkedinSignOut),
     onChange: (listener) => subscribe<LinkedInInfo>(Events.linkedinChanged, listener),
+  },
+  modules: {
+    info: (refresh) => ipcRenderer.invoke(Invoke.modulesInfo, refresh === true),
+    install: (request) => ipcRenderer.invoke(Invoke.modulesInstall, request),
+    remove: (id) => ipcRenderer.invoke(Invoke.modulesRemove, id),
+    cancel: (id) => ipcRenderer.invoke(Invoke.modulesCancel, id),
+    stop: (id) => ipcRenderer.invoke(Invoke.modulesStop, id),
+    openLicence: (licence) => ipcRenderer.invoke(Invoke.modulesOpenLicence, licence),
+    onChange: (listener) => subscribe<ModulesInfo>(Events.modulesChanged, listener),
   },
   workspace: {
     info: () => ipcRenderer.invoke(Invoke.workspaceInfo),
