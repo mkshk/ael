@@ -543,6 +543,7 @@ const en = {
   'category.models': 'Models',
   'category.memory': 'Memory',
   'category.code': 'Code',
+  'category.http': 'HTTP APIs',
 
   'settings.title': 'Settings',
   'settings.appearance': 'Appearance',

@@ -1,7 +1,9 @@
 """web.fetch: one page over http(s), under robots.txt, a per-host rate limit and the grants (see ael.web).
-web.search: a search through the provider the policy names (see ael.search)."""
+web.search: a search through the provider the policy names (see ael.search).
+http.request: one call to an HTTP API, with the policy's API keys (see ael.httpapi)."""
 from __future__ import annotations
 
+from ... import httpapi
 from ... import search as searching
 from ... import web
 
@@ -19,3 +21,9 @@ def fetch(args: dict, ctx) -> dict:
 def search(args: dict, ctx) -> dict:
     return searching.search(args["query"], args.get("count"), _config(ctx),
                             lambda url: ctx.allowed("web.search", url), log=ctx.log)
+
+
+def request(args: dict, ctx) -> dict:
+    policy = getattr(ctx, "policy", None)
+    return httpapi.call(args, _config(ctx), policy.keys if policy is not None else {},
+                        lambda url: ctx.allowed("web.request", url), log=ctx.log)

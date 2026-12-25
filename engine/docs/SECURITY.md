@@ -274,6 +274,17 @@ grants and the sites' wishes:
 - **Addresses.** Brave and Mojeek are fixed public hosts, and private addresses are refused for them as for `web.fetch`. A SearXNG address comes only from the policy, so it may be on this machine or the private network; plain http is refused unless every address of the host is loopback or private (`InsecureSearchURL`).
 - Requests are paced by `web.min_interval`, carry the `web.user_agent`, are capped at `web.max_bytes`, follow no redirects and ignore proxy variables. Nothing is cached, and the run record does not keep the results (`keep_result: false`): the providers' terms restrict storing them. Results are untrusted text.
 
+## HTTP APIs and API keys
+
+`http.request` calls the APIs a policy grants (decision 0014, item 1):
+
+- **Grants.** `web.request` is a URL scope: the URL and every redirect target must match a grant. Redirects are followed for GET and HEAD only.
+- **Addresses** are checked as for `web.fetch`: private and local addresses are refused unless `web.allow_private = true`, the connection goes only to the checked addresses, TLS certificates are verified and proxy variables are ignored.
+- **Headers** that frame or route a request (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`, `Upgrade`, `Expect`, `Proxy-*`) cannot be set by a workflow, and header values must be one line. On a redirect to another origin the workflow's `Authorization` and `Cookie` headers are dropped. Credentials in a URL (`https://user:pw@…`) are refused.
+- **API keys** live outside the workflow. `[keys.<name>]` names the URLs a key may go to and the header it goes in; the key is `$AEL_APIKEY_<NAME>`, set by the app from its encrypted store. The engine adds it only where its `urls` cover the URL, only over https (or plain http to this computer), never on a redirect to a URL it does not cover, and refuses a workflow header of the same name. A key's `urls` must name hosts: `*`, `*.com` and empty hosts are refused, so a key cannot be granted everywhere. Keys are never logged, returned or put in an error; log lines and errors give the URL without its query.
+- **Effect `external`.** Each call is approved by default, and a call is never retried, since it may have changed something.
+- robots.txt is not read: an API call goes only where a grant names it, and the API's terms are the person's to keep. The answer is untrusted text, capped at `web.max_bytes`; `Set-Cookie` headers are dropped.
+
 ## The browser
 
 `browser.fetch` runs a page's JavaScript in a browser: the desktop app's own

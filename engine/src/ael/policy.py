@@ -100,6 +100,7 @@ class Policy:
     computer: Any = None  # ael.computer.ComputerConfig (defaults unless [computer] changes them)
     accounts: dict = field(default_factory=dict)  # ael.personal.accounts.Account by name, from [accounts.*]
     mail: Any = None  # ael.personal.accounts.MailConfig (defaults unless [mail] changes them)
+    keys: dict = field(default_factory=dict)  # ael.keys.ApiKey by name, from [keys.*]: where API keys may go
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -165,7 +166,7 @@ class Policy:
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
-                               "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail"}
+                               "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -242,6 +243,10 @@ class Policy:
                 from .personal.accounts import MailConfig
 
                 policy.mail = MailConfig.from_dict(data["mail"], where)
+            if "keys" in data:
+                from .keys import parse_keys
+
+                policy.keys = parse_keys(data["keys"], where)
             if "terminal" in data or extra_rules:
                 from .terminal import TerminalConfig
 
@@ -317,6 +322,8 @@ class Policy:
         lines.extend(f"  {a.describe()}" for _, a in sorted(self.accounts.items()))
         if self.permissions.has("mail.send"):
             lines.append(f"  {self.mail.describe()}")
+        for name, key in sorted(self.keys.items()):
+            lines.append(f"  key {name}: sent in {key.header} to {', '.join(key.urls)} (from ${key.env})")
         return "\n".join(lines)
 
 

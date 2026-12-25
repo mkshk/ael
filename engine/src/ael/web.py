@@ -106,7 +106,7 @@ def resolve(host: str, port: int, allow_private: bool) -> list[str]:
             ip = ip.ipv4_mapped
         if not allow_private and (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
                                   or ip.is_reserved or ip.is_unspecified):
-            raise PermissionDenied(f"{host} resolves to {ip}, a private or local address; web.fetch refuses those "
+            raise PermissionDenied(f"{host} resolves to {ip}, a private or local address; AEL refuses those "
                                    "unless the policy sets web.allow_private = true", type="PrivateAddressRefused")
         if str(ip) not in addresses:
             addresses.append(str(ip))
@@ -148,25 +148,31 @@ class _HTTPS(http.client.HTTPSConnection):
 
 
 def request(url: str, config: WebConfig, max_bytes: int, headers: dict | None = None,
-            allow_private: bool | None = None, shown: str | None = None) -> tuple[int, dict, bytes, bool]:
-    """One GET, no redirects followed: (status, headers in lower case, body, truncated).
+            allow_private: bool | None = None, shown: str | None = None, method: str = "GET",
+            body: bytes | None = None) -> tuple[int, dict, bytes, bool]:
+    """One request (GET unless `method` says otherwise), no redirects followed: (status, headers in lower
+    case, body, truncated).
 
-    `headers` are added to the request; `allow_private` overrides the policy's web.allow_private;
-    errors name `shown` instead of `url` (for a URL that carries a key)."""
+    `headers` are added to the request and replace the defaults of the same name; `allow_private` overrides
+    the policy's web.allow_private; errors name `shown` instead of `url` (for a URL that carries a key)."""
     parts = urlsplit(url)
     scheme, host, port = _origin(parts)
     ips = resolve(host, port, config.allow_private if allow_private is None else allow_private)
     conn_type = _HTTPS if scheme == "https" else _HTTP
     conn = conn_type(host, port, ips, config.timeout_ms / 1000)
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-    sent = {"User-Agent": config.user_agent, "Accept-Encoding": "identity",
-            "Accept": "text/html,text/plain,application/json,*/*;q=0.5", **(headers or {})}
+    given = {k.lower() for k in (headers or {})}
+    sent = {k: v for k, v in (("User-Agent", config.user_agent), ("Accept-Encoding", "identity"),
+                              ("Accept", "text/html,text/plain,application/json,*/*;q=0.5")) if k.lower() not in given}
+    sent.update(headers or {})
     try:
-        conn.request("GET", path, headers=sent)
+        conn.request(method, path, body=body, headers=sent)
         resp = conn.getresponse()
-        body = resp.read(max_bytes + 1)
-        headers = {k.lower(): v for k, v in resp.getheaders()}
-        return resp.status, headers, body[:max_bytes], len(body) > max_bytes
+        data = resp.read(max_bytes + 1)
+        received: dict[str, str] = {}
+        for k, v in resp.getheaders():
+            received[k.lower()] = f"{received[k.lower()]}, {v}" if k.lower() in received else v
+        return resp.status, received, data[:max_bytes], len(data) > max_bytes
     except ssl.SSLError as exc:
         raise CapabilityError(f"TLS failed for {host}: {exc.reason or exc}", type="FetchFailed",
                               retryable=False) from None

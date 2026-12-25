@@ -3,6 +3,7 @@
 // pull in arbitrary code). Others get a generic icon.
 import {
   AppWindow,
+  ArrowRightLeft,
   Binary,
   Braces,
   Calendar,
@@ -53,6 +54,7 @@ import { cn } from '../lib/cn';
 
 const ICONS: Record<string, LucideIcon> = {
   'app-window': AppWindow,
+  'arrow-right-left': ArrowRightLeft,
   binary: Binary,
   braces: Braces,
   calendar: Calendar,

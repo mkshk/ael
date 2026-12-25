@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "description": "The web, read politely: robots.txt is obeyed, requests to a host are spaced out, private addresses are refused. Search goes through the provider you chose.",
+  "description": "The web, read politely: robots.txt is obeyed, requests to a host are spaced out, private addresses are refused. Search goes through the provider you chose. HTTP APIs are called only where you allow, with keys the workflow never sees.",
   "types": {
     "WebPage": {
       "url": "String",
@@ -22,6 +22,16 @@
       "query": "String",
       "provider": "String",
       "results": "List<WebResult>"
+    },
+    "HttpResponse": {
+      "status": "Int",
+      "url": "String",
+      "headers": "Map<String, String>",
+      "content_type": "String",
+      "text": "String?",
+      "json": "Any?",
+      "bytes": "Int",
+      "truncated": "Bool"
     }
   },
   "capabilities": [
@@ -58,6 +68,30 @@
       "ui": {"display_name": "Search the web", "category": "web", "icon": "search", "summary": "Find pages with the search provider you chose: titles, links and snippets"},
       "requirements": {"modules": ["search"]},
       "implementation": "ael.capabilities.impl.web:search"
+    },
+    {
+      "name": "http.request",
+      "version": "1.0.0",
+      "description": "Call an HTTP API: GET, HEAD, POST, PUT, PATCH or DELETE, with a JSON, form or text body. An API key from the policy's [keys] is added by the engine; the workflow never holds it. A 4xx or 5xx answer fails the step unless fail_on_error is false.",
+      "input": {
+        "url": {"type": "String", "description": "an http or https URL covered by a web.request grant"},
+        "method": {"type": "String?", "description": "GET (default), HEAD, POST, PUT, PATCH or DELETE"},
+        "query": {"type": "Map<String, String>?", "description": "query parameters added to the URL"},
+        "headers": {"type": "Map<String, String>?", "description": "request headers (not Host, Content-Length, Connection, Transfer-Encoding or Proxy-*)"},
+        "json": {"type": "Any?", "description": "a JSON body"},
+        "form": {"type": "Map<String, String>?", "description": "a form body (application/x-www-form-urlencoded)"},
+        "body": {"type": "String?", "description": "a text body"},
+        "key": {"type": "String?", "description": "the name of a key in the policy's [keys]; needed only when several cover the URL"},
+        "fail_on_error": {"type": "Bool?", "description": "false returns 4xx and 5xx answers instead of failing (default true)"},
+        "max_bytes": {"type": "Int?", "description": "read at most this much of the answer (never more than web.max_bytes)"}
+      },
+      "output": "HttpResponse",
+      "effect": "external",
+      "idempotent": false,
+      "permissions": [{"scope": "web.request", "target": "url"}],
+      "timeout": "2m",
+      "ui": {"display_name": "Call an HTTP API", "category": "http", "icon": "arrow-right-left", "summary": "Send one request to an API you allowed, with your API key added by AEL"},
+      "implementation": "ael.capabilities.impl.web:request"
     }
   ]
 }

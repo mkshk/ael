@@ -161,6 +161,7 @@ not known until then. See SECURITY.md.
 | `code.python` | read, resource `sandbox` | code.python |
 | `web.fetch` | read | web.fetch (`url`) |
 | `web.search` | read, idempotent | web.search (the provider's endpoint) |
+| `http.request` | external, never retried | web.request (`url`) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
 | `computer.observe` | read, resource `computer` | computer.control (the app in front) |
 | `computer.look` | read, resources `computer`, `gpu` | computer.control |
@@ -247,6 +248,46 @@ Its errors are `SearchNotConfigured` (no provider, or no key), `SearchRefused`
 the quota is used up), `SearchFailed`, `InsecureSearchURL` (plain http to a
 public address), `PrivateAddressRefused` and `FetchFailed`. Requests are paced
 by `web.min_interval`, like `web.fetch`. See SECURITY.md, "Web search".
+
+`http.request` calls one HTTP API (decision 0014, item 1) and returns
+`HttpResponse {status, url, headers, content_type, text?, json?, bytes,
+truncated}`. It takes `url`, `method` (GET, the default, HEAD, POST, PUT, PATCH
+or DELETE), `query` and `headers` (maps of text), one body (`json`, `form` or
+`body`, at most 1 MiB; GET and HEAD carry none), `key`, `fail_on_error` and
+`max_bytes`. The `web.request` grants are URL patterns, as for `web.fetch`, and
+cover the URL and every redirect target. Redirects are followed for GET and
+HEAD only; any other method gets the 3xx answer back. A workflow cannot set
+`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`, `Upgrade`,
+`Expect` or `Proxy-*`, and on a redirect to another origin its `Authorization`
+and `Cookie` headers stay behind. `text` is there for a text-like answer and
+`json` for a JSON one that was not cut; `url` is the final URL without its
+query; the `Set-Cookie` headers are dropped. A 4xx or 5xx answer fails the step
+(`HTTPError`, with the first 300 characters of the answer) unless
+`fail_on_error = false`. Its effect is `external`, so by default each call is
+approved, and it is never retried. robots.txt is not read: an API call goes only
+where a grant names it, and the API's terms are yours to keep. Its other errors
+are `InputError`, `KeyMissing`, `PrivateAddressRefused` and `FetchFailed`.
+
+API keys never pass through a workflow. `[keys.<name>]` says where a key may go
+and how it is sent; the key itself is `$AEL_APIKEY_<NAME>` in the engine's
+environment (the desktop app sets it from Settings → API keys):
+
+```toml
+[permissions]
+"web.request" = ["https://api.github.com/repos"]
+
+[keys.github]
+urls = ["https://api.github.com"]   # where the key may be sent: URL patterns
+# header = "Authorization"          (the default)
+# prefix = "Bearer "                (the default; "" sends the key alone)
+```
+
+The engine adds the header to a request whose URL a key's `urls` cover. When
+several cover it the workflow names one (`key: "github"`); a key named for a URL
+it does not cover is refused, and so is a workflow header of the same name. A
+key goes over https only, or plain http to this computer. On a redirect it goes
+along only where it covers the new URL, over https. Run records, logs, the
+planner and the workflow never see it.
 
 The `workspace.*`, `terminal.run`, `git.*` and `preview.open` capabilities are
 the coding agent's (`examples/coding_agent.ael`, decision D9). Paths are
