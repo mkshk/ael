@@ -4,7 +4,7 @@
   well as the person's own; MCP over HTTP with both token headers and OAuth; missed schedules are
   skipped and shown; with an automation on, closing the window keeps AEL in the tray. The other
   items are proposed: the agent chose them, from the plan's M6e and the facts below, for the owner
-  to confirm.
+  to confirm. Built in M6e; see "As built" for what differs and what is newly proposed.
 - Date: 2026-12-24
 
 ## Context
@@ -118,6 +118,57 @@ Registration (now deprecated); PKCE with S256, refused when the server does not 
     `~/.config/autostart` on Linux, written only when the person turns it on. On a Linux desktop
     without a tray, starting AEL again brings the window back. A triggered run that waits for an
     approval, or fails, shows a system notification; clicking it opens the run.
+
+## As built (2026-12-25)
+
+Built as decided above, except where this section says otherwise. Items marked *proposed* are new and
+are for the owner to confirm.
+
+- **Item 7, installing a local server.** The list pins the whole package tree, not just the top
+  package: `catalog/mcp.json` holds, for each local entry, every package of its npm lock (path,
+  version, registry URL, SHA-512 integrity) and the unpacked size. The app downloads each tarball
+  from registry.npmjs.org, checks its integrity before unpacking anything, and unpacks it with its
+  own tar reader (files and folders only; links, devices and paths that climb out are refused) into
+  a temporary folder that replaces `<data>/mcp/<name>/node_modules` only when complete. npm itself
+  never runs, so no install script can. The three local entries are npm packages; none needs uv.
+  *Proposed:* the server runs as `command = ["ael-node", "<data>/mcp/<name>/node_modules/…/dist/index.js", …]`;
+  the engine starts `ael-node` as `$AEL_NODE`, which the app sets to the Node.js it bundles for the
+  editor (24.24.0). An engine not started by the app refuses such a server with `McpUnavailable`.
+- **Item 7, adding from the list.** Instead of filling the add form, the list's Add button opens a
+  short form in place (the name, the folder for the filesystem server, the key for GitHub) and adds
+  the server in one presence-checked policy change. Every tool is still `external` until the person
+  classifies it. A local entry shows the download size, the package and version, and the licence
+  before the person clicks Install.
+- **Item 7, checking the list.** CI checks the bundled list's structure (unit tests: unique ids, locks
+  that hold the top package, registry URLs, sizes). `scripts/catalog/pin_mcp.py --check` re-reads
+  every lock entry from the registry and probes each remote server (the 401 and its protected
+  resource metadata, the issuer, S256, CIMD or DCR; or a plain `initialize`). It is run before each
+  release rather than in CI, because a third-party server being down would fail unrelated pull
+  requests. The same holds for the model and runtime catalogues.
+- **Item 5, CIMD.** The app uses AEL's Client ID Metadata Document only once
+  `https://ael.run/mcp/client.json` actually serves it (checked at most every 10 minutes); until the
+  website is deployed, servers that support both get Dynamic Client Registration. Each sign-in
+  records how the client was registered (`own`, `cimd`, `dcr`).
+- **Item 6, classifying tools.** Saving the classification writes every tool's effect into the
+  server's `effects`, not only the ones the person changed, so a later change in the server's
+  annotations cannot change what a tool counts as.
+- *Proposed:* **the tray's "Pause automations" uses a presence grant for the app's own native menu.**
+  Pausing is a presence-checked engine call. Electron runs a menu item's click handler only for a
+  real click on the menu (or when the main process calls it itself, which no page can make it do),
+  so the main process issues a grant for that click (`PresenceGate.nativeMenuClick`, sender id -1).
+  It is refused while computer use holds input, like any other input.
+- **`GET /v1/policy`** has an `integrations` section (the keys' tables without values, each MCP
+  server's table with its grants, the triggers, the webhook port), so the app edits the policy text
+  from what the engine read. `POST /v1/accounts/forget` takes `{"mcp": "<server>"}` to drop the
+  engine's cached access token after a new sign-in or a sign-out.
+- **Item 13, details.** Started at login, AEL opens no window. If no automation turns out to be on
+  within 60 seconds, the window opens after all. Starting AEL again, or clicking its Dock icon on
+  macOS, brings the window back. Closing the window while an automation is on hides it, and the first
+  time a notification says so.
+- **Not verified:** real sign-ins with Linear, Notion, Sentry, Stripe, Supabase and Vercel (tested
+  against a fake authorization server only); CIMD, which needs ael.run deployed; the tray, the login
+  item and notifications on a real desktop of each OS (CI covers the window and the automations, not
+  the tray).
 
 ## Trade-offs
 

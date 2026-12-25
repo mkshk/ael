@@ -88,7 +88,8 @@ loading, offline (the engine is not running) or failed.
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
-| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email` and `#computer` scroll to theirs |
+| Automations | `#/automations` | Workflows that run on a schedule, for each new file in a folder, when a webhook is called, or for each new message: add, change, run now, turn off, pause all, confirm an edited workflow again, and "Start AEL when I log in" ([below](#automations)) |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp` and `#computer` scroll to theirs |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
@@ -98,7 +99,8 @@ restarts the engine, or opens the log or data folder. A banner across the top sa
 reason and the next attempt, and offers Restart and Open log folder. Views that need the engine
 say so and come back by themselves when it is ready again. A second banner says "Data leaves
 this machine" while a model role may send data to a cloud provider ([Cloud providers](#cloud-providers)),
-or while workflows may search the web with a provider ([Web search](#web-search)).
+or while workflows may search the web with a provider ([Web search](#web-search)), or while the
+policy grants an MCP server that is not on this computer ([API keys and MCP servers](#api-keys-and-mcp-servers)).
 
 ## The editor
 
@@ -307,6 +309,73 @@ How it works:
   why. Only "Allow again" there takes one off (`DELETE /v1/mail/suppressed/<address>` with the
   presence token).
 - Local paths come from the system dialog (Choose…) or are typed; they must be absolute.
+
+## API keys and MCP servers
+
+Settings → **API keys** and Settings → **MCP servers** (`main/integrations/`,
+`screens/settings-integrations.tsx`; [decision 0014](decisions/0014-integrations-and-triggers.md)).
+
+- **An API key** is a `[keys.<name>]` table: the addresses it may go to (`urls`), the header
+  (default `Authorization`) and its prefix (default `Bearer `). The key itself is kept like the
+  account passwords, in `<settings>/integration-secrets.json` with the OS keychain, and reaches the
+  engine as `AEL_APIKEY_<NAME>` when it starts, so saving one restarts the engine. Inherited
+  `AEL_APIKEY_*` variables are dropped: only what Settings saved reaches the engine. Workflows call
+  APIs with `http.request` and name a key at most; the engine adds the header itself, only for the
+  key's addresses, over https or to this computer. A key an MCP server signs in with cannot be
+  removed until the server is changed or removed.
+- **An MCP server** is a `[mcp.servers.<name>]` table and its `"mcp.<name>" = ["*"]` grant, written
+  in one presence-checked change. It is a program on this computer (its command, one argument per
+  line), or an address over https (plain http only to this computer) that signs in with nothing, a
+  key, or OAuth. Check connects and compares the tools with the pinned manifest; Sync pins them
+  (also presence-checked). After a sync the card lists each tool, and the person classifies what
+  it does (read, write, external, irreversible); saving writes every tool's effect and syncs again.
+- **OAuth sign-in** follows the MCP spec in the system browser, with a loopback redirect
+  (`http://127.0.0.1:<port>/callback`) and PKCE: the server's 401 or well-known address leads to its
+  protected resource metadata (which must name the server's own address), then the authorization
+  server's metadata (its issuer checked; S256 required). AEL is registered with the person's own
+  client ID if they gave one, else with AEL's client document `https://ael.run/mcp/client.json` once
+  the website serves it, else by dynamic registration as a native app. The `resource` parameter goes
+  in both requests, and `iss` is checked when the server says it sends it. The app keeps the refresh
+  token with the other secrets and answers the engine's token jobs (`kind: "mcp"`) like the
+  accounts'. When the server answers 403 `insufficient_scope`, the card says to sign in again, and
+  that sign-in asks for the scopes it had plus the new ones. Changing the address or the way it
+  signs in signs it out.
+- **AEL's list** (`catalog/mcp.json`, [catalogs](catalog.md#mcp-servers)) adds a remote server in one
+  step, or installs a local one: the app downloads the pinned packages from the npm registry,
+  checks each against the list's SHA-512, unpacks them with its own reader into
+  `<data>/mcp/<name>/`, and runs the server on the Node.js it bundles (`ael-node`, which the engine
+  starts as `$AEL_NODE`). npm never runs, so no install script can. Removing such a server removes
+  its packages and keeps the files it wrote there.
+
+## Automations
+
+The **Automations** screen (`main/automations.ts`, `main/background.ts`, `screens/automations.tsx`;
+[decision 0014](decisions/0014-integrations-and-triggers.md), items 8–13).
+
+- **An automation** is a `[[triggers]]` table in the policy: a name, a workflow file and the SHA-256
+  of its bytes when the person saved it (taken by the main process), the workflow in the file, fixed
+  inputs, whether it is on, and a schedule (five-field cron, with common ones to pick), a folder (with
+  a pattern and the input that gets each new file's path), a webhook, or a mail account's folder
+  (with the input that gets each message's id). Saving, turning it off or on, and removing it are
+  each one presence-checked policy change that replaces only that table. The form reads the
+  workflow's inputs by compiling the file (`POST /v1/compile`).
+- **A changed workflow file** stops the automation until the person clicks "Confirm the workflow
+  again", which saves the new SHA-256.
+- **A webhook's token** is 32 random bytes the main process makes and shows once, with a `curl`
+  example; the policy keeps only its SHA-256. Changing the automation keeps the token unless the
+  person asks for a new one. Webhooks listen on `127.0.0.1` at `[webhooks] port` (default 47100).
+- Run now and Pause all are presence-checked calls to the engine. Schedules missed while AEL was
+  not running are shown as missed, and a trigger that fired while its run was busy as skipped.
+- **In the background:** while any automation is on, AEL shows an icon in the menu bar (macOS), the
+  notification area (Windows) or the status area (Linux) with Open AEL, Pause automations and
+  Quit AEL, and closing the window hides it (the first time, a notification says so). With none on,
+  closing quits as before. When a run an automation started waits for an approval or fails, a
+  notification says so, and clicking it opens the run. The tray's Pause uses a presence grant for a
+  click on the app's own menu, refused while computer use holds input.
+- **"Start AEL when I log in"** is off until the person ticks it: a login item on macOS and Windows,
+  and `~/.config/autostart/ael.desktop` on Linux (the AppImage file itself when run from one), with
+  `--background`. Started that way, AEL opens no window. If no automation is on within 60 seconds,
+  the window opens after all. Starting AEL again, or clicking its Dock icon, brings it back.
 
 ## Rendering pages for workflows
 
@@ -537,6 +606,17 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `accounts:sign-in`, `accounts:cancel-sign-in`, `accounts:sign-out` | renderer → main | a Google or Microsoft account's name | opens the provider's sign-in in the browser and waits for it (only after a real click: `presence_required`), stops waiting, or forgets the sign-in; `sign_in` |
 | `accounts:choose-folder` | renderer → main | `calendar`, `contacts` or `notes` | shows the system dialog; the path, or nothing if cancelled |
 | `mail:settings`, `mail:unsuppress` | renderer → main | the daily cap and postal address, or an address | the policy's `[mail]` table, or the address off the do-not-mail list; `presence_required` without a real click |
+| `integrations:info` | renderer → main | none | the API keys (where each goes, whether it is saved, which servers use it; never the key), the MCP servers (transport, address or command, sign-in state, grant, tools and their effects, when synced), AEL's list, and what is installing or signing in |
+| `api-keys:save`, `api-keys:remove` | renderer → main | a key's name, addresses, header and prefix (and the key, if typed), or a name | the policy change, and the key saved or deleted (the engine restarts when one changes); `presence_required` without a real click; `no_key`, `in_use`, `bad_request` |
+| `mcp:save`, `mcp:remove` | renderer → main | a server (transport, command or address, sign-in, key, client ID, timeout), or a name | the policy change with the server's grant; `presence_required`; `no_key`, `not_found`, `not_plain`, `bad_request` |
+| `mcp:check`, `mcp:sync`, `mcp:effects` | renderer → main | a server's name (and each tool's effect) | the server's tools against its pinned manifest, or a new manifest (sync and effects need a real click) |
+| `mcp:add-from-catalog`, `mcp:choose-folder` | renderer → main | a list entry, its name, a folder or key if it needs one | adds the server, installing a local one first (only after a real click); `install`, `exists`, `busy` |
+| `mcp:sign-in`, `mcp:cancel-sign-in`, `mcp:sign-out` | renderer → main | a server's name | the OAuth sign-in in the browser (only after a real click), stops waiting, or forgets it; `sign_in` |
+| `automations:info` | renderer → main | none | the automations with their last run, skipped and missed times, problems and next time; whether they are paused; the webhook port; the mail accounts; whether AEL starts at login |
+| `automations:inspect`, `automations:choose-workflow`, `automations:choose-folder` | renderer → main | a workflow file | the file's SHA-256 and each workflow's inputs (the engine compiles it), or the system dialog's choice |
+| `automations:save`, `automations:remove`, `automations:update` | renderer → main | an automation (and whether to make a new webhook token), a name, or a name with on/off or confirm | the policy change; a new webhook's token, once; `presence_required`; `bad_request`, `not_found`, `workflow` |
+| `automations:run-now`, `automations:pause` | renderer → main | a name, or paused | the run's id, or the new state (only after a real click) |
+| `automations:open-at-login` | renderer → main | on | the login item or autostart entry; a setting of this computer, not of the policy |
 | `memory:view` | renderer → main | none | whether the index is open (and why not), its backend, the collections, the watched folders with their progress |
 | `memory:items` | renderer → main | collection, offset, source | 50 items, the collection and its sources |
 | `memory:search` | renderer → main | collection, query, source | the 20 closest items with their scores |
@@ -549,8 +629,8 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `computer:set-retention` | renderer → main | 1, 7 or 30 | the new view; deletes older screenshots |
 | `computer:open-permission` | renderer → main | `accessibility` or `screen` | opens that macOS System Settings pane |
 | `computer:add-model` | renderer → main | none | adds `qwen3-vl:8b` as the `computer` role through Setup; `no_setup` before setup |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `computer:changed` | main → renderer | | the matching view, on every change |
-| `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed` | main → renderer | | the matching view, on every change |
+| `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
 
@@ -597,6 +677,11 @@ reach the main process. A request without one is refused with `presence_required
 never sent to the engine. The decision also carries the hash of the arguments the person saw: if
 they changed, the engine refuses it (`args_changed`) and the screen shows the new ones. See
 [decision 0004](decisions/0004-user-presence-for-approvals.md) for the limits of this design.
+
+The same grant guards every policy change from Settings and Automations. One more source of
+presence exists: a click on the tray's own "Pause automations" (`PresenceGate.nativeMenuClick`).
+Electron runs a menu item's handler only for a real click on the menu, and the gate refuses it
+while computer use holds input.
 
 ## Engine supervisor
 
@@ -1065,6 +1150,17 @@ instruct the agents working on this repository.
   server got (no footer on an ordinary message). A workflow adds an address to the do-not-mail
   list; Settings shows it, a send to it is refused, and Allow again takes it off. Removing the
   account takes its table, grants and password.
+  `integrations.spec.ts` saves an API key, which reaches neither the policy nor the page; a
+  workflow's `http.request` to an API on loopback carries it in the key's header, and the run's
+  record does not. It adds the engine's fake MCP server as a program, checks it (drift), syncs it,
+  classifies two tools, and signs in to an HTTP server through a fake OAuth authorization server
+  on loopback, with the browser stubbed (`tests/unit/fixtures/fake-as.ts`). It adds DeepWiki from
+  AEL's list (nothing is contacted until a sync), then removes the servers and the key.
+  `automations.spec.ts` saves a schedule with a fixed input and runs it now; saves a webhook, whose
+  token is shown once and kept as its SHA-256, and calls it from the test with a wrong token (401)
+  and the right one (202, the run gets the body's input); edits the workflow file, so both wait
+  until confirmed again; turns one off, pauses and resumes, and removes them. It does not tick
+  "Start AEL when I log in", which would add a real login item.
   `browser.spec.ts` renders a page from a local site that tries what pages try: a cross-origin
   frame, a worker, a service worker, a WebSocket, POSTs, a beacon, a redirect out of the grant,
   `print()`, `alert()`, a pop-up and WebRTC. Only the `/ok/` paths are granted, and the site's own
@@ -1110,7 +1206,7 @@ instruct the agents working on this repository.
 - Editing the policy in Settings: it shows the policy read-only. The app changes it only through
   its own buttons, each a presence-checked change: setup's Apply, the coding agent's folder and
   command rules, the cloud provider switch, the web search provider (with its one `web.search`
-  grant), the accounts and their grants, the mail settings, and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
+  grant), the accounts and their grants, the mail settings, API keys, MCP servers and their grants, automations, and Memory's watched folders. Other grants in `[permissions]`, such as `memory.read`
   or `web.fetch`, are edited in the file.
 - Installing the OCR module on Linux. On macOS and Windows the engine reads images and scanned PDF
   pages with the OS's own OCR. On Linux it uses RapidOCR when that is installed, but the app cannot
@@ -1131,7 +1227,12 @@ instruct the agents working on this repository.
 - "Approve similar requests": the engine has no such rule yet, so each request is decided on its own.
 - A main-process egress allowlist and the Network activity panel (plan section 4, item 1). Today
   only renderer requests are restricted; the main process itself calls only the engine on loopback.
-- Settings persistence, window state and the tray.
+- Settings persistence and window state.
+- MCP servers and automations: tested against fakes only. Real sign-ins with the OAuth servers in
+  [AEL's list](catalog.md#mcp-servers) are not tried yet, AEL's client document needs ael.run
+  deployed, and the tray, the login item and the notifications are not tested on a real desktop of
+  each OS. A Linux desktop without a tray shows no icon: closing the window still hides it while
+  automations are on, and starting AEL again brings it back.
 - Accounts:
   - sign-in with a password, Google or GitHub (D12 chose email links only);
   - a passphrase for the sign-in tokens where Linux has no keyring;
