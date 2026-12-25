@@ -1,10 +1,11 @@
 // Tools (plan section 7.1): the engine's capabilities by category, with search. Each card
 // shows what it does, its effect, the permissions it needs, and whether it can run here now
 // (the engine's readiness: ready, needs setup with the reasons, or not on this computer);
-// the details list its inputs, output and the modules it depends on. "Try it" is not built yet.
+// the details list its inputs, output and the modules it depends on. A saved tool also has its earlier
+// versions, which can be looked at and brought back (as a new version). "Try it" is not built yet.
 import { getRouteApi } from '@tanstack/react-router';
-import { ChevronDown, CircleAlert, Search, SearchX } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, CircleAlert, History, RotateCcw, Search, SearchX, X } from 'lucide-react';
+import { useId, useState } from 'react';
 import type { Capability } from '../../../shared/views';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
@@ -13,6 +14,10 @@ import { ToolIcon } from '../components/tool-icon';
 import { Badge, type Tone } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { Modal } from '../components/ui/modal';
+import { errorText } from '../components/settings-parts';
+import { useRestoreTool, useToolVersion, useToolVersions } from '../lib/assistant';
+import { dateTime } from '../lib/format';
 import { t, tDynamic, tn } from '../i18n';
 import { useCapabilities } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -34,11 +39,86 @@ function StatusBadge({ status }: { status: Capability['status'] }): React.JSX.El
   );
 }
 
+function VersionsDialog({ name, onClose }: { name: string; onClose(): void }): React.JSX.Element {
+  const titleId = useId();
+  const versions = useToolVersions(name);
+  const [shown, setShown] = useState<string | null>(null);
+  const version = useToolVersion(name, shown);
+  const restore = useRestoreTool();
+  return (
+    <Modal open onClose={onClose} labelledBy={titleId} className="flex w-[min(820px,calc(100vw-48px))] flex-col">
+      <div className="flex min-h-0 flex-col" data-testid="tool-versions">
+        <header className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h2 id={titleId} className="font-semibold">
+            {t('tools.versions.title', { name })}
+          </h2>
+          <Button variant="ghost" size="icon" aria-label={t('action.close')} onClick={onClose}>
+            <X aria-hidden="true" />
+          </Button>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          <ul className="w-56 shrink-0 overflow-auto border-r border-line p-2">
+            {versions.data?.versions.map((v) => (
+              <li key={v.version}>
+                <button
+                  type="button"
+                  onClick={() => setShown(v.version)}
+                  aria-current={shown === v.version ? 'true' : undefined}
+                  className="flex w-full flex-col rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-hover aria-[current=true]:bg-active"
+                  data-testid="tool-version"
+                  data-version={v.version}
+                >
+                  <span className="flex items-center gap-2 font-mono">
+                    {v.version}
+                    {v.current && <Badge tone="success">{t('tools.versions.current')}</Badge>}
+                  </span>
+                  {v.updated && <span className="text-xs text-fg-subtle">{dateTime(v.updated)}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex min-w-0 flex-1 flex-col">
+            {shown === null ? (
+              <p className="p-5 text-sm text-fg-muted">{t('tools.versions.pick')}</p>
+            ) : (
+              <>
+                <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs whitespace-pre" data-testid="tool-version-source">
+                  {version.data?.source ?? t('app.loading')}
+                </pre>
+                {!versions.data?.versions.find((v) => v.version === shown)?.current && (
+                  <footer className="flex items-center gap-3 border-t border-line px-4 py-3">
+                    <Button size="sm" variant="primary" onClick={() => restore.mutate({ name, version: shown }, { onSuccess: () => setShown(null) })} disabled={restore.isPending} data-testid="tool-version-restore">
+                      <RotateCcw aria-hidden="true" />
+                      {t('tools.versions.restore', { version: shown })}
+                    </Button>
+                    <span className="text-sm text-fg-muted">{t('tools.versions.restoreHelp')}</span>
+                  </footer>
+                )}
+              </>
+            )}
+            {restore.data && (
+              <p role="status" className="px-4 py-2 text-sm text-success" data-testid="tool-version-restored">
+                {t('tools.versions.restored', { version: restore.data.version })}
+              </p>
+            )}
+            {(errorText(versions.error) ?? errorText(version.error) ?? errorText(restore.error)) && (
+              <p role="alert" className="px-4 py-2 text-sm text-danger">
+                {errorText(versions.error) ?? errorText(version.error) ?? errorText(restore.error)}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 const categoryLabel = (category: string): string =>
   tDynamic(`category.${category}`, category.charAt(0).toUpperCase() + category.slice(1));
 
 function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [versions, setVersions] = useState(false);
   const detailsId = `tool-${cap.name.replace(/[^A-Za-z0-9_-]/g, '-')}-details`;
   return (
     <li className="flex flex-col rounded-lg border border-line bg-canvas" data-testid="tool-card" data-tool={cap.name}>
@@ -69,6 +149,12 @@ function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
         <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
           <StatusBadge status={cap.status} />
           {cap.tool && <Badge tone="accent">{t('tools.saved')}</Badge>}
+          {cap.tool && (
+            <Button size="sm" variant="ghost" className="h-5 px-1.5 text-xs" onClick={() => setVersions(true)} data-testid="tool-versions-open">
+              <History aria-hidden="true" />
+              {t('tools.versions')}
+            </Button>
+          )}
           {cap.scopes.map((scope) => (
             <Badge key={scope}>
               <code>{scope}</code>
@@ -113,6 +199,7 @@ function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
           {cap.modules.length > 0 && <p className="text-fg-muted">{t('tools.modules', { modules: cap.modules.join(', ') })}</p>}
         </div>
       )}
+      {versions && <VersionsDialog name={cap.name.replace(/^tool\./, '')} onClose={() => setVersions(false)} />}
     </li>
   );
 }

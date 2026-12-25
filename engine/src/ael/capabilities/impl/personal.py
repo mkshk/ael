@@ -348,3 +348,62 @@ def notes_write(args: dict, ctx) -> dict:
     if len(text) > local.MAX_FILE // 2:
         raise CapabilityError("the text is too long for a note", type="InputError", retryable=False)
     return {**local.write_note(account, str(args["path"]), text, mode), "account": account.name, "mode": mode}
+
+
+# ---------------------------------------------------------------- organizing mail (decision 0015, item 10)
+
+MAX_LABELS = 20
+
+
+def _labels(args: dict, key: str) -> list[str]:
+    value = args.get(key) or []
+    if not isinstance(value, list) or len(value) > MAX_LABELS or not all(isinstance(v, str) and v.strip() for v in value):
+        raise CapabilityError(f"{key} must be a list of at most {MAX_LABELS} label names", type="InputError",
+                              retryable=False)
+    return [v.strip()[:100] for v in value]
+
+
+def _organizing(account: Account) -> None:
+    if account.kind == "google" and "organize" not in account.services:
+        raise CapabilityError(f"account {account.name}: labels and moving need Google's permission to change mail. "
+                              "In Settings → Accounts, tick \"Organize mail\" and sign in again", type="AccountNotReady",
+                              retryable=False)
+
+
+def label(args: dict, ctx) -> dict:
+    account = _account(ctx, args, "mail")
+    _organizing(account)
+    add, remove = _labels(args, "add"), _labels(args, "remove")
+    if not add and not remove:
+        raise CapabilityError("give labels to add or remove", type="InputError", retryable=False)
+    msg_id = str(args["id"])
+    if account.kind == "imap":
+        labels = imap.label(account, msg_id, add, remove)
+    elif account.kind == "google":
+        labels = cloud.gmail_label(account, msg_id, add, remove)
+    elif account.kind == "microsoft":
+        labels = cloud.graph_label(account, msg_id, add, remove)
+    else:
+        raise _unsupported(account, "label mail")
+    ctx.log(f"labelled {msg_id}", added=add, removed=remove)
+    return {"id": msg_id, "account": account.name, "labels": labels}
+
+
+def move(args: dict, ctx) -> dict:
+    account = _account(ctx, args, "mail")
+    _organizing(account)
+    folder = str(args["folder"]).strip()
+    if not folder or len(folder) > 200:
+        raise CapabilityError("folder must be a folder's name, or inbox, archive, spam or trash", type="InputError",
+                              retryable=False)
+    msg_id = str(args["id"])
+    if account.kind == "imap":
+        moved = imap.move(account, msg_id, folder)
+    elif account.kind == "google":
+        moved = cloud.gmail_move(account, msg_id, folder)
+    elif account.kind == "microsoft":
+        moved = cloud.graph_move(account, msg_id, folder)
+    else:
+        raise _unsupported(account, "move mail")
+    ctx.log(f"moved {msg_id} to {folder}")
+    return {"id": moved, "account": account.name, "folder": folder}

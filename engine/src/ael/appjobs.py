@@ -9,7 +9,8 @@ One app connection at a time: a newer one replaces the older, and takes over the
 Jobs the older connection had delivered fail (the app may not have finished them). When the engine stops,
 `close()` ends the stream at once, so the server need not wait it out.
 
-Used by `browser.fetch` (ael.browser.AppRenderer, decision 0011) and computer use (ael.computer, decision 0012).
+Used by `browser.fetch` (ael.browser.AppRenderer, decision 0011), computer use (ael.computer, decision 0012),
+account tokens (ael.personal.tokens) and the desktop's notifications and PDFs (ael.desktop, decision 0015).
 """
 from __future__ import annotations
 
@@ -19,10 +20,18 @@ import json
 import secrets
 import threading
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from .runtime.errors import CapabilityError
+if TYPE_CHECKING:  # the runtime imports this module (through ael.computer): import its errors when used
+    from .runtime.errors import CapabilityError
 
 HEARTBEAT_S = 15.0
+
+
+def _error(message: str, kind: str) -> "CapabilityError":
+    from .runtime.errors import CapabilityError
+
+    return CapabilityError(message, type=kind, retryable=True)
 
 
 @dataclass
@@ -128,7 +137,7 @@ class AppJobs:
             queue.put_nowait(job)
 
     def stopping(self) -> CapabilityError:
-        return CapabilityError(f"{self.capability}: the engine is stopping", type=self.unavailable, retryable=True)
+        return _error(f"{self.capability}: the engine is stopping", self.unavailable)
 
     def submit(self, public: dict, timeout_s: float, on_timeout: CapabilityError) -> dict:
         """Sends one job (from a worker thread) and waits for the app's answer, unchecked. `public` gets the
@@ -139,8 +148,8 @@ class AppJobs:
             if self.closing:
                 raise self.stopping()
             if self.queue is None or self.loop is None:
-                raise CapabilityError(f"{self.capability}: {self.what} is not connected; try again when the app has "
-                                      "started", type=self.unavailable, retryable=True)
+                raise _error(f"{self.capability}: {self.what} is not connected; try again when the app has started",
+                             self.unavailable)
             job = Job(secrets.token_urlsafe(16), {})
             job.public = {"id": job.id, **public}
             self.jobs[job.id] = job

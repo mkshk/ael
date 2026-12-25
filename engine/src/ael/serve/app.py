@@ -16,20 +16,21 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__, browser, computer, readiness
+from .. import __version__, browser, computer, desktop, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
 from ..parser import parse
 from ..personal import tokens as tokens_mod
 from ..personal.accounts import PERSONAL_SCOPES
-from ..plan import render_plan
+from ..plan import plan_steps, render_plan
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
 from .accounts_api import accounts_routes
 from .browser_api import browser_routes
 from .computer_api import computer_routes
 from .mcp_api import mcp_routes
+from .packs_api import packs_routes
 from .automations import Automations
 from .triggers_api import triggers_routes
 from .memory_api import memory_routes
@@ -152,6 +153,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
     manager.computer = hands
     signins = tokens_mod.AppAccounts(expected=os.environ.get(tokens_mod.APP_ENV) == "1")
+    desk = desktop.AppDesktop(expected=os.environ.get(desktop.APP_ENV) == "1")
     automations = Automations(manager, profile)
     ingest = None
     if memory is not None:
@@ -216,6 +218,53 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         entry = tool_entry(manager.tools().get(name, tool), manager.registry())
         return JSONResponse({**entry, "warnings": tool.warnings}, status_code=201 if created else 200)
 
+    async def plan_tool(request: Request):
+        """What saving would do: the version the tool gets, from what changed (decision 0015, item 12)."""
+        data = await body(request, {"name", "source", "ui"}, {"name", "source"})
+        name = field(data, "name", str)
+        if not TOOL_NAME.fullmatch(name):
+            raise ServeError(400, "bad_field", "name must be 1-64 lower-case letters, digits or '_', "
+                             "starting with a letter")
+        try:
+            plan = manager.library.next_version(name, field(data, "source", str), manager.base_registry,
+                                                field(data, "ui", dict))
+        except ToolError as exc:
+            raise ServeError(422, "invalid_tool", exc.message, ok=False, diagnostics=exc.diagnostics) from None
+        return JSONResponse({"name": name, **plan})
+
+    async def tool_versions(request: Request):
+        name = tool_name_of(request)
+        versions = manager.library.versions(name)
+        if not versions:
+            raise ServeError(404, "no_tool", f"no saved tool {name!r}")
+        return JSONResponse({"name": name, "versions": versions})
+
+    async def tool_version(request: Request):
+        name = tool_name_of(request)
+        found = manager.library.old_version(name, request.path_params["version"])
+        if found is None:
+            raise ServeError(404, "no_version", f"no kept version {request.path_params['version']!r} of {name}")
+        return JSONResponse({"name": name, "version": request.path_params["version"], "source": found[0],
+                             "ui": found[1].get("ui") or {}, "updated": found[1].get("updated")})
+
+    async def restore_tool(request: Request):
+        """Saves a kept version's source as the tool's newest version (versions only go up)."""
+        require(request, app_only=True)
+        name = tool_name_of(request)
+        data = await body(request, {"version"}, {"version"})
+        found = manager.library.old_version(name, field(data, "version", str))
+        if found is None:
+            raise ServeError(404, "no_version", f"no kept version {data['version']!r} of {name}")
+        current = manager.library.read(name)
+        ui = (current[1].get("ui") if current else None) or found[1].get("ui") or None
+        try:
+            tool, _ = manager.library.save(name, found[0], manager.base_registry, None, ui)
+        except ToolError as exc:
+            raise ServeError(422, "invalid_tool", exc.message, ok=False, diagnostics=exc.diagnostics) from None
+        manager.forget_registry()
+        return JSONResponse({**tool_entry(manager.tools().get(name, tool), manager.registry()),
+                             "restored": data["version"]})
+
     async def delete_tool(request: Request):
         require(request, app_only=True)
         name = tool_name_of(request)
@@ -238,7 +287,27 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         if doc is None:
             raise ServeError(422, "invalid_source", "the source has errors", ok=False, diagnostics=diagnostics)
         plans = {name: render_plan(doc, name) for name in entry_workflows(doc)}
-        return JSONResponse({"ok": True, "ir": doc, "plan": plans, "diagnostics": diagnostics})
+        steps = {name: coverage(plan_steps(doc, name), roster_policy()) for name in entry_workflows(doc)}
+        return JSONResponse({"ok": True, "ir": doc, "plan": plans, "steps": steps, "diagnostics": diagnostics})
+
+    def coverage(steps: list[dict], policy) -> list[dict]:
+        """Marks each permission a step needs against the profile's policy: `granted`, `missing`, or `depends` (the
+        target is computed while the run runs, and the policy grants the scope for some targets), and whether the
+        step will wait for an approval. With a broken policy every mark is null."""
+        base = str(profile.workdir)
+        for step in steps:
+            for need in step["needs"]:
+                if policy is None:
+                    need["granted"] = None
+                elif not policy.permissions.has(need["scope"]):
+                    need["granted"] = "missing"
+                elif need["target"] is None or need["literal"] is not None:
+                    allowed = policy.permissions.allows(need["scope"], need["literal"], base)
+                    need["granted"] = "granted" if allowed else "missing"
+                else:
+                    need["granted"] = "depends"
+            step["approval"] = None if policy is None else policy.needs_approval(step["call"], step["effect"])
+        return steps
 
     async def draft(request: Request):
         data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint"},
@@ -297,14 +366,26 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
 
     async def create_run(request: Request):
         who = role(request)
-        data = await body(request, {"source", "ir", "tool_ref", "workflow", "inputs", "mode", "mocks", "workdir"})
+        data = await body(request, {"source", "ir", "tool_ref", "pack", "workflow", "inputs", "mode", "mocks",
+                                    "workdir"})
         mode = field(data, "mode", str, "run")
         if mode not in MODES:
             raise ServeError(400, "bad_field", f"mode must be one of {', '.join(MODES)}")
         if who != "app" and mode == "run":
             raise ServeError(403, "forbidden", "the editor token may start mock and dry runs only")
-        if sum(k in data for k in ("source", "ir", "tool_ref")) != 1:
-            raise ServeError(400, "bad_request", "give exactly one of source, ir and tool_ref")
+        if sum(k in data for k in ("source", "ir", "tool_ref", "pack")) != 1:
+            raise ServeError(400, "bad_request", "give exactly one of source, ir, tool_ref and pack")
+        if "pack" in data:  # an installed pack's workflow, under the pack's own grants (decision 0015, item 6)
+            if "workdir" in data:
+                raise ServeError(400, "bad_request", "a pack's workflow runs in the profile's work folder")
+            mocks = field(data, "mocks", dict)
+            if mode == "mock" and not mocks:
+                raise ServeError(400, "missing_fields", "a mock run needs mocks")
+            if mode == "dry_run" and mocks:
+                raise ServeError(400, "bad_request", "a dry run synthesizes every result; it takes no mocks")
+            run_id, workflow = await manager.start_pack(field(data, "pack", str), field(data, "workflow", str),
+                                                        field(data, "inputs", dict, {}), mode, who, mocks)
+            return JSONResponse({"run_id": run_id, "mode": mode, "workflow": workflow}, status_code=202)
         if "ir" in data and mode == "run":
             raise ServeError(422, "source_required", "a real run takes source, which the server compiles against "
                              "its own capability contracts; IR is accepted for mock and dry runs")
@@ -358,6 +439,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             if who != "app" and spec.get("creator") != who:
                 continue
             out.append({**r, "launch_mode": spec.get("mode"), "creator": spec.get("creator"),
+                        "pack": (spec.get("pack") or {}).get("id"),
                         "active": r["run_id"] in manager.tasks, "pending_approvals": pending.get(r["run_id"], 0)})
         return JSONResponse({"runs": out})
 
@@ -539,6 +621,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         browser.install(renderer)
         computer.install(hands)
         tokens_mod.install(signins)
+        desktop.install(desk)
         if ingest is not None:
             ingest.start()
         await asyncio.to_thread(automations.start)
@@ -550,6 +633,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             browser.install(None, renderer)
             computer.install(None, hands)
             tokens_mod.install(None, signins)
+            desktop.install(None, desk)
             await asyncio.to_thread(automations.stop)
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
@@ -561,7 +645,11 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/capabilities/{name}", capability),
         Route("/v1/tools", list_tools, methods=["GET"]),
         Route("/v1/tools", save_tool, methods=["POST"]),
+        Route("/v1/tools/plan", plan_tool, methods=["POST"]),
         Route("/v1/tools/{name}", get_tool, methods=["GET"]),
+        Route("/v1/tools/{name}/versions", tool_versions, methods=["GET"]),
+        Route("/v1/tools/{name}/versions/{version}", tool_version, methods=["GET"]),
+        Route("/v1/tools/{name}/restore", restore_tool, methods=["POST"]),
         Route("/v1/tools/{name}", delete_tool, methods=["DELETE"]),
         Route("/v1/check", check, methods=["POST"]),
         Route("/v1/compile", compile_, methods=["POST"]),
@@ -585,6 +673,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *accounts_routes(signins, profile),
         *mcp_routes(manager),
         *triggers_routes(automations),
+        *packs_routes(manager, profile, desk),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})
@@ -594,5 +683,6 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     guarded.computer = hands  # for tests
     guarded.accounts = signins  # for tests
     guarded.automations = automations  # for tests
-    guarded.on_stop = (renderer.close, hands.close, signins.close)  # serve.server.Server calls these first when it stops
+    guarded.desktop = desk  # for tests
+    guarded.on_stop = (renderer.close, hands.close, signins.close, desk.close)  # serve.server.Server calls these first when it stops
     return guarded

@@ -1,0 +1,17 @@
+{
+  "time.now": {"result": {"now": "2026-12-28T07:00:00+00:00", "today": "2026-12-28", "yesterday": "2026-12-27", "tomorrow": "2026-12-29", "week_ago": "2026-12-21", "weekday": "Monday", "hour": 7, "timezone": "Europe/London"}},
+  "calendar.events": {"result": [
+    {"uid": "e1", "calendar": "Work", "title": "Supplier call", "start": "2026-12-28T10:00:00+00:00", "end": "2026-12-28T10:30:00+00:00",
+     "all_day": false, "location": null, "description": null, "recurring": false}
+  ]},
+  "mail.search": {"result": [
+    {"id": "work:INBOX:7:41", "account": "work", "folder": "INBOX", "from": "Ada <ada@example.org>", "to": ["me@example.org"],
+     "subject": "Can you send the contract?", "date": "2026-12-27T09:12:00+00:00", "snippet": "Could you send me the signed contract?",
+     "unread": true, "attachments": false}
+  ]},
+  "llm.generate": {"result": {"text": "## Today\n\n- 10:00 Supplier call\n\n## Mail\n\n- Ada wants the signed contract.", "model": "mock",
+    "input_tokens": 300, "output_tokens": 30, "finished": true}},
+  "notes.write": {"result": {"path": "Briefings/2026-12-28.md", "title": "Monday 2026-12-28", "modified": "2026-12-28T07:00:05+00:00",
+    "bytes": 120, "account": "notes", "mode": "replace"}},
+  "notify.send": {"result": {"shown": true}}
+}

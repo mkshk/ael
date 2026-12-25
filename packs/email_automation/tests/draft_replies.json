@@ -1,0 +1,15 @@
+{
+  "time.now": {"result": {"now": "2026-12-26T08:00:00+00:00", "today": "2026-12-26", "yesterday": "2026-12-25", "tomorrow": "2026-12-27",
+    "week_ago": "2026-12-19", "weekday": "Saturday", "hour": 8, "timezone": "UTC"}},
+  "mail.search": {"result": [
+    {"id": "work:INBOX:7:41", "account": "work", "folder": "INBOX", "from": "Ada <ada@example.org>", "to": ["me@example.org"],
+     "subject": "Can you send the contract?", "date": "2026-12-25T09:12:00+00:00", "snippet": "Could you send me the signed contract today?",
+     "unread": true, "attachments": false}
+  ]},
+  "mail.read": {"result": {"id": "work:INBOX:7:41", "account": "work", "folder": "INBOX", "from": "Ada <ada@example.org>",
+    "to": ["me@example.org"], "cc": [], "reply_to": null, "subject": "Can you send the contract?", "date": "2026-12-25T09:12:00+00:00",
+    "message_id": "<c1@example.org>", "text": "Could you send me the signed contract today?", "truncated": false, "attachments": []}},
+  "llm.classify": {"result": {"label": "needs a reply", "model": "mock"}},
+  "llm.generate": {"result": {"text": "Hi Ada,\n\nYes, I will send it [check] today.\n\nSam", "model": "mock", "input_tokens": 120, "output_tokens": 20, "finished": true}},
+  "mail.draft": {"result": {"account": "work", "id": "work:Drafts:2:5", "folder": "Drafts", "to": ["Ada <ada@example.org>"], "subject": "Re: Can you send the contract?"}}
+}

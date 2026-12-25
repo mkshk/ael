@@ -9,6 +9,7 @@ import path from 'node:path';
 import {
   app,
   BrowserWindow,
+  clipboard,
   desktopCapturer,
   dialog,
   globalShortcut,
@@ -79,6 +80,12 @@ import { SearchManager, searchHandlers } from './search';
 import { AccountsManager, accountsHandlers, withAccountSecrets } from './accounts/manager';
 import { IntegrationsManager, integrationsHandlers, withApiKeys } from './integrations/manager';
 import { AutomationsManager, automationsHandlers } from './automations';
+import { LinkedInManager, linkedinHandlers } from './accounts/linkedin';
+import { PacksManager, packsHandlers } from './packs/manager';
+import { TrustedKeys } from './packs/trusted';
+import { builtInPacksDir } from './packs/builtin';
+import { AssistantManager, assistantHandlers } from './assistant';
+import { DesktopJobs, PdfPrinter } from './desktop';
 import { Background, BACKGROUND_ARG, findOnPath, loginItem, type MenuItemSpec } from './background';
 import { COLOR_16, COLOR_32, TEMPLATE_16, TEMPLATE_32 } from './tray-icon';
 import { MemoryManager, memoryHandlers } from './memory';
@@ -246,6 +253,7 @@ async function main(): Promise<void> {
   let search: SearchManager | null = null;
   let accounts: AccountsManager | null = null;
   let integrations: IntegrationsManager | null = null;
+  let linkedin: LinkedInManager | null = null;
   let background: Background | null = null;
   /**
    * The engine's environment: the app's, plus where the coding agent's commands find the
@@ -256,7 +264,8 @@ async function main(): Promise<void> {
    * and AEL_APP_ACCOUNTS: Google and Microsoft accounts get their access tokens from the app, plus the
    * account passwords saved in Settings (AEL_ACCOUNT_*, and only those) (./accounts/manager.ts, decision 0013),
    * plus the API keys saved in Settings (AEL_APIKEY_*, and only those), and AEL_NODE, the Node.js the curated
-   * local MCP servers run on (./integrations/manager.ts, decision 0014).
+   * local MCP servers run on (./integrations/manager.ts, decision 0014), and AEL_APP_DESKTOP: notifications
+   * and PDF printing go through the app (./desktop.ts, decision 0015).
    */
   function engineEnv(): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = {
@@ -265,6 +274,7 @@ async function main(): Promise<void> {
       AEL_APP_RENDERER: '1',
       AEL_APP_COMPUTER: '1',
       AEL_APP_ACCOUNTS: '1',
+      AEL_APP_DESKTOP: '1',
     };
     try {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
@@ -563,6 +573,7 @@ async function main(): Promise<void> {
     },
     fetch: (url, init) => fetch(url, init),
     mcpToken: (job) => (integrations ? integrations.tokenAnswer(job) : Promise.resolve({ error: { code: 'failed', message: 'the app is starting' } })),
+    linkedinToken: (job) => (linkedin ? linkedin.tokenAnswer(job) : { error: { code: 'failed', message: 'the app is starting' } }),
   });
   const accountsIpc = accountsHandlers(accounts, presence, log);
   const chooseIn = async (options: Electron.OpenDialogOptions): Promise<string | null> => {
@@ -597,6 +608,79 @@ async function main(): Promise<void> {
     loginItem: loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath }),
   });
   const automationsIpc = automationsHandlers(automations, presence, log);
+  // Settings → LinkedIn: posting to the person's own profile through the Posts API (./accounts/linkedin.ts, decision 0015).
+  linkedin = new LinkedInManager({
+    keys: new SecretStore(path.join(paths.settingsDir, 'linkedin-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    fetch: (url, init) => fetch(url, init),
+    openExternal: (url) => shell.openExternal(url),
+    forgetInEngine: async () => {
+      await client.request('POST', '/v1/accounts/forget', { body: { linkedin: true } });
+    },
+    log,
+    emit: (info) => broadcast(Events.linkedinChanged, info),
+  });
+  const linkedinIpc = linkedinHandlers(linkedin, presence, log);
+  // Packs: import, grants, runs, tests and their tables (./packs/manager.ts, decision 0015).
+  const packs = new PacksManager({
+    client,
+    log,
+    emit: (info) => broadcast(Events.packsChanged, info),
+    trusted: new TrustedKeys(path.join(paths.settingsDir, 'trusted-publishers.json')),
+    builtInDir: builtInPacksDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
+    chooseImport: async () => {
+      const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+      // A pack is a .aelpack file or a folder; dialogs cannot offer both at once on Windows and Linux.
+      const choice = win
+        ? await dialog.showMessageBox(win, { type: 'question', message: 'Import a pack', detail: 'Is the pack a .aelpack file or a folder?', buttons: ['A .aelpack file', 'A folder', 'Cancel'], defaultId: 0, cancelId: 2 })
+        : await dialog.showMessageBox({ type: 'question', message: 'Import a pack', detail: 'Is the pack a .aelpack file or a folder?', buttons: ['A .aelpack file', 'A folder', 'Cancel'], defaultId: 0, cancelId: 2 });
+      if (choice.response === 2) return null;
+      return chooseIn(
+        choice.response === 0
+          ? { title: 'Import a pack', buttonLabel: 'Import', properties: ['openFile'], filters: [{ name: 'AEL packs', extensions: ['aelpack', 'zip'] }] }
+          : { title: 'Import a pack folder', buttonLabel: 'Import', properties: ['openDirectory'] },
+      );
+    },
+    choosePath: (kind, title) => chooseIn({ title, buttonLabel: 'Choose', properties: kind === 'folder' ? ['openDirectory', 'createDirectory'] : ['openFile'] }),
+    chooseSave: async (defaultName) => {
+      const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+      const options: Electron.SaveDialogOptions = { title: 'Export the table', defaultPath: path.join(app.getPath('documents'), defaultName), filters: [{ name: 'CSV', extensions: ['csv'] }] };
+      const answer = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      return answer.canceled || !answer.filePath ? null : answer.filePath;
+    },
+  });
+  const packsIpc = packsHandlers(packs, presence, log);
+  // The Assistant and the tool builder; each profile keeps its own history (./assistant.ts, decision 0015).
+  const assistant = new AssistantManager({
+    client,
+    log,
+    emit: (info) => broadcast(Events.assistantChanged, info),
+    file: () => {
+      const profile = activeProfile;
+      if (!profile) return null;
+      return profile === DEFAULT_PROFILE ? path.join(paths.dataDir, 'assistant', 'history.json') : path.join(paths.dataDir, 'profiles', profile, 'assistant', 'history.json');
+    },
+  });
+  const assistantIpc = assistantHandlers(assistant);
+  // notify.send and PDF export (./desktop.ts, decision 0015).
+  const printer = new PdfPrinter({ fromPartition: (partition) => session.fromPartition(partition), createView: (options) => new WebContentsView(options) });
+  const desktop = new DesktopJobs({
+    client,
+    log,
+    notify: (title, body, onClick) => {
+      if (!Notification.isSupported()) return;
+      const note = new Notification({ title, body, silent: false });
+      note.on('click', onClick);
+      note.show();
+    },
+    showRun: (runId) => {
+      if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      broadcast(Events.navigate, { to: 'run', runId });
+    },
+    printer,
+  });
   const toldFile = path.join(paths.settingsDir, 'background.json');
   background = new Background({
     createTray: (onClick) => {
@@ -884,6 +968,7 @@ async function main(): Promise<void> {
   await app.whenReady();
   pages.start();
   accounts.start();
+  desktop.start();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
   computer.startCleanup();
   auth = makeAuth();
@@ -1062,6 +1147,42 @@ async function main(): Promise<void> {
       [Invoke.automationsRunNow]: automationsIpc.automationsRunNow,
       [Invoke.automationsPause]: automationsIpc.automationsPause,
       [Invoke.automationsOpenAtLogin]: automationsIpc.automationsOpenAtLogin,
+      [Invoke.appCopy]: (_context, text) => clipboard.writeText(text),
+      [Invoke.packsInfo]: packsIpc.packsInfo,
+      [Invoke.packsImport]: packsIpc.packsImport,
+      [Invoke.packsInspectBuiltIn]: packsIpc.packsInspectBuiltIn,
+      [Invoke.packsInspectInstalled]: packsIpc.packsInspectInstalled,
+      [Invoke.packsChoose]: packsIpc.packsChoose,
+      [Invoke.packsInstall]: packsIpc.packsInstall,
+      [Invoke.packsRemove]: packsIpc.packsRemove,
+      [Invoke.packsTrustKey]: packsIpc.packsTrustKey,
+      [Invoke.packsUntrustKey]: packsIpc.packsUntrustKey,
+      [Invoke.packsRun]: packsIpc.packsRun,
+      [Invoke.packsTest]: packsIpc.packsTest,
+      [Invoke.tablesList]: packsIpc.tablesList,
+      [Invoke.tablesPage]: packsIpc.tablesPage,
+      [Invoke.tablesSaveRow]: packsIpc.tablesSaveRow,
+      [Invoke.tablesDeleteRow]: packsIpc.tablesDeleteRow,
+      [Invoke.tablesDrop]: packsIpc.tablesDrop,
+      [Invoke.tablesExport]: packsIpc.tablesExport,
+      [Invoke.assistantInfo]: assistantIpc.assistantInfo,
+      [Invoke.assistantSave]: assistantIpc.assistantSave,
+      [Invoke.assistantDraft]: assistantIpc.assistantDraft,
+      [Invoke.assistantStop]: assistantIpc.assistantStop,
+      [Invoke.assistantSetSource]: assistantIpc.assistantSetSource,
+      [Invoke.assistantAddRun]: assistantIpc.assistantAddRun,
+      [Invoke.assistantRemove]: assistantIpc.assistantRemove,
+      [Invoke.assistantClear]: assistantIpc.assistantClear,
+      [Invoke.toolsPlan]: assistantIpc.toolsPlan,
+      [Invoke.toolsSave]: assistantIpc.toolsSave,
+      [Invoke.toolsVersions]: assistantIpc.toolsVersions,
+      [Invoke.toolsVersion]: assistantIpc.toolsVersion,
+      [Invoke.toolsRestore]: assistantIpc.toolsRestore,
+      [Invoke.linkedinInfo]: linkedinIpc.linkedinInfo,
+      [Invoke.linkedinSetClient]: linkedinIpc.linkedinSetClient,
+      [Invoke.linkedinSignIn]: linkedinIpc.linkedinSignIn,
+      [Invoke.linkedinCancelSignIn]: linkedinIpc.linkedinCancelSignIn,
+      [Invoke.linkedinSignOut]: linkedinIpc.linkedinSignOut,
     },
     trustedSender(appOrigins),
     log,
@@ -1190,6 +1311,9 @@ async function main(): Promise<void> {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     watches.stopAll();
     pages.stop();
+    desktop.stop();
+    assistant.stopAll();
+    linkedin?.cancelSignIn();
     accounts?.stop();
     integrations?.stop();
     background?.stop();

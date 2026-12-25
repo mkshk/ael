@@ -1,7 +1,13 @@
 {
   "manifest_version": 1,
-  "description": "Document text: extraction (plain text, Markdown, HTML, Word, PowerPoint and Excel; PDF when pypdf is installed) and chunking.",
+  "description": "Document text: extraction (plain text, Markdown, HTML, Word, PowerPoint and Excel; PDF when pypdf is installed), chunking, and export of Markdown text as HTML, Word, Markdown or PDF.",
   "types": {
+    "Exported": {
+      "path": "Path",
+      "format": "String",
+      "bytes": "Int",
+      "title": "String"
+    },
     "Document": {
       "path": "Path",
       "content": "String",
@@ -66,6 +72,26 @@
       "timeout": "30s",
       "ui": {"display_name": "Split into chunks", "category": "documents", "icon": "scissors", "summary": "Cut long text into pieces sized for memory and search"},
       "implementation": "ael.capabilities.impl.document:chunk"
+    },
+    {
+      "name": "document.export",
+      "version": "1.0.0",
+      "description": "Write Markdown text as a document: html (one page with a print style), docx (Word), md, or pdf (printed by the desktop app). The format comes from the file name unless given. Headings, paragraphs, bullet, numbered and check lists, quotes, code, tables and links are kept. Refuses to replace a file unless overwrite is true.",
+      "input": {
+        "text": {"type": "String", "description": "the document, as Markdown"},
+        "path": {"type": "Path", "description": "the file to write, such as out/guide.docx"},
+        "format": {"type": "String?", "description": "html, docx, pdf or md; default: from the file name"},
+        "title": {"type": "String?", "description": "the document's title; default: its first heading"},
+        "page_size": {"type": "String?", "description": "pdf only: A4 (default), Letter, Legal or A5"},
+        "overwrite": {"type": "Bool", "default": false}
+      },
+      "output": "Exported",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [{"scope": "filesystem.write", "target": "path"}],
+      "timeout": "3m",
+      "ui": {"display_name": "Export a document", "category": "documents", "icon": "file-output", "summary": "Save Markdown text as a Word, PDF or HTML document"},
+      "implementation": "ael.capabilities.impl.document:export"
     }
   ]
 }

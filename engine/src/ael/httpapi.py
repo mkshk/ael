@@ -26,7 +26,7 @@ from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
 from . import keys as apikeys
 from .runtime.errors import CapabilityError, PermissionDenied
-from .web import MAX_REDIRECTS, TEXT_TYPES, WebConfig, _charset, request
+from .web import MAX_REDIRECTS, TEXT_TYPES, WebConfig, _charset, refuse_denied, request
 
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 MAX_BODY = 1 << 20
@@ -142,6 +142,7 @@ def call(args: dict, config: WebConfig, keys: dict, allowed: Callable[[str], boo
 
     current, first = url, _origin(url)
     for hop in range(MAX_REDIRECTS + 1):
+        refuse_denied(current)
         if not allowed(current):
             raise PermissionDenied(f"{_shown(url)} redirects to {_shown(current)}, which no web.request grant covers"
                                    if hop else f"http.request needs a web.request grant covering {_shown(current)}")

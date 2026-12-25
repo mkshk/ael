@@ -1,0 +1,15 @@
+{
+  "table.get": {
+    "result": {
+      "table": "linkedin_posts",
+      "key": "2026-12-26T09:00:00+00:00",
+      "created": "2026-12-26T09:00:00+00:00",
+      "updated": "2026-12-26T09:05:00+00:00",
+      "row": {
+        "topic": "Repeat questions",
+        "text": "We cut repeat questions by [check] in a month.",
+        "status": "draft"
+      }
+    }
+  }
+}

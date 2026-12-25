@@ -1,0 +1,99 @@
+// Lead magnets: write a short guide or a checklist for the people you want to reach, and save it as
+// a Word document, a web page, Markdown, or a PDF (the desktop app prints PDFs). A local model
+// writes it from your brief; nothing leaves this computer.
+
+schema Outline {
+  title: String "the guide's title: specific and useful, at most 70 characters"
+  promise: String "one sentence: what the reader can do after reading it"
+  sections: List<String> "four to eight section headings, in reading order"
+}
+
+workflow write_guide {
+  description: "Write a short guide, section by section, and save it as a document"
+
+  input {
+    topic: String
+    brief: String
+    folder: Path
+    file_name: String = "Guide.docx"
+  }
+
+  permissions {
+    filesystem.write: [input.folder]
+  }
+
+  step outline {
+    use data.extract
+    text: "Topic: ${input.topic}\n\nBrief:\n${input.brief}"
+    schema: Outline
+    instructions: "Plan a short, practical guide on the topic for the readers the brief describes. No filler sections."
+    verify { expect len(outline.sections) > 0, "the outline has no sections" }
+  }
+
+  for each heading in outline.sections limit 8 {
+    step section {
+      use llm.generate
+      system: "You write one section of a practical guide in Markdown: two to four short paragraphs or a list, concrete steps and examples, plain words. Do not write the section heading; do not repeat other sections."
+      prompt: "Guide: ${outline.title}\nPromise: ${outline.promise}\nAll sections: ${join(outline.sections, "; ")}\nBrief:\n${input.brief}\n\nWrite the section \"${heading}\"."
+      max_tokens: 700
+    }
+
+    let part = "## ${heading}\n\n${trim(section.text)}"
+  }
+
+  step closing {
+    use llm.generate
+    system: "You write the last short section of a guide in Markdown: three bullet points that sum it up, then one sentence that tells the reader what to do next, from the brief's call to action. No heading."
+    prompt: "Guide: ${outline.title}\nSections: ${join(outline.sections, "; ")}\nBrief:\n${input.brief}"
+    max_tokens: 300
+  }
+
+  step saved {
+    use document.export
+    text: "# ${outline.title}\n\n*${outline.promise}*\n\n${join(part, "\n\n")}\n\n## In short\n\n${closing.text}\n"
+    path: join_path(input.folder, input.file_name)
+    title: outline.title
+    overwrite: true
+  }
+
+  output {
+    document = saved.path
+    title = outline.title
+    sections = len(outline.sections)
+  }
+}
+
+workflow write_checklist {
+  description: "Write a one-page checklist and save it as a document"
+
+  input {
+    topic: String
+    brief: String
+    folder: Path
+    file_name: String = "Checklist.docx"
+  }
+
+  permissions {
+    filesystem.write: [input.folder]
+  }
+
+  step checklist {
+    use llm.generate
+    system: "You write one-page checklists in Markdown: a level-1 heading, one sentence on who it is for, then three to five level-2 groups, each with three to six check items written as '- [ ] ' plus a short, concrete action. Nothing else."
+    prompt: "Topic: ${input.topic}\n\nBrief:\n${input.brief}"
+    max_tokens: 900
+    verify { expect starts_with(trim(checklist.text), "#"), "the checklist does not start with a heading" }
+  }
+
+  step saved {
+    use document.export
+    text: checklist.text
+    path: join_path(input.folder, input.file_name)
+    overwrite: true
+  }
+
+  output {
+    document = saved.path
+    title = saved.title
+  }
+}

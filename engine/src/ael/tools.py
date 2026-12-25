@@ -20,13 +20,17 @@ tool; the schemas a tool declares become registry types, so their names must be 
 built-in manifests and every saved tool.
 
 `ToolLibrary` keeps tools as files in a folder (`<name>.ael` plus `<name>.json` with the version,
-ui metadata and the time it was saved). Standard library only.
+ui metadata and the time it was saved), and the versions a save replaced in `history/<name>/` (the last
+20). Saving without a version bumps it from what changed (decision 0015, item 12): major when callers would
+notice (an input removed or retyped, a new required input, an output field removed or retyped, a stronger
+effect, a new scope), minor when it only adds, patch when only the source changed. Standard library only.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import shutil
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -46,6 +50,8 @@ from .runtime.evaluator import Evaluator
 TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 DEFAULT_VERSION = "1.0.0"
 DEFAULT_ICON = "wrench"
+KEEP_VERSIONS = 20
+EFFECT_ORDER = ("read", "write", "external", "irreversible")
 
 
 class ToolError(Exception):
@@ -226,6 +232,75 @@ def build_tool(name: str, source: str, registry: Registry, version: str = DEFAUL
     return Tool(name, version, source, capability["ui"], manifest, ir, warnings=warnings)
 
 
+def _optional(entry: dict) -> bool:
+    return "default" in entry or str(entry.get("type", "")).endswith("?")
+
+
+def change_of(old: dict, new: dict) -> str:
+    """How much a tool's contract changed between two saves: "major", "minor", "patch" (only the source) or
+    "same" (no change at all, source included, which the caller decides)."""
+    major = minor = False
+    old_in, new_in = old.get("input", {}), new.get("input", {})
+    for name, entry in old_in.items():
+        if name not in new_in or new_in[name].get("type") != entry.get("type"):
+            major = True
+        elif _optional(entry) and not _optional(new_in[name]):  # callers that left it out now fail
+            major = True
+        elif not _optional(entry) and _optional(new_in[name]):
+            minor = True
+    for name, entry in new_in.items():
+        if name not in old_in:
+            if _optional(entry):
+                minor = True
+            else:
+                major = True
+    old_types, new_types = old.get("_types", {}), new.get("_types", {})
+    old_out = old_types.get(old.get("output"), None) if old.get("output") != "Any" else None
+    new_out = new_types.get(new.get("output"), None) if new.get("output") != "Any" else None
+    if (old_out is None) != (new_out is None):
+        major = True
+    elif old_out is not None and new_out is not None:
+        for field_name, t in old_out.items():
+            if new_out.get(field_name) != t:
+                major = True
+        if set(new_out) - set(old_out):
+            minor = True
+    old_effect, new_effect = EFFECT_ORDER.index(old["effect"]), EFFECT_ORDER.index(new["effect"])
+    if new_effect > old_effect:
+        major = True
+    elif new_effect < old_effect:
+        minor = True
+    old_scopes = {p["scope"] for p in old.get("permissions", [])}
+    new_scopes = {p["scope"] for p in new.get("permissions", [])}
+    if new_scopes - old_scopes:
+        major = True
+    elif old_scopes - new_scopes:
+        minor = True
+    return "major" if major else "minor" if minor else "patch"
+
+
+def bump(version: str, change: str) -> str:
+    major, minor, patch = (int(p) for p in version.split("."))
+    if change == "major":
+        return f"{major + 1}.0.0"
+    if change == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def _version_key(version: str) -> tuple[int, int, int]:
+    try:
+        a, b, c = (int(p) for p in version.split("."))
+        return a, b, c
+    except ValueError:
+        return 0, 0, 0
+
+
+def _contract(tool: Tool) -> dict:
+    (cap,) = tool.manifest["capabilities"]
+    return {**cap, "_types": tool.manifest.get("types", {})}
+
+
 def _write_atomic(path: Path, text: str) -> None:
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
@@ -292,26 +367,120 @@ class ToolLibrary:
             tools[name] = tool
         return tools
 
+    def next_version(self, name: str, source: str, base: Callable[[], Registry], ui: dict | None = None) -> dict:
+        """What saving `source` as `name` would do, without saving: {version, previous, change}. Raises
+        ToolError when it does not compile."""
+        _check_name(name)
+        registry = base()
+        self.load_into(registry, skip=name)
+        return self._plan(name, source, registry, None, ui)[1]
+
+    def _plan(self, name: str, source: str, registry: Registry, version: str | None, ui: dict | None):
+        old = self.read(name)
+        tool = build_tool(name, source, registry, version or DEFAULT_VERSION, ui)
+        if old is None:
+            return tool, {"version": tool.version, "previous": None, "change": "new"}
+        old_source, meta = old
+        previous = meta.get("version") if isinstance(meta.get("version"), str) and VERSION_RE.fullmatch(
+            meta["version"]) else DEFAULT_VERSION
+        if version is not None:
+            return tool, {"version": version, "previous": previous, "change": "given"}
+        try:
+            before = build_tool(name, old_source, registry, previous, meta.get("ui") if isinstance(meta.get("ui"), dict)
+                                else None)
+            change = "same" if old_source == source else change_of(_contract(before), _contract(tool))
+        except ToolError:
+            change = "major"  # the old one no longer compiles: callers cannot rely on it
+        if change == "same":
+            next_version = previous
+        else:
+            next_version = bump(previous, change)
+        if next_version != tool.version:
+            tool = build_tool(name, source, registry, next_version, ui)
+        return tool, {"version": next_version, "previous": previous, "change": change}
+
     def save(self, name: str, source: str, base: Callable[[], Registry], version: str | None = None,
              ui: dict | None = None) -> tuple[Tool, bool]:
-        """Compile and save a tool, replacing any tool of that name. `base` makes a fresh registry without
+        """Compile and save a tool, replacing any tool of that name; the one it replaces goes to the history.
+        Without `version`, the version is bumped from what changed. `base` makes a fresh registry without
         tools; the new tool must fit next to every other saved tool. Returns the tool and whether it is new.
         Nothing is written when the tool has errors (ToolError)."""
         _check_name(name)
         old = self.read(name)
         registry = base()
         self.load_into(registry, skip=name)
-        tool = build_tool(name, source, registry, version or DEFAULT_VERSION, ui)
+        tool, plan = self._plan(name, source, registry, version, ui)
         try:
             registry.add_tool(tool.manifest, tool.ir, f"tool:{name}")
         except ManifestError as exc:
             raise ToolError(f"the tool does not fit next to the other saved tools: {exc.message}") from None
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if old is not None and plan["change"] != "same":
+            self._keep(name, plan["previous"])
         tool.updated = datetime.now(timezone.utc).isoformat(timespec="seconds")
         meta = {"version": tool.version, "ui": ui or {}, "updated": tool.updated}
         _write_atomic(self.root / f"{name}.ael", source)
         _write_atomic(self.root / f"{name}.json", json.dumps(meta, indent=2) + "\n")
         return tool, old is None
+
+    # ---------------------------------------------------------------- history
+    def _history(self, name: str) -> Path:
+        return self.root / "history" / name
+
+    def _keep(self, name: str, version: str) -> None:
+        folder = self._history(name)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for ext in (".ael", ".json"):
+            src = self.root / f"{name}{ext}"
+            if src.is_file():
+                shutil.copyfile(src, folder / f"{version}{ext}")
+        kept = sorted({p.stem for p in folder.glob("*.ael")}, key=_version_key)
+        for stale in kept[:-KEEP_VERSIONS]:
+            for ext in (".ael", ".json"):
+                try:
+                    (folder / f"{stale}{ext}").unlink()
+                except FileNotFoundError:
+                    pass
+
+    def versions(self, name: str) -> list[dict]:
+        """The versions kept, newest first: {version, updated, current}."""
+        _check_name(name)
+        out = []
+        found = self.read(name)
+        if found is not None:
+            meta = found[1]
+            out.append({"version": meta.get("version", DEFAULT_VERSION), "updated": meta.get("updated"),
+                        "current": True})
+        folder = self._history(name)
+        if folder.is_dir():
+            for path in folder.glob("*.ael"):
+                if not VERSION_RE.fullmatch(path.stem):
+                    continue
+                try:
+                    meta = json.loads((folder / f"{path.stem}.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    meta = {}
+                out.append({"version": path.stem, "updated": meta.get("updated") if isinstance(meta, dict) else None,
+                            "current": False})
+        current = [v for v in out if v["current"]]
+        older = sorted((v for v in out if not v["current"]), key=lambda v: _version_key(v["version"]), reverse=True)
+        return current + older
+
+    def old_version(self, name: str, version: str) -> tuple[str, dict] | None:
+        """A kept version's source and metadata."""
+        _check_name(name)
+        if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
+            return None
+        folder = self._history(name)
+        try:
+            source = (folder / f"{version}.ael").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+        try:
+            meta = json.loads((folder / f"{version}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            meta = {}
+        return source, meta if isinstance(meta, dict) else {}
 
     def delete(self, name: str) -> bool:
         _check_name(name)
@@ -322,4 +491,5 @@ class ToolLibrary:
                 existed = existed or ext == ".ael"
             except FileNotFoundError:
                 pass
+        shutil.rmtree(self._history(name), ignore_errors=True)
         return existed

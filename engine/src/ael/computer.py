@@ -67,6 +67,7 @@ DENY_APPS = (
 # Matched case-insensitively at the start of a word in the window's title.
 DENY_TITLES = ("linkedin", "privacy & security", "security & privacy", "windows security", "user account control",
                "bank", "credit union", "brokerage")
+NEVER_LIFTED = ("linkedin",)  # no policy automates LinkedIn (desktop plan section 4; decision 0015, item 3)
 IRREVERSIBLE_WORDS = ("send", "submit", "delete", "remove", "purchase", "buy", "pay", "order", "confirm", "transfer",
                       "publish", "post")
 IRREVERSIBLE = re.compile(r"\b(" + "|".join(IRREVERSIBLE_WORDS) + r")\b", re.IGNORECASE)
@@ -110,6 +111,9 @@ class ComputerConfig:
                 raise ValueError(f"{where}: computer.{key} must be a list of strings")
             lists[key] = [v.strip().lower() for v in values]
         lifted = set(lists["allow"])
+        if lifted & set(NEVER_LIFTED):
+            raise ValueError(f"{where}: computer.allow cannot lift {', '.join(sorted(lifted & set(NEVER_LIFTED)))}: "
+                             "AEL never automates LinkedIn")
         out["deny_apps"] = tuple(a for a in DENY_APPS if a not in lifted) + tuple(lists["deny_apps"])
         out["deny_titles"] = tuple(t for t in DENY_TITLES if t not in lifted) + tuple(lists["deny_titles"])
         return cls(**out)

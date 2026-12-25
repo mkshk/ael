@@ -706,3 +706,86 @@ def test_the_inbox_digest_example_with_mocks(tmp_path, capsys):
     assert main(["run", str(examples / "inbox_digest.ael"), "-i", "since=2026-12-24", "--mock",
                  str(examples / "mocks" / "inbox_digest.json"), "-q", "--policy", str(policy)]) == 0
     assert json.loads(capsys.readouterr().out) == {"note": "Inbox/Mail since 2026-12-24.md", "messages": 2}
+
+
+# ---------------------------------------------------------------- labels and moving (decision 0015, item 10)
+
+def organize_policy(tmp_path, imap_, smtp_):
+    return imap_policy(tmp_path, imap_, smtp_, grants={"mail.read": ["home"], "mail.organize": ["home"]})
+
+
+def test_imap_labels_are_keywords(tmp_path, mailserver):
+    imap_, smtp_ = mailserver
+    pol = organize_policy(tmp_path, imap_, smtp_)
+    out = call(p.label, {"id": "INBOX/7/1", "add": ["Needs reply", "Clients"]}, pol, "mail.label", tmp_path)
+    assert out == {"id": "INBOX/7/1", "account": "home", "labels": ["Needs_reply", "Clients"]}
+    assert imap_.folders["INBOX"]["messages"][0]["keywords"] == ["Needs_reply", "Clients"]
+    assert any(c.startswith("SELECT") for c in imap_.commands)  # read-write, for the change
+    out = call(p.label, {"id": "INBOX/7/1", "remove": ["Clients"]}, pol, "mail.label", tmp_path)
+    assert out["labels"] == ["Needs_reply"]
+    with pytest.raises(CapabilityError, match="add or remove"):
+        call(p.label, {"id": "INBOX/7/1"}, pol, "mail.label", tmp_path)
+    # a system flag cannot be set through a label: "\\Seen" is the keyword Seen
+    assert "Seen" in call(p.label, {"id": "INBOX/7/1", "add": ["\\Seen"]}, pol, "mail.label", tmp_path)["labels"]
+    assert not imap_.folders["INBOX"]["messages"][0]["seen"]
+    with pytest.raises(CapabilityError, match="cannot be a mail label"):
+        call(p.label, {"id": "INBOX/7/1", "add": ["!!!"]}, pol, "mail.label", tmp_path)
+    imap_.folders["INBOX"]["validity"] = 99
+    with pytest.raises(CapabilityError, match="rebuilt"):
+        call(p.label, {"id": "INBOX/7/1", "add": ["x"]}, pol, "mail.label", tmp_path)
+
+
+def test_imap_move_with_and_without_the_move_extension(tmp_path, mailserver):
+    imap_, smtp_ = mailserver
+    imap_.add_folder("Archive", "\\Archive")
+    imap_.add_folder("Receipts")
+    pol = organize_policy(tmp_path, imap_, smtp_)
+    imap_.extensions = {"MOVE"}
+    out = call(p.move, {"id": "INBOX/7/1", "folder": "archive"}, pol, "mail.move", tmp_path)
+    archive = imap_.folders["Archive"]
+    assert out == {"id": f"Archive/{archive['validity']}/1", "account": "home", "folder": "archive"}
+    assert len(imap_.folders["INBOX"]["messages"]) == 2 and len(archive["messages"]) == 1
+    # no MOVE: COPY, mark deleted, and with UIDPLUS expunge only that message
+    imap_.extensions = {"UIDPLUS"}
+    out = call(p.move, {"id": "INBOX/7/2", "folder": "Receipts"}, pol, "mail.move", tmp_path)
+    assert out["id"].startswith("Receipts/") and len(imap_.folders["INBOX"]["messages"]) == 1
+    # neither: the original is only marked deleted
+    imap_.extensions = set()
+    out = call(p.move, {"id": "INBOX/7/3", "folder": "Receipts"}, pol, "mail.move", tmp_path)
+    assert out["id"] is None and imap_.folders["INBOX"]["messages"][0]["deleted"]
+    assert not any(c.startswith("UID EXPUNGE") or c == "EXPUNGE" for c in imap_.commands[-6:])
+    with pytest.raises(CapabilityError, match="no spam folder"):
+        call(p.move, {"id": "INBOX/7/3", "folder": "spam"}, pol, "mail.move", tmp_path)
+
+
+def test_gmail_labels_and_moves_need_the_organize_service(tmp_path, cloud):
+    server, _ = cloud
+    accounts = {"work": {"kind": "google", "address": "me@example.org", "api_url": server.url}}
+    pol = make_policy(tmp_path, accounts, {"mail.organize": ["work"]})
+    assert "organize" not in pol.accounts["work"].services  # Gmail's permission to change mail is opt-in
+    with pytest.raises(CapabilityError, match="Organize mail") as e:
+        call(p.label, {"id": "m1", "add": ["Clients"]}, pol, "mail.label", tmp_path)
+    assert e.value.type == "AccountNotReady"
+    accounts["work"]["services"] = ["mail", "organize"]
+    pol = make_policy(tmp_path, accounts, {"mail.organize": ["work"]})
+    out = call(p.label, {"id": "m1", "add": ["Clients", "Needs reply"], "remove": ["unread"]}, pol, "mail.label",
+               tmp_path)
+    assert out["labels"] == ["Clients", "Needs reply"]  # the new label was made; system labels are not shown
+    assert server.label_ids["m1"] == ["INBOX", "Label_1", "Label_3"]
+    assert [lb["name"] for lb in server.labels][-1] == "Needs reply"
+    call(p.move, {"id": "m1", "folder": "archive"}, pol, "mail.move", tmp_path)
+    assert "INBOX" not in server.label_ids["m1"]
+    call(p.move, {"id": "m1", "folder": "Receipts"}, pol, "mail.move", tmp_path)
+    assert server.labels[-1]["name"] == "Receipts" and server.labels[-1]["id"] in server.label_ids["m1"]
+
+
+def test_outlook_categories_and_folders(tmp_path, cloud):
+    server, _ = cloud
+    pol = make_policy(tmp_path, {"work": {"kind": "microsoft", "address": "me@example.org", "api_url": server.url}},
+                      {"mail.organize": ["work"]})
+    out = call(p.label, {"id": "AAMk1", "add": ["Clients"], "remove": ["blue category"]}, pol, "mail.label", tmp_path)
+    assert out["labels"] == ["Clients"] and server.categories["AAMk1"] == ["Clients"]
+    assert call(p.move, {"id": "AAMk1", "folder": "spam"}, pol, "mail.move", tmp_path)["id"] == "AAMk1-in-junkemail"
+    assert call(p.move, {"id": "AAMk1", "folder": "Receipts"}, pol, "mail.move", tmp_path)["id"] == "AAMk1-in-fold-7"
+    with pytest.raises(CapabilityError, match="no folder 'Nope'"):
+        call(p.move, {"id": "AAMk1", "folder": "Nope"}, pol, "mail.move", tmp_path)

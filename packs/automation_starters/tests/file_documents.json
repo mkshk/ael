@@ -1,0 +1,7 @@
+{
+  "document.extract_text": {"result": {"path": "/inbox/scan-0042.pdf", "content": "INVOICE 2026-118\nNorthwind Outfitters\nTotal due: 480.00 GBP by 31 January 2027",
+    "pages": 1, "format": "pdf"}},
+  "llm.classify": {"result": {"label": "Invoices", "model": "mock"}},
+  "filesystem.copy": {"result": {"path": "/filed/Invoices/scan-0042.pdf", "bytes": 48211, "created": true}},
+  "notify.send": {"result": {"shown": false}}
+}

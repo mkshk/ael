@@ -2,7 +2,7 @@
 // approvals and recent runs (plan section 7.3).
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
-import { Blocks, BrainCircuit, CalendarClock, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, type LucideIcon } from 'lucide-react';
+import { Blocks, BotMessageSquare, BrainCircuit, CalendarClock, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, Package, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, Table2, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { t } from '../i18n';
@@ -75,11 +75,13 @@ export function CommandPalette(): React.JSX.Element {
           <Command.Empty className="px-4 py-6 text-center text-fg-muted">{t('palette.empty')}</Command.Empty>
           <Command.Group heading={t('palette.navigate')} className={group}>
             <Item value={`${t('nav.home')} nav`} icon={House} onSelect={run(() => navigate({ to: '/' }))}>{t('nav.home')}</Item>
+            <Item value={`${t('nav.assistant')} nav`} icon={BotMessageSquare} onSelect={run(() => navigate({ to: '/assistant' }))}>{t('nav.assistant')}</Item>
             <Item value={`${t('nav.editor')} nav`} icon={FileCode} onSelect={run(() => navigate({ to: '/editor' }))}>{t('nav.editor')}</Item>
             <Item value={`${t('nav.workspace')} nav`} icon={FolderCode} onSelect={run(() => navigate({ to: '/workspace' }))}>{t('nav.workspace')}</Item>
             <Item value={`${t('nav.runs')} nav`} icon={ListTree} onSelect={run(() => navigate({ to: '/runs' }))}>{t('nav.runs')}</Item>
             <Item value={`${t('nav.approvals')} nav`} icon={Inbox} onSelect={run(() => navigate({ to: '/approvals' }))}>{t('nav.approvals')}</Item>
             <Item value={`${t('nav.tools')} nav`} icon={Blocks} onSelect={run(() => navigate({ to: '/tools' }))}>{t('nav.tools')}</Item>
+            <Item value={`${t('nav.packs')} nav`} icon={Package} onSelect={run(() => navigate({ to: '/packs' }))}>{t('nav.packs')}</Item>
             <Item value={`${t('nav.memory')} nav`} icon={BrainCircuit} onSelect={run(() => navigate({ to: '/memory' }))}>{t('nav.memory')}</Item>
             <Item value={`${t('nav.automations')} nav`} icon={CalendarClock} onSelect={run(() => navigate({ to: '/automations' }))}>{t('nav.automations')}</Item>
             <Item value={`${t('nav.settings')} nav`} icon={Settings} onSelect={run(() => navigate({ to: '/settings' }))}>{t('nav.settings')}</Item>
@@ -112,6 +114,7 @@ export function CommandPalette(): React.JSX.Element {
           <Command.Group heading={t('palette.actions')} className={group}>
             <Item value={t('palette.newWorkflow')} icon={FilePlus} onSelect={run(() => files.create())}>{t('palette.newWorkflow')}</Item>
             <Item value={t('palette.openWorkflow')} icon={FolderOpen} onSelect={run(() => files.open())}>{t('palette.openWorkflow')}</Item>
+            <Item value={t('palette.tables')} icon={Table2} onSelect={run(() => navigate({ to: '/packs', search: { tab: 'tables' } }))}>{t('palette.tables')}</Item>
             <Item value={t('palette.setup')} icon={Sparkles} onSelect={run(() => navigate({ to: '/setup' }))}>{t('palette.setup')}</Item>
             {themes.map((theme) => (
               <Item key={theme} value={t('palette.theme', { theme: t(`theme.${theme}`) })} icon={THEME_ICONS[theme]} onSelect={run(() => setTheme(theme))}>

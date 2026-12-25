@@ -33,7 +33,8 @@ describe("the editor's key store", () => {
     expect(secrets.handle({ op: 'keys', service: 'git' })).toEqual(['you']);
   });
 
-  it('does not grow without bound', () => {
+  // Each set writes the store's file, 500 times over: CI's Intel macOS runners have taken 6.7 s.
+  it('does not grow without bound', { timeout: 30_000 }, () => {
     const secrets = store();
     for (let i = 0; i < MAX_SECRETS; i++) secrets.handle({ op: 'set', service: 's', account: `a${i}`, password: 'x' });
     expect(() => secrets.handle({ op: 'set', service: 's', account: 'one-more', password: 'x' })).toThrow(/full/);

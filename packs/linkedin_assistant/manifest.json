@@ -1,0 +1,218 @@
+{
+  "pack_version": 1,
+  "id": "linkedin_assistant",
+  "name": "LinkedIn assistant",
+  "version": "1.0.0",
+  "summary": "Draft posts in your voice and publish them on your own LinkedIn profile, after you approve each one.",
+  "publisher": "AEL",
+  "licence": "All rights reserved",
+  "homepage": "https://github.com/mkshk/ael",
+  "readme": "README.md",
+  "workflows": [
+    {
+      "file": "workflows/posts.ael",
+      "workflow": "draft_post",
+      "title": "Draft a post",
+      "summary": "Draft a post on a topic in your voice and keep it to edit.",
+      "inputs": {
+        "voice": {
+          "prompt": "prompts/voice.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/posts.ael",
+      "workflow": "ideas_from_feed",
+      "title": "Ideas from a feed",
+      "summary": "Draft a post about each of the newest items of a feed you follow.",
+      "inputs": {
+        "voice": {
+          "prompt": "prompts/voice.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/posts.ael",
+      "workflow": "publish_post",
+      "title": "Publish a post",
+      "summary": "Publish one draft on your own profile, after you approve its exact text."
+    }
+  ],
+  "permissions": [
+    {
+      "scope": "table.write",
+      "values": [
+        "linkedin_posts"
+      ],
+      "why": "To keep your drafts and record what was published."
+    },
+    {
+      "scope": "table.read",
+      "values": [
+        "linkedin_posts"
+      ],
+      "why": "To find the draft you publish."
+    },
+    {
+      "scope": "web.fetch",
+      "ask": "Feed address (https://...)",
+      "why": "To read the feed for Ideas from a feed, and nothing else.",
+      "optional": true
+    },
+    {
+      "scope": "linkedin.post",
+      "values": [
+        "*"
+      ],
+      "why": "To publish your approved posts on your own profile.",
+      "optional": true
+    }
+  ],
+  "setup": [
+    {
+      "kind": "linkedin",
+      "why": "Your LinkedIn app's client ID in Settings → LinkedIn, and a sign-in."
+    },
+    {
+      "kind": "model_role",
+      "name": "default",
+      "why": "A local model writes the drafts."
+    }
+  ],
+  "tests": [
+    {
+      "name": "drafts and keeps a post",
+      "workflow": "draft_post",
+      "inputs": {
+        "topic": "Repeat questions"
+      },
+      "mocks": "tests/draft_post.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "post": "2026-12-26T09:00:00+00:00"
+        }
+      }
+    },
+    {
+      "name": "refuses a post over 3000 characters",
+      "workflow": "draft_post",
+      "inputs": {
+        "topic": "A topic",
+        "notes": "Notes that the mock repeats until the post is far too long for LinkedIn. Notes that the mock repeats until the post is far too long."
+      },
+      "mocks": "tests/draft_post_long.json",
+      "expect": {
+        "status": "failed"
+      }
+    },
+    {
+      "name": "drafts from a feed",
+      "workflow": "ideas_from_feed",
+      "inputs": {
+        "feed": "https://blog.example/feed.xml"
+      },
+      "mocks": "tests/ideas_from_feed.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "drafted": 2
+        }
+      }
+    },
+    {
+      "name": "publishes a draft",
+      "workflow": "publish_post",
+      "inputs": {
+        "post": "2026-12-26T09:00:00+00:00"
+      },
+      "mocks": "tests/publish_post.json",
+      "expect": {
+        "status": "succeeded"
+      }
+    },
+    {
+      "name": "does not publish twice",
+      "workflow": "publish_post",
+      "inputs": {
+        "post": "2026-12-26T09:00:00+00:00"
+      },
+      "mocks": "tests/publish_posted.json",
+      "expect": {
+        "status": "failed"
+      }
+    },
+    {
+      "name": "says when the draft is missing",
+      "workflow": "publish_post",
+      "inputs": {
+        "post": "nope"
+      },
+      "mocks": "tests/publish_missing.json",
+      "expect": {
+        "status": "failed"
+      }
+    },
+    {
+      "name": "does not publish a draft with [check]",
+      "workflow": "publish_post",
+      "inputs": {
+        "post": "2026-12-26T09:00:00+00:00"
+      },
+      "mocks": "tests/publish_unchecked.json",
+      "expect": {
+        "status": "failed"
+      }
+    }
+  ],
+  "automations": [
+    {
+      "title": "Draft from your feed every Monday",
+      "workflow": "ideas_from_feed",
+      "kind": "schedule",
+      "schedule": "0 9 * * 1"
+    }
+  ],
+  "files": {
+    "README.md": {
+      "sha256": "28f4ba3fde456ee77e418a7314904a1b3966c5a003573e424da63b5b775a1eb7",
+      "bytes": 2067
+    },
+    "prompts/voice.md": {
+      "sha256": "750d15a4fbce28a7f00dfb95482b3a3fed2fa75e6603979b4418c7edbaaff1d8",
+      "bytes": 260
+    },
+    "tests/draft_post.json": {
+      "sha256": "d5c499620a766ff20e2d5a82b35824d508efbb96ba10898a43637c244d769bfb",
+      "bytes": 634
+    },
+    "tests/draft_post_long.json": {
+      "sha256": "c74742a615ab967b0e0a759c27cf920588b9253921aac2163bbd2fcaad00a993",
+      "bytes": 752
+    },
+    "tests/ideas_from_feed.json": {
+      "sha256": "e6421a50fb6e42e803f73ac6fb220e66d076aeffa028e9de03f7daaaac61ddd7",
+      "bytes": 935
+    },
+    "tests/publish_missing.json": {
+      "sha256": "a4ba0c9a8b652ceb6f573d4219571f583a0c0d665e3d15961e9bd4fb7a8ffc07",
+      "bytes": 36
+    },
+    "tests/publish_post.json": {
+      "sha256": "8f3521779bb6ddbb7b338bb57b9bb1002aa2b208439824b052d50009c145dd88",
+      "bytes": 618
+    },
+    "tests/publish_posted.json": {
+      "sha256": "3eee74076ec240b93ec8c131a472faa9e29dfd9464590a443a2cb4a991f150f7",
+      "bytes": 232
+    },
+    "tests/publish_unchecked.json": {
+      "sha256": "0d9fd485f0a62e0f79a4bf8bf8d07f9d17ead4fe31d2e507b716ea24571b47be",
+      "bytes": 366
+    },
+    "workflows/posts.ael": {
+      "sha256": "f17a93cd4278234772a50c6d6489d34a4d62329216d99d91d9cf0cfa796dbe0d",
+      "bytes": 3698
+    }
+  }
+}

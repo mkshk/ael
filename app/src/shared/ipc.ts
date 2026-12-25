@@ -46,6 +46,40 @@ import {
   ServerNameSchema,
 } from './integrations';
 import { AutomationsInfoSchema, TriggerNameSchema, TriggerSaveSchema, TriggerSavedSchema, WorkflowFileSchema } from './automations';
+import {
+  KeyIdSchema,
+  PackChooseSchema,
+  PackGrantSchema,
+  PackIdSchema,
+  PackInspectionSchema,
+  PackRunSchema,
+  PackRunStartedSchema,
+  PacksInfoSchema,
+  PackTestResultsSchema,
+  RowRefSchema,
+  RowSaveSchema,
+  TableNameSchema,
+  TablePageRequestSchema,
+  TablePageSchema,
+  TableSummarySchema,
+  TrustKeySchema,
+} from './packs';
+import {
+  AssistantIdSchema,
+  AssistantInfoSchema,
+  AssistantItemSchema,
+  AssistantRunSchema,
+  AssistantSaveSchema,
+  AssistantSourceSchema,
+  ToolNameSchema,
+  ToolPlanSchema,
+  ToolSavedSchema,
+  ToolSaveSchema,
+  ToolVersionRefSchema,
+  ToolVersionSchema,
+  ToolVersionsSchema,
+} from './assistant';
+import { LinkedInClientIdSchema, LinkedInInfoSchema } from './linkedin';
 import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
 import {
   CollectionNameSchema,
@@ -309,6 +343,52 @@ export const invokeContract = {
   [Invoke.automationsRunNow]: { args: z.tuple([TriggerNameSchema]), result: resultOf(z.object({ runId: z.string() }).strict()) },
   [Invoke.automationsPause]: { args: z.tuple([z.boolean()]), result: resultOf(AutomationsInfoSchema) },
   [Invoke.automationsOpenAtLogin]: { args: z.tuple([z.boolean()]), result: resultOf(AutomationsInfoSchema) },
+  // Puts text on the clipboard (a LinkedIn draft to post by hand, a webhook address).
+  [Invoke.appCopy]: { args: z.tuple([z.string().max(100_000)]), result: z.void() },
+  // The Packs screen (main/packs/manager.ts). Install (with the grant), remove, trusting or removing a
+  // publisher key and emptying a table need a click or key press just before. A pack file is named only
+  // by an inspection the main process made; folders and files for a grant only by its own dialogs.
+  [Invoke.packsInfo]: { args: noArgs, result: resultOf(PacksInfoSchema) },
+  // null: the person cancelled the dialog.
+  [Invoke.packsImport]: { args: noArgs, result: resultOf(PackInspectionSchema.nullable()) },
+  [Invoke.packsInspectBuiltIn]: { args: z.tuple([PackIdSchema]), result: resultOf(PackInspectionSchema) },
+  [Invoke.packsInspectInstalled]: { args: z.tuple([PackIdSchema]), result: resultOf(PackInspectionSchema) },
+  // null: the person cancelled the dialog.
+  [Invoke.packsChoose]: { args: z.tuple([PackChooseSchema]), result: resultOf(z.string().nullable()) },
+  [Invoke.packsInstall]: { args: z.tuple([PackGrantSchema]), result: resultOf(PacksInfoSchema) },
+  [Invoke.packsRemove]: { args: z.tuple([PackIdSchema]), result: resultOf(PacksInfoSchema) },
+  [Invoke.packsTrustKey]: { args: z.tuple([TrustKeySchema]), result: resultOf(PackInspectionSchema) },
+  [Invoke.packsUntrustKey]: { args: z.tuple([KeyIdSchema]), result: resultOf(PacksInfoSchema) },
+  [Invoke.packsRun]: { args: z.tuple([PackRunSchema]), result: resultOf(PackRunStartedSchema) },
+  [Invoke.packsTest]: { args: z.tuple([PackIdSchema]), result: resultOf(PackTestResultsSchema) },
+  [Invoke.tablesList]: { args: noArgs, result: resultOf(z.array(TableSummarySchema)) },
+  [Invoke.tablesPage]: { args: z.tuple([TablePageRequestSchema]), result: resultOf(TablePageSchema) },
+  [Invoke.tablesSaveRow]: { args: z.tuple([RowSaveSchema]), result: resultOf(z.null()) },
+  [Invoke.tablesDeleteRow]: { args: z.tuple([RowRefSchema]), result: resultOf(z.null()) },
+  [Invoke.tablesDrop]: { args: z.tuple([TableNameSchema]), result: resultOf(z.null()) },
+  // null: the person cancelled the save dialog; else where the CSV file went.
+  [Invoke.tablesExport]: { args: z.tuple([TableNameSchema]), result: resultOf(z.string().nullable()) },
+  // The Assistant and the tool builder (main/assistant.ts). Drafts arrive as assistant:changed events.
+  [Invoke.assistantInfo]: { args: noArgs, result: resultOf(AssistantInfoSchema) },
+  [Invoke.assistantSave]: { args: z.tuple([AssistantSaveSchema]), result: resultOf(AssistantItemSchema) },
+  [Invoke.assistantDraft]: { args: z.tuple([AssistantIdSchema]), result: resultOf(AssistantItemSchema) },
+  [Invoke.assistantStop]: { args: z.tuple([AssistantIdSchema]), result: resultOf(AssistantItemSchema) },
+  [Invoke.assistantSetSource]: { args: z.tuple([AssistantSourceSchema]), result: resultOf(AssistantItemSchema) },
+  [Invoke.assistantAddRun]: { args: z.tuple([AssistantRunSchema]), result: resultOf(AssistantItemSchema) },
+  [Invoke.assistantRemove]: { args: z.tuple([AssistantIdSchema]), result: resultOf(AssistantInfoSchema) },
+  [Invoke.assistantClear]: { args: noArgs, result: resultOf(AssistantInfoSchema) },
+  [Invoke.toolsPlan]: { args: z.tuple([ToolSaveSchema]), result: resultOf(ToolPlanSchema) },
+  [Invoke.toolsSave]: { args: z.tuple([z.object({ tool: ToolSaveSchema, from: AssistantIdSchema.optional() }).strict()]), result: resultOf(ToolSavedSchema) },
+  [Invoke.toolsVersions]: { args: z.tuple([ToolNameSchema]), result: resultOf(ToolVersionsSchema) },
+  [Invoke.toolsVersion]: { args: z.tuple([ToolVersionRefSchema]), result: resultOf(ToolVersionSchema) },
+  [Invoke.toolsRestore]: { args: z.tuple([ToolVersionRefSchema]), result: resultOf(z.object({ name: z.string(), version: z.string() }).strict()) },
+  // Settings → LinkedIn (main/accounts/linkedin.ts). Saving the client ID and signing in (it opens the
+  // browser) need a click just before; signing out does not, since it only takes access away.
+  [Invoke.linkedinInfo]: { args: noArgs, result: resultOf(LinkedInInfoSchema) },
+  [Invoke.linkedinSetClient]: { args: z.tuple([LinkedInClientIdSchema]), result: resultOf(LinkedInInfoSchema) },
+  [Invoke.linkedinSignIn]: { args: noArgs, result: resultOf(LinkedInInfoSchema) },
+  [Invoke.linkedinCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.linkedinSignOut]: { args: noArgs, result: resultOf(LinkedInInfoSchema) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

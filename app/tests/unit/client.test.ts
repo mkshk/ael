@@ -96,4 +96,33 @@ describe('EngineClient', () => {
     const client = new EngineClient({ endpoint: () => endpoint, fetch: async () => json(200, {}) });
     await expect(client.request('GET', 'http://evil.example/')).rejects.toThrow('engine paths start with /v1/');
   });
+
+  it('reads a CSV answer as text, and an error answer as an error', async () => {
+    const { calls, fetch } = recorder((url) =>
+      url.includes('missing') ? json(404, { error: { code: 'no_table', message: 'no table missing' } }) : new Response('key,name\r\na,Ann\r\n', { status: 200, headers: { 'Content-Type': 'text/csv' } }),
+    );
+    const client = new EngineClient({ endpoint: () => endpoint, fetch });
+    expect(await client.text('/v1/tables/leads', { query: { format: 'csv' } })).toBe('key,name\r\na,Ann\r\n');
+    expect(calls[0]!.url).toBe('http://127.0.0.1:4321/v1/tables/leads?format=csv');
+    expect((calls[0]!.init.headers as Record<string, string>).Accept).toContain('text/csv');
+    await expect(client.text('/v1/tables/missing')).rejects.toMatchObject({ code: 'no_table', message: 'no table missing' });
+  });
+
+  it('opens an event stream with GET, or with POST and a body (the planner)', async () => {
+    const { calls, fetch } = recorder((_url, init) =>
+      init.method === 'POST' && JSON.parse(String(init.body)).objective === '' ? json(422, { error: { code: 'bad_request', message: 'objective is empty' } }) : new Response('event: started\ndata: {}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    );
+    const client = new EngineClient({ endpoint: () => endpoint, fetch });
+    const signal = new AbortController().signal;
+    const read = async (stream: ReadableStream<Uint8Array>): Promise<string> => new Response(stream).text();
+    expect(await read(await client.stream('/v1/desktop/jobs', {}, signal))).toContain('event: started');
+    expect(calls[0]!.init.method).toBe('GET');
+    expect(calls[0]!.init.body).toBeUndefined();
+    expect(await read(await client.stream('/v1/draft', {}, signal, { objective: 'sort my files' }))).toContain('event: started');
+    expect(calls[1]!.init.method).toBe('POST');
+    expect(calls[1]!.init.body).toBe('{"objective":"sort my files"}');
+    expect((calls[1]!.init.headers as Record<string, string>).Accept).toBe('text/event-stream');
+    await expect(client.stream('/v1/draft', {}, signal, { objective: '' })).rejects.toMatchObject({ code: 'bad_request' });
+  });
 });
+

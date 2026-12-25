@@ -1,0 +1,125 @@
+{
+  "pack_version": 1,
+  "id": "lead_magnets",
+  "name": "Lead magnets",
+  "version": "1.0.0",
+  "summary": "Write a short guide or a one-page checklist for your audience and save it as Word, HTML, Markdown or PDF.",
+  "publisher": "AEL",
+  "licence": "All rights reserved",
+  "homepage": "https://github.com/mkshk/ael",
+  "readme": "README.md",
+  "workflows": [
+    {
+      "file": "workflows/magnets.ael",
+      "workflow": "write_guide",
+      "title": "Write a guide",
+      "summary": "Plan a short guide, write it section by section, and save it.",
+      "inputs": {
+        "brief": {
+          "prompt": "prompts/brief.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/magnets.ael",
+      "workflow": "write_checklist",
+      "title": "Write a checklist",
+      "summary": "Write a one-page checklist and save it.",
+      "inputs": {
+        "brief": {
+          "prompt": "prompts/brief.md"
+        }
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "scope": "filesystem.write",
+      "choose": "folder",
+      "why": "To save the documents it writes."
+    }
+  ],
+  "setup": [
+    {
+      "kind": "model_role",
+      "name": "default",
+      "why": "A local model writes the guide."
+    },
+    {
+      "kind": "app",
+      "why": "PDFs are printed by the desktop app; Word, HTML and Markdown work anywhere."
+    }
+  ],
+  "tests": [
+    {
+      "name": "writes a guide with every section",
+      "workflow": "write_guide",
+      "inputs": {
+        "topic": "Customer email for small shops",
+        "folder": "/out"
+      },
+      "mocks": "tests/write_guide.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "title": "Answer customer email in half the time",
+          "sections": 3
+        }
+      }
+    },
+    {
+      "name": "writes a checklist",
+      "workflow": "write_checklist",
+      "inputs": {
+        "topic": "Inbox habits",
+        "folder": "/out"
+      },
+      "mocks": "tests/write_checklist.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "title": "Inbox checklist"
+        }
+      }
+    },
+    {
+      "name": "refuses a checklist without a heading",
+      "workflow": "write_checklist",
+      "inputs": {
+        "topic": "Inbox habits",
+        "folder": "/out"
+      },
+      "mocks": "tests/write_checklist_bad.json",
+      "expect": {
+        "status": "failed"
+      }
+    }
+  ],
+  "automations": [],
+  "files": {
+    "README.md": {
+      "sha256": "780434b3a6a99ff4f41c402c561a8c6d661d9f74f207a7a36a3e49cada82daf1",
+      "bytes": 1111
+    },
+    "prompts/brief.md": {
+      "sha256": "f92fba6e0989d215b233aac3e46feffbbced3e12aa646acbf01acc4a7a9d9239",
+      "bytes": 447
+    },
+    "tests/write_checklist.json": {
+      "sha256": "9c8a47cc2a9888166484de22f849c74fee463e45131a71b49ae8ca0f99832707",
+      "bytes": 400
+    },
+    "tests/write_checklist_bad.json": {
+      "sha256": "b5ec4b6e957ac18d5aad5548335b12fba7508be78ba7288cfe79cbe445ff74db",
+      "bytes": 165
+    },
+    "tests/write_guide.json": {
+      "sha256": "f102be457a5b76cfafcd1f40573379a05a77ef9a86bfc815ebff1b2f4db16ee2",
+      "bytes": 1092
+    },
+    "workflows/magnets.ael": {
+      "sha256": "bc87f8e72cfe2573376bd43f9c494fa56c63a31c2e5cdb54764f9331f53566f0",
+      "bytes": 3366
+    }
+  }
+}

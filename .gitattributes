@@ -1,0 +1,4 @@
+# A pack's manifest pins every file by SHA-256, and minisign signs exact bytes: keep these files
+# byte for byte on every OS (no CRLF on a Windows checkout).
+packs/** -text
+app/tests/unit/fixtures/minisign/** -text

@@ -1,0 +1,4 @@
+{
+  "table.upsert": {"result": {"table": "contacts", "key": "ada@example.org", "created": true, "row": {"email": "ada@example.org"}}},
+  "notify.send": {"result": {"shown": true}}
+}

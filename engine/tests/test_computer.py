@@ -370,7 +370,8 @@ def test_policy_section():
     assert "linkedin" in c.deny_titles
     assert "computer use asks for every action" in pol.describe()
     for bad, message in (({"approve": "never"}, "approve"), ({"session": "30s"}, "1 minute"),
-                         ({"deny_apps": "x"}, "list"), ({"colour": 1}, "unknown")):
+                         ({"deny_apps": "x"}, "list"), ({"colour": 1}, "unknown"),
+                         ({"allow": ["LinkedIn"]}, "never automates LinkedIn")):
         with pytest.raises(PolicyError, match=message):
             policy(computer=bad)
 

@@ -32,6 +32,8 @@ from typing import Any, Awaitable, Callable
 ROLES = ("app", "editor", "presence")
 MIN_TOKEN_LENGTH = 32
 MAX_BODY_BYTES = 4 * 1024 * 1024
+# Bodies that may be larger, from the app only: a printed PDF in base64 (ael.desktop, MAX_PDF).
+LARGE_BODIES = (("/v1/desktop/jobs/", 48 * 1024 * 1024),)
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
 PRESENCE_HEADER = b"x-ael-presence"
 SECURITY_HEADERS = [
@@ -196,8 +198,13 @@ class Guard:
                     return await self.refuse(send, 411, "length_required", "send the body with a Content-Length")
             elif not length.isdigit():
                 return await self.refuse(send, 400, "bad_request", "invalid Content-Length")
-            elif int(length) > self.max_body:
-                return await self.refuse(send, 413, "too_large", f"the body is over {self.max_body} bytes")
+            else:
+                limit = self.max_body
+                if role == "app":
+                    limit = next((max(n, limit) for prefix, n in LARGE_BODIES if scope["path"].startswith(prefix)),
+                                 limit)
+                if int(length) > limit:
+                    return await self.refuse(send, 413, "too_large", f"the body is over {limit} bytes")
         scope["ael.role"] = role
         scope["ael.presence"] = bool(presence) and role == "app" and self.tokens.is_presence(presence)
 

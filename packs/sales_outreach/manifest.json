@@ -1,0 +1,184 @@
+{
+  "pack_version": 1,
+  "id": "sales_outreach",
+  "name": "Sales outreach",
+  "version": "1.0.0",
+  "summary": "Draft a first email to each good lead, review the queue, and send it from your account, one approval per message.",
+  "publisher": "AEL",
+  "licence": "All rights reserved",
+  "homepage": "https://github.com/mkshk/ael",
+  "readme": "README.md",
+  "workflows": [
+    {
+      "file": "workflows/outreach.ael",
+      "workflow": "draft_outreach",
+      "title": "Draft outreach",
+      "summary": "Write a first email to each good lead and queue it in outreach. Nothing is sent.",
+      "inputs": {
+        "offer": {
+          "prompt": "prompts/offer.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/outreach.ael",
+      "workflow": "send_outreach",
+      "title": "Send outreach",
+      "summary": "Send the queued drafts from your account. You approve each message."
+    },
+    {
+      "file": "workflows/outreach.ael",
+      "workflow": "handle_unsubscribes",
+      "title": "Handle unsubscribes",
+      "summary": "Put everyone who asked to unsubscribe in the last week (or since a date) on the suppression list."
+    }
+  ],
+  "permissions": [
+    {
+      "scope": "table.read",
+      "values": [
+        "leads",
+        "outreach"
+      ],
+      "why": "To draft from your leads and send the queue."
+    },
+    {
+      "scope": "table.write",
+      "values": [
+        "leads",
+        "outreach"
+      ],
+      "why": "To queue drafts, mark leads as queued and record what was sent."
+    },
+    {
+      "scope": "mail.send",
+      "ask": "Mail account to send from",
+      "why": "To send the queue. Every message waits for your approval."
+    },
+    {
+      "scope": "mail.read",
+      "ask": "Mail account to read",
+      "why": "To find unsubscribe requests."
+    },
+    {
+      "scope": "mail.suppress",
+      "values": [
+        "*"
+      ],
+      "why": "To stop mailing everyone who asked."
+    }
+  ],
+  "setup": [
+    {
+      "kind": "account",
+      "name": "mail",
+      "why": "A mail account to send from, with your postal address set in Settings → Mail."
+    },
+    {
+      "kind": "model_role",
+      "name": "default",
+      "why": "A local model writes the drafts and reads replies."
+    }
+  ],
+  "tests": [
+    {
+      "name": "drafts for leads with an address",
+      "workflow": "draft_outreach",
+      "mocks": "tests/draft_outreach.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "leads": 2
+        }
+      }
+    },
+    {
+      "name": "records sent and refused messages",
+      "workflow": "send_outreach",
+      "mocks": "tests/send_outreach.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "queued": 2
+        }
+      }
+    },
+    {
+      "name": "says when nothing is queued",
+      "workflow": "send_outreach",
+      "mocks": "tests/send_outreach_empty.json",
+      "expect": {
+        "status": "failed"
+      }
+    },
+    {
+      "name": "honours unsubscribe requests",
+      "workflow": "handle_unsubscribes",
+      "inputs": {
+        "since": "2026-12-25"
+      },
+      "mocks": "tests/handle_unsubscribes.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "requests": 1,
+          "replies_read": 2
+        }
+      }
+    },
+    {
+      "name": "holds a draft with a placeholder",
+      "workflow": "send_outreach",
+      "inputs": {},
+      "mocks": "tests/send_outreach_placeholder.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "queued": 1
+        }
+      }
+    }
+  ],
+  "automations": [
+    {
+      "title": "Handle unsubscribes every morning",
+      "workflow": "handle_unsubscribes",
+      "kind": "schedule",
+      "schedule": "0 7 * * *"
+    }
+  ],
+  "files": {
+    "README.md": {
+      "sha256": "eac959b59a4a5ae44447525bd996ed457a58edb9acf69553a80c2eb527eb2306",
+      "bytes": 5173
+    },
+    "prompts/offer.md": {
+      "sha256": "d6d611dfd68ce8ee0037e95a9fc2af24d12f3d26c7feee72083c6a24f421534c",
+      "bytes": 364
+    },
+    "tests/draft_outreach.json": {
+      "sha256": "316b4b3fb90d84430f37585fe48f3184f0448ff823e0f2c7aa9f57628259abca",
+      "bytes": 1217
+    },
+    "tests/handle_unsubscribes.json": {
+      "sha256": "eefc0ce5d586354e893b3450e6da34553637c27c0ee0b0e9ed94861803c68529",
+      "bytes": 4263
+    },
+    "tests/send_outreach.json": {
+      "sha256": "504a95e832f9da7f0f665e577a0735886bff1826155bd3fb04250ad12a627149",
+      "bytes": 1073
+    },
+    "tests/send_outreach_empty.json": {
+      "sha256": "d6a4d881819f1cdfa58eba5905f766326572f19e979bd06d0e238f65dcf40e86",
+      "bytes": 36
+    },
+    "tests/send_outreach_placeholder.json": {
+      "sha256": "ac47737375e8a6c1503ce4e6b4721e9647e1f943b74c35c6159fd0b22be5894b",
+      "bytes": 1265
+    },
+    "workflows/outreach.ael": {
+      "sha256": "3da779f5dc7701ba0b91dab3187766528d182b092fe855f1527dd079228dc9e7",
+      "bytes": 7216
+    }
+  }
+}

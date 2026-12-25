@@ -81,6 +81,9 @@ class Gate:
             return None  # never leaves the browser
         if parts.scheme not in ("http", "https") or not parts.hostname:
             return f"scheme {parts.scheme!r}"
+        why = web.denied(url)
+        if why is not None:
+            return why
         if method not in ("GET", "HEAD"):
             return f"method {method}"
         if not self.allowed(url):
@@ -219,6 +222,7 @@ def fetch(url: str, config: BrowserConfig, web_config: web.WebConfig, allowed: C
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise CapabilityError(f"browser.fetch only opens http and https URLs, not {url!r}", type="InputError",
                               retryable=False)
+    web.refuse_denied(url)
     if not allowed(url):
         raise PermissionDenied(f"browser.fetch needs a web.browse grant covering {url}")
     web.resolve(parts.hostname.lower(), parts.port or (443 if parts.scheme == "https" else 80),

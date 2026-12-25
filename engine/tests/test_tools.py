@@ -358,3 +358,72 @@ def test_a_tool_that_no_longer_compiles_is_listed_with_its_problems(tmp_path):
     tool: Tool = tools["find_big"]
     assert not tool.ok and tool.problems[0]["code"] == "E0301" and tool.updated
     assert "tool.find_big" not in reg.names()
+
+
+# ------------------------------------------------------------------ versions (decision 0015, item 12)
+
+from ael.tools import KEEP_VERSIONS, bump, change_of  # noqa: E402
+
+
+def contract(source: str, name: str = "find_big") -> dict:
+    tool = build_tool(name, source, Registry.default())
+    (cap,) = tool.manifest["capabilities"]
+    return {**cap, "_types": tool.manifest.get("types", {})}
+
+
+@pytest.mark.parametrize("edit, change", [
+    (lambda s: s.replace("Find large", "Find big"), "patch"),                           # only the source
+    (lambda s: s.replace("note: String?", "note: String?\n    extra: Int = 3"), "minor"),  # an optional input
+    (lambda s: s.replace("note: String?", "note: String?\n    extra: Int"), "major"),   # a required input
+    (lambda s: s.replace("pattern: String =", "pattern: Path ="), "major"),            # an input's type
+    (lambda s: s.replace('pattern: String = "*" + ".txt"', "pattern: String"), "major"),  # an input now required
+    (lambda s: s.replace("folder: Path", 'folder: Path = "."'), "minor"),              # an input now optional
+    (lambda s: s.replace("    note: String?\n", ""), "major"),                         # an input removed
+    (lambda s: s.replace("first = files[0].path", "first = files[0].path\n    total = 2"), "minor"),  # an output
+    (lambda s: s.replace("    first = files[0].path\n", ""), "major"),                 # an output removed
+])
+def test_what_changed_picks_the_version_part(edit, change):
+    assert change_of(contract(FIND), contract(edit(FIND))) == change
+
+
+def test_more_effect_or_scopes_is_major_and_less_is_minor():
+    reader = contract(FIND)
+    writer = contract(WRITE, "keep")
+    assert change_of({**reader, "input": writer["input"], "output": writer["output"], "_types": writer["_types"]},
+                     writer) == "major"  # read -> write, and a new scope
+    assert change_of(writer, {**writer, "effect": "read", "permissions": []}) == "minor"
+    assert (bump("1.4.2", "major"), bump("1.4.2", "minor"), bump("1.4.2", "patch")) == ("2.0.0", "1.5.0", "1.4.3")
+
+
+def test_saving_bumps_and_keeps_the_old_versions(tmp_path):
+    lib = ToolLibrary(tmp_path)
+    assert lib.next_version("find_big", FIND, base) == {"version": "1.0.0", "previous": None, "change": "new"}
+    lib.save("find_big", FIND, base)
+    assert lib.next_version("find_big", FIND, base)["change"] == "same"
+    tool, _ = lib.save("find_big", FIND, base)  # the same again: no new version, nothing kept
+    assert tool.version == "1.0.0" and lib.versions("find_big") == [
+        {"version": "1.0.0", "updated": tool.updated, "current": True}]
+    patched = FIND.replace("Find large", "Find big")
+    assert lib.next_version("find_big", patched, base) == {"version": "1.0.1", "previous": "1.0.0", "change": "patch"}
+    assert lib.save("find_big", patched, base)[0].version == "1.0.1"
+    required = patched.replace("note: String?", "note: String?\n    extra: Int")
+    assert lib.save("find_big", required, base)[0].version == "2.0.0"
+    assert [v["version"] for v in lib.versions("find_big")] == ["2.0.0", "1.0.1", "1.0.0"]
+    source, meta = lib.old_version("find_big", "1.0.0")
+    assert source == FIND and meta["version"] == "1.0.0"
+    assert lib.old_version("find_big", "9.9.9") is None and lib.old_version("find_big", "../x") is None
+    assert lib.names() == ["find_big"]  # the history is not a tool
+    assert lib.delete("find_big") and lib.versions("find_big") == [] and not (tmp_path / "history" / "find_big").exists()
+
+
+def test_only_the_newest_versions_are_kept(tmp_path):
+    lib = ToolLibrary(tmp_path)
+    source = FIND
+    for n in range(KEEP_VERSIONS + 3):
+        source = source.replace("Find large files", f"Find large files ({n})").replace(f"({n - 1}) ", "")
+        lib.save("find_big", source, base)
+    versions = lib.versions("find_big")
+    saves = KEEP_VERSIONS + 3  # 1.0.0 to 1.0.22: the current one, and the 20 before it
+    assert len(versions) == KEEP_VERSIONS + 1 and versions[0] | {"updated": None} == {
+        "version": f"1.0.{saves - 1}", "updated": None, "current": True}
+    assert versions[-1]["version"] == f"1.0.{saves - 1 - KEEP_VERSIONS}"

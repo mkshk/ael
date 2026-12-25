@@ -41,6 +41,7 @@ class FakeIMAP:
                         "Drafts": {"validity": 8, "next": 1, "messages": []},
                         "Sent": {"validity": 9, "next": 1, "messages": []}}
         self.flags = {"INBOX": "", "Drafts": "\\Drafts", "Sent": "\\Sent"}
+        self.extensions: set[str] = set()  # MOVE, UIDPLUS: offered when added
         self.commands: list[str] = []
         self.literals: list[bytes] = []
         self.arrived = threading.Condition()  # notified by add(): wakes IDLE sessions
@@ -54,10 +55,15 @@ class FakeIMAP:
         self.server = _start(_Server(("127.0.0.1", 0), Handler))
         self.port = self.server.server_address[1]
 
-    def add(self, folder, raw, seen=False):
+    def add_folder(self, name, flag=""):
+        self.folders[name] = {"validity": 10 + len(self.folders), "next": 1, "messages": []}
+        self.flags[name] = flag
+
+    def add(self, folder, raw, seen=False, keywords=()):
         with self.arrived:
             box = self.folders[folder]
-            box["messages"].append({"uid": box["next"], "raw": raw, "seen": seen})
+            box["messages"].append({"uid": box["next"], "raw": raw, "seen": seen, "keywords": list(keywords),
+                                    "deleted": False})
             box["next"] += 1
             self.arrived.notify_all()
             return box["next"] - 1
@@ -92,7 +98,8 @@ class FakeIMAP:
             command = command.upper()
             self.commands.append(f"{command} {args}".strip() if command != "LOGIN" else "LOGIN")
             if command == "CAPABILITY":
-                send(f"* CAPABILITY IMAP4rev1 AUTH=PLAIN{' IDLE' if self.idle else ''}\r\n" f"{tag} OK done\r\n")
+                extra = "".join(f" {e}" for e in sorted(self.extensions))
+                send(f"* CAPABILITY IMAP4rev1 AUTH=PLAIN{' IDLE' if self.idle else ''}{extra}\r\n" f"{tag} OK done\r\n")
             elif command == "IDLE" and self.idle and selected:
                 box = self.folders[selected]
                 count = len(box["messages"])
@@ -137,8 +144,9 @@ class FakeIMAP:
                     continue
                 selected = name
                 box = self.folders[name]
+                mode = "READ-ONLY" if command == "EXAMINE" else "READ-WRITE"
                 send(f"* {len(box['messages'])} EXISTS\r\n* OK [UIDVALIDITY {box['validity']}] ok\r\n"
-                     f"{tag} OK [READ-ONLY] done\r\n")
+                     f"{tag} OK [{mode}] done\r\n")
             elif command == "UID":
                 sub, _, uargs = args.partition(" ")
                 box = self.folders[selected]
@@ -147,10 +155,46 @@ class FakeIMAP:
                     found = [m["uid"] for m in box["messages"]
                              if self.matches({**m, "last": m["uid"] == last}, uargs, literal)]
                     send(f"* SEARCH {' '.join(map(str, found))}\r\n{tag} OK done\r\n")
+                elif sub.upper() == "STORE":
+                    uid, op, flags = re.match(r"(\S+) ([+-]FLAGS) \((.*)\)", uargs).groups()
+                    msg = next((m for m in box["messages"] if str(m["uid"]) == uid), None)
+                    if msg is not None:
+                        for flag in flags.split():
+                            if flag == "\\Deleted":
+                                msg["deleted"] = op.startswith("+")
+                            elif op.startswith("+") and flag not in msg["keywords"]:
+                                msg["keywords"].append(flag)
+                            elif op.startswith("-") and flag in msg["keywords"]:
+                                msg["keywords"].remove(flag)
+                    send(f"{tag} OK done\r\n")
+                elif sub.upper() in ("MOVE", "COPY") and (sub.upper() == "COPY" or "MOVE" in self.extensions):
+                    uid, _, target = uargs.partition(" ")
+                    target = target.strip().strip('"')
+                    msg = next((m for m in box["messages"] if str(m["uid"]) == uid), None)
+                    if msg is None or target not in self.folders:
+                        send(f"{tag} NO [TRYCREATE] no such folder or message\r\n")
+                        continue
+                    new_uid = self.add(target, msg["raw"], msg["seen"], msg["keywords"])
+                    code = f"COPYUID {self.folders[target]['validity']} {uid} {new_uid}"
+                    if sub.upper() == "MOVE":
+                        seq = box["messages"].index(msg) + 1
+                        box["messages"].remove(msg)
+                        send(f"* OK [{code}] moved\r\n* {seq} EXPUNGE\r\n{tag} OK done\r\n")
+                    else:
+                        send(f"{tag} OK [{code}] done\r\n" if "UIDPLUS" in self.extensions else f"{tag} OK done\r\n")
+                elif sub.upper() == "EXPUNGE" and "UIDPLUS" in self.extensions:
+                    for m in [m for m in box["messages"] if m["deleted"] and str(m["uid"]) == uargs.strip()]:
+                        box["messages"].remove(m)
+                    send(f"{tag} OK done\r\n")
                 elif sub.upper() == "FETCH":
                     uid, _, what = uargs.partition(" ")
                     msg = next((m for m in box["messages"] if str(m["uid"]) == uid), None)
-                    if msg is not None:
+                    if msg is not None and what.strip() == "(FLAGS)":
+                        seq = box["messages"].index(msg) + 1
+                        flags = " ".join((["\\Seen"] if msg["seen"] else []) + (["\\Deleted"] if msg["deleted"] else [])
+                                         + msg["keywords"])
+                        send(f"* {seq} FETCH (UID {uid} FLAGS ({flags}))\r\n")
+                    elif msg is not None:
                         seq = box["messages"].index(msg) + 1
                         if "RFC822.SIZE" in what:
                             flags = "\\Seen" if msg["seen"] else ""
@@ -424,6 +468,10 @@ class FakeCloud:
         self.inbox = [{"id": "m1", "threadId": "t1", "raw": mime("Ada <ada@example.org>", "me@example.org",
                                                                    "Lunch on Friday?", "Shall we meet at noon?",
                                                                    msg_id="<lunch@example.org>")}]
+        self.labels = [{"id": "INBOX", "name": "INBOX", "type": "system"}, {"id": "Label_1", "name": "Clients", "type": "user"}]
+        self.label_ids = {"m1": ["INBOX", "UNREAD"]}
+        self.categories = {"AAMk1": ["Blue category"]}
+        self.graph_folders = [{"id": "fold-7", "displayName": "Receipts"}]
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -454,6 +502,9 @@ class FakeCloud:
             def do_POST(self):
                 self._handle("POST")
 
+            def do_PATCH(self):
+                self._handle("PATCH")
+
         self.server = _start(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
@@ -463,6 +514,37 @@ class FakeCloud:
 
     def route(self, h, method, path, record):
         q = record["query"]
+        if path == "/gmail/v1/users/me/labels" and method == "GET":
+            return h._reply(200, {"labels": self.labels})
+        if path == "/gmail/v1/users/me/labels" and method == "POST":
+            made = {"id": f"Label_{len(self.labels) + 1}", "name": json.loads(record["body"])["name"], "type": "user"}
+            self.labels.append(made)
+            return h._reply(200, made)
+        if path.startswith("/gmail/v1/users/me/messages/") and path.endswith("/modify") and method == "POST":
+            ident = path.split("/")[-2]
+            if ident not in self.label_ids:
+                return h._reply(404, {"error": {"code": 404, "message": "Not Found"}})
+            change = json.loads(record["body"])
+            now = [i for i in self.label_ids[ident] if i not in change.get("removeLabelIds", [])]
+            now += [i for i in change.get("addLabelIds", []) if i not in now]
+            self.label_ids[ident] = now
+            return h._reply(200, {"id": ident, "labelIds": now})
+        if path.startswith("/v1.0/me/messages/") and path.count("/") == 4 and method in ("GET", "PATCH") \
+                and not path.endswith("/$value"):
+            ident = path.rsplit("/", 1)[1]
+            if ident not in self.categories:
+                return h._reply(404, {"error": {"code": "ErrorItemNotFound", "message": "Not found"}})
+            if method == "PATCH":
+                self.categories[ident] = json.loads(record["body"])["categories"]
+            return h._reply(200, {"id": ident, "categories": self.categories[ident]})
+        if path == "/v1.0/me/mailFolders" and method == "GET":
+            wanted = re.search(r"displayName eq '(.*)'", (q.get("$filter") or [""])[0])
+            name = wanted.group(1).replace("''", "'") if wanted else None
+            return h._reply(200, {"value": [f for f in self.graph_folders if name is None or f["displayName"] == name]})
+        if path.startswith("/v1.0/me/messages/") and path.endswith("/move") and method == "POST":
+            ident = path.split("/")[-2]
+            target = json.loads(record["body"])["destinationId"]
+            return h._reply(201, {"id": f"{ident}-in-{target}"})
         if path == "/gmail/v1/users/me/messages" and method == "GET":
             return h._reply(200, {"messages": [{"id": m["id"], "threadId": m["threadId"]} for m in self.inbox]})
         if path.startswith("/gmail/v1/users/me/messages/") and method == "GET":

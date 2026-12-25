@@ -39,6 +39,8 @@ APP_ERRORS = {"not_signed_in": "AccountNotReady", "refused": "AccountRefused", "
               "failed": "AccountUnavailable"}
 
 
+LINKEDIN_KEY = "linkedin:member"  # the cache key of the LinkedIn sign-in; no account name has a colon
+
 class AppAccounts(AppJobs):
     what = "the app's account sign-ins"
     unavailable = "AccountNotReady"
@@ -98,6 +100,31 @@ class AppAccounts(AppJobs):
         with self.cache_lock:
             self.cache[key] = (token, time.monotonic() + max(0.0, float(expires) - 60))
         return token
+
+    def linkedin_token(self, fresh: bool = False) -> tuple[str, str]:
+        """The LinkedIn access token the app holds (decision 0015, item 3), and the member's id for
+        urn:li:person:<id>, which the app read from OpenID Connect's userinfo when the person signed in."""
+        key = LINKEDIN_KEY
+        with self.cache_lock:
+            hit = self.cache.get(key)
+            if hit and not fresh and hit[1] > time.monotonic():
+                token, _, member = hit[0].partition("\n")
+                return token, member
+        answer = self.submit({"op": "token", "kind": "linkedin", "fresh": fresh}, 90,
+                             CapabilityError("LinkedIn: the app did not give a sign-in in time", type="LinkedInNotReady",
+                                             retryable=True))
+        error = answer.get("error") if isinstance(answer, dict) else {"code": "failed"}
+        if error:
+            message = str(error.get("message", ""))[:300] if isinstance(error, dict) else ""
+            raise CapabilityError(f"LinkedIn: {message or 'sign in to LinkedIn in Settings → LinkedIn'}",
+                                  type="LinkedInNotReady", retryable=False)
+        token, expires, member = answer.get("access_token"), answer.get("expires_in", 300), answer.get("member")
+        if (not isinstance(token, str) or not 10 < len(token) < 8192 or not isinstance(expires, (int, float))
+                or not isinstance(member, str) or not 0 < len(member) <= 200 or "\n" in token + member):
+            raise CapabilityError("LinkedIn: the app sent no usable sign-in", type="LinkedInNotReady", retryable=False)
+        with self.cache_lock:
+            self.cache[key] = (f"{token}\n{member}", time.monotonic() + max(0.0, float(expires) - 60))
+        return token, member
 
     def forget(self, account: str | None = None) -> None:
         with self.cache_lock:

@@ -7,6 +7,7 @@
         work/             the working directory of runs that name none
         runs/<id>.json    how each run was launched (mode, mocks, who started it), so it can be resumed
         tools/            saved tools: <name>.ael and <name>.json (see ael.tools)
+        packs/<id>/       installed packs, each exactly as its manifest lists it (see ael.packs)
         .ael/mcp/         synced MCP manifests (`ael mcp sync --policy <profile>/ael.toml`)
 
 Folders are created owner-only. The desktop app passes the platform's data folder as --data-dir
@@ -91,6 +92,10 @@ class Profile:
     @property
     def tools_dir(self) -> Path:
         return self.root / "tools"
+
+    @property
+    def packs_dir(self) -> Path:
+        return self.root / "packs"
 
     def policy(self) -> Policy:
         return Policy.load(self.policy_path)

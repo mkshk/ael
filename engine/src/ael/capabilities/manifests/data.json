@@ -1,6 +1,18 @@
 {
   "manifest_version": 1,
   "description": "Data transformation. Pure and deterministic except data.extract, which uses a local model.",
+  "types": {
+    "Now": {
+      "now": "String",
+      "today": "String",
+      "yesterday": "String",
+      "tomorrow": "String",
+      "week_ago": "String",
+      "weekday": "String",
+      "hour": "Int",
+      "timezone": "String"
+    }
+  },
   "capabilities": [
     {
       "name": "data.hash",
@@ -82,6 +94,32 @@
       "ui": {"display_name": "Extract fields", "category": "data", "icon": "table", "summary": "Pull a structured record out of text with a local model"},
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:extract"
+    },
+    {
+      "name": "data.parse_csv",
+      "version": "1.0.0",
+      "description": "Parse CSV text into rows: one map per line, keyed by the header line's names. Cells are text; empty lines are skipped. Commas by default; give delimiter for ; or tab.",
+      "input": {
+        "text": "String",
+        "delimiter": {"type": "String?", "description": "one character: , (default), ; or a tab"},
+        "limit": {"type": "Int", "default": 10000, "description": "at most this many rows (1 to 100000)"}
+      },
+      "output": "List<Map<String, String>>",
+      "effect": "read",
+      "timeout": "30s",
+      "ui": {"display_name": "Parse CSV", "category": "data", "icon": "sheet", "summary": "Turn CSV text into rows keyed by the header"},
+      "implementation": "ael.capabilities.impl.data:parse_csv"
+    },
+    {
+      "name": "time.now",
+      "version": "1.0.0",
+      "description": "The date and time on this computer: now, today, yesterday, tomorrow and a week ago (YYYY-MM-DD), the weekday and the time zone. Builtins have no clock; a replay gets the recorded answer.",
+      "input": {},
+      "output": "Now",
+      "effect": "read",
+      "timeout": "5s",
+      "ui": {"display_name": "Date and time", "category": "data", "icon": "clock", "summary": "Today's date, the time and the weekday"},
+      "implementation": "ael.capabilities.impl.data:now"
     }
   ]
 }

@@ -6,6 +6,10 @@ import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './sear
 import type { AccountSave, AccountsInfo, FolderChoice, MailSettings } from './accounts';
 import type { ApiKeySave, CatalogAdd, Effect, IntegrationsInfo, McpCheck, McpServerSave } from './integrations';
 import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
+import type { PackChoose, PackGrant, PackInspection, PackRun, PacksInfo, PackTestResults, RowSave, TablePage, TableSummary, TrustKey } from './packs';
+import type { AssistantInfo, AssistantItem, AssistantSave, ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
+import type { Diagnostic } from './editor';
+import type { LinkedInInfo } from './linkedin';
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
@@ -48,6 +52,69 @@ export interface AelApi {
     setTheme(theme: ThemeChoice): Promise<void>;
     /** The editor's AEL commands asking for a screen (approvals, a workflow in the AEL editor). */
     onNavigate(listener: (target: Navigate) => void): () => void;
+    /** Puts text on the clipboard. */
+    copy(text: string): Promise<void>;
+  };
+  /**
+   * Packs (engine/docs/PACKS.md): import shows what a pack asks for; install writes the grant the person
+   * picked. Install, remove and trusting a key need a click or key press just before.
+   */
+  packs: {
+    info(): Promise<IpcResult<PacksInfo>>;
+    /** Asks for a .aelpack file or a pack folder and inspects it; null if the person cancelled. */
+    import(): Promise<IpcResult<PackInspection | null>>;
+    inspectBuiltIn(id: string): Promise<IpcResult<PackInspection>>;
+    /** The installed pack, to grant it again. */
+    inspectInstalled(id: string): Promise<IpcResult<PackInspection>>;
+    /** The system dialog for a request that asks for a folder or a file; null if cancelled. */
+    choose(request: PackChoose): Promise<IpcResult<string | null>>;
+    install(request: PackGrant): Promise<IpcResult<PacksInfo>>;
+    remove(id: string): Promise<IpcResult<PacksInfo>>;
+    trustKey(request: TrustKey): Promise<IpcResult<PackInspection>>;
+    untrustKey(keyId: string): Promise<IpcResult<PacksInfo>>;
+    run(request: PackRun): Promise<IpcResult<{ runId: string; workflow: string }>>;
+    test(id: string): Promise<IpcResult<PackTestResults>>;
+    onChange(listener: (info: PacksInfo) => void): () => void;
+  };
+  /** The local tables of table.* (the packs' CRM). */
+  tables: {
+    list(): Promise<IpcResult<TableSummary[]>>;
+    page(request: { table: string; offset: number; orderBy?: string }): Promise<IpcResult<TablePage>>;
+    saveRow(request: RowSave): Promise<IpcResult<null>>;
+    deleteRow(request: { table: string; key: string }): Promise<IpcResult<null>>;
+    /** Deletes every row. Needs a click or key press just before. */
+    drop(table: string): Promise<IpcResult<null>>;
+    /** Asks where to save, then writes the table as CSV; null if cancelled. */
+    export(table: string): Promise<IpcResult<string | null>>;
+  };
+  /** The Assistant (main/assistant.ts): objectives, the planner's drafts, and the runs they started. */
+  assistant: {
+    info(): Promise<IpcResult<AssistantInfo>>;
+    save(request: AssistantSave): Promise<IpcResult<AssistantItem>>;
+    draft(id: string): Promise<IpcResult<AssistantItem>>;
+    stop(id: string): Promise<IpcResult<AssistantItem>>;
+    setSource(request: { id: string; source: string }): Promise<IpcResult<AssistantItem>>;
+    addRun(request: { id: string; runId: string; mode: 'run' | 'dry_run' }): Promise<IpcResult<AssistantItem>>;
+    remove(id: string): Promise<IpcResult<AssistantInfo>>;
+    clear(): Promise<IpcResult<AssistantInfo>>;
+    onChange(listener: (info: AssistantInfo) => void): () => void;
+  };
+  /** Saved tools: saving with a version, and their earlier versions. */
+  tools: {
+    plan(save: ToolSave): Promise<IpcResult<ToolPlan>>;
+    save(request: { tool: ToolSave; from?: string }): Promise<IpcResult<{ name: string; version: string; warnings: Diagnostic[] }>>;
+    versions(name: string): Promise<IpcResult<ToolVersions>>;
+    version(request: { name: string; version: string }): Promise<IpcResult<ToolVersion>>;
+    restore(request: { name: string; version: string }): Promise<IpcResult<{ name: string; version: string }>>;
+  };
+  /** Settings → LinkedIn. The token never reaches the renderer. */
+  linkedin: {
+    info(): Promise<IpcResult<LinkedInInfo>>;
+    setClientId(id: string | null): Promise<IpcResult<LinkedInInfo>>;
+    signIn(): Promise<IpcResult<LinkedInInfo>>;
+    cancelSignIn(): Promise<IpcResult<null>>;
+    signOut(): Promise<IpcResult<LinkedInInfo>>;
+    onChange(listener: (info: LinkedInInfo) => void): () => void;
   };
   /**
    * The Workspace: a folder open in the code editor (docs/desktop-app.md, "Workspace"). Folders

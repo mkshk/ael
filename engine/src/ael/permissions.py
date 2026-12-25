@@ -10,9 +10,9 @@ cannot escape a granted directory. Web scopes (`web.*`) hold URL patterns:
     *.example.com               any subdomain of example.com (not example.com itself)
     https://example.com/docs    that scheme and host, and paths under /docs
 
-Memory scopes (`memory.*`) hold collection names, and an entry ending in `*`
-covers the names that start with what precedes it: `agent.*` covers every
-agent's memory. `computer.control` holds app names (a bundle id, an executable
+Memory scopes (`memory.*`) hold collection names, and table scopes (`table.*`)
+table names; an entry ending in `*` covers the names that start with what
+precedes it: `agent.*` covers every agent's memory. `computer.control` holds app names (a bundle id, an executable
 or an X11 window class), compared without case. Other scopes hold plain
 strings. In every scope, `*` covers everything.
 
@@ -42,8 +42,9 @@ def is_url_scope(scope: str) -> bool:
 
 
 def is_name_scope(scope: str) -> bool:
-    """Scopes whose grants are names with optional prefix patterns: memory.read and memory.write."""
-    return scope.split(".")[0] == "memory"
+    """Scopes whose grants are names with optional prefix patterns: memory.read and memory.write, table.read and
+    table.write."""
+    return scope.split(".")[0] in ("memory", "table")
 
 
 def is_app_scope(scope: str) -> bool:

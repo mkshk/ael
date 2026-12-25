@@ -32,6 +32,20 @@
       "json": "Any?",
       "bytes": "Int",
       "truncated": "Bool"
+    },
+    "FeedItem": {
+      "title": "String",
+      "link": "String",
+      "id": "String?",
+      "published": "String?",
+      "summary": "String"
+    },
+    "Feed": {
+      "url": "String",
+      "final_url": "String",
+      "title": "String",
+      "link": "String",
+      "items": "List<FeedItem>"
     }
   },
   "capabilities": [
@@ -92,6 +106,22 @@
       "timeout": "2m",
       "ui": {"display_name": "Call an HTTP API", "category": "http", "icon": "arrow-right-left", "summary": "Send one request to an API you allowed, with your API key added by AEL"},
       "implementation": "ael.capabilities.impl.web:request"
+    },
+    {
+      "name": "feed.read",
+      "version": "1.0.0",
+      "description": "Read an RSS or Atom feed: its title and newest items (title, link, date, summary as plain text). Fetched like web.fetch: under a web.fetch grant, robots.txt and the per-host pace.",
+      "input": {
+        "url": {"type": "String", "description": "the feed's URL, covered by a web.fetch grant"},
+        "limit": {"type": "Int?", "description": "at most this many items, 1 to 100 (default 20)"}
+      },
+      "output": "Feed",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [{"scope": "web.fetch", "target": "url"}],
+      "timeout": "2m",
+      "ui": {"display_name": "Read a news feed", "category": "web", "icon": "rss", "summary": "The newest items of an RSS or Atom feed"},
+      "implementation": "ael.capabilities.impl.web:feed"
     }
   ]
 }

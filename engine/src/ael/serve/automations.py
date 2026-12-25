@@ -327,15 +327,20 @@ class Automations:
             self.starting.add(trigger.name)
         try:
             source, problem = trigger.source_ok()
-            doc = workflow = None
+            doc = workflow = pack = None
+            prompts: dict = {}
             if problem is None:
-                doc, problem, workflow = self._compile(trigger, source, extra)
+                pack, prompts, problem = self._pack_of(trigger)
+            if problem is None:
+                doc, problem, workflow = self._compile(trigger, source, extra, prompts,
+                                                       pack["workflow"] if pack else None)
             loop = self.manager.loop
             if problem is None and loop is None:
                 problem = "the engine is not ready"
             if problem is None:
                 future = asyncio.run_coroutine_threadsafe(
-                    self.manager.start(doc, workflow, {**trigger.fixed, **extra}, "run", f"trigger:{trigger.name}"),
+                    self.manager.start(doc, workflow, {**prompts, **trigger.fixed, **extra}, "run",
+                                       f"trigger:{trigger.name}", pack=pack),
                     loop)
                 try:
                     run_id = future.result(timeout=60)
@@ -355,7 +360,37 @@ class Automations:
             with self.lock:
                 self.starting.discard(trigger.name)
 
-    def _compile(self, trigger: Trigger, source: str, extra: dict) -> tuple[dict | None, str | None, str | None]:
+    def _pack_of(self, trigger: Trigger) -> tuple[dict | None, dict, str | None]:
+        """For a workflow of an installed pack: (the run's pack entry, the pack's prompt inputs, None), so the run
+        gets the pack's grants only (decision 0015, item 6); or a problem. (None, {}, None) for any other file."""
+        from .runs import ServeError
+
+        found = self.manager.packs.pack_of(trigger.path)
+        if found is None:
+            return None, {}, None
+        pack_id, file = found
+        wanted = trigger.entry
+        if wanted is None:  # the pack's one workflow in this file
+            from ..packs import PackError, workflow_entries
+
+            try:
+                installed = self.manager.packs.get(pack_id)
+            except PackError as exc:
+                return None, {}, str(exc)
+            names = [w.get("workflow") for w in workflow_entries(installed) if w.get("file") == file] \
+                if installed is not None else []
+            if len(names) == 1:
+                wanted = names[0]
+        try:
+            doc, workflow, prompts, pack = self.manager.pack_workflow(pack_id, wanted, "run")
+        except ServeError as exc:
+            return None, {}, exc.message
+        if pack["file"] != file:
+            return None, {}, f"{trigger.workflow} is not the file of pack {pack_id}'s workflow {workflow}"
+        return {**pack, "workflow": workflow}, prompts, None
+
+    def _compile(self, trigger: Trigger, source: str, extra: dict, prompts: dict | None = None,
+                 workflow: str | None = None) -> tuple[dict | None, str | None, str | None]:
         from .app import compile_source, pick_workflow
         from .runs import ServeError
 
@@ -365,14 +400,15 @@ class Automations:
                          else {"message": "it has errors"})
             return None, f"{trigger.workflow} does not compile: {first.get('message')}", None
         try:
-            workflow = pick_workflow(doc, trigger.entry)
+            workflow = pick_workflow(doc, workflow or trigger.entry)
         except ServeError as exc:
             return None, exc.message, None
         declared = doc["workflows"][workflow].get("inputs") or {}
         unknown = [k for k in {**trigger.fixed, **extra} if k not in declared]
         if unknown:
             return None, f"the workflow {workflow} has no input {', '.join(unknown)}", None
-        missing = [k for k, v in declared.items() if v.get("required") and k not in trigger.fixed and k not in extra]
+        missing = [k for k, v in declared.items() if v.get("required") and k not in trigger.fixed and k not in extra
+                   and k not in (prompts or {})]
         if missing:
             return None, f"the workflow {workflow} needs the input {', '.join(missing)}", None
         return doc, None, workflow

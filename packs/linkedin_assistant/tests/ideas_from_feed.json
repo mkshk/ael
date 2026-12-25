@@ -1,0 +1,10 @@
+{
+  "feed.read": {"result": {"url": "https://blog.example/feed.xml", "final_url": "https://blog.example/feed.xml", "title": "Shop Support Weekly",
+    "link": "https://blog.example/", "items": [
+      {"title": "Returns are the new support queue", "link": "https://blog.example/returns", "id": "r1", "published": "2026-12-24", "summary": "Why returns drive half of support email."},
+      {"title": "Saved replies, done right", "link": "https://blog.example/saved-replies", "id": "r2", "published": "2026-12-22", "summary": "How to keep saved replies current."}
+    ]}},
+  "llm.generate": {"result": {"text": "Returns drive half of support email, says this piece. Do yours?\n\nhttps://blog.example/returns",
+    "model": "mock", "input_tokens": 120, "output_tokens": 30, "finished": true}},
+  "table.upsert": {"result": {"table": "linkedin_posts", "key": "https://blog.example/returns", "created": true, "row": {"status": "draft"}}}
+}

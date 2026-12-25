@@ -27,3 +27,10 @@ def request(args: dict, ctx) -> dict:
     policy = getattr(ctx, "policy", None)
     return httpapi.call(args, _config(ctx), policy.keys if policy is not None else {},
                         lambda url: ctx.allowed("web.request", url), log=ctx.log)
+
+
+def feed(args: dict, ctx) -> dict:
+    from ... import feeds
+
+    return feeds.read(args["url"], args.get("limit"), _config(ctx), lambda url: ctx.allowed("web.fetch", url),
+                      log=ctx.log)

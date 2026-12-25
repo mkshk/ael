@@ -117,6 +117,20 @@ def _vision(policy: Any, machine: Machine) -> str | None:
     return "no vision model: Setup offers one, or add a computer or vision role to the policy's [models]"
 
 
+def _desktop(policy: Any, machine: Machine) -> str | None:
+    from .desktop import app_desktop
+
+    return None if app_desktop() is not None else "shows notifications only while the AEL desktop app runs the engine"
+
+
+def _linkedin(policy: Any, machine: Machine) -> str | None:
+    if getattr(policy, "linkedin", None) is None:
+        return "not signed in to LinkedIn: Settings → LinkedIn"
+    from .personal.tokens import app_accounts
+
+    return None if app_accounts() is not None else "posts go through the AEL desktop app, which holds your sign-in"
+
+
 def _service(service: str) -> Callable[[Any, Machine], str | None]:
     def check(policy: Any, machine: Machine) -> str | None:
         accounts = getattr(policy, "accounts", None) or {}
@@ -129,7 +143,8 @@ def _service(service: str) -> Callable[[Any, Machine], str | None]:
 
 MODULES: dict[str, Callable[[Any, Machine], str | None]] = {
     "models": _models, "browser": _browser, "docker": _docker, "git": _git, "search": _search,
-    "computer": _computer, "vision": _vision, **{s: _service(s) for s in ("mail", "calendar", "contacts", "notes")}}
+    "computer": _computer, "vision": _vision, "desktop": _desktop, "linkedin": _linkedin,
+    **{s: _service(s) for s in ("mail", "calendar", "contacts", "notes")}}
 
 
 def status(requirements: dict | None, policy: Any, machine: Machine | None = None) -> dict:

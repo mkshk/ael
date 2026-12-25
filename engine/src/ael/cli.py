@@ -21,6 +21,7 @@ Implemented now:  ael check FILE                 names, types, capabilities, per
                   ael resume RUN                 continue a failed, cancelled or waiting run
                   ael replay RUN                 re-run from checkpoints only, calling nothing
                   ael serve --data-dir DIR       the local HTTP API for the desktop app (needs ael[serve])
+                  ael pack lock|check|test|build PATH   workflow packs (docs/PACKS.md)
 
 Runs are stored in $AEL_STORE or --store (default sqlite:///.ael/runs.sqlite3).
 """
@@ -520,6 +521,71 @@ def cmd_mcp(args: argparse.Namespace) -> int:
             for c in caps:
                 print(f"  {c['name']}  [{c['effect']}]  needs mcp.{name}")
     return EXIT_OK if ok else EXIT_INVALID
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from .packs import EXTENSION, PackError, build, check, lock, read_pack, run_tests
+
+    try:
+        if args.action == "lock":
+            manifest = lock(args.path)
+            pack = read_pack(args.path)
+            print(f"{manifest['id']} {manifest.get('version')}: {len(manifest['files'])} files locked; "
+                  f"manifest sha256 {pack.sha256}")
+            return EXIT_OK
+        if args.action == "build":
+            data = build(args.path)
+            pack = read_pack(args.path)
+            out = Path(args.output or f"{pack.id}-{pack.version}{EXTENSION}")
+            out.write_bytes(data)
+            print(f"{out}: {len(data)} bytes; manifest sha256 {pack.sha256}")
+            return EXIT_OK
+        pack = read_pack(args.path)
+    except PackError as exc:
+        print(f"ael: {exc}", file=sys.stderr)
+        for problem in exc.problems:
+            if problem != str(exc):
+                print(f"  {problem}", file=sys.stderr)
+        return EXIT_INVALID
+    registry = _registry(args)
+    if registry is None:
+        return EXIT_USAGE
+    if args.action == "check":
+        report = check(pack, registry)
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return EXIT_OK if report["ok"] else EXIT_INVALID
+        print(f"{report['id']} {report['version']}: {report['name']}  (manifest sha256 {report['sha256']})")
+        print("  signature: present, not checked (the desktop app checks signatures)" if report["signature"]
+              else "  signature: none")
+        for w in report["workflows"]:
+            scopes = ", ".join(w["scopes"]) or "no permissions"
+            print(f"  workflow {w['workflow']}  [{w['effect'] or '?'}]  {scopes}")
+        for p in report["permissions"]:
+            what = p["values"] if p["values"] is not None else (f"you choose a {p['choose']}" if p["choose"]
+                                                                else "you are asked")
+            print(f"  asks for {p['scope']}: {what}{' (optional)' if p['optional'] else ''}")
+        for w in report["warnings"]:
+            print(f"  warning: {w}")
+        for problem in report["problems"]:
+            print(f"  problem: {problem}", file=sys.stderr)
+        print("ok" if report["ok"] else f"{len(report['problems'])} problem(s)")
+        return EXIT_OK if report["ok"] else EXIT_INVALID
+    results = asyncio.run(run_tests(pack, registry, args.test))
+    if args.json:
+        print(json.dumps(results, indent=2, ensure_ascii=False, default=str))
+    else:
+        for r in results:
+            print(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['name']} ({r['workflow']})"
+                  + ("" if r["ok"] else f": {r['message']}"))
+        passed = sum(r["ok"] for r in results)
+        print(f"{passed} of {len(results)} test(s) passed")
+    if args.test is not None and not results:
+        print(f"ael: no test {args.test!r}", file=sys.stderr)
+        return EXIT_USAGE
+    return EXIT_OK if results and all(r["ok"] for r in results) else EXIT_INVALID
 
 
 def cmd_policy(args: argparse.Namespace) -> int:
@@ -1195,6 +1261,15 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_p.add_argument("servers", nargs="*", help="server names (default: all configured)")
     mcp_p.add_argument("--policy", metavar="FILE")
     mcp_p.set_defaults(func=cmd_mcp)
+
+    pack_p = sub.add_parser("pack", help="workflow packs: lock a folder's file hashes, check, test, build")
+    pack_p.add_argument("action", choices=["lock", "check", "test", "build"])
+    pack_p.add_argument("path", help="a pack folder (lock, build) or a folder or .aelpack file (check, test)")
+    pack_p.add_argument("-o", "--output", metavar="FILE", help="build: the .aelpack file to write")
+    pack_p.add_argument("--test", metavar="NAME", help="test: run only this test")
+    pack_p.add_argument("--json", action="store_true", help="check, test: print the report as JSON")
+    pack_p.add_argument("--manifest", action="append", metavar="PATH", help="extra capability manifests")
+    pack_p.set_defaults(func=cmd_pack, policy=None)
 
     policy_p = sub.add_parser("policy", help="show the policy `ael run` would use")
     policy_p.add_argument("--policy", metavar="FILE")

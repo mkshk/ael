@@ -1,0 +1,236 @@
+{
+  "pack_version": 1,
+  "id": "automation_starters",
+  "name": "Automation starters",
+  "version": "1.0.0",
+  "summary": "Ready-made automations: a daily briefing, filing new documents, a feed digest, and a webhook that keeps contacts.",
+  "publisher": "AEL",
+  "licence": "All rights reserved",
+  "homepage": "https://github.com/mkshk/ael",
+  "readme": "README.md",
+  "workflows": [
+    {
+      "file": "workflows/starters.ael",
+      "workflow": "daily_briefing",
+      "title": "Daily briefing",
+      "summary": "Today's events and yesterday's unread mail in one note.",
+      "inputs": {
+        "style": {
+          "prompt": "prompts/style.md"
+        }
+      }
+    },
+    {
+      "file": "workflows/starters.ael",
+      "workflow": "file_documents",
+      "title": "File documents",
+      "summary": "Copy a new document into a folder by its kind: invoices, receipts, contracts, letters."
+    },
+    {
+      "file": "workflows/starters.ael",
+      "workflow": "feed_digest",
+      "title": "Feed digest",
+      "summary": "A page with the newest items of a feed, two sentences each."
+    },
+    {
+      "file": "workflows/starters.ael",
+      "workflow": "capture_contact",
+      "title": "Capture a contact",
+      "summary": "Keep an address a program on this computer sends to the webhook."
+    }
+  ],
+  "permissions": [
+    {
+      "scope": "calendar.read",
+      "ask": "Calendar account",
+      "why": "For the daily briefing's events.",
+      "optional": true
+    },
+    {
+      "scope": "mail.read",
+      "ask": "Mail account",
+      "why": "For the daily briefing's unread mail.",
+      "optional": true
+    },
+    {
+      "scope": "notes.write",
+      "ask": "Notes account",
+      "why": "To write the daily briefing note.",
+      "optional": true
+    },
+    {
+      "scope": "filesystem.read",
+      "choose": "folder",
+      "why": "To read the new documents in the folder you watch.",
+      "optional": true
+    },
+    {
+      "scope": "filesystem.write",
+      "choose": "folder",
+      "why": "To copy documents into, and save feed digests in.",
+      "optional": true
+    },
+    {
+      "scope": "web.fetch",
+      "ask": "Feed address (https://...)",
+      "why": "To read the feed for the digest, and nothing else.",
+      "optional": true
+    },
+    {
+      "scope": "table.write",
+      "values": [
+        "contacts"
+      ],
+      "why": "To keep the contacts the webhook receives.",
+      "optional": true
+    },
+    {
+      "scope": "notify.send",
+      "values": [
+        "*"
+      ],
+      "why": "To tell you what each run did.",
+      "optional": true
+    }
+  ],
+  "setup": [
+    {
+      "kind": "model_role",
+      "name": "default",
+      "why": "A local model writes the briefing and digest and sorts documents."
+    },
+    {
+      "kind": "app",
+      "why": "Notifications show while the AEL app runs."
+    }
+  ],
+  "tests": [
+    {
+      "name": "writes the briefing",
+      "workflow": "daily_briefing",
+      "mocks": "tests/daily_briefing.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "note": "Briefings/2026-12-28.md",
+          "events": 1,
+          "unread": 1
+        }
+      }
+    },
+    {
+      "name": "files an invoice",
+      "workflow": "file_documents",
+      "inputs": {
+        "path": "/inbox/scan-0042.pdf",
+        "filed": "/filed"
+      },
+      "mocks": "tests/file_documents.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "kind": "Invoices",
+          "copy": "/filed/Invoices/scan-0042.pdf"
+        }
+      }
+    },
+    {
+      "name": "saves a digest",
+      "workflow": "feed_digest",
+      "inputs": {
+        "feed": "https://blog.example/feed.xml",
+        "folder": "/digests"
+      },
+      "mocks": "tests/feed_digest.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "items": 1
+        }
+      }
+    },
+    {
+      "name": "keeps a contact",
+      "workflow": "capture_contact",
+      "inputs": {
+        "email": "Ada@Example.org ",
+        "name": "Ada"
+      },
+      "mocks": "tests/capture_contact.json",
+      "expect": {
+        "status": "succeeded",
+        "outputs": {
+          "contact": "ada@example.org",
+          "new": true
+        }
+      }
+    },
+    {
+      "name": "refuses something that is not an address",
+      "workflow": "capture_contact",
+      "inputs": {
+        "email": "not an address"
+      },
+      "mocks": "tests/capture_contact.json",
+      "expect": {
+        "status": "failed"
+      }
+    }
+  ],
+  "automations": [
+    {
+      "title": "Daily briefing on weekdays at 7",
+      "workflow": "daily_briefing",
+      "kind": "schedule",
+      "schedule": "0 7 * * 1-5"
+    },
+    {
+      "title": "File each new document",
+      "workflow": "file_documents",
+      "kind": "folder",
+      "input": "path",
+      "pattern": "*.pdf"
+    },
+    {
+      "title": "Feed digest on Fridays at 4 pm",
+      "workflow": "feed_digest",
+      "kind": "schedule",
+      "schedule": "0 16 * * 5"
+    },
+    {
+      "title": "Capture contacts from a webhook",
+      "workflow": "capture_contact",
+      "kind": "webhook"
+    }
+  ],
+  "files": {
+    "README.md": {
+      "sha256": "93d303b00b930391653b5a97c2db8abd5e5f30faa6328f6982e2ef9565394cb8",
+      "bytes": 1655
+    },
+    "prompts/style.md": {
+      "sha256": "36f3c0314fd06213dedbc6c91d0314a41fa1049f53e53f050eada167ec9d8457",
+      "bytes": 184
+    },
+    "tests/capture_contact.json": {
+      "sha256": "5627ef10bc5c6e1fadc59a41dd811d9241876142d8d14d667c08eaca56710e2c",
+      "bytes": 182
+    },
+    "tests/daily_briefing.json": {
+      "sha256": "25ceee36a3c87e4b4096dbc667a02adc453e1274e1fcb987811446169be8c7ea",
+      "bytes": 1277
+    },
+    "tests/feed_digest.json": {
+      "sha256": "229bec2eb02832a3ab6860ed1041298fe70e33dc2650ff79d84a100dbf63dc73",
+      "bytes": 1066
+    },
+    "tests/file_documents.json": {
+      "sha256": "018ff684e4ec3718fdc7593bec890e7f4b51b1ed37642c44e2fc0dc15223739e",
+      "bytes": 430
+    },
+    "workflows/starters.ael": {
+      "sha256": "dc9a969d1aa252668172fa121409b372caeb49958a661fe18a5e914f1737cbf8",
+      "bytes": 4815
+    }
+  }
+}

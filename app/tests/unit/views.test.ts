@@ -225,6 +225,35 @@ describe('editor views (from real engine answers)', () => {
     expect(invokeContract['editor:compile'].result.parse(ok(result))).toBeTruthy();
   });
 
+  it('maps the plan as data, for the Assistant\'s plan card (a real compile answer)', () => {
+    const result = views.toCompileResult(body('compile-steps.json'));
+    if (!result.ok) throw new Error('expected a compiled workflow');
+    const steps = result.workflows[0]!.steps!;
+    expect(steps.map((s) => [s.id, s.call, s.effect, s.approval])).toEqual([
+      ['text', 'document.extract_text', 'read', false],
+      ['data', 'data.extract', 'read', false],
+      ['flagged', 'filesystem.copy', 'write', false],
+      ['filed', 'filesystem.copy', 'write', false],
+    ]);
+    expect(steps[0]!.needs).toEqual([{ scope: 'filesystem.read', target: 'input.invoice', literal: null, granted: 'depends' }]);
+    expect(steps[2]!.needs[1]).toMatchObject({ scope: 'filesystem.write', granted: 'depends' });
+    expect(invokeContract['editor:compile'].result.parse(ok(result))).toBeTruthy();
+  });
+
+  it('keeps the steps it understands and marks what the policy says', () => {
+    expect(
+      views.toPlanSteps([
+        { id: 'send', call: 'mail.send', kind: 'capability', effect: 'irreversible', description: 'Send it', needs: [{ scope: 'mail.send', target: '"work"', literal: 'work', granted: 'missing' }], approval: true },
+        { id: 'odd', effect: 'teleport' },
+        { nope: true },
+        { id: 'broken', needs: [{ scope: 'x', granted: 'maybe' }] },
+      ]),
+    ).toEqual([
+      { id: 'send', call: 'mail.send', kind: 'capability', effect: 'irreversible', description: 'Send it', needs: [{ scope: 'mail.send', target: '"work"', literal: 'work', granted: 'missing' }], approval: true },
+      { id: 'odd', call: null, kind: 'call', effect: null, description: null, needs: [], approval: null },
+    ]);
+  });
+
   it('maps a second workflow with string defaults', () => {
     const result = views.toCompileResult(body('compile-summarize.json'));
     if (!result.ok) throw new Error('expected a compiled workflow');

@@ -1,0 +1,7 @@
+{
+  "mail.read": {"result": {"id": "work:INBOX:7:43", "account": "work", "folder": "INBOX", "from": "Shop <orders@supplier.example>",
+    "to": ["me@example.org"], "cc": [], "reply_to": null, "subject": "Order 1042 confirmed", "date": "2026-12-26T07:00:00+00:00",
+    "message_id": "<o1042@supplier.example>", "text": "Thanks for your order 1042. Total: 120.00 GBP.", "truncated": false, "attachments": []}},
+  "llm.classify": {"result": {"label": "Receipt", "model": "mock"}},
+  "mail.label": {"result": {"id": "work:INBOX:7:43", "account": "work", "labels": ["Receipt"]}}
+}

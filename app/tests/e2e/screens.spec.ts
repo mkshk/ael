@@ -158,7 +158,8 @@ test('Tools lists the capabilities by category, with search and what is ready he
   await expect(page.getByTestId('tool-card')).toHaveAttribute('data-tool', 'filesystem.copy');
   await page.getByRole('searchbox', { name: 'Search tools' }).fill('');
   await page.getByRole('button', { name: /^Web/ }).click();
-  await expect(page.getByTestId('tool-card')).toHaveCount(2);
+  await expect(page.getByTestId('tool-card')).toHaveCount(3);
+  await expect(page.locator('[data-tool="feed.read"] [data-testid="tool-status"]')).toHaveText('Ready');
   await expect(page.locator('[data-tool="web.search"]')).toContainText('Needs setup');
   await expect(page.locator('[data-tool="web.search"]')).toContainText('Settings → Web search');
   const fetchCard = page.locator('[data-tool="web.fetch"]');

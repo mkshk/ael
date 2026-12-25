@@ -148,9 +148,15 @@ not known until then. See SECURITY.md.
 | `filesystem.delete` | irreversible | filesystem.delete |
 | `document.extract_text` | read | filesystem.read |
 | `document.chunk` | read (pure) | none |
+| `document.export` | write, idempotent | filesystem.write (`path`) |
 | `data.hash` | read | none |
 | `data.parse_json` | read | none |
 | `data.to_json` | read | none |
+| `data.parse_csv` | read | none |
+| `time.now` | read | none |
+| `table.upsert` | write, idempotent | table.write (`table`) |
+| `table.get`, `table.query` | read, idempotent | table.read (`table`) |
+| `table.delete` | irreversible | table.write (`table`) |
 | `data.extract` | read, resource `gpu` | none (models come from the policy's `[models]`) |
 | `llm.generate` | read, resource `gpu` | none (as above) |
 | `llm.classify` | read, resource `gpu` | none (as above) |
@@ -161,6 +167,7 @@ not known until then. See SECURITY.md.
 | `code.python` | read, resource `sandbox` | code.python |
 | `web.fetch` | read | web.fetch (`url`) |
 | `web.search` | read, idempotent | web.search (the provider's endpoint) |
+| `feed.read` | read, idempotent | web.fetch (`url`) |
 | `http.request` | external, never retried | web.request (`url`) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
 | `computer.observe` | read, resource `computer` | computer.control (the app in front) |
@@ -170,11 +177,15 @@ not known until then. See SECURITY.md.
 | `mail.draft` | external | mail.draft (`account`) |
 | `mail.send` | external, always approved | mail.send (`account`) |
 | `mail.suppress` | write | mail.suppress |
+| `mail.label` | write, idempotent | mail.organize (`account`) |
+| `mail.move` | write | mail.organize (`account`) |
 | `calendar.events` | read | calendar.read (`account`) |
 | `calendar.create` | external | calendar.write (`account`) |
 | `contacts.search` | read | contacts.read (`account`) |
 | `notes.search`, `notes.read` | read | notes.read (`account`) |
 | `notes.write` | write | notes.write (`account`) |
+| `notify.send` | write | notify.send |
+| `linkedin.post` | external, always approved | linkedin.post |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
 | `workspace.list` | read | workspace.read |
 | `workspace.read` | read | workspace.read |
@@ -382,6 +393,18 @@ the service. Grants name accounts (`"*"` grants every account).
   account's copy goes to its Sent folder, except at Gmail and Microsoft, whose servers keep one.
 - `mail.suppress` adds `addresses` to the suppression list (`.ael/mail/suppressed.json` next to the
   policy). Only the person takes one off, in Settings → Email.
+- `mail.label` adds and removes labels on one message (`id` from `mail.search`): IMAP keywords
+  (a space becomes `_`: `Needs reply` is `Needs_reply`; system flags such as `\Seen` are not
+  labels), Gmail labels (made when missing) or Outlook categories. It returns the labels the
+  message has now. `mail.move` moves one message to `inbox`, `archive`, `spam`, `trash` or a
+  folder's name. On IMAP the server's special-use folders are used, or the usual names (an
+  account's `archive`, `spam` and `trash` keys name others). It uses MOVE, or else COPY and then
+  marks the original deleted. It expunges that one message only when the server has UIDPLUS:
+  a plain EXPUNGE would also remove other messages marked deleted. In Gmail a folder is a label,
+  and `archive` takes the message out of the inbox. Both need the `mail.organize` grant. A
+  Google account also needs its "Organize mail" service (`services = [..., "organize"]`,
+  Gmail's `gmail.modify` scope), which is off unless the person turns it on. Microsoft's mail
+  service already has `Mail.ReadWrite`.
 - `calendar.events` returns `CalendarEvent {uid, calendar, title, start, end, all_day, location,
   description, recurring}` from `start` to `end` (default: today and the next 7 days, at most 366),
   earliest first, repeating events expanded (python-dateutil, the `personal` extra; without it a
@@ -399,6 +422,46 @@ Connections go only to the account's own hosts, over TLS (plain only to loopback
 `AccountNotReady` (no password, or no sign-in in the app), `AccountRefused` (the server refused the
 sign-in), `AccountUnavailable`, `DailyLimit`, `SendFailed`, `SendPartial`, `SendRefused`. See
 SECURITY.md, "Mail, calendars, contacts and notes".
+
+### Tables, feeds, documents, notifications and LinkedIn
+
+These came with the packs (decision 0015).
+
+- **Tables** are small local databases of JSON rows, for leads, contacts and what a workflow
+  wants to remember between runs. They live in `.ael/tables.sqlite3` next to the policy. A
+  table's name is lower-case letters, digits and `_`, and each row has a `key`, such as a
+  domain or an email address. `table.upsert` adds a row or merges fields into it (`merge:
+  false` replaces it). `table.get` reads one row. `table.query` filters with `where` (equal),
+  `exclude` (not equal) and `at_least` (numbers), sorts by `order_by` (a field, `updated` or
+  `created`), and returns at most `limit` rows (1 to 1000). `table.delete` removes one row. The
+  grants name tables: `"table.write" = ["leads"]`. A row is at most 256 KB of JSON. The desktop
+  app's Packs screen shows the tables and exports them as CSV (SERVE.md, "Tables").
+- `data.parse_csv` turns CSV text into rows, one map per line, keyed by the header. Cells are
+  text. `time.now` returns `Now {now, today, yesterday, tomorrow, week_ago, weekday, hour,
+  timezone}`. Builtins have no clock, so a workflow that needs a date calls it, and a replay
+  gets the recorded answer.
+- `feed.read` reads an RSS 2.0, RSS 1.0 or Atom feed: `Feed {url, final_url, title, link, items:
+  List<FeedItem {title, link, id?, published?, summary}>}`, newest first, at most `limit` (1 to
+  100, default 20). Summaries are plain text. It fetches as `web.fetch` does, under a
+  `web.fetch` grant, with robots.txt and the per-host pace.
+- `document.export` writes Markdown as `html` (one page with a print style), `docx`, `md` or
+  `pdf`. The format comes from the file name unless `format` says. Headings, paragraphs, lists
+  (bullets, numbers, checkboxes), quotes, code, tables and links are kept; raw HTML in the
+  Markdown is shown as text. It refuses to replace a file unless `overwrite` is true. A PDF is
+  printed by the desktop app (SERVE.md, "Desktop jobs"); without the app, `pdf` fails with
+  `DesktopUnavailable` and the other formats still work.
+- `notify.send` shows a desktop notification through the app (`title`, `body`); clicking it
+  opens the run. Without the app it returns `shown: false`, so a workflow can go on.
+- `linkedin.post` publishes a text post (at most 3000 characters) on the person's own LinkedIn
+  profile, through LinkedIn's Posts API, `PUBLIC` (the default) or `CONNECTIONS`. **Every post
+  asks**, whatever `[approvals]` says, showing the exact text. The app holds the sign-in
+  (Settings → LinkedIn: the person's own LinkedIn app, signed in with PKCE, scopes `openid
+  profile w_member_social`). The policy holds only `[linkedin]`, with the name shown in
+  approvals and the API version (`version = "202609"`). It returns `LinkedInPost {id, url,
+  visibility}`. Errors: `LinkedInNotReady` (no sign-in, or it expired: sign in again) and
+  `LinkedInRefused`. Nothing else touches LinkedIn: no reading, no invites, no messages, no
+  likes, and `web.fetch`, `feed.read`, `http.request`, `browser.fetch` and computer use refuse
+  linkedin.com (SECURITY.md, "LinkedIn").
 
 ### Memory
 
@@ -492,7 +555,7 @@ approve = "irreversible"   # or "every"
 session = "30m"            # 1 minute to 24 hours
 deny_apps = ["signal"]     # added to the default deny list
 deny_titles = ["payroll"]  # window-title words, added to the default list
-allow = ["bank"]           # entries of the default lists to lift
+allow = ["bank"]           # entries of the default lists to lift (never "linkedin")
 ```
 
 Grounding a description needs the `computer` or `vision` role on Ollama: a

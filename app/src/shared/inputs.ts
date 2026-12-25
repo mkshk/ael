@@ -80,3 +80,16 @@ function json(value: string): Coerced {
     return { ok: false, message: 'Enter JSON, such as ["a", "b"] or {"key": 1}.' };
   }
 }
+
+const NAMED_KINDS: Record<string, InputKind> = { String: 'text', Path: 'path', Int: 'int', Float: 'float', Bool: 'bool', Duration: 'duration', Any: 'any' };
+
+/**
+ * The control for a type printed as AEL, as pack reports give it ("String", "Int?", "List<String>"):
+ * a trailing `?` allows null; lists, maps, records and schemas are typed as JSON.
+ */
+export function inputKindOfText(type: string): { kind: InputKind; optional: boolean } {
+  const trimmed = type.trim();
+  const optional = trimmed.endsWith('?');
+  const base = optional ? trimmed.slice(0, -1).trim() : trimmed;
+  return { kind: NAMED_KINDS[base] ?? 'json', optional };
+}

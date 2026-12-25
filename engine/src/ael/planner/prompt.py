@@ -147,6 +147,23 @@ CATEGORY_WORDS = {
     "personal": (),  # by service: SERVICE_WORDS
     "http": ("http", "api", "webhook", "request", "endpoint", "rest"),
     "media": ("image", "photo", "picture", "audio", "video", "ocr", "scan"),
+    "tables": ("table", "crm", "lead", "prospect", "row", "record", "database", "pipeline", "queue", "track",
+               "calendar of", "content calendar", "contact list"),
+    "social": ("linkedin", "social", "post to my", "publish a post"),
+}
+
+# Capabilities that are shown only when the task says one of these words (or names them), whatever their group:
+# rarely needed ones of the core groups, and the parts of a service most tasks do not need.
+CAPABILITY_WORDS = {
+    "document.export": ("export", "docx", "word document", "pdf", "html", "ebook", "e-book", "checklist", "guide",
+                        "lead magnet", "whitepaper", "brochure"),
+    "data.parse_csv": ("csv", "spreadsheet", "comma", "tsv"),
+    "time.now": ("today", "yesterday", "tomorrow", "date", "time", "daily", "morning", "evening", "week", "briefing",
+                 "digest", "deadline", "remind", "overdue", "days"),
+    "mail.label": ("label", "tag", "triage", "sort", "organi", "categor", "flag"),
+    "mail.move": ("move", "archive", "folder", "file ", "triage", "organi", "spam", "trash"),
+    "notify.send": ("notif", "alert", "remind", "tell me", "ping", "let me know"),
+    "feed.read": ("rss", "feed", "atom", "news", "blog", "podcast", "headline"),
 }
 
 
@@ -177,6 +194,10 @@ def wanted(registry: Registry, task: str | None) -> list[str]:
 
     out = []
     for name in names:
+        if name in CAPABILITY_WORDS:
+            if name in found or any(says(stem) or (" " in stem and stem in text) for stem in CAPABILITY_WORDS[name]):
+                out.append(name)
+            continue
         category = (registry.resolve(name).ui or {}).get("category")
         if category in CORE_CATEGORIES or name in found or category not in CATEGORY_WORDS \
                 or any(says(stem) for stem in CATEGORY_WORDS[category]) or says_service(name):
