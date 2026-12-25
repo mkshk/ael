@@ -164,10 +164,10 @@ the installer grow. Sizes of `0.1.0` in CI (MiB):
 
 | Target | Installers |
 |---|---|
-| linux-x64 | AppImage 253.7, `.deb` 212.6, `.tar.gz` 254.9 |
-| win-x64 | setup `.exe` 219.1, portable `.zip` 273.8 |
-| mac-x64 | `.dmg` 262.2, `.zip` 260.2 (before the full ad hoc signature, which adds a little) |
-| mac-arm64 | `.dmg` 254.2, `.zip` 252.2 (the same) |
+| linux-x64 | AppImage 253.7, `.deb` 212.1, `.tar.gz` 254.9 |
+| win-x64 | setup `.exe` 219.1, portable `.zip` 273.8 (unsigned) |
+| mac-x64 | `.dmg` 262.5, `.zip` 260.5 (ad hoc signature) |
+| mac-arm64 | `.dmg` 253.4, `.zip` 251.4 (ad hoc signature) |
 
 ## Before publishing
 
