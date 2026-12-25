@@ -7,7 +7,8 @@ import { z } from 'zod';
 export const AccountKindSchema = z.enum(['imap', 'caldav', 'carddav', 'google', 'microsoft', 'local']);
 export type AccountKind = z.infer<typeof AccountKindSchema>;
 
-export const ServiceSchema = z.enum(['mail', 'calendar', 'contacts', 'notes']);
+/** `organize`: Gmail's permission to change mail (labels, moving), for mail.label and mail.move (decision 0015, item 10). */
+export const ServiceSchema = z.enum(['mail', 'organize', 'calendar', 'contacts', 'notes']);
 export type Service = z.infer<typeof ServiceSchema>;
 
 /** The engine's account names (engine/src/ael/personal/accounts.py, NAME). */
@@ -19,7 +20,7 @@ export const KIND_SERVICES: Record<AccountKind, Service[]> = {
   imap: ['mail'],
   caldav: ['calendar'],
   carddav: ['contacts'],
-  google: ['mail', 'calendar', 'contacts'],
+  google: ['mail', 'organize', 'calendar', 'contacts'],
   microsoft: ['mail', 'calendar', 'contacts'],
   local: ['calendar', 'contacts', 'notes'],
 };
@@ -29,6 +30,7 @@ export const GrantSchema = z.enum([
   'mail.read',
   'mail.draft',
   'mail.send',
+  'mail.organize',
   'calendar.read',
   'calendar.write',
   'contacts.read',
@@ -39,6 +41,7 @@ export type Grant = z.infer<typeof GrantSchema>;
 
 export const SERVICE_GRANTS: Record<Service, Grant[]> = {
   mail: ['mail.read', 'mail.draft', 'mail.send'],
+  organize: ['mail.organize'],
   calendar: ['calendar.read', 'calendar.write'],
   contacts: ['contacts.read'],
   notes: ['notes.read', 'notes.write'],
@@ -135,7 +138,7 @@ export const AccountSaveSchema = z.discriminatedUnion('kind', [
       kind: z.literal('google'),
       name: AccountNameSchema,
       address,
-      services: z.array(ServiceSchema).min(1).max(3),
+      services: z.array(ServiceSchema).min(1).max(4),
       clientId: z.string().trim().min(8).max(300),
       /** Google's desktop clients have a "secret" that is not confidential; the token endpoint asks for it. */
       clientSecret: secret.optional(),

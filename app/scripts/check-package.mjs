@@ -4,7 +4,8 @@
 //
 // 1. The layout: app.asar (and no loose app folder), the engine bundle in resources/engine,
 //    the Workspace editor bundle in resources/editor (its Node.js and native parts built for
-//    the target's platform and architecture), pgvector in resources/pgvector.
+//    the target's platform and architecture), pgvector in resources/pgvector, the built-in packs
+//    in resources/packs.
 // 2. app.asar carries no Supabase secret or service_role key (scripts/secret-scan.mjs).
 // 3. The Electron fuses match scripts/package.mjs.
 // 4. With --launch (only for the machine's own platform and architecture): start the
@@ -228,6 +229,11 @@ async function main() {
     const secrets = findSecretKeys(fs.readFileSync(asar).toString('latin1'));
     check('app.asar carries no Supabase secret or service_role key', secrets.length === 0, secrets.join(', '));
   }
+  const packsDir = path.join(resources, 'packs');
+  const shipped = fs.existsSync(packsDir) ? fs.readdirSync(packsDir).filter((name) => fs.existsSync(path.join(packsDir, name, 'manifest.json'))).sort() : [];
+  const expected = fs.readdirSync(path.join(appDir, '..', 'packs')).filter((name) => fs.existsSync(path.join(appDir, '..', 'packs', name, 'manifest.json'))).sort();
+  check('the built-in packs are in resources/packs', shipped.join(',') === expected.join(','), shipped.join(', ') || 'none');
+  check('no built-in pack carries a run folder (.ael)', !shipped.some((name) => fs.existsSync(path.join(packsDir, name, '.ael'))));
   const manifestPath = path.join(resources, 'engine', 'BUNDLE.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
   check('the engine bundle is in resources/engine', manifest?.target === values.target, manifest ? `${manifest.name} ${manifest.version} ${manifest.target}` : 'missing');

@@ -1,9 +1,9 @@
 // The Automations screen (docs/decisions/0014-integrations-and-triggers.md, items 7–13): workflows that run
 // on a schedule, for each new file in a folder, when a webhook is called, or for each new message. Every
 // change goes through the main process with a click; a webhook's token is shown once, when it is made.
-import { Link } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import { CalendarClock, CircleCheck, FileCode, FolderInput, Mail, Pause, Pencil, Play, Plus, ShieldCheck, Trash2, TriangleAlert, Webhook, X, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Page } from '../components/page';
 import { errorText, Row, selectClass } from '../components/settings-parts';
 import { StatusBadge } from '../components/status-badge';
@@ -28,6 +28,8 @@ import { useEngineReady } from '../lib/engine';
 import { dateTime } from '../lib/format';
 import { TriggerKindSchema, TriggerSaveSchema, TRIGGER_NAME, type TriggerKind, type TriggerSummary, type WorkflowFile } from '../../../shared/automations';
 import { RunStatusSchema } from '../../../shared/views';
+
+const route = getRouteApi('/automations');
 
 const KIND_ICONS: Record<TriggerKind, LucideIcon> = { schedule: CalendarClock, folder: FolderInput, webhook: Webhook, mail: Mail };
 
@@ -187,8 +189,19 @@ interface Draft {
   mailbox: string;
 }
 
-function draftOf(trigger: TriggerSummary | null): Draft {
-  return {
+/** What a pack suggests (Packs → "Set up"): the form opens with it filled in. */
+export interface Prefill {
+  name?: string | undefined;
+  kind?: TriggerKind | undefined;
+  workflow?: string | undefined;
+  entry?: string | undefined;
+  schedule?: string | undefined;
+  pattern?: string | undefined;
+  input?: string | undefined;
+}
+
+function draftOf(trigger: TriggerSummary | null, prefill: Prefill = {}): Draft {
+  const base: Draft = {
     name: trigger?.name ?? '',
     kind: trigger?.kind ?? 'schedule',
     on: trigger?.on ?? true,
@@ -203,10 +216,21 @@ function draftOf(trigger: TriggerSummary | null): Draft {
     account: trigger?.mail?.account ?? '',
     mailbox: trigger?.mail?.folder ?? 'INBOX',
   };
+  if (trigger) return base;
+  return {
+    ...base,
+    ...(prefill.name ? { name: prefill.name } : {}),
+    ...(prefill.kind ? { kind: prefill.kind } : {}),
+    ...(prefill.workflow ? { workflow: prefill.workflow } : {}),
+    ...(prefill.entry ? { entry: prefill.entry } : {}),
+    ...(prefill.schedule ? { schedule: prefill.schedule } : {}),
+    ...(prefill.pattern ? { pattern: prefill.pattern } : {}),
+    ...(prefill.input ? { input: prefill.input } : {}),
+  };
 }
 
-function AutomationForm({ current, mailAccounts, onDone, onToken }: { current: TriggerSummary | null; mailAccounts: string[]; onDone(): void; onToken(token: { name: string; token: string }): void }): React.JSX.Element {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(current));
+function AutomationForm({ current, prefill, mailAccounts, onDone, onToken }: { current: TriggerSummary | null; prefill?: Prefill; mailAccounts: string[]; onDone(): void; onToken(token: { name: string; token: string }): void }): React.JSX.Element {
+  const [draft, setDraft] = useState<Draft>(() => draftOf(current, prefill));
   const [file, setFile] = useState<WorkflowFile | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const [newToken, setNewToken] = useState(false);
@@ -223,6 +247,13 @@ function AutomationForm({ current, mailAccounts, onDone, onToken }: { current: T
         setDraft((d) => ({ ...d, workflow: found.path, entry: found.workflows.some((w) => w.name === d.entry) ? d.entry : (found.workflows[0]?.name ?? '') }));
       },
     });
+  // A pack's suggestion names its workflow file: read its inputs once, as "Choose" would.
+  const looked = useRef(false);
+  useEffect(() => {
+    if (looked.current || current || !prefill?.workflow) return;
+    looked.current = true;
+    look(prefill.workflow);
+  }, []);
   const workflow = file?.workflows.find((w) => w.name === draft.entry) ?? file?.workflows[0];
   const takesInput = draft.kind === 'folder' || draft.kind === 'mail';
   const fixable = (workflow?.inputs ?? []).filter((i) => !(takesInput && i.name === draft.input));
@@ -465,7 +496,14 @@ export function AutomationsScreen(): React.JSX.Element {
   const ready = useEngineReady();
   const pause = usePauseAutomations();
   const login = useOpenAtLogin();
-  const [editing, setEditing] = useState<TriggerSummary | 'new' | null>(null);
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const [prefill] = useState<Prefill | undefined>(() => (search.workflow ? search : undefined));
+  const [editing, setEditing] = useState<TriggerSummary | 'new' | null>(() => (search.workflow ? 'new' : null));
+  // The suggestion is used once: take it out of the address.
+  useEffect(() => {
+    if (search.workflow) void navigate({ search: {}, replace: true });
+  }, [search.workflow, navigate]);
   const [token, setToken] = useState<{ name: string; token: string } | null>(null);
   const data = info.data;
   const anyOn = data?.triggers.some((x) => x.on) ?? false;
@@ -517,7 +555,7 @@ export function AutomationsScreen(): React.JSX.Element {
             ))}
           </ul>
           {token && <TokenNotice token={token.token} url={`http://127.0.0.1:${data?.webhookPort ?? 47100}/hooks/${token.name}`} onClose={() => setToken(null)} />}
-          {editing !== null && <AutomationForm current={editing === 'new' ? null : editing} mailAccounts={data?.mailAccounts ?? []} onDone={() => setEditing(null)} onToken={setToken} />}
+          {editing !== null && <AutomationForm current={editing === 'new' ? null : editing} {...(editing === 'new' && prefill ? { prefill } : {})} mailAccounts={data?.mailAccounts ?? []} onDone={() => setEditing(null)} onToken={setToken} />}
           {(errorText(pause.error) ?? errorText(login.error)) && (
             <p role="alert" className="px-4 py-2 text-sm text-danger">
               {errorText(pause.error) ?? errorText(login.error)}

@@ -90,6 +90,8 @@ async function main() {
         { from: engineDir, to: 'engine', filter: ['**/*'] },
         { from: editorDir, to: 'editor', filter: ['**/*'] },
         ...(pgvector ? [{ from: pgvectorDir, to: 'pgvector', filter: ['**/*'] }] : []),
+        // The built-in packs (engine/docs/PACKS.md), as folders; a run's .ael folder is never shipped.
+        { from: path.join(appDir, '..', 'packs'), to: 'packs', filter: ['*/**/*', '!**/.ael', '!**/.ael/**'] },
       ],
       electronLanguages: ['en-US'],
       npmRebuild: false,

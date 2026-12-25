@@ -8,6 +8,7 @@ import { Page } from '../components/page';
 import { errorText, Row, selectClass } from '../components/settings-parts';
 import { Accounts, Email } from './settings-accounts';
 import { ApiKeys, McpServers } from './settings-integrations';
+import { LinkedIn } from './settings-linkedin';
 import { QueryView } from '../components/states';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -868,7 +869,7 @@ function QueryViewLite({ error }: { error: unknown }): React.JSX.Element {
 function Policy(): React.JSX.Element {
   const policy = usePolicy();
   return (
-    <Card aria-labelledby="settings-policy">
+    <Card aria-labelledby="settings-policy" id="policy-card">
       <CardHeader id="settings-policy" title={t('settings.policy')} />
       <QueryView query={policy}>
         {(data) => (
@@ -1018,6 +1019,8 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#computer')) document.getElementById('computer-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#keys')) document.getElementById('keys-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#mcp')) document.getElementById('mcp-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#linkedin')) document.getElementById('linkedin-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#policy')) document.getElementById('policy-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -1031,6 +1034,7 @@ export function SettingsScreen(): React.JSX.Element {
         <WebSearch />
         <Accounts />
         <Email />
+        <LinkedIn />
         <ApiKeys />
         <McpServers />
         <ComputerUse />

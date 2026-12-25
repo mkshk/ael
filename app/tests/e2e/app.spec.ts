@@ -46,6 +46,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       search: Object.keys(window.ael.search).sort(),
       computer: Object.keys(window.ael.computer).sort(),
       accounts: Object.keys(window.ael.accounts).sort(),
+      packs: Object.keys(window.ael.packs).sort(),
+      linkedin: Object.keys(window.ael.linkedin).sort(),
     };
   });
   expect(globals).toEqual({
@@ -54,8 +56,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'memory', 'models', 'policy', 'runs', 'search', 'setup', 'workspace'],
-    app: ['info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
+    ael: ['accounts', 'app', 'approvals', 'assistant', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tools', 'workspace'],
+    app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
     auth: ['cancel', 'check', 'deleteAccount', 'onChange', 'openSite', 'sendLink', 'signOut', 'verifyCode', 'view'],
@@ -99,6 +101,10 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     // Accounts: passwords and sign-ins go in, never out. Saving, removing, the mail settings and
     // taking an address off the do-not-mail list each change the policy and need a click.
     accounts: ['cancelSignIn', 'chooseFolder', 'info', 'onChange', 'remove', 'save', 'setMail', 'signIn', 'signOut', 'unsuppress'],
+    // Packs are named by inspections the main process made: the renderer never passes a path to read.
+    packs: ['choose', 'import', 'info', 'inspectBuiltIn', 'inspectInstalled', 'install', 'onChange', 'remove', 'run', 'test', 'trustKey', 'untrustKey'],
+    // The LinkedIn token never reaches the renderer.
+    linkedin: ['cancelSignIn', 'info', 'onChange', 'setClientId', 'signIn', 'signOut'],
   });
 });
 

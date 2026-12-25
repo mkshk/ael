@@ -377,6 +377,37 @@ describe('Google and Microsoft sign-ins', () => {
     expect(scopesFor('microsoft', ['mail', 'contacts'])).toEqual(['offline_access', 'User.Read', 'Mail.ReadWrite', 'Mail.Send', 'Contacts.Read']);
   });
 
+  it('asks Google for gmail.modify only when "Organize mail" is ticked; Microsoft\'s mail scope already covers it', () => {
+    expect(scopesFor('google', ['mail'])).not.toContain('https://www.googleapis.com/auth/gmail.modify');
+    expect(scopesFor('google', ['mail', 'organize'])).toContain('https://www.googleapis.com/auth/gmail.modify');
+    expect(scopesFor('microsoft', ['mail', 'organize'])).toEqual(scopesFor('microsoft', ['mail']));
+  });
+
+  it('passes the engine\'s LinkedIn token job to Settings → LinkedIn, or says there is no sign-in', async () => {
+    const r = rig();
+    await r.manager.answer({ id: 'job-00000010', op: 'token', kind: 'linkedin' } as never);
+    expect(r.engine.calls.at(-1)).toEqual({ method: 'POST', url: '/v1/accounts/jobs/job-00000010', body: { error: { code: 'not_signed_in', message: expect.stringContaining('Settings → LinkedIn') } } });
+    const seen: unknown[] = [];
+    const engine = new FakeEngine();
+    const manager = new AccountsManager({
+      client: engine as never,
+      keys: new MemoryKeys(),
+      restartEngine: async () => {},
+      log: { info: () => {}, warn: () => {} },
+      emit: () => {},
+      openExternal: async () => {},
+      chooseFolder: async () => null,
+      fetch: tokenServer([]).fetch,
+      linkedinToken: (job) => {
+        seen.push(job);
+        return { access_token: 'li-token', expires_in: 100, member: 'abc' };
+      },
+    });
+    await manager.answer({ id: 'job-00000011', op: 'token', kind: 'linkedin', fresh: true } as never);
+    expect(seen).toEqual([{ id: 'job-00000011', op: 'token', kind: 'linkedin', fresh: true }]);
+    expect(engine.calls.at(-1)).toEqual({ method: 'POST', url: '/v1/accounts/jobs/job-00000011', body: { access_token: 'li-token', expires_in: 100, member: 'abc' } });
+  });
+
   it('builds the authorization address with PKCE (S256)', () => {
     const proof = pkce();
     expect(proof.challenge).toBe(createHash('sha256').update(proof.verifier).digest('base64url'));

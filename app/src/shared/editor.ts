@@ -83,6 +83,32 @@ export const WorkflowInputSchema = z
   .strict();
 export type WorkflowInput = z.infer<typeof WorkflowInputSchema>;
 
+/** The plan as data (POST /v1/compile `steps`), for the Assistant's plan card. */
+
+export const NeedSchema = z
+  .object({
+    scope: z.string(),
+    target: z.string().nullable(),
+    literal: z.unknown().nullable(),
+    /** granted, missing, depends (computed while the run runs), or null with a broken policy. */
+    granted: z.enum(['granted', 'missing', 'depends']).nullable(),
+  })
+  .strict();
+export type Need = z.infer<typeof NeedSchema>;
+
+export const PlanStepSchema = z
+  .object({
+    id: z.string(),
+    call: z.string().nullable(),
+    kind: z.string(),
+    effect: EffectSchema.nullable(),
+    description: z.string().nullable(),
+    needs: z.array(NeedSchema),
+    approval: z.boolean().nullable(),
+  })
+  .strict();
+export type PlanStep = z.infer<typeof PlanStepSchema>;
+
 export const RunnableWorkflowSchema = z
   .object({
     name: z.string(),
@@ -91,6 +117,8 @@ export const RunnableWorkflowSchema = z
     inputs: z.array(WorkflowInputSchema),
     /** The engine's plan: stages, effects and permissions, as text (`ael plan`). */
     plan: z.string(),
+    /** The same plan as data, for the Assistant's plan card. */
+    steps: z.array(PlanStepSchema).optional(),
   })
   .strict();
 export type RunnableWorkflow = z.infer<typeof RunnableWorkflowSchema>;

@@ -66,12 +66,33 @@ export class EngineClient {
     return body;
   }
 
+  /** Sends a GET and returns the answer as text (a CSV file, for example); errors as for request(). */
+  async text(path: string, options: RequestOptions = {}): Promise<string> {
+    const response = await this.send('GET', path, options, 'text/csv, text/plain, application/json', options.timeoutMs ?? this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    const text = await response.text().catch(() => {
+      throw new EngineRequestError('network', 'The engine closed the connection before answering.');
+    });
+    if (!response.ok) {
+      let body: unknown = null;
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        // fall through with no body
+      }
+      throw errorFrom(response.status, body);
+    }
+    return text;
+  }
+
   /**
    * Opens a long-lived stream (Server-Sent Events). Only the connection has a timeout;
-   * the caller watches for silence and aborts with `signal`.
+   * the caller watches for silence and aborts with `signal`. With `body`, the request is a POST
+   * (the planner's POST /v1/draft).
    */
-  async stream(path: string, headers: Record<string, string>, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const response = await this.send('GET', path, {}, 'text/event-stream', DEFAULT_TIMEOUT_MS, headers, signal);
+  async stream(path: string, headers: Record<string, string>, signal: AbortSignal, body?: unknown): Promise<ReadableStream<Uint8Array>> {
+    const response = await (body === undefined
+      ? this.send('GET', path, {}, 'text/event-stream', DEFAULT_TIMEOUT_MS, headers, signal)
+      : this.send('POST', path, { body }, 'text/event-stream', DEFAULT_TIMEOUT_MS, headers, signal));
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       let body: unknown = null;

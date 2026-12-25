@@ -22,7 +22,7 @@ import {
   type WorkflowGraph,
   runStatuses,
 } from '../../shared/views';
-import type { CheckResult, CompileResult, Diagnostic, RunnableWorkflow, StartedRun } from '../../shared/editor';
+import type { CheckResult, CompileResult, Diagnostic, PlanStep, RunnableWorkflow, StartedRun } from '../../shared/editor';
 import { inputKind } from '../../shared/inputs';
 import { EngineRequestError } from './client';
 
@@ -590,8 +590,39 @@ const RawCompiled = z.looseObject({
     ),
   }),
   plan: z.record(str, str),
+  steps: z.record(str, z.array(z.unknown())).optional(),
   diagnostics: z.array(z.unknown()),
 });
+
+const RawNeed = z.looseObject({ scope: str, target: z.string().nullish(), literal: z.unknown().optional(), granted: z.enum(['granted', 'missing', 'depends']).nullish() });
+const RawStep = z.looseObject({
+  id: str,
+  call: z.string().nullish(),
+  kind: z.string().default('call'),
+  effect: z.string().nullish(),
+  description: z.string().nullish(),
+  needs: z.array(RawNeed).default([]),
+  approval: z.boolean().nullish(),
+});
+
+/** The plan as data, for the Assistant's plan card; steps the app does not understand are left out. */
+export function toPlanSteps(raw: unknown[]): PlanStep[] {
+  const out: PlanStep[] = [];
+  for (const item of raw) {
+    const step = RawStep.safeParse(item);
+    if (!step.success) continue;
+    out.push({
+      id: step.data.id,
+      call: step.data.call ?? null,
+      kind: step.data.kind,
+      effect: effect(step.data.effect ?? undefined) ?? null,
+      description: step.data.description ?? null,
+      needs: step.data.needs.map((n) => ({ scope: n.scope, target: n.target ?? null, literal: n.literal ?? null, granted: n.granted ?? null })),
+      approval: step.data.approval ?? null,
+    });
+  }
+  return out;
+}
 
 /** The workflows a compiled source can run (the engine's entry workflows), with their inputs. */
 export function toCompileResult(body: unknown): CompileResult {
@@ -617,6 +648,8 @@ export function toCompileResult(body: unknown): CompileResult {
       }),
     };
     if (wf.description) workflow.description = wf.description;
+    const steps = raw.steps?.[name];
+    if (steps) workflow.steps = toPlanSteps(steps);
     return workflow;
   });
   return { ok: true, workflows, diagnostics: toDiagnostics(raw.diagnostics) };

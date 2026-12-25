@@ -10,6 +10,9 @@ import type { AccountsInfo } from '../shared/accounts';
 import type { ComputerInfo } from '../shared/computer';
 import type { IntegrationsInfo } from '../shared/integrations';
 import type { AutomationsInfo } from '../shared/automations';
+import type { PacksInfo } from '../shared/packs';
+import type { AssistantInfo } from '../shared/assistant';
+import type { LinkedInInfo } from '../shared/linkedin';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -31,6 +34,55 @@ const api: AelApi = {
     openDataFolder: () => ipcRenderer.invoke(Invoke.openDataFolder),
     setTheme: (theme) => ipcRenderer.invoke(Invoke.appSetTheme, theme),
     onNavigate: (listener) => subscribe<Navigate>(Events.navigate, listener),
+    copy: (text) => ipcRenderer.invoke(Invoke.appCopy, text),
+  },
+  packs: {
+    info: () => ipcRenderer.invoke(Invoke.packsInfo),
+    import: () => ipcRenderer.invoke(Invoke.packsImport),
+    inspectBuiltIn: (id) => ipcRenderer.invoke(Invoke.packsInspectBuiltIn, id),
+    inspectInstalled: (id) => ipcRenderer.invoke(Invoke.packsInspectInstalled, id),
+    choose: (request) => ipcRenderer.invoke(Invoke.packsChoose, request),
+    install: (request) => ipcRenderer.invoke(Invoke.packsInstall, request),
+    remove: (id) => ipcRenderer.invoke(Invoke.packsRemove, id),
+    trustKey: (request) => ipcRenderer.invoke(Invoke.packsTrustKey, request),
+    untrustKey: (keyId) => ipcRenderer.invoke(Invoke.packsUntrustKey, keyId),
+    run: (request) => ipcRenderer.invoke(Invoke.packsRun, request),
+    test: (id) => ipcRenderer.invoke(Invoke.packsTest, id),
+    onChange: (listener) => subscribe<PacksInfo>(Events.packsChanged, listener),
+  },
+  tables: {
+    list: () => ipcRenderer.invoke(Invoke.tablesList),
+    page: (request) => ipcRenderer.invoke(Invoke.tablesPage, request),
+    saveRow: (request) => ipcRenderer.invoke(Invoke.tablesSaveRow, request),
+    deleteRow: (request) => ipcRenderer.invoke(Invoke.tablesDeleteRow, request),
+    drop: (table) => ipcRenderer.invoke(Invoke.tablesDrop, table),
+    export: (table) => ipcRenderer.invoke(Invoke.tablesExport, table),
+  },
+  assistant: {
+    info: () => ipcRenderer.invoke(Invoke.assistantInfo),
+    save: (request) => ipcRenderer.invoke(Invoke.assistantSave, request),
+    draft: (id) => ipcRenderer.invoke(Invoke.assistantDraft, id),
+    stop: (id) => ipcRenderer.invoke(Invoke.assistantStop, id),
+    setSource: (request) => ipcRenderer.invoke(Invoke.assistantSetSource, request),
+    addRun: (request) => ipcRenderer.invoke(Invoke.assistantAddRun, request),
+    remove: (id) => ipcRenderer.invoke(Invoke.assistantRemove, id),
+    clear: () => ipcRenderer.invoke(Invoke.assistantClear),
+    onChange: (listener) => subscribe<AssistantInfo>(Events.assistantChanged, listener),
+  },
+  tools: {
+    plan: (save) => ipcRenderer.invoke(Invoke.toolsPlan, save),
+    save: (request) => ipcRenderer.invoke(Invoke.toolsSave, request),
+    versions: (name) => ipcRenderer.invoke(Invoke.toolsVersions, name),
+    version: (request) => ipcRenderer.invoke(Invoke.toolsVersion, request),
+    restore: (request) => ipcRenderer.invoke(Invoke.toolsRestore, request),
+  },
+  linkedin: {
+    info: () => ipcRenderer.invoke(Invoke.linkedinInfo),
+    setClientId: (id) => ipcRenderer.invoke(Invoke.linkedinSetClient, id),
+    signIn: () => ipcRenderer.invoke(Invoke.linkedinSignIn),
+    cancelSignIn: () => ipcRenderer.invoke(Invoke.linkedinCancelSignIn),
+    signOut: () => ipcRenderer.invoke(Invoke.linkedinSignOut),
+    onChange: (listener) => subscribe<LinkedInInfo>(Events.linkedinChanged, listener),
   },
   workspace: {
     info: () => ipcRenderer.invoke(Invoke.workspaceInfo),

@@ -5,6 +5,9 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, 
 import { useEffect } from 'react';
 import { z } from 'zod';
 import { DocumentIdSchema } from '../../shared/editor';
+import { AssistantIdSchema } from '../../shared/assistant';
+import { TriggerKindSchema } from '../../shared/automations';
+import { TableNameSchema } from '../../shared/packs';
 import { runStatuses } from '../../shared/views';
 import { CommandPalette } from './components/command-palette';
 import { AccountBanner } from './components/account-banner';
@@ -14,6 +17,11 @@ import { useCloudEvents } from './lib/cloud';
 import { useSearchEvents } from './lib/search';
 import { useAccountsEvents } from './lib/accounts';
 import { useComputerEvents } from './lib/computer';
+import { usePacksEvents } from './lib/packs';
+import { useAssistantEvents } from './lib/assistant';
+import { useLinkedInEvents } from './lib/linkedin';
+import { PacksScreen } from './screens/packs';
+import { AssistantScreen } from './screens/assistant';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ApprovalsScreen } from './screens/approvals';
@@ -76,6 +84,9 @@ function AppShell(): React.JSX.Element {
   useIntegrationsEvents();
   useAutomationsEvents();
   useComputerEvents();
+  usePacksEvents();
+  useAssistantEvents();
+  useLinkedInEvents();
   return (
     <TooltipProvider delayDuration={500}>
       <div className="flex h-full">
@@ -153,11 +164,42 @@ const memoryRoute = createRoute({
 
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
 
-const automationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/automations', component: AutomationsScreen });
+const automationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/automations',
+  // A pack's suggested automation (Packs → "Set up") opens the form with it filled in.
+  validateSearch: z.object({
+    workflow: z.string().max(4096).optional().catch(undefined),
+    kind: TriggerKindSchema.optional().catch(undefined),
+    entry: z.string().max(200).optional().catch(undefined),
+    schedule: z.string().max(200).optional().catch(undefined),
+    pattern: z.string().max(200).optional().catch(undefined),
+    input: z.string().max(200).optional().catch(undefined),
+    name: z.string().max(64).optional().catch(undefined),
+  }),
+  component: AutomationsScreen,
+});
+
+const packsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/packs',
+  validateSearch: z.object({
+    tab: z.enum(['tables']).optional().catch(undefined),
+    table: TableNameSchema.optional().catch(undefined),
+  }),
+  component: PacksScreen,
+});
+
+const assistantRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/assistant',
+  validateSearch: z.object({ item: AssistantIdSchema.optional().catch(undefined) }),
+  component: AssistantScreen,
+});
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

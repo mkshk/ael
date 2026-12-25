@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { page } from '../auth/loopback';
 
 export type OAuthKind = 'google' | 'microsoft';
-export type OAuthService = 'mail' | 'calendar' | 'contacts';
+export type OAuthService = 'mail' | 'organize' | 'calendar' | 'contacts';
 
 export const ENDPOINTS: Record<OAuthKind, { authorize: string; token: string; redirectHost: '127.0.0.1' | 'localhost' }> = {
   google: {
@@ -28,15 +28,18 @@ export const ENDPOINTS: Record<OAuthKind, { authorize: string; token: string; re
   },
 };
 
-/** Only what the services ticked need: read and compose mail, events, contacts read-only. */
+/** Only what the services ticked need: read and compose mail (and change it, for Organize mail), events, contacts read-only. */
 const SCOPES: Record<OAuthKind, Record<OAuthService, string[]>> = {
   google: {
     mail: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose'],
+    // Labels and moving mail (mail.label, mail.move): only when "Organize mail" is ticked.
+    organize: ['https://www.googleapis.com/auth/gmail.modify'],
     calendar: ['https://www.googleapis.com/auth/calendar.events'],
     contacts: ['https://www.googleapis.com/auth/contacts.readonly'],
   },
   microsoft: {
     mail: ['Mail.ReadWrite', 'Mail.Send'],
+    organize: [], // Mail.ReadWrite already allows categories and moving
     calendar: ['Calendars.ReadWrite'],
     contacts: ['Contacts.Read'],
   },
@@ -44,7 +47,7 @@ const SCOPES: Record<OAuthKind, Record<OAuthService, string[]>> = {
 
 export function scopesFor(kind: OAuthKind, services: readonly string[]): string[] {
   const out = kind === 'microsoft' ? ['offline_access', 'User.Read'] : [];
-  for (const service of ['mail', 'calendar', 'contacts'] as const) if (services.includes(service)) out.push(...SCOPES[kind][service]);
+  for (const service of ['mail', 'organize', 'calendar', 'contacts'] as const) if (services.includes(service)) out.push(...SCOPES[kind][service]);
   return out;
 }
 

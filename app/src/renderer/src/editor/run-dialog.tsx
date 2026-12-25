@@ -136,6 +136,97 @@ function CompileErrors({ result, onClose }: { result: Extract<CompileResult, { o
   );
 }
 
+/**
+ * Turns the typed values into the inputs a run gets, the way `ael run -i` reads them; a problem per input
+ * that does not read. A dry run makes up a sample for a required input left empty; a real run cannot.
+ */
+export function collectInputs(inputs: RunnableWorkflow['inputs'], values: Record<string, string>, mode: StartMode, filled: ReadonlySet<string> = new Set()): { inputs: Record<string, unknown>; problems: Record<string, string> } {
+  const out: Record<string, unknown> = {};
+  const problems: Record<string, string> = {};
+  for (const input of inputs) {
+    const coerced = coerceInput(values[input.name] ?? '', input.kind, input.optional);
+    if (!coerced.ok) problems[input.name] = coerced.message;
+    else if (coerced.value !== undefined) out[input.name] = coerced.value;
+    else if (input.required && mode === 'run' && !filled.has(input.name)) problems[input.name] = t('runForm.missing');
+  }
+  return { inputs: out, problems };
+}
+
+export interface InputFieldsProps {
+  inputs: RunnableWorkflow['inputs'];
+  mode: StartMode;
+  values: Record<string, string>;
+  onValues(update: (values: Record<string, string>) => Record<string, string>): void;
+  errors: Record<string, string>;
+  /** A note under an input in place of its default (a pack's prompt, for example). */
+  notes?: Record<string, string>;
+}
+
+/** The fields for a workflow's inputs: the run dialog's, the Assistant's and the Packs screen's. */
+export function InputFields({ inputs, mode, values, onValues, errors, notes }: InputFieldsProps): React.JSX.Element {
+  const ids = useId();
+  return (
+    <fieldset className="mt-5">
+      <legend className="mb-2 text-sm font-semibold">{t('runForm.inputs')}</legend>
+      {inputs.length === 0 && <p className="text-fg-muted">{t('runForm.noInputs')}</p>}
+      <div className="grid gap-3">
+        {inputs.map((input, index) => {
+          const id = `${ids}-${input.name}`;
+          // The form appears once the engine has compiled the text, in an open dialog.
+          const first = index === 0;
+          const error = errors[input.name];
+          const note = notes?.[input.name] ?? (input.default !== undefined ? t('runForm.default', { value: input.default }) : input.required && mode === 'dry_run' ? t('runForm.sample') : '');
+          const help = [note, input.kind === 'path' && mode === 'run' ? t('runForm.pathHelp') : ''].filter(Boolean).join(' · ');
+          const set = (text: string): void => onValues((v) => ({ ...v, [input.name]: text }));
+          return (
+            <div key={input.name} className="grid gap-1">
+              <label htmlFor={id} className="flex items-baseline gap-2">
+                <span className="font-mono text-sm font-medium">{input.name}</span>
+                <span className="font-mono text-xs text-fg-subtle">{input.type}</span>
+                <span className="text-xs text-fg-subtle">{input.required ? t('runForm.required') : t('runForm.optional')}</span>
+              </label>
+              {input.kind === 'bool' ? (
+                <select
+                  id={id}
+                  autoFocus={first}
+                  value={values[input.name] ?? ''}
+                  onChange={(e) => set(e.target.value)}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={`${id}-help ${id}-error`}
+                  className="h-control w-40 rounded-md border border-control-line bg-canvas px-2 text-base"
+                >
+                  <option value="">{t('runForm.bool.unset')}</option>
+                  <option value="true">{t('runForm.bool.true')}</option>
+                  <option value="false">{t('runForm.bool.false')}</option>
+                </select>
+              ) : (
+                <Input
+                  id={id}
+                  autoFocus={first}
+                  value={values[input.name] ?? ''}
+                  onChange={(e) => set(e.target.value)}
+                  placeholder={placeholderOf(input)}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={`${id}-help ${id}-error`}
+                  className={cn('font-mono text-sm', error && 'border-danger')}
+                />
+              )}
+              <p id={`${id}-help`} className="text-xs text-fg-subtle">
+                {help}
+              </p>
+              <p id={`${id}-error`} className="text-sm text-danger" role={error ? 'alert' : undefined}>
+                {error}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 interface RunFormProps {
   document: EditorDocument;
   source: string;
@@ -162,20 +253,11 @@ function RunForm({ document, source, workflows, workflow, onWorkflow, mode, onMo
 
   const submit = (event: React.FormEvent): void => {
     event.preventDefault();
-    const inputs: Record<string, unknown> = {};
-    const problems: Record<string, string> = {};
-    for (const input of workflow.inputs) {
-      const coerced = coerceInput(values[input.name] ?? '', input.kind, input.optional);
-      if (!coerced.ok) problems[input.name] = coerced.message;
-      else if (coerced.value !== undefined) inputs[input.name] = coerced.value;
-      // A dry run makes up a sample for a required input left empty; a real run cannot.
-      else if (input.required && mode === 'run') problems[input.name] = t('runForm.missing');
-    }
+    const { inputs, problems } = collectInputs(workflow.inputs, values, mode);
     setErrors(problems);
     if (Object.keys(problems).length === 0) start.mutate(inputs);
   };
 
-  const ids = useId();
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
@@ -215,64 +297,7 @@ function RunForm({ document, source, workflows, workflow, onWorkflow, mode, onMo
         </p>
         {workflow.description && <p className="mt-3">{workflow.description}</p>}
 
-        <fieldset className="mt-5">
-          <legend className="mb-2 text-sm font-semibold">{t('runForm.inputs')}</legend>
-          {workflow.inputs.length === 0 && <p className="text-fg-muted">{t('runForm.noInputs')}</p>}
-          <div className="grid gap-3">
-            {workflow.inputs.map((input, index) => {
-              const id = `${ids}-${input.name}`;
-              // The form appears once the engine has compiled the text, in an open dialog.
-              const first = index === 0;
-              const error = errors[input.name];
-              const note = input.default !== undefined ? t('runForm.default', { value: input.default }) : input.required && mode === 'dry_run' ? t('runForm.sample') : '';
-              const help = [note, input.kind === 'path' && mode === 'run' ? t('runForm.pathHelp') : ''].filter(Boolean).join(' · ');
-              const set = (text: string): void => setValues((v) => ({ ...v, [input.name]: text }));
-              return (
-                <div key={input.name} className="grid gap-1">
-                  <label htmlFor={id} className="flex items-baseline gap-2">
-                    <span className="font-mono text-sm font-medium">{input.name}</span>
-                    <span className="font-mono text-xs text-fg-subtle">{input.type}</span>
-                    <span className="text-xs text-fg-subtle">{input.required ? t('runForm.required') : t('runForm.optional')}</span>
-                  </label>
-                  {input.kind === 'bool' ? (
-                    <select
-                      id={id}
-                      autoFocus={first}
-                      value={values[input.name] ?? ''}
-                      onChange={(e) => set(e.target.value)}
-                      aria-invalid={error ? true : undefined}
-                      aria-describedby={`${id}-help ${id}-error`}
-                      className="h-control w-40 rounded-md border border-control-line bg-canvas px-2 text-base"
-                    >
-                      <option value="">{t('runForm.bool.unset')}</option>
-                      <option value="true">{t('runForm.bool.true')}</option>
-                      <option value="false">{t('runForm.bool.false')}</option>
-                    </select>
-                  ) : (
-                    <Input
-                      id={id}
-                      autoFocus={first}
-                      value={values[input.name] ?? ''}
-                      onChange={(e) => set(e.target.value)}
-                      placeholder={placeholderOf(input)}
-                      spellCheck={false}
-                      autoComplete="off"
-                      aria-invalid={error ? true : undefined}
-                      aria-describedby={`${id}-help ${id}-error`}
-                      className={cn('font-mono text-sm', error && 'border-danger')}
-                    />
-                  )}
-                  <p id={`${id}-help`} className="text-xs text-fg-subtle">
-                    {help}
-                  </p>
-                  <p id={`${id}-error`} className="text-sm text-danger" role={error ? 'alert' : undefined}>
-                    {error}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </fieldset>
+        <InputFields inputs={workflow.inputs} mode={mode} values={values} onValues={setValues} errors={errors} />
 
         {mode === 'run' && <WorkingFolder document={document} />}
 

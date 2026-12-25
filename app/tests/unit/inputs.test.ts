@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coerceInput, inputKind } from '../../src/shared/inputs';
+import { coerceInput, inputKind, inputKindOfText } from '../../src/shared/inputs';
 
 const value = (text: string, kind: Parameters<typeof coerceInput>[1], optional = false) => {
   const result = coerceInput(text, kind, optional);
@@ -69,5 +69,15 @@ describe('run form inputs', () => {
     expect(message('maybe', 'bool')).toBe('Choose true or false.');
     expect(message('[1,', 'json')).toBe('Enter JSON, such as ["a", "b"] or {"key": 1}.');
     expect(message('{oops', 'any')).toBe('Enter JSON, such as ["a", "b"] or {"key": 1}.');
+  });
+
+  it('reads a type printed as AEL, as pack reports give it', () => {
+    expect(inputKindOfText('String')).toEqual({ kind: 'text', optional: false });
+    expect(inputKindOfText('String?')).toEqual({ kind: 'text', optional: true });
+    expect(inputKindOfText('Int')).toEqual({ kind: 'int', optional: false });
+    expect(inputKindOfText(' Path ')).toEqual({ kind: 'path', optional: false });
+    expect(inputKindOfText('Bool?')).toEqual({ kind: 'bool', optional: true });
+    expect(inputKindOfText('List<String>')).toEqual({ kind: 'json', optional: false });
+    expect(inputKindOfText('Map<String, Int>?')).toEqual({ kind: 'json', optional: true });
   });
 });
