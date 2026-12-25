@@ -230,7 +230,8 @@ async function checkNsis(target, file, launch) {
     const uninstaller = path.join(installDir, 'Uninstall AEL.exe');
     check('the uninstaller is there', fs.existsSync(uninstaller));
     const query = spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'AEL', '/d'], { encoding: 'utf8' });
-    check('Windows lists AEL under this user\'s installed apps', query.status === 0 && /Uninstall AEL\.exe/i.test(query.stdout));
+    const listed = query.status === 0 && query.stdout.toLowerCase().includes(path.join(installDir, 'Uninstall AEL.exe').toLowerCase());
+    check('Windows lists AEL under this user\'s installed apps, in that folder', listed, listed ? installDir : (query.stdout.match(/UninstallString\s+REG_SZ\s+(.*)/i) ?? ['', 'not found'])[1].trim());
     const shortcut = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'AEL.lnk');
     check('the Start menu has AEL', fs.existsSync(shortcut));
     runCheckPackage(target, installDir, launch);

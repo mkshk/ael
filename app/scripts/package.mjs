@@ -235,7 +235,9 @@ async function main() {
         ...(signing.win !== 'unsigned' ? { signExts: ['.dll', '.node', '.pyd'] } : {}),
       },
       nsis: {
-        // Per user, no admin, ever (plan M9): %LOCALAPPDATA%\Programs\AEL.
+        // Per user, no admin, ever (plan M9): %LOCALAPPDATA%\Programs\AEL. packaging/installer.nsh names
+        // the folder AEL; electron-builder would name it after package.json's "name".
+        include: 'packaging/installer.nsh',
         oneClick: true,
         perMachine: false,
         allowElevation: false,

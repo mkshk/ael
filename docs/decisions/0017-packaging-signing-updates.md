@@ -79,6 +79,9 @@ Facts that shaped the design (sources at the end):
    website already reads (it learned the Windows portable zip in M9).
    - Windows: a one-click NSIS installer, per user, into `%LOCALAPPDATA%\Programs\AEL`. Elevation is
      never allowed. It adds Start menu and desktop shortcuts. Uninstalling keeps the data folder.
+     electron-builder would name a per-user folder after package.json's `name` (`@aelapp`), so
+     `app/packaging/installer.nsh` renames it to `AEL` on a first install (an earlier install keeps
+     its folder, and `/D=` still wins).
    - Linux deb: Maintainer `AEL <support@ael.run>`, the project address from
      [supabase/SETUP.md](../../supabase/SETUP.md), never a personal one.
 6. **The static AppImage runtime** (`toolsets.appimage: '1.0.3'`). The AppImage then starts on
