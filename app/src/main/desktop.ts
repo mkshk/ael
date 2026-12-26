@@ -119,6 +119,13 @@ export function printDocument(html: string): string {
 export class PdfPrinter {
   private session: Session | null = null;
   private current: string | null = null;
+  /**
+   * The view being printed, held until its page is closed. It is in no window, so nothing else holds it, and
+   * Electron destroys a WebContentsView's page when the view is garbage-collected: a collection in the main
+   * process during the load then failed the print with "ERR_FAILED (-2) loading 'ael-print://document/'".
+   * A local variable is not enough, since the bundle keeps only `createView(...).webContents`.
+   */
+  private view: WebContentsView | null = null;
   private readonly made = new WeakSet<object>();
 
   constructor(private readonly deps: PdfPrinterDeps) {}
@@ -149,6 +156,7 @@ export class PdfPrinter {
     const view = this.deps.createView({
       webPreferences: { session, javascript: false, sandbox: true, contextIsolation: true, webgl: false, spellcheck: false, images: true, disableDialogs: true, safeDialogs: true, navigateOnDragDrop: false },
     });
+    this.view = view;
     const contents = view.webContents;
     this.made.add(contents);
     contents.setAudioMuted(true);
@@ -169,6 +177,7 @@ export class PdfPrinter {
       clearTimeout(timer);
       this.current = null;
       if (!contents.isDestroyed()) contents.close();
+      this.view = null;
       await session.clearStorageData().catch(() => {});
     }
   }
