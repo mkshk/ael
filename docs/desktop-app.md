@@ -654,7 +654,8 @@ The Memory screen (`main/memory.ts`, `screens/memory.tsx`) shows the engine's me
 - **Strings** all go through `renderer/src/i18n.ts`, with plural forms from `Intl.PluralRules`.
 - **Accessibility:** controls are reachable by keyboard and show a focus ring; regions and lists
   are labelled; the engine banner and the outcome of a decision or an action are live regions, so
-  screen readers announce them.
+  screen readers announce them. Every screen the end-to-end tests photograph is audited against
+  WCAG 2.2 A and AA with axe-core, in both themes ([accessibility.md](accessibility.md)).
 
 ## Security settings
 

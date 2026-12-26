@@ -886,12 +886,12 @@ function Policy(): React.JSX.Element {
                 {t('settings.policy.problem', { problem: data.problem })}
               </p>
             )}
-            <pre data-testid="policy-describe" className="overflow-auto rounded-md border border-line bg-panel p-3 text-sm whitespace-pre-wrap">
+            <pre tabIndex={0} data-testid="policy-describe" className="overflow-auto rounded-md border border-line bg-panel p-3 text-sm whitespace-pre-wrap">
               {data.describe}
             </pre>
             <details>
               <summary className="cursor-default text-sm font-medium text-fg-muted hover:text-fg">{t('settings.policy.contents')}</summary>
-              <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-line bg-panel p-3 text-sm">{data.text}</pre>
+              <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto rounded-md border border-line bg-panel p-3 text-sm">{data.text}</pre>
             </details>
           </div>
         )}
@@ -1010,7 +1010,7 @@ function Updates(): React.JSX.Element {
               <details className="text-sm" data-testid="updates-notes">
                 <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('updates.notes')}</summary>
                 {/* Plain text from GitHub: never rendered as HTML or Markdown. */}
-                <pre className="mt-2 max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-sans text-sm whitespace-pre-wrap">{data.latest.notes}</pre>
+                <pre tabIndex={0} className="mt-2 max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-sans text-sm whitespace-pre-wrap">{data.latest.notes}</pre>
               </details>
             )}
             {failure && (
@@ -1084,7 +1084,7 @@ function Licences(): React.JSX.Element {
               <X aria-hidden="true" />
             </Button>
           </div>
-          <pre className="min-h-0 flex-1 overflow-auto p-4 text-xs whitespace-pre-wrap">{text ?? t('app.loading')}</pre>
+          <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto p-4 text-xs whitespace-pre-wrap">{text ?? t('app.loading')}</pre>
         </div>
       </Modal>
     </>

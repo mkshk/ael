@@ -118,7 +118,7 @@ function TriggerItem({ trigger, onEdit }: { trigger: TriggerSummary; onEdit(): v
           <p className="flex flex-wrap items-center gap-2 text-sm text-fg-muted" data-testid="automation-history">
             {trigger.lastFired ? tn('automations.fired', trigger.fired, { when: dateTime(trigger.lastFired) }) : t('automations.neverFired')}
             {trigger.lastRun && status?.success && (
-              <Link to="/runs/$runId" params={{ runId: trigger.lastRun.id }} className="inline-flex items-center gap-1 text-accent-text hover:underline" data-testid="automation-last-run">
+              <Link to="/runs/$runId" params={{ runId: trigger.lastRun.id }} className="inline-flex items-center gap-1 text-accent-text underline underline-offset-2" data-testid="automation-last-run">
                 <StatusBadge state={status.data} />
               </Link>
             )}
@@ -159,7 +159,7 @@ function TriggerItem({ trigger, onEdit }: { trigger: TriggerSummary; onEdit(): v
       {run.data && (
         <p className="px-4 pb-2 text-sm text-fg-muted" role="status" data-testid="automation-started">
           {t('automations.started')}{' '}
-          <Link to="/runs/$runId" params={{ runId: run.data.runId }} className="text-accent-text hover:underline">
+          <Link to="/runs/$runId" params={{ runId: run.data.runId }} className="text-accent-text underline underline-offset-2">
             {t('automations.openRun')}
           </Link>
         </p>
@@ -388,7 +388,7 @@ function AutomationForm({ current, prefill, mailAccounts, onDone, onToken }: { c
           {mailAccounts.length === 0 ? (
             <p className="text-sm text-fg-muted">
               {t('automations.noMailAccounts')}{' '}
-              <Link to="/settings" hash="accounts" className="text-accent-text hover:underline">
+              <Link to="/settings" hash="accounts" className="text-accent-text underline underline-offset-2">
                 {t('automations.addAccount')}
               </Link>
             </p>

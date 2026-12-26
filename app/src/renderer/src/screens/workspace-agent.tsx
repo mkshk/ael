@@ -72,13 +72,13 @@ function InlineApproval({ approval, info, onDecided, onError }: { approval: Appr
     title = t('workspace.agent.approve.run');
     body = (
       <>
-        <pre className="overflow-auto rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">{command}</pre>
+        <pre tabIndex={0} className="overflow-auto rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">{command}</pre>
         {typeof approval.args.cwd === 'string' && <p className="truncate text-xs text-fg-subtle">{t('workspace.agent.approve.cwd', { cwd: approval.args.cwd })}</p>}
       </>
     );
   } else if (name === 'git.commit') {
     title = t('workspace.agent.approve.commit');
-    body = <pre className="overflow-auto rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">{String(approval.args.message ?? '')}</pre>;
+    body = <pre tabIndex={0} className="overflow-auto rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">{String(approval.args.message ?? '')}</pre>;
   } else {
     title = t('workspace.agent.approve.other', { capability: name });
     body = <ValueTable values={approval.args} label={t('approvals.args')} />;
@@ -173,7 +173,7 @@ function StepRow({
       </div>
       {command && key && <code className="block truncate rounded bg-panel px-1.5 py-0.5 font-mono text-xs" title={key}>$ {key}</code>}
       {command && output && (
-        <pre data-testid="agent-output" className="max-h-48 overflow-auto rounded-md border border-line bg-canvas px-2 py-1 font-mono text-xs whitespace-pre-wrap text-fg-muted">
+        <pre tabIndex={0} data-testid="agent-output" className="max-h-48 overflow-auto rounded-md border border-line bg-canvas px-2 py-1 font-mono text-xs whitespace-pre-wrap text-fg-muted">
           {output}
         </pre>
       )}

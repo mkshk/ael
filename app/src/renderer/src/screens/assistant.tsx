@@ -109,7 +109,7 @@ function PlanCard({ workflow, compiled }: { workflow: RunnableWorkflow; compiled
       {workflow.description && <p className="px-4 pt-3 text-sm">{workflow.description}</p>}
       <p className="px-4 pt-2 text-sm text-fg-muted">{t('assistant.planHelp')}</p>
       {steps.length === 0 ? (
-        <pre className="m-4 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs whitespace-pre">{workflow.plan}</pre>
+        <pre tabIndex={0} className="m-4 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs whitespace-pre">{workflow.plan}</pre>
       ) : (
         <ol className="mt-2">
           {steps.map((step, i) => (
@@ -122,7 +122,7 @@ function PlanCard({ workflow, compiled }: { workflow: RunnableWorkflow; compiled
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
             {t('assistant.missing')}{' '}
-            <Link to="/settings" hash="policy" className="text-accent-text hover:underline">
+            <Link to="/settings" hash="policy" className="text-accent-text underline underline-offset-2">
               {t('assistant.missingLink')}
             </Link>
           </span>
@@ -275,7 +275,7 @@ function SaveToolCard({ item, workflow }: { item: AssistantItem; workflow: Runna
           <p className="flex flex-wrap items-center gap-1.5 text-sm text-success" role="status" data-testid="save-tool-saved">
             <CircleCheck aria-hidden="true" className="size-4" />
             {t('assistant.tool.saved', { name: save.data.name, version: save.data.version })}
-            <Link to="/tools" search={{ q: save.data.name }} className="text-accent-text hover:underline">
+            <Link to="/tools" search={{ q: save.data.name }} className="text-accent-text underline underline-offset-2">
               {t('assistant.tool.open')}
             </Link>
           </p>
@@ -379,7 +379,7 @@ function DraftResult({ item }: { item: AssistantItem }): React.JSX.Element | nul
       {item.mode === 'tool' && workflow && <SaveToolCard key={`${item.id}-${workflow.name}`} item={item} workflow={workflow} />}
       <details className="rounded-lg border border-line" data-testid="assistant-source">
         <summary className="cursor-default px-4 py-2 font-medium">{t('assistant.source')}</summary>
-        <pre className="max-h-96 overflow-auto border-t border-line px-4 py-3 font-mono text-xs whitespace-pre">{item.source}</pre>
+        <pre tabIndex={0} className="max-h-96 overflow-auto border-t border-line px-4 py-3 font-mono text-xs whitespace-pre">{item.source}</pre>
       </details>
       {running && workflow && <RunDraftDialog item={item} workflow={workflow} initialMode={running} onClose={() => setRunning(null)} />}
     </div>
@@ -522,7 +522,7 @@ function Composer({ item, onCreated }: { item: AssistantItem | null; onCreated(i
             {item.runs.map((r) => (
               <li key={r.runId} className="flex items-center gap-2 py-1 text-sm">
                 <ListTree aria-hidden="true" className="size-4 text-fg-subtle" />
-                <Link to="/runs/$runId" params={{ runId: r.runId }} className="text-accent-text hover:underline" data-testid="assistant-run-link">
+                <Link to="/runs/$runId" params={{ runId: r.runId }} className="text-accent-text underline underline-offset-2" data-testid="assistant-run-link">
                   {r.mode === 'run' ? t('assistant.runKind.run') : t('assistant.runKind.dry_run')}
                 </Link>
                 <span className="text-fg-muted">{timeAgo(r.at)}</span>

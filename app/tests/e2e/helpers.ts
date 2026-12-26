@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { prepareDemo, tappedEngineCommand, waitForTap, type Tap } from './fixtures/demo.cjs';
 
@@ -218,8 +219,27 @@ export async function screenshots(app: ElectronApplication, page: Page, name: st
         await sleep(500);
       }
     }
+    await expectAccessible(page, `${name}-${scheme}`);
   }
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+}
+
+/** The WCAG 2.2 A and AA rules axe checks (docs/accessibility.md). */
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
+const a11yDir = path.join(appDir, 'test-results', 'accessibility');
+
+/**
+ * Every screen a test takes screenshots of is also checked with axe-core, in light and in dark: no
+ * WCAG 2.2 A or AA violation (docs/accessibility.md). The full results go to test-results/accessibility/.
+ */
+export async function expectAccessible(page: Page, name: string): Promise<void> {
+  // Legacy mode runs axe inside the page: the default opens a new page to merge frames, which Electron cannot.
+  const results = await new AxeBuilder({ page }).withTags(WCAG).setLegacyMode(true).analyze();
+  fs.mkdirSync(a11yDir, { recursive: true });
+  fs.writeFileSync(path.join(a11yDir, `${name}.json`), JSON.stringify({ url: results.url, violations: results.violations, incomplete: results.incomplete.map((r) => ({ id: r.id, impact: r.impact, nodes: r.nodes.length })) }, null, 1));
+  const found = results.violations.map((v) => `${v.id} (${v.impact}): ${v.help}: ${v.nodes.slice(0, 5).map((n) => n.target.join(' ')).join(' | ')}`);
+  if (process.env.AEL_A11Y_REPORT_ONLY === '1') return;
+  expect(found, `accessibility violations on ${name}`).toEqual([]);
 }
 
 /**
