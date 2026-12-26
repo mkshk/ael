@@ -190,9 +190,11 @@ has not walked through that option.
    shows how much of the quota you have used. On the same Rate Limits page, keep
    **Minimum interval per user** at 60 seconds, the same as the app's wait and
    `config.toml`.
-7. Fill in the privacy policy draft: in `web/app/privacy/page.tsx`, replace
-   `[email provider]` with Resend. Resend receives each person's email address and
-   the sign-in email itself.
+7. The privacy policy draft (`web/app/privacy/page.tsx`) names Resend as the email
+   provider, the project's region (Frankfurt, Germany) and `privacy@ael.run` as its
+   contact address (`web/lib/site.ts`). Resend receives each person's email address
+   and the sign-in email itself. If you change the provider, the region or the
+   address, change the policy too.
 
 ### 4.4 DMARC
 
@@ -296,7 +298,8 @@ their computer under `profiles/<user id>/`. Reset removes it.
 - The project is on Pro (step 1).
 - Custom SMTP through Resend is on. A test email to a mailbox outside the team passes
   SPF, DKIM and DMARC (step 4.6). Resend's plan covers the expected sign-ups a day.
-- The privacy policy names the email provider (step 4.3).
+- The privacy policy names the email provider, the region and a contact address that
+  receives mail (step 4.3).
 - The Site URL is the production website, and the website's privacy policy and
   terms are final.
 - The repository variables point at the production project (step 6).

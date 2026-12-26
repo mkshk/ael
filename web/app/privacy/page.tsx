@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { COPYRIGHT, REPO_URL } from '../../lib/site';
+import { COPYRIGHT, PRIVACY_EMAIL, REPO_URL } from '../../lib/site';
 
 export const metadata: Metadata = { title: 'Privacy policy' };
 
@@ -45,7 +45,7 @@ export default function PrivacyPage() {
       </ul>
       <p>
         We use this only to sign you in. Nothing about what you do in AEL is stored with your account. Supabase keeps this data in
-        [region]. Sign-in emails are sent through [email provider].
+        Frankfurt, Germany. Sign-in emails are sent through Resend.
       </p>
       <p>
         The app keeps its sign-in tokens on your computer, encrypted with your system&apos;s keychain where it has one. When the
@@ -75,7 +75,8 @@ export default function PrivacyPage() {
 
       <h2>Contact</h2>
       <p>
-        Questions about this policy: [contact address]. The source code is public on <a href={REPO_URL}>GitHub</a>.
+        Questions about this policy: <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>. The source code is public on{' '}
+        <a href={REPO_URL}>GitHub</a>.
       </p>
       <p className="small muted">
         See also the <Link href="/terms">terms</Link>. Last updated: [date].
