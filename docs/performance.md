@@ -65,12 +65,13 @@ first launch (longer for an unsigned app), and Windows Defender scans a new prog
 | Where | First screen | Engine ready | Memory at idle (the system's measure) | Resident sizes added up | Of which the engine |
 |---|---|---|---|---|---|
 | Linux (WSL2, the development machine, 16 threads) | 0.7 s | 0.7 s | 326 MB (PSS) | 631 MB | 38 MB |
-| Ubuntu runner (CI) | 0.7–0.9 s | 0.7–0.9 s | 160 MB (PSS) | 804–812 MB | 29 MB |
-| Windows runner (CI) | 0.8–1.2 s | 0.8–1.3 s | 559–571 MB (working set) | 559–571 MB | 58–61 MB |
-| Intel macOS runner (CI) | 3.1–4.4 s | 4.0–4.4 s | 387–393 MB (resident) | 387–393 MB | 38 MB |
+| Ubuntu runner (CI) | 0.7–1.1 s | 0.7–1.1 s | 158–160 MB (PSS) | 802–812 MB | 29 MB |
+| Windows runner (CI) | 0.8–1.9 s | 0.8–1.9 s | 553–571 MB (working set) | 553–571 MB | 58–61 MB |
+| Intel macOS runner (CI) | 3.1–5.1 s | 4.0–5.2 s | 387–393 MB (resident) | 387–393 MB | 38 MB |
 
-Each row gives the range over this PR's CI runs. The Intel macOS runner once took 4.4 s to the first
-screen, over the budget; its times are not enforced (above). Most of the gap between Linux and
+Each row gives the range over this PR's three CI runs (PSS on Ubuntu from the last two). The Intel
+macOS runner took 4.4 and 5.1 s to the first screen in two of them, over the budget; its times are
+not enforced (above). Most of the gap between Linux and
 the others is the measure: the pages of Electron's own program, which all its processes share,
 count once on Linux and once for each process elsewhere.
 
