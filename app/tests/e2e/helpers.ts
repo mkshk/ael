@@ -24,10 +24,13 @@ interface CspWatch {
 
 const cleanups: (() => Promise<void>)[] = [];
 const cspWatches: CspWatch[] = [];
+/** The data folders whose logs this test already copied (keepLogsOfFailure). */
+const logsKept = new Set<string>();
 
 // Every test fails if the app's own page broke its CSP: a blocked style, font or script means
 // part of the UI silently did not load (a font subset inlined as a data: URL once did).
 test.afterEach(async () => {
+  logsKept.clear();
   const watches = cspWatches.splice(0);
   try {
     for (const watch of watches) {
@@ -37,6 +40,25 @@ test.afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   }
 });
+
+/**
+ * When the test failed, copies the app's own logs (`<data folder>/logs`) into the test's output folder, which CI
+ * uploads with the rest of `test-results/`: a failure on a CI runner can then be read in the app's log, as on a
+ * developer's machine with AEL_E2E_KEEP=1. Runs after the app has closed and before its data folder is removed.
+ */
+function keepLogsOfFailure(dataDir: string): void {
+  cleanups.push(async () => {
+    const info = test.info();
+    // A test may launch the app twice on one data folder: its logs are copied once.
+    if (info.status === info.expectedStatus || logsKept.has(dataDir)) return;
+    logsKept.add(dataDir);
+    try {
+      fs.cpSync(path.join(dataDir, 'logs'), info.outputPath('app-logs', String(logsKept.size)), { recursive: true });
+    } catch {
+      // no logs folder (the app never started), or a file that went away: the test's own error says more
+    }
+  });
+}
 
 /** For a test that breaks the CSP on purpose, to check that it holds. */
 export function allowCspViolations(launched: Launched): void {
@@ -80,6 +102,7 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string,
     removeLater(dataDir);
   }
   if (!options.firstRun) skipSetup(dataDir);
+  keepLogsOfFailure(dataDir); // before the app's close below, so it runs after it (cleanups run last first)
   const app = await electron.launch({
     args: [appDir],
     // Sign-in is off unless a test turns it on (auth.spec.ts): AEL_SUPABASE_URL set but empty.

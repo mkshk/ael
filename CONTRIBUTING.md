@@ -62,6 +62,20 @@ The end-to-end tests run the engine from `.venv`, or from `AEL_ENGINE_COMMAND` (
 JSON array). Every UI change adds screenshots of the light and dark themes to its
 PR; the end-to-end tests write them to `app/test-results/screenshots/`.
 
+When a test fails, the app's own logs (`app.log`, and `workspace.log` for the editor)
+are copied into `app/test-results/output/<test>/app-logs/`. CI uploads `app/test-results/`
+as the artifact `app-test-results-<os>`. `AEL_E2E_KEEP=1` keeps each test's whole data
+folder instead.
+
+On CI (`CI` set) a failed test runs once more. A test that passes on that second try is
+reported as flaky, not hidden: the list says "flaky", and the run carries the first
+failure as an error annotation, with its app logs in the artifact. Read flaky tests as
+bugs or as timing problems on the runner, never as noise. The Intel macOS runner (four
+cores of a 2018 Mac mini) is the reason. There the whole end-to-end step takes about
+14 minutes, against 4 on Linux, and tests stalled for tens of seconds now and then.
+Spotlight indexing, the largest load on that runner besides the tests themselves, is
+turned off at the start of the job.
+
 The sign-in tests run against a fake Supabase (`app/tests/support/fake-supabase.ts`); no
 Supabase project is needed. To try a real one with `pnpm app dev`, set the variables in
 [supabase/SETUP.md](supabase/SETUP.md), step 6.

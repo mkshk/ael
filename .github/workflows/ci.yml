@@ -288,7 +288,9 @@ jobs:
     # tests that start the real engine. Playwright drives Electron and downloads no browser.
     name: app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    # The E2E step takes about 14 minutes on Intel macOS (4 on Linux), and a failed test runs once more on CI
+    # (app/playwright.config.ts): room for a retry of the slowest test there.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -302,6 +304,13 @@ jobs:
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     steps:
+      # Spotlight indexes everything the job writes (the dependencies, the editor bundle, every test's data
+      # folder) and was the largest load on the runner besides the tests, before and during them; with the
+      # runner's 4 slow cores mostly busy, E2E tests ran out of time now and then. The runner is thrown away
+      # after the job. (CONTRIBUTING.md, "App tests")
+      - name: Turn Spotlight indexing off (macOS)
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
