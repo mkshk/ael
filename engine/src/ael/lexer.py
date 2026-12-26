@@ -76,6 +76,11 @@ class Token:
         return f"Token({self.kind.name}, {self.text!r}, {self.span})"
 
 
+#: Numbers are ASCII digits. str.isdigit() also takes "²" or "٣", which int() then refuses or reads
+#: differently (tests/test_fuzz.py found "²" crashing the lexer with a ValueError).
+DIGITS = frozenset("0123456789")
+
+
 class Lexer:
     def __init__(self, source: str):
         self.src = source
@@ -135,7 +140,7 @@ class Lexer:
         ch = self._peek()
         if ch.isalpha() or ch == "_":
             return self._ident(line, col)
-        if ch.isdigit():
+        if ch in DIGITS:
             return self._number(line, col)
         if ch == '"':
             if self.src.startswith('"""', self.pos):
@@ -177,13 +182,13 @@ class Lexer:
 
     def _number(self, line: int, col: int) -> Token:
         start = self.pos
-        while self._peek().isdigit() or self._peek() == "_":
+        while self._peek() in DIGITS or self._peek() == "_":
             self._advance()
         is_float = False
-        if self._peek() == "." and self._peek(1).isdigit():
+        if self._peek() == "." and self._peek(1) in DIGITS:
             is_float = True
             self._advance()
-            while self._peek().isdigit() or self._peek() == "_":
+            while self._peek() in DIGITS or self._peek() == "_":
                 self._advance()
         num_text = self.src[start:self.pos].replace("_", "")
         value: float | int = float(num_text) if is_float else int(num_text)

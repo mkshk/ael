@@ -37,8 +37,8 @@ What a backup leaves out:
   the profile. On another computer, the person enters the keys again in Settings.
 - **Models, modules and runtimes.** They are in the data folder, outside the profile, and can be
   downloaded again.
-- **The profile's own `backups/` folder**, symlinks (they are not followed), and anything that is
-  not a regular file.
+- **The profile's own `backups/` folder**, links (symbolic links and, on Windows, junctions: they are
+  not followed), and anything that is not a regular file.
 
 The manifest lists every file left out, and the restore dialog says how many there were.
 

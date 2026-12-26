@@ -336,16 +336,30 @@ async function checkNsis(target, file, launch) {
       check('a silent uninstall keeps the data and the settings', fs.existsSync(placed.profile) && fs.existsSync(placed.settings));
       check('uninstalling removes the cache and downloaded updates', !fs.existsSync(placed.cache) && !fs.existsSync(path.dirname(placed.updates)));
 
-      // 2. --delete-app-data: the data goes too, and a junction in it is removed, not followed.
+      // 2. --delete-app-data: the data goes too, and a link in it is removed, not followed: a junction in
+      // %LOCALAPPDATA%\AEL, and a directory symbolic link in %APPDATA%\AEL, which electron-builder's own
+      // deletion would follow if packaging/installer.nsh had not removed the folder first.
       if (await install(file, installDir)) {
-        const canary = path.join(outside, 'canary.txt');
-        fs.writeFileSync(canary, 'outside the data folder');
-        const junction = path.join(local, 'AEL', 'outside-link');
-        const made = spawnSync('cmd.exe', ['/d', '/c', 'mklink', '/J', junction, outside], { encoding: 'utf8' }).status === 0;
-        check('a junction out of the data folder is made', made && fs.existsSync(path.join(junction, 'canary.txt')));
+        const canary = path.join(outside, 'junction', 'canary.txt');
+        const symCanary = path.join(outside, 'symlink', 'canary.txt');
+        for (const marker of [canary, symCanary]) {
+          fs.mkdirSync(path.dirname(marker), { recursive: true });
+          fs.writeFileSync(marker, 'outside the data folder');
+        }
+        const mklink = (kind, link, target) => {
+          fs.mkdirSync(path.dirname(link), { recursive: true });
+          return spawnSync('cmd.exe', ['/d', '/c', 'mklink', kind, link, target], { encoding: 'utf8' }).status === 0;
+        };
+        const junction = path.join(local, 'AEL', 'models', 'outside-link');
+        check('a junction out of the data folder is made', mklink('/J', junction, path.dirname(canary)) && fs.existsSync(path.join(junction, 'canary.txt')));
+        // a symbolic link needs the right to make one (an administrator or Developer Mode); CI has it
+        const symlink = path.join(roaming, 'AEL', 'outside-link');
+        const symlinked = mklink('/D', symlink, path.dirname(symCanary)) && fs.existsSync(path.join(symlink, 'canary.txt'));
+        if (!symlinked) console.log('[check] note: no directory symbolic link could be made here, that check is skipped');
         check('uninstalling with --delete-app-data removes the app', await uninstall(installDir, ['/S', '--delete-app-data']));
         check('--delete-app-data removes %LOCALAPPDATA%\\AEL and %APPDATA%\\AEL', !fs.existsSync(path.join(local, 'AEL')) && !fs.existsSync(path.join(roaming, 'AEL')));
         check('deleting the data does not follow a junction out of it', fs.existsSync(canary));
+        if (symlinked) check('deleting the settings does not follow a symbolic link out of them', fs.existsSync(symCanary));
       }
     }
   } finally {

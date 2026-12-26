@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .fslinks import is_link
+
 PACK_VERSION = 1
 MANIFEST = "manifest.json"
 SIGNATURE = "manifest.json.minisig"
@@ -210,13 +212,13 @@ def read_folder(folder: str | Path) -> Pack:
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
             for d in dirnames:
-                if (Path(dirpath) / d).is_symlink():
+                if is_link(Path(dirpath) / d):
                     raise PackError(f"{d} is a link; a pack holds plain files only")
             for filename in sorted(filenames):
                 if filename.startswith(".") and filename != ".gitkeep":
                     continue
                 path = Path(dirpath) / filename
-                if path.is_symlink() or not path.is_file():
+                if is_link(path) or not path.is_file():
                     raise PackError(f"{path.relative_to(root).as_posix()} is a link or not a plain file")
                 count += 1
                 if count > MAX_FILES + 2:

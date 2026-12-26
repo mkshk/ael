@@ -50,6 +50,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       linkedin: Object.keys(window.ael.linkedin).sort(),
       modules: Object.keys(window.ael.modules).sort(),
       updates: Object.keys(window.ael.updates).sort(),
+      backups: Object.keys(window.ael.backups).sort(),
     };
   });
   expect(globals).toEqual({
@@ -58,7 +59,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'assistant', 'auth', 'automations', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tools', 'updates', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'assistant', 'auth', 'automations', 'backups', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tools', 'updates', 'workspace'],
     app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'openNotices', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -111,6 +112,9 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     modules: ['cancel', 'info', 'install', 'onChange', 'openLicence', 'remove', 'stop'],
     // Updates: no URL from the renderer; the release page is built from the version GitHub reported.
     updates: ['check', 'download', 'info', 'install', 'onChange', 'openRelease', 'setAutomatic'],
+    // Backups: archives are named by the main process or picked in the system dialog, never by a path
+    // from the renderer; Restore needs a click and replaces the profile only after the engine stops.
+    backups: ['choose', 'export', 'info', 'inspect', 'now', 'onChange', 'openFolder', 'restore'],
   });
 });
 

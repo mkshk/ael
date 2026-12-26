@@ -117,9 +117,11 @@ export function cleanupAfterExit(
     const quote = (p: string): string => `'${p.replace(/'/g, "''")}'`;
     // Chromium's helper processes (GPU, crashpad) can keep files in the profile open for a few
     // seconds after the app exits, and Windows refuses to delete open files: retry for a minute.
+    // .NET's Directory.Delete removes a junction or symbolic link and does not go through it;
+    // Windows PowerShell 5.1's Remove-Item -Recurse follows junctions (PowerShell issue 621).
     const script = [
       `try { Wait-Process -Id ${pid} -Timeout 120 -ErrorAction SilentlyContinue } catch {}`,
-      `for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { Remove-Item -LiteralPath ${quote(t.electronDir)} -Recurse -Force -ErrorAction Stop }; break } catch { Start-Sleep -Milliseconds 500 } }`,
+      `for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { [System.IO.Directory]::Delete(${quote(t.electronDir)}, $true) }; break } catch { Start-Sleep -Milliseconds 500 } }`,
       `foreach ($d in @(${quote(t.settingsDir)}, ${quote(t.dataDir)})) { if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d -Force } }`,
     ].join('; ');
     // Base64 of UTF-16LE: no quoting for cmd or PowerShell to get wrong.

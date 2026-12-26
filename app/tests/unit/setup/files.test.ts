@@ -162,6 +162,30 @@ describe('resetFiles', () => {
     expect(fs.existsSync(root)).toBe(true);
   });
 
+  it('removes a link in a folder it deletes, never what the link points to', () => {
+    // a models or profile folder moved to another disk through a link: Reset deletes the link only
+    const { root, t } = layout();
+    const outside = path.join(root, 'other-disk');
+    fs.mkdirSync(path.join(outside, 'models'), { recursive: true });
+    fs.writeFileSync(path.join(outside, 'models', 'keep.gguf'), 'not AEL\'s to delete');
+    fs.writeFileSync(path.join(outside, 'notes.txt'), 'not AEL\'s either');
+    // a junction on Windows (no privilege needed), a symbolic link elsewhere
+    fs.symlinkSync(path.join(outside, 'models'), path.join(t.dataDir, 'profiles', 'default', 'linked-models'), 'junction');
+    try {
+      fs.symlinkSync(path.join(outside, 'notes.txt'), path.join(t.dataDir, 'editor', 'notes.txt'));
+    } catch (error) {
+      // a file link on Windows needs the right to make one (an administrator or Developer Mode)
+      if (process.platform !== 'win32') throw error;
+    }
+    fs.symlinkSync(outside, path.join(t.cacheDir, 'linked'), 'junction');
+    resetFiles(t);
+    expect(fs.existsSync(path.join(t.dataDir, 'profiles'))).toBe(false);
+    expect(fs.existsSync(path.join(t.dataDir, 'editor'))).toBe(false);
+    expect(fs.existsSync(t.cacheDir)).toBe(false);
+    expect(fs.readFileSync(path.join(outside, 'models', 'keep.gguf'), 'utf8')).toBe('not AEL\'s to delete');
+    expect(fs.readFileSync(path.join(outside, 'notes.txt'), 'utf8')).toBe('not AEL\'s either');
+  });
+
   it('knows every file AEL keeps in the settings folder', () => {
     // Each `path.join(paths.settingsDir, '<file>')` in the main process is one Reset must remove.
     const main = fs.readFileSync(path.resolve(import.meta.dirname, '../../../src/main/index.ts'), 'utf8');
@@ -208,7 +232,9 @@ describe('cleanupAfterExit', () => {
     const script = Buffer.from(calls[1]?.args.at(-1) ?? '', 'base64').toString('utf16le');
     expect(script).toContain("'C:\\it''s\\electron'");
     expect(script).toContain('Wait-Process -Id 7');
-    expect(script).toContain("Remove-Item -LiteralPath 'C:\\it''s\\electron' -Recurse -Force");
+    // not Remove-Item -Recurse, which in Windows PowerShell 5.1 follows a junction out of the folder
+    expect(script).toContain("[System.IO.Directory]::Delete('C:\\it''s\\electron', $true)");
+    expect(script).not.toContain('-Recurse');
   });
 });
 

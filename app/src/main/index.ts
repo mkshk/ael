@@ -69,6 +69,7 @@ import { safeStorageCipher, SecretStore } from './setup/secrets';
 import { PageRenderer } from './browser/renderer';
 import { HandsHelper, HelperError, resolveHelperCommand } from './computer/helper';
 import { ComputerManager, computerHandlers } from './computer/manager';
+import { guardedOpenExternal } from './external';
 import { Overlay } from './computer/overlay';
 import { ComputerService } from './computer/service';
 import { SessionStore } from './computer/sessions';
@@ -369,6 +370,10 @@ async function main(): Promise<void> {
       throw error;
     }
   };
+  // Every link AEL hands to the OS goes through one check (./external.ts): web links and the two System
+  // Settings panes, nothing else.
+  const openExternal = guardedOpenExternal((url) => shell.openExternal(url), log);
+  const openExternalQuietly = (url: string): void => void openExternal(url).catch(() => undefined);
   // Computer use (./computer/manager.ts, docs/decisions/0012): the helper acts, only within a session the
   // person approved, with the overlay up and the stop key held.
   const computerLog = new RotatingLog(path.join(paths.logsDir, 'computer.log'));
@@ -431,7 +436,7 @@ async function main(): Promise<void> {
     broadcast: (info) => broadcast(Events.computerChanged, info),
     log,
     platform: process.platform,
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     addRole: (role, ref) => {
       if (!manager) throw new EngineRequestError('no_setup', 'Setup is not ready yet.');
       return manager.addRole(role, ref);
@@ -472,7 +477,7 @@ async function main(): Promise<void> {
   const workspaceView = new WorkspaceView({
     log,
     fromPartition: (partition) => session.fromPartition(partition),
-    openExternal: (url) => void shell.openExternal(url),
+    openExternal: (url) => openExternalQuietly(url),
     devTools: !app.isPackaged,
     platform: process.platform,
     confirmLeave: (win) => {
@@ -506,7 +511,7 @@ async function main(): Promise<void> {
   const previews = new PreviewManager({
     log,
     fromPartition: (partition) => session.fromPartition(partition),
-    openExternal: (url) => void shell.openExternal(url),
+    openExternal: (url) => openExternalQuietly(url),
     changed: () => workspace?.previewsChanged(),
   });
   const editorServer = new EditorServer({
@@ -588,7 +593,7 @@ async function main(): Promise<void> {
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.accountsChanged, info),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     chooseFolder: async (what) => {
       const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
       const titles = { calendar: 'Choose a calendar folder or .ics file', contacts: 'Choose a contacts folder or .vcf file', notes: 'Choose your notes folder' };
@@ -618,7 +623,7 @@ async function main(): Promise<void> {
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.integrationsChanged, info),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     chooseFolder: () => chooseIn({ title: 'Choose the folder this MCP server may use', buttonLabel: 'Choose', properties: ['openDirectory'] }),
     fetch: (url, init) => fetch(url, init),
     mcpDir: path.join(paths.dataDir, 'mcp'),
@@ -643,7 +648,7 @@ async function main(): Promise<void> {
   linkedin = new LinkedInManager({
     keys: new SecretStore(path.join(paths.settingsDir, 'linkedin-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
     fetch: (url, init) => fetch(url, init),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     forgetInEngine: async () => {
       await client.request('POST', '/v1/accounts/forget', { body: { linkedin: true } });
     },
@@ -694,7 +699,7 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.modulesChanged, info),
     log,
   });
-  const modulesIpc = modulesHandlers(modules, presence, log, (url) => void shell.openExternal(url));
+  const modulesIpc = modulesHandlers(modules, presence, log, (url) => openExternalQuietly(url));
   // Updates of AEL itself, from GitHub Releases (./updates/manager.ts, decision 0017). Tests of an unpackaged
   // build may point the check at a loopback server (AEL_UPDATES_API); a packaged AEL ignores that variable.
   const updatesApi = !app.isPackaged ? loopbackUrl(process.env.AEL_UPDATES_API) : null;
@@ -733,7 +738,7 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.updatesChanged, info),
     log,
   });
-  const updatesIpc = updatesHandlers(updates, presence, log, (url) => void shell.openExternal(url));
+  const updatesIpc = updatesHandlers(updates, presence, log, (url) => openExternalQuietly(url));
   // The Assistant and the tool builder; each profile keeps its own history (./assistant.ts, decision 0015).
   const assistant = new AssistantManager({
     client,
@@ -899,7 +904,7 @@ async function main(): Promise<void> {
     workspaceManager,
     workspaceRuntimes,
     ({ sender }) => webContents.fromId(sender.id)?.getZoomFactor() ?? 1,
-    (url) => void shell.openExternal(url),
+    (url) => openExternalQuietly(url),
   );
 
   // First-run setup (docs/desktop-app.md, "Setup"): the managed Ollama and PostgreSQL.
@@ -1124,7 +1129,7 @@ async function main(): Promise<void> {
     auth: signIn,
     presence,
     log: (level, message) => log[level]('auth', message),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
   });
 
   harden(session.defaultSession);

@@ -242,7 +242,7 @@ describe('uninstalling (packaging/installer.nsh)', () => {
     const name = JSON.parse(fs.readFileSync(path.resolve(packaging, '../package.json'), 'utf8')).name as string;
     const { UPDATER_CACHE_NAME } = await import('../../src/main/paths');
     expect(UPDATER_CACHE_NAME).toBe(`${sanitizeFileName(name).toLowerCase()}-updater`);
-    expect(nsh).toContain(`RMDir /r "$LOCALAPPDATA\\${UPDATER_CACHE_NAME}"`);
+    expect(nsh).toContain(`!insertmacro aelRemoveTree "$LOCALAPPDATA\\${UPDATER_CACHE_NAME}"`);
   });
 
   it('asks before deleting the data, No by default, and never during an update', () => {
@@ -251,7 +251,19 @@ describe('uninstalling (packaging/installer.nsh)', () => {
     expect(unInit).toMatch(/MessageBox MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2 "Also delete your AEL data\?.*\/SD IDNO IDNO aelKeepData/);
     const unInstall = nsh.slice(nsh.indexOf('!macro customUnInstall'));
     expect(unInstall.indexOf('${IfNot} ${isUpdated}')).toBeLessThan(unInstall.indexOf('DeleteRegValue'));
-    expect(unInstall).toMatch(/\$\{If\} \$aelDeleteData == 1\s+RMDir \/r "\$LOCALAPPDATA\\AEL"\s+RMDir \/r "\$APPDATA\\AEL"/);
+    expect(unInstall).toMatch(/\$\{If\} \$aelDeleteData == 1\s+!insertmacro aelRemoveTree "\$LOCALAPPDATA\\AEL"\s+!insertmacro aelRemoveTree "\$APPDATA\\AEL"/);
+  });
+
+  it('deletes folders without following a junction or symbolic link in them', () => {
+    // NSIS's RMDir /r follows junctions (the Windows installer check found it): the uninstall itself
+    // never uses it, and removes its folders before electron-builder's own RMDir /r of %APPDATA%\AEL
+    const code = nsh.split('\n').filter((line) => !line.trim().startsWith(';')).join('\n');
+    expect(code.slice(code.indexOf('!macro customUnInstall'))).not.toMatch(/RMDir \/r/);
+    const remove = code.slice(code.indexOf('!macro aelRemoveTree'), code.indexOf('!macroend', code.indexOf('!macro aelRemoveTree')));
+    expect(remove).toContain("System::Call 'kernel32::GetFileAttributes(t \"${DIR}\")i .R5'");
+    expect(remove).toMatch(/IntOp \$R4 \$R5 & 0x400\s+\$\{If\} \$R4 != 0\s+RMDir "\$\{DIR\}"/);
+    expect(remove).toContain(`nsExec::Exec '"$SYSDIR\\cmd.exe" /d /c rd /s /q "\${DIR}"'`);
+    expect(remove).not.toMatch(/RMDir \/r/);
   });
 
   it('removes only the login item and link handler that start this install', () => {

@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import uuid
 import zipfile
+from contextlib import closing
 
 import pytest
 
@@ -118,7 +119,11 @@ def test_restore_brings_back_the_profile_as_it_was(tmp_path):
     memory = SQLiteMemory(str(root / "memory.sqlite3"))
     memory.drop("notes")
     memory.close()
-    sqlite3.connect(root / ".ael" / "tables.sqlite3").execute("DELETE FROM leads").connection.commit()
+    # closed at once: since Python 3.11 a connection sits in a reference cycle with its statement cache, so
+    # one left to the garbage collector stays open, and Windows will not rename a folder with an open file
+    with closing(sqlite3.connect(root / ".ael" / "tables.sqlite3")) as conn:
+        conn.execute("DELETE FROM leads")
+        conn.commit()
     # a secret changed since the backup: the restore keeps this computer's, as it is now
     (root / "workspace" / "secrets.json").write_text('{"editor": "now"}', encoding="utf-8")
 
@@ -136,7 +141,8 @@ def test_restore_brings_back_the_profile_as_it_was(tmp_path):
     assert [r[:4] for r in memory.rows("notes")] == [("a", "alpha", "a.md", {"n": 1}), ("b", "beta", None, None)]
     assert memory.rows("notes")[1][4] == pytest.approx([0.6, 0.8])
     memory.close()
-    rows = sqlite3.connect(root / ".ael" / "tables.sqlite3").execute("SELECT name FROM leads ORDER BY name").fetchall()
+    with closing(sqlite3.connect(root / ".ael" / "tables.sqlite3")) as conn:
+        rows = conn.execute("SELECT name FROM leads ORDER BY name").fetchall()
     assert rows == [("Ada",), ("Grace",)]
     # secrets are never in the archive, and a restore leaves them as they were
     assert (root / "workspace" / "secrets.json").read_text(encoding="utf-8") == '{"editor": "now"}'
@@ -348,3 +354,29 @@ def test_postgres_profiles_back_up_and_restore_through_sqlite_snapshots(tmp_path
         store._execute(f"DROP SCHEMA {schema} CASCADE")
         store.close()
         memory.close()
+
+
+def test_a_folder_rename_is_retried_only_on_windows_while_a_file_is_held_open(monkeypatch, tmp_path):
+    from ael import backup
+
+    calls = []
+
+    def flaky(src, dst):
+        calls.append((src, dst))
+        if len(calls) < 3:
+            raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(backup.os, "replace", flaky)
+    monkeypatch.setattr(backup.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(backup.os, "name", "posix")
+    with pytest.raises(PermissionError):
+        backup._move(tmp_path / "a", tmp_path / "b")
+    assert len(calls) == 1
+    calls.clear()
+    monkeypatch.setattr(backup.os, "name", "nt")
+    backup._move(tmp_path / "a", tmp_path / "b")
+    assert len(calls) == 3
+    calls.clear()
+    with pytest.raises(PermissionError):
+        backup._move(tmp_path / "a", tmp_path / "b", tries=2)
+    assert len(calls) == 2

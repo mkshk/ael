@@ -31,11 +31,13 @@ import shutil
 import sqlite3
 import stat
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__
+from .fslinks import is_link
 from .memory import SQLiteMemory, copy_memory, memory_url, open_memory
 from .store.sql import STORE_TABLES, SQLiteStore, clear_runs, copy_runs, open_store
 
@@ -155,8 +157,10 @@ def _secret_files(root: Path) -> list[Path]:
         rel_dir = Path(dirpath).relative_to(root)
         if rel_dir == Path("."):
             dirnames[:] = [d for d in dirnames if d != "backups"]
+        dirnames[:] = [d for d in dirnames if not is_link(Path(dirpath) / d)]
         for name in filenames:
-            if SECRET_NAME.match(name) and stat.S_ISREG(os.lstat(Path(dirpath) / name).st_mode):
+            full = Path(dirpath) / name
+            if SECRET_NAME.match(name) and not is_link(full) and stat.S_ISREG(os.lstat(full).st_mode):
                 found.append(rel_dir / name)
     return sorted(found)
 
@@ -171,8 +175,8 @@ def _profile_files(root: Path, skipped: list[str]) -> list[tuple[str, Path]]:
         for d in sorted(dirnames):
             full = here / d
             rel = (rel_dir / d).as_posix()
-            if full.is_symlink():
-                skipped.append(f"{rel} (a symlink)")
+            if is_link(full):
+                skipped.append(f"{rel} (a link)")
             elif rel_dir == Path(".") and d == "backups":
                 continue
             else:
@@ -182,8 +186,8 @@ def _profile_files(root: Path, skipped: list[str]) -> list[tuple[str, Path]]:
             full = here / name
             rel = (rel_dir / name).as_posix()
             mode = full.lstat().st_mode
-            if stat.S_ISLNK(mode):
-                skipped.append(f"{rel} (a symlink)")
+            if is_link(full):
+                skipped.append(f"{rel} (a link)")
             elif not stat.S_ISREG(mode):
                 skipped.append(f"{rel} (not a regular file)")
             elif rel_dir == Path(".") and (name in STORE_FILES or SQLITE_SIDE_FILE.search(name)):
@@ -353,6 +357,19 @@ def _unpack(zf: zipfile.ZipFile, entry: dict, target: Path) -> None:
         raise BackupError(f"{entry['path'][:200]} does not match its SHA-256: the backup is damaged", "Corrupt")
 
 
+def _move(src: Path, dst: Path, *, tries: int = 20) -> None:
+    """os.replace, retried for a few seconds on Windows, where a folder cannot be renamed while any file in it
+    is open, and a virus scanner or the search indexer opens new files for a moment."""
+    for attempt in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == tries - 1:
+                raise
+            time.sleep(min(0.05 * 2 ** attempt, 0.5))
+
+
 def restore_backup(archive: str | Path, profile_dir: str | Path, store_url: str, *,
                    now: _dt.datetime | None = None, progress: Callable[[str], None] = lambda _m: None) -> dict:
     """Replace the profile with the archive's. The engine must not be running on it. Returns
@@ -425,19 +442,19 @@ def restore_backup(archive: str | Path, profile_dir: str | Path, store_url: str,
                     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                     shutil.copy2(root / rel, target)
         if (root / "backups").is_dir():
-            os.replace(root / "backups", staging / "backups")
+            _move(root / "backups", staging / "backups")
         progress("swapping the profile folders")
         if root.exists():
-            os.replace(root, previous)
+            _move(root, previous)
         try:
-            os.replace(staging, root)
+            _move(staging, root)
         except BaseException:
             if previous.exists():
-                os.replace(previous, root)
+                _move(previous, root)
             raise
     except BaseException:
         if (staging / "backups").is_dir() and not (root / "backups").exists() and root.exists():
-            os.replace(staging / "backups", root / "backups")
+            _move(staging / "backups", root / "backups")
         shutil.rmtree(staging, ignore_errors=True)
         raise
     shutil.rmtree(previous, ignore_errors=True)

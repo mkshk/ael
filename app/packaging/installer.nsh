@@ -98,6 +98,24 @@
   ${EndIf}
 !macroend
 
+; Deletes a folder without following a junction or symbolic link inside it. NSIS's RMDir /r follows them:
+; with a models folder moved to another drive through a junction, it deletes what is on that drive (the
+; Windows installer check in CI found this). cmd's rd /s removes a link and leaves what it points to. A
+; folder that is itself a link loses only the link. GetFileAttributes reads the link, not its target.
+; Uses $R4 and $R5.
+!macro aelRemoveTree DIR
+  System::Call 'kernel32::GetFileAttributes(t "${DIR}")i .R5'
+  ${If} $R5 != -1
+    IntOp $R4 $R5 & 0x400
+    ${If} $R4 != 0
+      RMDir "${DIR}"
+    ${Else}
+      nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rd /s /q "${DIR}"'
+      Pop $R4
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro customUnInstall
   ${IfNot} ${isUpdated}
     ; start at login (Electron's setLoginItemSettings): a value in Run that starts AEL.exe from this folder,
@@ -126,11 +144,13 @@
       DeleteRegKey HKCU "Software\Classes\ael"
     ${EndIf}
     ; electron-updater's downloaded installers, and the cache (both can always be deleted)
-    RMDir /r "$LOCALAPPDATA\@aelapp-updater"
-    RMDir /r "$LOCALAPPDATA\AEL\Cache"
+    !insertmacro aelRemoveTree "$LOCALAPPDATA\@aelapp-updater"
+    !insertmacro aelRemoveTree "$LOCALAPPDATA\AEL\Cache"
+    ; before electron-builder's own RMDir /r of %APPDATA%\AEL for --delete-app-data, which then finds
+    ; nothing left to follow
     ${If} $aelDeleteData == 1
-      RMDir /r "$LOCALAPPDATA\AEL"
-      RMDir /r "$APPDATA\AEL"
+      !insertmacro aelRemoveTree "$LOCALAPPDATA\AEL"
+      !insertmacro aelRemoveTree "$APPDATA\AEL"
     ${EndIf}
   ${EndIf}
 !macroend

@@ -35,7 +35,7 @@ import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, Reset
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
-import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsSchema } from './accounts';
+import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsInputSchema } from './accounts';
 import {
   CatalogAddSchema,
   ApiKeySaveSchema,
@@ -294,7 +294,7 @@ export const invokeContract = {
   [Invoke.accountsSignOut]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
   // null: the person cancelled the folder dialog.
   [Invoke.accountsChooseFolder]: { args: z.tuple([FolderChoiceSchema]), result: resultOf(z.string().nullable()) },
-  [Invoke.mailSettings]: { args: z.tuple([MailSettingsSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.mailSettings]: { args: z.tuple([MailSettingsInputSchema]), result: resultOf(AccountsInfoSchema) },
   [Invoke.mailUnsuppress]: { args: z.tuple([z.string().min(3).max(254)]), result: resultOf(AccountsInfoSchema) },
   // The Memory screen (main/memory.ts). Adding and removing a watched folder change the policy's
   // [[memory.watch]] tables, so they need a click or key press in the app just before; the folder

@@ -1054,7 +1054,9 @@ Linux) and removes the `ael://` registration ([Signing out](#signing-out-and-del
 
 Anything else in those folders is listed as kept. Workflow files saved elsewhere, and models in
 the person's own Ollama, are not touched. Nothing outside the data, settings and cache folders
-is ever deleted.
+is ever deleted. A symbolic link or a junction in a folder Reset deletes is removed as a link, and
+what it points to stays. On Windows, Electron's profile is deleted with .NET's `Directory.Delete`,
+because Windows PowerShell 5.1's `Remove-Item -Recurse` would follow a junction.
 
 ### Setup state
 
@@ -1230,7 +1232,11 @@ No is the default. A silent uninstall (`"Uninstall AEL.exe" /S`) keeps the data,
 `/S --delete-app-data` deletes it. An update runs the old uninstaller with `--updated`, which
 keeps everything, the login item included. The uninstaller removes a login item or a link handler
 only if it starts `AEL.exe` from the folder being uninstalled. Another program's entries stay.
-Deleting the data removes a junction or symlink inside it, but not what it points to.
+Deleting the data removes a junction or symbolic link inside it, but not what it points to: a
+models folder moved to another drive through a junction keeps its files there. If
+`%LOCALAPPDATA%\AEL` itself is a link, only the link is removed. (NSIS's own `RMDir /r` follows
+junctions, so the uninstaller deletes with `rd /s` instead. The Windows installer check in CI
+proves both cases.) Reset is careful in the same way on every system.
 
 **On macOS and Linux** there is no uninstaller. **Settings > Reset AEL…** ([Reset](#reset)) removes
 AEL's data, its settings and what it registered, then closes the app. After that, delete the app.
