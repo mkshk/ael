@@ -230,3 +230,35 @@ describe('the draft release (scripts/release.mjs)', () => {
     expect(signedNotes).not.toContain('Open Anyway');
   });
 });
+
+describe('uninstalling (packaging/installer.nsh)', () => {
+  const nsh = fs.readFileSync(path.join(packaging, 'installer.nsh'), 'utf8');
+
+  it('names electron-updater\'s download folder as electron-builder does, here and in paths.ts', async () => {
+    // app-builder-lib's AppInfo.updaterCacheDirName: the sanitized package name, lower case, "-updater"
+    const { createRequire } = await import('node:module');
+    const builder = createRequire(createRequire(import.meta.url).resolve('electron-builder'));
+    const { sanitizeFileName } = createRequire(builder.resolve('app-builder-lib'))('builder-util/out/filename') as { sanitizeFileName(name: string): string };
+    const name = JSON.parse(fs.readFileSync(path.resolve(packaging, '../package.json'), 'utf8')).name as string;
+    const { UPDATER_CACHE_NAME } = await import('../../src/main/paths');
+    expect(UPDATER_CACHE_NAME).toBe(`${sanitizeFileName(name).toLowerCase()}-updater`);
+    expect(nsh).toContain(`RMDir /r "$LOCALAPPDATA\\${UPDATER_CACHE_NAME}"`);
+  });
+
+  it('asks before deleting the data, No by default, and never during an update', () => {
+    const unInit = nsh.slice(nsh.indexOf('!macro customUnInit'), nsh.indexOf('!macroend', nsh.indexOf('!macro customUnInit')));
+    expect(unInit).toContain('${IfNot} ${isUpdated}');
+    expect(unInit).toMatch(/MessageBox MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2 "Also delete your AEL data\?.*\/SD IDNO IDNO aelKeepData/);
+    const unInstall = nsh.slice(nsh.indexOf('!macro customUnInstall'));
+    expect(unInstall.indexOf('${IfNot} ${isUpdated}')).toBeLessThan(unInstall.indexOf('DeleteRegValue'));
+    expect(unInstall).toMatch(/\$\{If\} \$aelDeleteData == 1\s+RMDir \/r "\$LOCALAPPDATA\\AEL"\s+RMDir \/r "\$APPDATA\\AEL"/);
+  });
+
+  it('removes only the login item and link handler that start this install', () => {
+    const unInstall = nsh.slice(nsh.indexOf('!macro customUnInstall'));
+    expect(unInstall).toContain('EnumRegValue $R7 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" $R6');
+    expect(unInstall).toContain('DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run" $R7');
+    expect(unInstall).toContain('DeleteRegKey HKCU "Software\\Classes\\ael"');
+    expect(unInstall.match(/!insertmacro aelPointsIntoInstall/g)).toHaveLength(2);
+  });
+});

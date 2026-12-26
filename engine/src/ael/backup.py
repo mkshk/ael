@@ -147,6 +147,20 @@ def _memory_snapshot(store_url: str, target: Path) -> dict[str, int]:
         snap.close()
 
 
+def _secret_files(root: Path) -> list[Path]:
+    """The profile's files named like a secret store (relative paths): regular files only, no links followed,
+    and not in its top-level backups/ folder."""
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        rel_dir = Path(dirpath).relative_to(root)
+        if rel_dir == Path("."):
+            dirnames[:] = [d for d in dirnames if d != "backups"]
+        for name in filenames:
+            if SECRET_NAME.match(name) and stat.S_ISREG(os.lstat(Path(dirpath) / name).st_mode):
+                found.append(rel_dir / name)
+    return sorted(found)
+
+
 def _profile_files(root: Path, skipped: list[str]) -> list[tuple[str, Path]]:
     """(name in the archive, path) of every regular file to keep, in a stable order."""
     found: list[tuple[str, Path]] = []
@@ -402,6 +416,14 @@ def restore_backup(archive: str | Path, profile_dir: str | Path, store_url: str,
             os.replace(memory_snap, staging / "memory.sqlite3")
             restored = manifest.get("counts", {})
         (staging / ".ael-restore").rmdir()
+        if root.exists():
+            # secrets are never in an archive, and a restore leaves this computer's as they are: copied (not
+            # moved, so a rollback keeps them) from the profile being replaced into the one coming in
+            for rel in _secret_files(root):
+                target = staging.joinpath(*rel.parts)
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    shutil.copy2(root / rel, target)
         if (root / "backups").is_dir():
             os.replace(root / "backups", staging / "backups")
         progress("swapping the profile folders")

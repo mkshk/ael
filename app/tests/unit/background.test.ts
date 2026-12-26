@@ -175,6 +175,11 @@ describe('starting at login', () => {
     expect(autostartEntry('/a/b')).toContain('Exec=/a/b --background');
     expect(autostartEntry('/a b/$x"y')).toContain('Exec="/a b/\\$x\\"y" --background');
   });
+
+  it('names the program in TryExec, so the entry is skipped once AEL is gone', () => {
+    expect(autostartEntry('/home/me/Apps/AEL.AppImage')).toContain('\nTryExec=/home/me/Apps/AEL.AppImage\n');
+    expect(autostartEntry('/a b/c\\d')).toContain('\nTryExec=/a b/c\\\\d\n');
+  });
 });
 
 describe('finding a program on PATH', () => {

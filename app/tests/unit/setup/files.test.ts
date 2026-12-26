@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { EngineRequestError } from '../../../src/main/engine/client';
 import { ensureOwnedDir, isOwned, OWNED_MARKER, treeSize, writePrivate } from '../../../src/main/setup/fs-util';
 import { resolvePgvectorDir } from '../../../src/main/setup/pgvector';
-import { cleanupAfterExit, resetFiles } from '../../../src/main/setup/reset';
+import { cleanupAfterExit, resetFiles, SETTINGS_FILES } from '../../../src/main/setup/reset';
 import { commandRunner } from '../../../src/main/setup/run';
 import { newPassword, safeStorageCipher, SecretStore, type Cipher } from '../../../src/main/setup/secrets';
 import { emptySetup, SetupStateStore, setupPaths } from '../../../src/main/setup/state';
@@ -132,14 +132,16 @@ describe('resetFiles', () => {
       logsDir: path.join(dataDir, 'logs'),
       electronDir: path.join(dataDir, 'settings', 'electron'),
       modelsDir: path.join(dataDir, 'models'),
+      updatesCacheDir: path.join(root, 'os-cache', '@aelapp-updater'),
     };
     for (const owned of ['bin', 'pg', 'ollama', 'downloads']) ensureOwnedDir(path.join(dataDir, owned));
-    for (const ael of ['profiles/default', 'editor']) fs.mkdirSync(path.join(dataDir, ael), { recursive: true });
+    for (const ael of ['profiles/default', 'editor', 'assistant', 'computer/shots', 'mcp']) fs.mkdirSync(path.join(dataDir, ael), { recursive: true });
     fs.mkdirSync(t.electronDir, { recursive: true });
-    for (const f of ['setup.json', 'secrets.json']) fs.writeFileSync(path.join(t.settingsDir, f), '{}');
+    for (const f of SETTINGS_FILES) fs.writeFileSync(path.join(t.settingsDir, f), '{}');
     fs.mkdirSync(t.logsDir);
-    for (const f of ['app.log', 'app.log.1', 'engine.log', 'ollama.log', 'postgres.log']) fs.writeFileSync(path.join(t.logsDir, f), 'x');
+    for (const f of ['app.log', 'app.log.1', 'engine.log', 'ollama.log', 'postgres.log', 'computer.log']) fs.writeFileSync(path.join(t.logsDir, f), 'x');
     fs.mkdirSync(t.cacheDir);
+    fs.mkdirSync(path.join(t.updatesCacheDir, 'pending'), { recursive: true });
     return { root, t };
   }
 
@@ -156,7 +158,16 @@ describe('resetFiles', () => {
     expect(fs.readdirSync(t.settingsDir)).toEqual(['electron']);
     expect(result.kept.sort()).toEqual([path.join(t.dataDir, 'backups'), unowned, t.logsDir].sort());
     expect(result.removed).toContain(t.modelsDir);
+    expect(fs.existsSync(t.updatesCacheDir)).toBe(false);
     expect(fs.existsSync(root)).toBe(true);
+  });
+
+  it('knows every file AEL keeps in the settings folder', () => {
+    // Each `path.join(paths.settingsDir, '<file>')` in the main process is one Reset must remove.
+    const main = fs.readFileSync(path.resolve(import.meta.dirname, '../../../src/main/index.ts'), 'utf8');
+    const written = [...main.matchAll(/path\.join\(paths\.settingsDir, '([^']+)'\)/g)].map((m) => m[1]!).filter((name) => name !== 'electron');
+    expect(written.length).toBeGreaterThan(5);
+    for (const name of written) expect(SETTINGS_FILES, name).toContain(name);
   });
 
   it('keeps a models folder that was there before AEL used it', () => {

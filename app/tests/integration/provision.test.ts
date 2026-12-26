@@ -90,6 +90,7 @@ describe.skipIf(!enabled)('provisioning on this OS', () => {
     cacheDir: path.join(dataDir, 'cache'),
     logsDir: path.join(dataDir, 'logs'),
     electronDir: path.join(dataDir, 'settings', 'electron'),
+    updatesCacheDir: path.join(dataDir, 'cache', '@aelapp-updater'),
   };
   const log = new RotatingLog(path.join(paths.logsDir, 'app.log'));
   const engine = { policy: '[permissions]\n"filesystem.read" = []\n' };

@@ -207,6 +207,7 @@ function rig(options: { tier?: 'T0' | 'T1'; platform?: NodeJS.Platform; arch?: s
     cacheDir: path.join(dataDir, 'cache'),
     logsDir: path.join(dataDir, 'logs'),
     electronDir: path.join(dataDir, 'settings', 'electron'),
+    updatesCacheDir: path.join(dataDir, 'cache', '@aelapp-updater'),
   };
   fs.mkdirSync(paths.logsDir, { recursive: true });
   const pgvectorDir = path.join(root, 'pgvector');

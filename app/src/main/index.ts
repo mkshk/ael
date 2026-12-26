@@ -626,6 +626,7 @@ async function main(): Promise<void> {
   const integrationsIpc = integrationsHandlers(integrations, presence, log);
   // Automations, and AEL in the background while any is on (./automations.ts, ./background.ts; decision 0014).
   const startedInBackground = process.argv.includes(BACKGROUND_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin === true);
+  const startAtLogin = loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath });
   const automations = new AutomationsManager({
     client,
     log,
@@ -635,7 +636,7 @@ async function main(): Promise<void> {
     },
     chooseWorkflow: () => chooseIn({ title: 'Choose the workflow to automate', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'AEL workflows', extensions: ['ael'] }] }),
     chooseFolder: () => chooseIn({ title: 'Choose the folder to watch', buttonLabel: 'Watch', properties: ['openDirectory'] }),
-    loginItem: loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath }),
+    loginItem: startAtLogin,
   });
   const automationsIpc = automationsHandlers(automations, presence, log);
   // Settings → LinkedIn: posting to the person's own profile through the Posts API (./accounts/linkedin.ts, decision 0015).
@@ -1035,6 +1036,12 @@ async function main(): Promise<void> {
       await workspaceManager.profileChanged();
       await supervisor.stop();
       await auth?.forReset();
+      // AEL no longer starts at login: the OS's login item, or the autostart entry on Linux.
+      try {
+        startAtLogin.set(false);
+      } catch (error) {
+        log.warn('setup', `reset: could not remove the login item: ${error instanceof Error ? error.message : String(error)}`);
+      }
       const result = await setup.reset();
       for (const l of [log, engineLog, ollamaLog, workspaceLog]) l.mute();
       cleanupAfterExit(paths, process.pid, process.platform);

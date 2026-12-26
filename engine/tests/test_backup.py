@@ -44,6 +44,8 @@ def make_profile(root, with_runs=True):
     tables.commit()  # left open: the backup must copy it consistently, WAL and all
     # what a backup leaves out
     (root / "integration-secrets.json").write_text(json.dumps({"key": SECRET}), encoding="utf-8")
+    (root / "workspace").mkdir()
+    (root / "workspace" / "secrets.json").write_text(json.dumps({"editor": SECRET}), encoding="utf-8")
     (root / "backups").mkdir()
     (root / "backups" / "older.aelbackup").write_bytes(b"not part of a backup")
     if hasattr(os, "symlink"):
@@ -117,6 +119,8 @@ def test_restore_brings_back_the_profile_as_it_was(tmp_path):
     memory.drop("notes")
     memory.close()
     sqlite3.connect(root / ".ael" / "tables.sqlite3").execute("DELETE FROM leads").connection.commit()
+    # a secret changed since the backup: the restore keeps this computer's, as it is now
+    (root / "workspace" / "secrets.json").write_text('{"editor": "now"}', encoding="utf-8")
 
     result = restore_backup(out, root, sqlite_url(root))
     assert result["manifest"]["counts"]["runs"]["runs"] == 2
@@ -134,6 +138,9 @@ def test_restore_brings_back_the_profile_as_it_was(tmp_path):
     memory.close()
     rows = sqlite3.connect(root / ".ael" / "tables.sqlite3").execute("SELECT name FROM leads ORDER BY name").fetchall()
     assert rows == [("Ada",), ("Grace",)]
+    # secrets are never in the archive, and a restore leaves them as they were
+    assert (root / "workspace" / "secrets.json").read_text(encoding="utf-8") == '{"editor": "now"}'
+    assert json.loads((root / "integration-secrets.json").read_text(encoding="utf-8")) == {"key": SECRET}
     # the profile's own backups stay; nothing is left beside the profile
     assert (root / "backups" / "older.aelbackup").read_bytes() == b"not part of a backup"
     assert sorted(p.name for p in root.parent.iterdir()) == ["p1"]

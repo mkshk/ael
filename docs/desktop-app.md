@@ -818,7 +818,13 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `updates:set-automatic` | renderer → main | on or off | the same view; checks at start and every 6 hours, or not (only after a real click) |
 | `updates:download`, `updates:install` | renderer → main | none | downloads the newer version, or restarts into it (`auto` copies only, and only after a real click) |
 | `updates:open-release` | renderer → main | none | opens the newer release's page on GitHub, built from its version (only after a real click) |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed`, `modules:changed`, `updates:changed` | main → renderer | | the matching view, on every change |
+| `backups:info` | renderer → main | none | the open profile's backups (newest first), the last and next daily backup, what is under way, the last error and restore ([docs/backups.md](backups.md)) |
+| `backups:now`, `backups:export` | renderer → main | none | backs the profile up into its `backups/` folder, or to a file chosen in a save dialog |
+| `backups:choose` | renderer → main | none | an open dialog for a `.aelbackup` file; the engine checks it, and the answer describes it under a one-time reference |
+| `backups:inspect` | renderer → main | a backup's reference | what the backup holds: when and by which version it was made, its runs and memory items, its size, whether it is another account's |
+| `backups:restore` | renderer → main | a backup's reference | backs up the current state, then restores that backup (only after a real click) |
+| `backups:open-folder` | renderer → main | none | opens the profile's `backups/` folder in the system file manager |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed`, `modules:changed`, `updates:changed`, `backups:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -1007,8 +1013,8 @@ settings are not touched, and Reset leaves its models alone.
   ([engine/docs/SERVE.md](../engine/docs/SERVE.md#the-profile)).
 - **When it fails:** if PostgreSQL will not start, the engine stays on SQLite and setup reports
   why.
-- **Backups:** a `pg_dump -Fc` of the profile's database once a day while the app runs, into
-  `<data>/profiles/<profile>/backups/`, keeping the newest 7.
+- **Backups:** the profile's daily backups hold its runs and memory whichever store it uses,
+  copied into SQLite for the archive ([docs/backups.md](backups.md)). There is no `pg_dump`.
 
 ### PostgreSQL upgrades
 
@@ -1018,7 +1024,7 @@ Setup then installs the new binaries next to the old ones, and the cluster opens
 cluster converted. That path is planned and **not built**. The plan:
 
 1. Install the new major's binaries next to the old ones, before anything stops.
-2. Take a fresh backup with `pg_dump`.
+2. Back up each profile ([docs/backups.md](backups.md)).
 3. Stop the old server and run the new `pg_upgrade --link` into `<data>/pg/data-18`.
 4. Start the new server. On success, switch `setup.json` to it and delete the old cluster after
    a week. If the upgrade fails, keep running the old cluster and say so in Settings.
@@ -1033,10 +1039,18 @@ needs a click, like Apply. It stops the engine, Ollama and PostgreSQL, then dele
 
 - `bin/`, `pg/`, `ollama/` and `downloads/` in the data folder, and the models folder, but only
   folders that hold AEL's `.ael-owned` marker (AEL writes it in the folders it creates);
-- the profiles and the editor's documents;
-- `setup.json`, `secrets.json` and `auth.json` (after signing out, as far as the network allows);
-- AEL's log files and the cache folder;
+- the profiles, the editor's documents, the Assistant's history, computer use's screenshots and the
+  MCP servers' state (`profiles/`, `editor/`, `assistant/`, `computer/`, `mcp/`);
+- every file AEL keeps in the settings folder: `setup.json`, the keys, passwords and sign-ins
+  (`secrets.json`, `auth.json` after signing out as far as the network allows, `cloud-keys.json`,
+  `search-keys.json`, `account-secrets.json`, `integration-secrets.json`,
+  `linkedin-secrets.json`), and `trusted-publishers.json`, `updates.json`, `computer.json` and
+  `background.json`;
+- AEL's log files, the cache folder, and a downloaded update (electron-updater's `@aelapp-updater`);
 - Electron's own profile, which a small helper deletes after the app has exited.
+
+It also turns off start at login (the OS's login item, or `~/.config/autostart/ael.desktop` on
+Linux) and removes the `ael://` registration ([Signing out](#signing-out-and-deleting-the-account)).
 
 Anything else in those folders is listed as kept. Workflow files saved elsewhere, and models in
 the person's own Ollama, are not touched. Nothing outside the data, settings and cache folders
@@ -1051,7 +1065,7 @@ is ever deleted.
 - the Ollama mode, version and port;
 - the PostgreSQL version, cluster and databases;
 - the installed and warmed models;
-- the models folder, the run store and the last backup.
+- the models folder and the run store.
 
 Folders follow from the data root:
 
@@ -1062,7 +1076,7 @@ Folders follow from the data root:
 <data>/ollama/home/, cuda-cache/        HOME and the GPU kernel cache of AEL's Ollama
 <data>/models/                          OLLAMA_MODELS (unless another folder was chosen)
 <data>/downloads/                       archives while they download
-<data>/profiles/<name>/backups/         pg_dump files
+<data>/profiles/<name>/backups/         the profile's backups (docs/backups.md)
 <data>/logs/ollama.log, postgres.log    their output
 ```
 
@@ -1190,6 +1204,38 @@ action log in `logs/computer.log`. Whether AEL checks for updates by itself is i
 `@aelapp-updater/` (`~/.cache`, `~/Library/Caches` or `%LOCALAPPDATA%`). The optional modules are in `<data folder>/modules/`: each module's
 version folder, models, working files and server log, plus Python and uv for modules in `.runtime/`
 ([docs/modules.md](modules.md), "Folders"). Reset removes them with the rest.
+
+## Uninstalling
+
+The owner's decision for M10 ([decision 0018](decisions/0018-m10-hardening.md)): uninstalling removes
+everything AEL registered, and keeps the person's data unless they choose otherwise.
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Remove the app | Settings > Apps > AEL > Uninstall | move AEL.app to the Bin | delete the AppImage, or `sudo apt remove ael` |
+| Start at login | the uninstaller removes it | Reset turns it off; after deleting AEL.app first, System Settings > General > Login Items | Reset removes the autostart entry; once the program is gone the desktop skips it (`TryExec`) |
+| The `ael://` link handler | the uninstaller removes it | goes with the app (it is declared in AEL.app) | Reset removes it; once the program is gone desktops ignore it (`TryExec`) |
+| Shortcuts | the uninstaller removes the Start menu and desktop shortcuts | none | the deb's menu entry goes with the package; the AppImage makes none |
+| The cache and a downloaded update | the uninstaller removes them | Reset | Reset |
+| The data and settings | the uninstaller asks, and keeps them unless the person says Yes | Reset | Reset |
+
+**On Windows** the uninstaller (`packaging/installer.nsh`) does this for the person's own account.
+When a person starts it, it asks:
+
+> Also delete your AEL data? Your profiles, workflows, run history, backups, models, logs and
+> settings (N MB) are in: %LOCALAPPDATA%\AEL, %APPDATA%\AEL. Choose No to keep them: installing AEL
+> again finds them.
+
+No is the default. A silent uninstall (`"Uninstall AEL.exe" /S`) keeps the data, and
+`/S --delete-app-data` deletes it. An update runs the old uninstaller with `--updated`, which
+keeps everything, the login item included. The uninstaller removes a login item or a link handler
+only if it starts `AEL.exe` from the folder being uninstalled. Another program's entries stay.
+Deleting the data removes a junction or symlink inside it, but not what it points to.
+
+**On macOS and Linux** there is no uninstaller. **Settings > Reset AEL…** ([Reset](#reset)) removes
+AEL's data, its settings and what it registered, then closes the app. After that, delete the app.
+To keep the data, delete only the app: installing AEL again finds the data. A data folder chosen
+with `AEL_DATA_DIR` is never deleted by an uninstaller. Reset removes only what AEL made in it.
 
 ## Packaging and fuses
 
@@ -1329,7 +1375,7 @@ instruct the agents working on this repository.
   `tests/unit/setup/` covers setup piece by piece, with fakes for the network, Ollama and
   PostgreSQL. The pieces: the downloader, archives, catalogs, Ollama, PostgreSQL, the installer,
   secrets, state, Reset, the policy section, the IPC handlers, and the setup manager's plans,
-  installs, second runs, pauses, failures, policy change, services, backups and Reset.
+  installs, second runs, pauses, failures, policy change, services and Reset.
   `tests/unit/minisign.test.ts` checks BLAKE2b-512 against RFC 7693 and Node's crypto, and the
   minisign verifier against signatures made by minisign 2.0.1 itself
   (`tests/unit/fixtures/minisign/`: a public key, a signature of a pack manifest, a legacy one).
@@ -1452,8 +1498,8 @@ instruct the agents working on this repository.
   The other specs run with sign-in off.
 - **Real provisioning** (`tests/integration/provision.test.ts`, the `provision` CI job on Linux,
   Windows and Intel macOS) downloads the pinned Ollama and PostgreSQL, adds pgvector, pulls and
-  checks the smallest model, and runs setup twice. It then restarts the services, makes a backup
-  and resets. Run it with `AEL_PROVISION_TEST=1 pnpm exec vitest run -c
+  checks the smallest model, and runs setup twice. It then stops and starts the services and
+  resets. Run it with `AEL_PROVISION_TEST=1 pnpm exec vitest run -c
   vitest.integration.config.mts` in `app/`, with pgvector in `app/build/pgvector`. It downloads
   about 2.5 GB, or 0.9 GB on macOS.
 - Every end-to-end test fails if the app reports a Content-Security-Policy violation.
