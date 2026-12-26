@@ -45,6 +45,9 @@ python -m pytest -q
 - Postgres store tests run with `AEL_TEST_POSTGRES=postgresql://...` pointing at a
   throwaway database, for example a disposable `pgvector/pgvector:pg16` container.
   Never point it at a database you care about.
+- The fuzz tests (`tests/test_fuzz.py`, Hypothesis) try 150 examples per property.
+  `AEL_FUZZ_EXAMPLES=5000` runs a deeper search; a failure prints the smallest input
+  that breaks the property.
 
 ## App tests
 
@@ -61,6 +64,13 @@ runs the Electron end-to-end tests with the real engine.
 The end-to-end tests run the engine from `.venv`, or from `AEL_ENGINE_COMMAND` (a
 JSON array). Every UI change adds screenshots of the light and dark themes to its
 PR; the end-to-end tests write them to `app/test-results/screenshots/`.
+
+Each screenshot is also an accessibility audit (axe-core, WCAG 2.2 A and AA), written to
+`app/test-results/accessibility/`; a violation fails the test
+([docs/accessibility.md](docs/accessibility.md)). `AEL_A11Y_REPORT_ONLY=1` writes the
+audits without failing. `performance.spec.ts` checks the start-up and memory budgets
+([docs/performance.md](docs/performance.md)); `AEL_PERF_REPORT_ONLY=1` only measures.
+The IPC fuzz test (`tests/unit/ipc-fuzz.test.ts`, fast-check) runs with the unit tests.
 
 When a test fails, the app's own logs (`app.log`, and `workspace.log` for the editor)
 are copied into `app/test-results/output/<test>/app-logs/`. CI uploads `app/test-results/`
