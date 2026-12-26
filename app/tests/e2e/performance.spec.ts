@@ -52,6 +52,22 @@ function parse(out: string, unit: number): Proc[] {
   return procs;
 }
 
+/**
+ * What a process takes, in bytes. On Linux its proportional set size: pages it shares with other processes
+ * count in part. Chromium's zygote processes share most of their pages with the browser process, and their
+ * resident sizes would count those pages three times (about 200 MB on the Ubuntu runner). Elsewhere the
+ * resident size (the working set on Windows), as `ps` and Windows report it.
+ */
+function taken(p: Proc): number {
+  if (process.platform !== 'linux') return p.bytes;
+  try {
+    const m = /^Pss:\s+(\d+) kB/m.exec(fs.readFileSync(`/proc/${p.pid}/smaps_rollup`, 'utf8'));
+    return m ? Number(m[1]) * 1024 : p.bytes;
+  } catch {
+    return p.bytes;
+  }
+}
+
 /** `root` and every process below it. */
 function tree(procs: Proc[], root: number): Proc[] {
   const children = new Map<number, Proc[]>();
@@ -99,10 +115,12 @@ test('performance: the first screen, the engine ready, and the memory at idle st
     ci: !!process.env.CI,
     firstScreenMs,
     engineReadyMs,
-    idleMemoryMb: mb(all.reduce((sum, p) => sum + p.bytes, 0)),
-    engineMemoryMb: mb(engine.reduce((sum, p) => sum + p.bytes, 0)),
+    idleMemoryMb: mb(all.reduce((sum, p) => sum + taken(p), 0)),
+    engineMemoryMb: mb(engine.reduce((sum, p) => sum + taken(p), 0)),
+    /** The plain sum of resident sizes, shared pages counted once per process. */
+    residentSumMb: mb(all.reduce((sum, p) => sum + p.bytes, 0)),
     electronMemoryMb: Math.round(electronMetrics.reduce((sum, m) => sum + m.kb, 0) / 1024),
-    processes: all.map((p) => ({ role: role(p), mb: mb(p.bytes) })).sort((a, b) => b.mb - a.mb),
+    processes: all.map((p) => ({ role: role(p), mb: mb(taken(p)), residentMb: mb(p.bytes) })).sort((a, b) => b.mb - a.mb),
     budgets: BUDGETS,
   };
   const dir = path.join(appDir, 'test-results', 'performance');
@@ -110,7 +128,8 @@ test('performance: the first screen, the engine ready, and the memory at idle st
   fs.writeFileSync(path.join(dir, `${result.platform}.json`), `${JSON.stringify(result, null, 2)}\n`);
   console.log(
     `performance (${result.platform}): first screen ${firstScreenMs} ms, engine ready ${engineReadyMs} ms, ` +
-      `idle memory ${result.idleMemoryMb} MB (engine ${result.engineMemoryMb} MB, Electron ${result.electronMemoryMb} MB) in ${all.length} processes`,
+      `idle memory ${result.idleMemoryMb} MB (engine ${result.engineMemoryMb} MB, Electron ${result.electronMemoryMb} MB; ` +
+      `resident sizes add up to ${result.residentSumMb} MB) in ${all.length} processes`,
   );
 
   if (process.env.AEL_PERF_REPORT_ONLY === '1') return;

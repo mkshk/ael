@@ -14,11 +14,19 @@ On a computer with 4 cores, 8 GB of memory and an SSD:
 | The engine ready | 10 s | starting the program to the engine answering |
 | Memory at idle | 800 MB | every process AEL started, 30 seconds after the engine is ready |
 
-The memory is the sum of each process's resident memory (its working set on Windows): Electron's
-main process, its renderer, GPU and utility processes (and on Linux its zygote processes), and the
-engine. Pages that several of Chromium's processes share count once for each, so the sum overstates
-what AEL takes from the system. Chromium's own figure for its processes (`app.getAppMetrics()`) is
-reported next to it.
+The memory counts every process AEL started: Electron's main process, its renderer, GPU and utility
+processes (and on Linux its zygote processes), and the engine. Each system has its own measure:
+
+- **Linux:** the proportional set size (PSS) of each process. A page that several processes share
+  counts in part in each, so a shared page counts once in all. Chromium's processes share much of
+  their memory, and adding up resident sizes would count it several times: on the Ubuntu runner, 804
+  to 812 MB against the budget, about 200 MB of it in the zygote processes alone.
+- **macOS:** the resident size, as `ps` reports it.
+- **Windows:** the working set.
+
+The figures are therefore not comparable from one system to another. The test also reports the plain
+sum of resident sizes on every system, and Chromium's own figure for its processes
+(`app.getAppMetrics()`).
 
 Not in the budget, because they start only when needed or depend on the person's choices:
 
@@ -41,7 +49,7 @@ process and every process below it. The figures go to
 output:
 
 ```
-performance (linux-x64): first screen 636 ms, engine ready 649 ms, idle memory 632 MB (engine 42 MB, Electron 479 MB) in 7 processes
+performance (linux-x64): first screen 681 ms, engine ready 689 ms, idle memory 326 MB (engine 38 MB, Electron 477 MB; resident sizes add up to 631 MB) in 7 processes
 ```
 
 A failing budget fails the test. On the Intel macOS runner only the memory is enforced: the whole
@@ -54,12 +62,15 @@ first launch (longer for an unsigned app), and Windows Defender scans a new prog
 
 ## Measured in M10
 
-| Where | First screen | Engine ready | Memory at idle | Of which the engine |
-|---|---|---|---|---|
-| Linux (WSL2, the development machine, 16 threads) | 0.6–0.8 s | 0.6–0.8 s | 629–632 MB | 42 MB |
+| Where | First screen | Engine ready | Memory at idle (the system's measure) | Resident sizes added up | Of which the engine |
+|---|---|---|---|---|---|
+| Linux (WSL2, the development machine, 16 threads) | 0.7 s | 0.7 s | 326 MB (PSS) | 631 MB | 38 MB |
+| Ubuntu runner (CI) | 0.8–0.9 s | 0.9 s | not yet measured (PSS) | 804–812 MB | 44–45 MB |
+| Windows runner (CI) | 1.2 s | 1.3 s | 571 MB (working set) | 571 MB | 61 MB |
+| Intel macOS runner (CI) | 3.1 s | 4.0 s | 393 MB (resident) | 393 MB | 38 MB |
 
-The renderer takes about 140 MB of that, the main process about 180 MB, the GPU process 75 MB and
-the network utility process 80 MB.
+On every system the browser (main) process and the renderer take the most: about 150 to 215 MB and
+120 to 155 MB of resident memory.
 
 ## The GPU
 

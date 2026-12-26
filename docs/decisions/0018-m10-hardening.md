@@ -90,7 +90,9 @@ Facts that shaped the design (sources at the end):
    checked in [accessibility.md](../accessibility.md).
 10. **Performance budgets**, on a computer with 4 cores, 8 GB and an SSD: the first screen in 4 s,
     the engine ready in 10 s, and 800 MB for everything AEL started, 30 seconds after the engine is
-    ready, without a model loaded. An end-to-end test measures them on every CI run and enforces
+    ready, without a model loaded. Memory is the proportional set size on Linux, where Chromium's
+    zygote processes would otherwise count shared pages again, and the resident size (the working
+    set) on macOS and Windows. An end-to-end test measures them on every CI run and enforces
     them, apart from the times on the Intel macOS runner, which runs about 4 times slower. The GPU
     stays shared as built in M8. Details in [performance.md](../performance.md).
 
