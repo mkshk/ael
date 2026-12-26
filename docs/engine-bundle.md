@@ -7,8 +7,10 @@ tested, what it costs in size, and what is left for M9. It is the result of the 
 
 > Status: the folder is built and smoke-tested in CI for linux-x64, win-x64 and mac-x64. mac-arm64
 > is cross-built on the Intel runner and checked on the owner's Mac
-> ([decision 0001](decisions/0001-apple-silicon-verification.md)). Nothing is signed or notarised
-> yet (M9). The app does not use the folder yet (M2/M3).
+> ([decision 0001](decisions/0001-apple-silicon-verification.md)). The app runs the engine from it
+> (M2/M3), and the installers carry it inside the app (M9, [RELEASING.md](RELEASING.md)). It is signed
+> ad hoc on macOS until the owner adds the signing secrets
+> ([decision 0017](decisions/0017-packaging-signing-updates.md)).
 
 ## Layout
 
@@ -176,7 +178,9 @@ JSON API: `a8b2bc7b…7470427` (python_dateutil-2.9.0.post0-py2.py3-none-any.whl
 ## Licences
 
 `THIRD_PARTY_NOTICES.md` in the folder lists every Python package with its licence, licence files
-and source. Today:
+and source. The licence files are the ones in `.dist-info/licenses/` (metadata 2.4) and, for older
+wheels such as python-dateutil, six and sniffio, the `LICENSE`-like files at the top of `.dist-info`.
+Today:
 
 - `ael` is MIT.
 - anyio and h11 are MIT; click, idna, pypdf, starlette and uvicorn are BSD-3-Clause;
@@ -197,12 +201,15 @@ listed in the release's full archive. CPython's own `LICENSE.txt` is in the fold
 
 ## Left for later
 
-- **M9:**
-  - signing and notarisation;
-  - complete `THIRD_PARTY_NOTICES` with every licence text;
-  - an SBOM;
-  - a size budget checked in CI;
-  - installers that place this folder under `runtimes/` in the app's data root (plan, section 5.3).
+- **M9 (done, [decision 0017](decisions/0017-packaging-signing-updates.md)):**
+  - signing and notarisation: wired; electron-builder signs every Mach-O in the app, this folder
+    included, once the owner adds the secrets, and signs the `.exe`, `.dll` and `.pyd` files on Windows;
+  - complete third-party notices with every licence text, and an SBOM: `app/scripts/notices.mjs`, with
+    the native libraries CPython and psycopg link listed in `app/packaging/native-components.json`;
+  - a size budget checked in CI: per installer, `app/packaging/size-budget.json`;
+  - installers that place this folder under `runtimes/` in the data root: not done, on purpose. The
+    folder stays inside the app, where macOS's signature covers it and an update replaces it with the
+    app (0017, item 14).
 - **M2/M3:**
   - the app starts the engine from the folder;
   - decide the TLS trust question;

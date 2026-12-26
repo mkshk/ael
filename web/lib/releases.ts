@@ -1,8 +1,8 @@
 // The latest GitHub Release and its installers, for the download page.
 //
 // Asset names follow AEL-<version>-<os>-<arch>.<ext>, for example AEL-0.9.0-mac-arm64.dmg,
-// AEL-0.9.0-win-x64.exe or AEL-0.9.0-linux-x64.AppImage (M9 builds them). GitHub gives each
-// asset a SHA-256 digest, which the page shows next to the link.
+// AEL-0.9.0-win-x64.exe or AEL-0.9.0-linux-x64.AppImage (app/scripts/package.mjs builds them).
+// GitHub gives each asset a SHA-256 digest, which the page shows next to the link.
 
 import { REPO } from './site';
 import type { Arch, Os } from './platform';
@@ -33,6 +33,7 @@ const KINDS: [RegExp, Os, string][] = [
   [/\.dmg$/i, 'mac', 'Disk image'],
   [/-mac-[a-z0-9]+\.zip$/i, 'mac', 'Zip archive'],
   [/\.exe$/i, 'windows', 'Installer'],
+  [/-win-[a-z0-9]+\.zip$/i, 'windows', 'Portable zip'],
   [/\.msi$/i, 'windows', 'Windows Installer package'],
   [/\.appimage$/i, 'linux', 'AppImage'],
   [/\.deb$/i, 'linux', 'Debian and Ubuntu package'],

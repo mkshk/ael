@@ -11,6 +11,7 @@ import type { AssistantInfo, AssistantItem, AssistantSave, ToolPlan, ToolSave, T
 import type { Diagnostic } from './editor';
 import type { LinkedInInfo } from './linkedin';
 import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
+import type { UpdatesInfo } from './updates';
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
@@ -49,6 +50,8 @@ export interface AelApi {
     openLogs(): Promise<void>;
     /** Opens the data folder (profiles, runs, logs) in the system file manager. */
     openDataFolder(): Promise<void>;
+    /** Opens this build's THIRD_PARTY_NOTICES.txt in the system's text viewer. */
+    openNotices(): Promise<void>;
     /** The theme choice, for every page of the app (the Workspace editor follows it). */
     setTheme(theme: ThemeChoice): Promise<void>;
     /** The editor's AEL commands asking for a screen (approvals, a workflow in the AEL editor). */
@@ -133,6 +136,21 @@ export interface AelApi {
     /** Opens a model's or a component's licence in the browser. */
     openLicence(licence: ModuleLicence): Promise<IpcResult<null>>;
     onChange(listener: (info: ModulesInfo) => void): () => void;
+  };
+  /**
+   * Settings → Updates: AEL's own new versions, from GitHub Releases. Downloading, installing, opening
+   * the release page and turning automatic checks on or off need a click or a key press on the button.
+   */
+  updates: {
+    info(): Promise<IpcResult<UpdatesInfo>>;
+    check(): Promise<IpcResult<UpdatesInfo>>;
+    setAutomatic(on: boolean): Promise<IpcResult<UpdatesInfo>>;
+    download(): Promise<IpcResult<UpdatesInfo>>;
+    /** Closes AEL, installs the downloaded version and starts it. */
+    install(): Promise<IpcResult<UpdatesInfo>>;
+    /** Opens the newer release's page on GitHub in the browser. */
+    openRelease(): Promise<IpcResult<null>>;
+    onChange(listener: (info: UpdatesInfo) => void): () => void;
   };
   /**
    * The Workspace: a folder open in the code editor (docs/desktop-app.md, "Workspace"). Folders

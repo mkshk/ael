@@ -1,0 +1,92 @@
+{
+  "schema": "ael-licence-overrides/1",
+  "note": "Licence texts for bundled npm packages that ship none (no LICENSE file and no licence section in their README). scripts/notices.mjs uses the first entry whose pattern matches the package name. \"editor\": \"theia\" means the Theia licence texts the editor bundle carries (editor/workspace/licences). Each text is in packaging/licences with its source; tests/unit/packaging.test.ts checks the hashes. use-composed-ref, lazy-val and font-awesome declare MIT (and OFL-1.1) in package.json, but neither the package nor its repository has a licence text, so the standard texts from SPDX are given, as the note says.",
+  "texts": {
+    "lumino-LICENSE.txt": {
+      "sha256": "b0da99e8c73e7fdad117622971e6d16379fd01b5d0b60589de7133b6fec59422",
+      "source": "https://github.com/jupyterlab/lumino/blob/6586ee6a167e39a2fb8e1e0a0056919fd0e65044/LICENSE"
+    },
+    "react-LICENSE.txt": {
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "source": "https://github.com/facebook/react/blob/v19.2.0/LICENSE"
+    },
+    "msgpackr-extract-LICENSE.txt": {
+      "sha256": "d00470775464c789c7ac04cfba3bf1b79ef149790eb72556d1c51d8f50c8e7f3",
+      "source": "https://github.com/kriszyp/msgpackr-extract/blob/c7ff49b038c24ac19463dc90ed4420255ede0219/LICENSE"
+    },
+    "tootallnate-once-LICENSE.txt": {
+      "sha256": "737a723fe0ef2b0e337e330b9f42f6b9f50d13d9b1087c2b2c6fc2486b68f8c2",
+      "source": "https://github.com/TooTallNate/once/blob/b31c7623e18b128325a05da02aa0832ee289b893/LICENSE"
+    },
+    "resolve-package-path-LICENSE.txt": {
+      "sha256": "ea7661d2bea22f6d91740536cdfe6ce26813434e0a02a9d5de6ed8382ccabbfd",
+      "source": "https://github.com/stefanpenner/resolve-package-path/blob/b50d56f270ee3625cf7d96420f630b23510fefc8/LICENSE"
+    },
+    "spdx-OFL-1.1.txt": {
+      "sha256": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd",
+      "source": "https://github.com/spdx/license-list-data/blob/8ef412df51e71cd92dafdf837676973375627222/text/OFL-1.1.txt"
+    },
+    "spdx-MIT.txt": {
+      "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+      "source": "https://github.com/spdx/license-list-data/blob/8ef412df51e71cd92dafdf837676973375627222/text/MIT.txt"
+    }
+  },
+  "packages": [
+    {
+      "match": "^@theia/",
+      "editor": "theia"
+    },
+    {
+      "match": "^@lumino/",
+      "texts": [
+        "lumino-LICENSE.txt"
+      ]
+    },
+    {
+      "match": "^react-compiler-runtime$",
+      "texts": [
+        "react-LICENSE.txt"
+      ]
+    },
+    {
+      "match": "^@msgpackr-extract/",
+      "texts": [
+        "msgpackr-extract-LICENSE.txt"
+      ]
+    },
+    {
+      "match": "^@tootallnate/once$",
+      "texts": [
+        "tootallnate-once-LICENSE.txt"
+      ]
+    },
+    {
+      "match": "^resolve-package-path$",
+      "texts": [
+        "resolve-package-path-LICENSE.txt"
+      ]
+    },
+    {
+      "match": "^use-composed-ref$",
+      "texts": [
+        "spdx-MIT.txt"
+      ],
+      "note": "MIT per its package.json (author Mateusz Burzyński); neither the package nor its repository has a licence text, so the standard MIT text from SPDX is given"
+    },
+    {
+      "match": "^lazy-val$",
+      "texts": [
+        "spdx-MIT.txt"
+      ],
+      "note": "MIT per its package.json (author Vladimir Krivosheev; electron-updater uses it); neither the package nor its repository (github.com/develar/lazy-val) has a licence text, so the standard MIT text from SPDX is given"
+    },
+    {
+      "match": "^font-awesome$",
+      "texts": [
+        "spdx-OFL-1.1.txt",
+        "spdx-MIT.txt"
+      ],
+      "note": "Font Awesome 4.7.0 by Dave Gandy: the font is under the SIL OFL 1.1 and the CSS under MIT (its README); the standard texts from SPDX are given"
+    }
+  ]
+}

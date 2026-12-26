@@ -81,6 +81,7 @@ import {
 } from './assistant';
 import { LinkedInClientIdSchema, LinkedInInfoSchema } from './linkedin';
 import { ModuleIdSchema, ModuleInstallSchema, ModuleLicenceSchema, ModulesInfoSchema } from './modules';
+import { UpdatesInfoSchema } from './updates';
 import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
 import {
   CollectionNameSchema,
@@ -144,6 +145,8 @@ export const AppInfoSchema = z
     packaged: z.boolean(),
     dataDir: z.string(),
     logsDir: z.string(),
+    /** Whether this build carries its full third-party notices (packaged builds do). */
+    notices: z.boolean(),
   })
   .strict();
 export type AppInfo = z.infer<typeof AppInfoSchema>;
@@ -184,6 +187,7 @@ export const invokeContract = {
   [Invoke.appInfo]: { args: noArgs, result: AppInfoSchema },
   [Invoke.openLogs]: { args: noArgs, result: z.void() },
   [Invoke.openDataFolder]: { args: noArgs, result: z.void() },
+  [Invoke.openNotices]: { args: noArgs, result: z.void() },
   [Invoke.engineStatus]: { args: noArgs, result: EngineStatusSchema },
   [Invoke.engineRestart]: { args: noArgs, result: EngineStatusSchema },
   [Invoke.runsList]: { args: noArgs, result: resultOf(z.array(RunSummarySchema)) },
@@ -400,6 +404,15 @@ export const invokeContract = {
   [Invoke.modulesStop]: { args: z.tuple([ModuleIdSchema]), result: resultOf(ModulesInfoSchema) },
   // Opens a licence page from the app's own manifests (never a URL the renderer names), after a click.
   [Invoke.modulesOpenLicence]: { args: z.tuple([ModuleLicenceSchema]), result: resultOf(z.null()) },
+  // Settings → Updates (main/updates/manager.ts). Checking needs nothing; downloading, installing, opening
+  // the release page and turning automatic checks on or off need a click or a key press just before.
+  [Invoke.updatesInfo]: { args: noArgs, result: resultOf(UpdatesInfoSchema) },
+  [Invoke.updatesCheck]: { args: noArgs, result: resultOf(UpdatesInfoSchema) },
+  [Invoke.updatesSetAutomatic]: { args: z.tuple([z.boolean()]), result: resultOf(UpdatesInfoSchema) },
+  [Invoke.updatesDownload]: { args: noArgs, result: resultOf(UpdatesInfoSchema) },
+  [Invoke.updatesInstall]: { args: noArgs, result: resultOf(UpdatesInfoSchema) },
+  // Opens the newer release's page on GitHub (built from its version, never a URL the renderer names).
+  [Invoke.updatesOpenRelease]: { args: noArgs, result: resultOf(z.null()) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

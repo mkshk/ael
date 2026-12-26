@@ -55,7 +55,7 @@ not indexed (`X-Robots-Tag` and a robots meta tag).
 
 `web/lib/releases.ts` reads `GET /repos/mkshk/ael/releases/latest`:
 
-- **No release** (404): the page says so. There is none until M9.
+- **No release** (404): the page says so. There is none until the owner publishes v0.1.0 ([RELEASING.md](RELEASING.md)).
 - **GitHub unreachable or rate-limited:** the page links to GitHub Releases.
 - **Drafts and pre-releases:** ignored.
 - **Links:** only those to this repository's release downloads.
@@ -64,8 +64,12 @@ not indexed (`X-Robots-Tag` and a robots meta tag).
   - `<arch>`: `arm64` or `x64`;
   - `<ext>`: `.dmg`, `.exe`, `.msi`, `.AppImage`, `.deb`, `.rpm`, or `.zip` / `.tar.gz`.
 
-  Other assets are left out: engine bundles, `.blockmap`, update metadata. M9 names its
-  installers this way.
+  Other assets are left out: engine bundles, `.blockmap`, update metadata, the notices and SBOMs.
+  `app/scripts/package.mjs` names its installers this way, and `web/tests/releases.test.ts` checks
+  each name it builds, the Windows portable zip included.
+- **Opening AEL the first time:** while the installers are not signed, the page says how to get past
+  Gatekeeper (Open Anyway in Privacy & Security), SmartScreen (More info, Run anyway) and Smart App
+  Control (which allows no exception), and how to run the AppImage, the `.deb` and the archive.
 - **Checksums:** the SHA-256 shown for each file is the `digest` GitHub records for the asset. A
   `SHA256SUMS` asset is linked when there is one.
 

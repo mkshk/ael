@@ -150,9 +150,11 @@ describe('registerInvokeHandlers', () => {
         packaged: false,
         dataDir: '/d',
         logsDir: '/d/logs',
+        notices: false,
       }),
       'app:open-logs': () => undefined,
       'app:open-data-folder': () => undefined,
+      'app:open-notices': () => undefined,
       'engine:status': () => status,
       'engine:restart': () => status,
       'runs:list': () => ({ ok: true, value: [] }),
@@ -323,6 +325,12 @@ describe('registerInvokeHandlers', () => {
       'modules:cancel': () => unavailable,
       'modules:stop': () => unavailable,
       'modules:open-licence': () => unavailable,
+      'updates:info': () => unavailable,
+      'updates:check': () => unavailable,
+      'updates:set-automatic': () => unavailable,
+      'updates:download': () => unavailable,
+      'updates:install': () => unavailable,
+      'updates:open-release': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

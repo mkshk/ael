@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A version tag (v0.1.0) builds every installer and drafts a GitHub Release (docs/RELEASING.md).
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -368,7 +370,8 @@ jobs:
 
   app-package:
     # The unpacked app with the engine and editor bundles inside and the Electron fuses set, for
-    # each target; launched where the runner can run it. Installers and signing come in M9.
+    # each target, without sign-in; launched where the runner can run it, which starts the bundled
+    # engine. The installers people download are built in app-installers.
     name: app package (${{ matrix.target }})
     needs: [bundle, pgvector]
     runs-on: ${{ matrix.os }}
@@ -430,40 +433,28 @@ jobs:
           if [ "${{ matrix.launch }}" = true ]; then args="$args --launch"; fi
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/check-package.mjs $args
           else node scripts/check-package.mjs $args; fi
-      - name: Archive it (a tar.gz keeps symlinks and file modes)
-        id: archive
-        working-directory: app/release
-        run: |
-          name="ael-app-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
-          tar -czf "$name" "${{ matrix.dir }}"
-          ls -l "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.archive.outputs.name }}
-          path: app/release/${{ steps.archive.outputs.name }}
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
 
-  app-package-signin:
-    # The same packages with the sign-in project built in, for trying sign-in through the
-    # ael:// link. Runs only once the repository has the variables from supabase/SETUP.md,
-    # step 6. They are variables, not secrets: the URL and the publishable key ship in the app,
-    # and the build refuses a secret key. No launch check here: a build with sign-in starts no
-    # engine until someone signs in.
-    name: app package with sign-in (${{ matrix.target }})
-    if: vars.AEL_SUPABASE_URL != ''
+  app-installers:
+    # The installers people download (docs/RELEASING.md): Windows setup program and portable zip, macOS
+    # disk image and zip, Linux AppImage, .deb and .tar.gz, with update files, third-party notices and an
+    # SBOM. Built with the sign-in project when the repository has its variables (supabase/SETUP.md,
+    # step 6; they ship in the app, so they are variables, not secrets), and signed only for release tags
+    # and only once the signing secrets exist (scripts/package.mjs, signingPlan). check-installers.mjs
+    # checks the size budget, the update files' hashes and what each installer puts on disk, launches the
+    # result, and installs and removes it where the runner allows (Linux, Windows).
+    name: app installers (${{ matrix.target }})
     needs: [bundle, pgvector]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, os: ubuntu-latest, dir: linux-unpacked }
-          - { target: win-x64, os: windows-latest, dir: win-unpacked }
-          - { target: mac-arm64, os: macos-26-intel, dir: mac-arm64 }
+          - { target: linux-x64, os: ubuntu-latest, launch: true, install: true }
+          - { target: win-x64, os: windows-latest, launch: true, install: true }
+          - { target: mac-x64, os: macos-26-intel, launch: true, install: false }
+          # Built on Intel; the owner opens it on their Mac (docs/decisions/0001-apple-silicon-verification.md).
+          - { target: mac-arm64, os: macos-26-intel, launch: false, install: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -474,7 +465,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build with the sign-in project
+      - name: Build the app, with the sign-in project when the repository has it
         env:
           AEL_SUPABASE_URL: ${{ vars.AEL_SUPABASE_URL }}
           AEL_SUPABASE_PUBLISHABLE_KEY: ${{ vars.AEL_SUPABASE_PUBLISHABLE_KEY }}
@@ -500,26 +491,72 @@ jobs:
           pnpm --filter "@ael/workspace..." build
           node editor/workspace/scripts/fetch-plugins.mjs
           node editor/workspace/scripts/bundle.mjs --target ${{ matrix.target }}
-      - name: Package
-        working-directory: app
-        run: node scripts/package.mjs --target ${{ matrix.target }} --engine-dir build/engine --editor-dir build/editor --pgvector-dir build/pgvector
-      - name: Check the layout, the fuses and that no secret key is inside
-        working-directory: app
-        run: node scripts/check-package.mjs --target ${{ matrix.target }}
-      - name: Archive it
-        id: archive
-        working-directory: app/release
+      # Spotlight indexes each disk image as dmgbuild mounts it, and then hdiutil cannot detach it
+      # ("Resource busy"). The runner is thrown away after the job.
+      - name: Turn Spotlight indexing off (macOS), so the disk image can be detached
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
+      - name: The App Store Connect key for notarisation (release tags, once the secret exists)
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
-          name="ael-app-signin-$(node -p "require('../package.json').version")-${{ matrix.target }}.tar.gz"
-          tar -czf "$name" "${{ matrix.dir }}"
-          ls -l "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEY" ]; then
+            umask 077
+            printf '%s\n' "$KEY" > "$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+          fi
+      - name: Package the installers
+        working-directory: app
+        env:
+          # Empty unless this is a release tag and the secret exists; package.mjs ignores empty values.
+          CSC_LINK: ${{ github.ref_type == 'tag' && runner.os == 'macOS' && secrets.MAC_CERTIFICATE_P12 || '' }}
+          CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && runner.os == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_KEY_ID: ${{ github.ref_type == 'tag' && runner.os == 'macOS' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ github.ref_type == 'tag' && runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+          AZURE_TENANT_ID: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AEL_AZURE_ENDPOINT: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && vars.AEL_AZURE_ENDPOINT || '' }}
+          AEL_AZURE_ACCOUNT: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && vars.AEL_AZURE_ACCOUNT || '' }}
+          AEL_AZURE_PROFILE: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && vars.AEL_AZURE_PROFILE || '' }}
+          AEL_AZURE_PUBLISHER: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && vars.AEL_AZURE_PUBLISHER || '' }}
+          WIN_CSC_LINK: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && secrets.WIN_CERTIFICATE_PFX || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.ref_type == 'tag' && runner.os == 'Windows' && secrets.WIN_CERTIFICATE_PASSWORD || '' }}
+        run: node scripts/package.mjs --target ${{ matrix.target }} --installers --engine-dir build/engine --editor-dir build/editor --pgvector-dir build/pgvector
+      - name: Remove the App Store Connect key
+        if: always() && runner.os == 'macOS'
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+      - name: Linux display and libraries for Electron
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -q
+          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q libnss3.so || ! ldconfig -p | grep -q libasound.so.2; then
+            sudo apt-get install -y -q xvfb libnss3 libasound2t64
+          fi
+      - name: Check the installers
+        working-directory: app
+        run: |
+          args="--target ${{ matrix.target }}"
+          if [ "${{ matrix.launch }}" = true ]; then args="$args --launch"; fi
+          if [ "${{ matrix.install }}" = true ]; then args="$args --install"; fi
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/check-installers.mjs $args
+          else node scripts/check-installers.mjs $args; fi
+      - name: Version
+        id: version
+        run: echo "version=$(node -p "require('./app/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.archive.outputs.name }}
-          path: app/release/${{ steps.archive.outputs.name }}
+          name: ael-installers-${{ steps.version.outputs.version }}-${{ matrix.target }}
+          path: |
+            app/release/AEL-*
+            app/release/latest*.yml
+            app/build/generated/${{ matrix.target }}/build.json
+            app/build/generated/${{ matrix.target }}/notices/THIRD_PARTY_NOTICES.txt
+            app/build/generated/${{ matrix.target }}/notices/sbom.cdx.json
           compression-level: 0
-          retention-days: 7
+          retention-days: ${{ github.ref_type == 'tag' && 30 || 7 }}
           if-no-files-found: error
 
   web:
@@ -585,3 +622,59 @@ jobs:
           uv --version
           python --version
           cd engine && python -m pytest -q
+
+  release:
+    # A version tag drafts the GitHub Release once every job has passed (docs/RELEASING.md). The owner
+    # checks it, on their Mac too, and publishes it; only then do the website and the apps' update
+    # checks see it (GitHub's "latest release" leaves drafts out).
+    name: draft release
+    if: github.ref_type == 'tag'
+    needs: [engine, engine-postgres, bundle, pgvector, provision, modules, app, app-package, app-installers, web, dev-env]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: The tag names the app's version
+        id: version
+        run: |
+          version="$(node -p "require('./app/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, but app/package.json says $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ael-installers-${{ steps.version.outputs.version }}-*
+          path: artifacts
+      - name: Gather the release files, merge the macOS update files, write SHA256SUMS
+        working-directory: app
+        run: node scripts/release.mjs --artifacts ../artifacts --out ../dist --version ${{ steps.version.outputs.version }} --notes ../release-notes.md
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+            if [ "$draft" != true ]; then
+              echo "::error::release $TAG is already published; it is not changed"
+              exit 1
+            fi
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --draft --verify-tag --title "AEL $VERSION" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "Drafted $TAG: $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"

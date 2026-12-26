@@ -1,0 +1,334 @@
+{
+  "schema": "ael-native-components/1",
+  "note": "Native libraries inside the engine bundle whose licence texts the bundle does not carry (docs/engine-bundle.md, \"Licences\"). scripts/notices.mjs adds them to THIRD_PARTY_NOTICES.txt and the SBOM. The python list is what python-build-standalone 20261215 links into CPython 3.12 (versions and licences from its pythonbuild/downloads.json; Tcl/Tk, X11 and Berkeley DB are left out because the engine bundle removes the modules that use them). The psycopg list is matched by file name against the libraries psycopg-binary 3.3.10 vendors (psycopg_binary.libs, psycopg_binary/.dylibs); libpq, OpenSSL, krb5 and OpenLDAP versions from psycopg tools/ci/build_libpq.sh and packages-bin.yml at 3.3.10, the rest from the manylinux2014 (CentOS 7) base its Linux wheels are built on. A vendored library that matches nothing fails the build. On Windows, psycopg-binary takes libpq and OpenSSL from vcpkg at build time, without a pinned version (tools/ci/wheel_win32_before_build.bat), so version_win is null.",
+  "texts": {
+    "LGPL-2.1.txt": {
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    },
+    "cyrus-sasl-2.1.26-COPYING.txt": {
+      "sha256": "9d6e5d1632140a6c135b251260953650d17d87cd1124f87aaf72192aa4580d4b"
+    },
+    "e2fsprogs-1.42.9-com_err.txt": {
+      "sha256": "7a098c03d5b1c83f02f35b673d6303a205deea71b043e60e6f97e0311213b638"
+    },
+    "krb5-1.22.2-NOTICE.txt": {
+      "sha256": "d37fcb886de2ad1c602f61c99c6893bcbd9a1949f54d9a6bb40d191204eb605e"
+    },
+    "openldap-2.6.16-LICENSE.txt": {
+      "sha256": "310fe25c858a9515fc8c8d7d1f24a67c9496f84a91e0a0e41ea9975b1371e569"
+    },
+    "pbs-bzip2.txt": {
+      "sha256": "1f38bbc7caacafd65169276d759c0d88c991b753b643ce35d0e45ea1971dd441"
+    },
+    "pbs-expat.txt": {
+      "sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534"
+    },
+    "pbs-libedit.txt": {
+      "sha256": "29cea33c32bbc9785142386377915612a2fa786482c46843383384aded2e09b1"
+    },
+    "pbs-libffi.txt": {
+      "sha256": "deaf3a42effb551a5b140fa9afefed183a27f1341c6d1bf430d106a5e6931fc0"
+    },
+    "pbs-liblzma.txt": {
+      "sha256": "9a4062de0a2c388a98cf35a35d348b62fa97c838a71c3c28ee1a2d7d0a565b02"
+    },
+    "pbs-libuuid.txt": {
+      "sha256": "122ee1f7e258f2c3c0e538a75c037684f420454bf3850ddc74ce750bbf5fe86b"
+    },
+    "pbs-mpdecimal.txt": {
+      "sha256": "669512af7219f58be03a398766d7c9da11a3b3df9d3f05cb74c5ceca25c8da3b"
+    },
+    "pbs-ncurses.txt": {
+      "sha256": "87a4c4442337b8968ef956031c406b74f9cb7149b7ba87311bdaba534816201c"
+    },
+    "pbs-openssl-3.txt": {
+      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+    },
+    "pbs-sqlite.txt": {
+      "sha256": "38bef3d28b24f145ea293bd3b6eb4b20396982abc8303128fb493986ea5bc719"
+    },
+    "pbs-zlib.txt": {
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    },
+    "postgresql-18.7-COPYRIGHT.txt": {
+      "sha256": "3d6af92ff8a4c2cdf69afb1cf44edea727922f5cd0cf8b5f72b11cdecac8fdfd"
+    }
+  },
+  "python": [
+    {
+      "name": "OpenSSL",
+      "version": "3.5.10",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10",
+      "texts": [
+        "pbs-openssl-3.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "SQLite",
+      "version": "3.55.0",
+      "licence": "blessing",
+      "source": "https://sqlite.org/copyright.html",
+      "texts": [
+        "pbs-sqlite.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "libffi",
+      "version": "3.8.3",
+      "licence": "MIT",
+      "source": "https://github.com/libffi/libffi",
+      "texts": [
+        "pbs-libffi.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "zlib",
+      "version": "1.4",
+      "licence": "Zlib",
+      "source": "https://zlib.net/",
+      "texts": [
+        "pbs-zlib.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "XZ Utils (liblzma)",
+      "version": "5.8.5",
+      "licence": "0BSD",
+      "source": "https://tukaani.org/xz/",
+      "texts": [
+        "pbs-liblzma.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "bzip2",
+      "version": "1.0.8",
+      "licence": "bzip2-1.0.6",
+      "source": "https://sourceware.org/bzip2/",
+      "texts": [
+        "pbs-bzip2.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "mpdecimal",
+      "version": "4.0.0",
+      "licence": "BSD-2-Clause",
+      "source": "https://www.bytereef.org/mpdecimal/",
+      "texts": [
+        "pbs-mpdecimal.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "Expat",
+      "version": "2.11.0",
+      "licence": "MIT",
+      "source": "https://github.com/libexpat/libexpat",
+      "texts": [
+        "pbs-expat.txt"
+      ],
+      "os": [
+        "linux",
+        "mac",
+        "win"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "libedit",
+      "version": "20260512-3.1",
+      "licence": "BSD-3-Clause",
+      "source": "https://thrysoee.dk/editline/",
+      "texts": [
+        "pbs-libedit.txt"
+      ],
+      "os": [
+        "linux"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "ncurses",
+      "version": "6.5",
+      "licence": "X11",
+      "source": "https://invisible-island.net/ncurses/",
+      "texts": [
+        "pbs-ncurses.txt"
+      ],
+      "os": [
+        "linux",
+        "mac"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    },
+    {
+      "name": "libuuid",
+      "version": "1.0.3",
+      "licence": "BSD-3-Clause",
+      "source": "https://sourceforge.net/projects/libuuid/",
+      "texts": [
+        "pbs-libuuid.txt"
+      ],
+      "os": [
+        "linux"
+      ],
+      "in": "CPython 3.12, built by python-build-standalone 20261215 (pythonbuild/downloads.json at that tag)"
+    }
+  ],
+  "psycopg": [
+    {
+      "name": "libpq (PostgreSQL client library)",
+      "version": "18.7",
+      "licence": "PostgreSQL",
+      "source": "https://www.postgresql.org/ftp/source/v18.7/",
+      "texts": [
+        "postgresql-18.7-COPYRIGHT.txt"
+      ],
+      "files": [
+        "^libpq[-.]"
+      ],
+      "in": "psycopg-binary 3.3.10",
+      "version_win": null
+    },
+    {
+      "name": "OpenSSL",
+      "version": "3.5.10",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10",
+      "texts": [
+        "pbs-openssl-3.txt"
+      ],
+      "files": [
+        "^libssl[-.]",
+        "^libcrypto[-.]"
+      ],
+      "in": "psycopg-binary 3.3.10",
+      "version_win": null
+    },
+    {
+      "name": "MIT Kerberos",
+      "version": "1.22.2",
+      "licence": "MIT-style (krb5 NOTICE)",
+      "source": "https://kerberos.org/dist/krb5/1.22/",
+      "texts": [
+        "krb5-1.22.2-NOTICE.txt"
+      ],
+      "files": [
+        "^libgssapi_krb5[-.]",
+        "^libkrb5[-.]",
+        "^libk5crypto[-.]",
+        "^libkrb5support[-.]",
+        "^libcom_err(-[0-9a-f]+)?\\.so\\.3",
+        "^libcom_err\\.3\\."
+      ],
+      "in": "psycopg-binary 3.3.10"
+    },
+    {
+      "name": "OpenLDAP",
+      "version": "2.6.16",
+      "licence": "OLDAP-2.8",
+      "source": "https://www.openldap.org/software/download/",
+      "texts": [
+        "openldap-2.6.16-LICENSE.txt"
+      ],
+      "files": [
+        "^libldap[-.]",
+        "^liblber[-.]"
+      ],
+      "in": "psycopg-binary 3.3.10"
+    },
+    {
+      "name": "Cyrus SASL",
+      "version": "2.1.26",
+      "licence": "BSD-style (Cyrus SASL COPYING)",
+      "source": "https://github.com/cyrusimap/cyrus-sasl/tree/cyrus-sasl-2.1.26",
+      "texts": [
+        "cyrus-sasl-2.1.26-COPYING.txt"
+      ],
+      "files": [
+        "^libsasl2[-.]"
+      ],
+      "in": "psycopg-binary 3.3.10"
+    },
+    {
+      "name": "keyutils (libkeyutils)",
+      "version": "1.5.8",
+      "licence": "LGPL-2.1-or-later",
+      "source": "https://people.redhat.com/~dhowells/keyutils/",
+      "texts": [
+        "LGPL-2.1.txt"
+      ],
+      "files": [
+        "^libkeyutils[-.]"
+      ],
+      "in": "psycopg-binary 3.3.10"
+    },
+    {
+      "name": "GNU C Library (libcrypt)",
+      "version": "2.17",
+      "licence": "LGPL-2.1-or-later",
+      "source": "https://ftp.gnu.org/gnu/glibc/",
+      "texts": [
+        "LGPL-2.1.txt"
+      ],
+      "files": [
+        "^libcrypt[-.]"
+      ],
+      "in": "psycopg-binary 3.3.10"
+    },
+    {
+      "name": "com_err (e2fsprogs)",
+      "version": "1.42.9",
+      "licence": "MIT-style (com_err)",
+      "source": "https://github.com/tytso/e2fsprogs/tree/v1.42.9/lib/et",
+      "texts": [
+        "e2fsprogs-1.42.9-com_err.txt"
+      ],
+      "files": [
+        "^libcom_err(-[0-9a-f]+)?\\.so\\.2"
+      ],
+      "in": "psycopg-binary 3.3.10"
+    }
+  ]
+}

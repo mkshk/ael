@@ -42,6 +42,10 @@ should be a check that can pass.
   - cross-build on Intel with prebuilt arm64 modules;
   - build arm64 on the owner's Mac;
   - use an arm64 runner for release builds only, accepting a possible wait.
+
+  Decided in M9 by the owner: cross-build on Intel with the prebuilt arm64 modules, and the owner
+  opens the arm64 disk image on their Mac before publishing
+  ([decision 0017](0017-packaging-signing-updates.md), item 4).
 - `docs/plan/DESKTOP_PLAN.md` points here from D5, M1c and M9.
 
 ## Alternatives considered

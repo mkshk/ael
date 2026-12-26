@@ -1,11 +1,13 @@
 // The left rail (plan section 7.1), with only the screens that exist so far. Pinned at the
-// bottom: the approvals inbox with its badge, and the engine's status.
+// bottom: a notice when a new version of AEL is out, the approvals inbox with its badge, and the
+// engine's status.
 import { Link } from '@tanstack/react-router';
-import { Blocks, BotMessageSquare, BrainCircuit, CalendarClock, FileCode, FolderCode, House, Inbox, ListTree, Package, Puzzle, Search, Settings, type LucideIcon } from 'lucide-react';
+import { Blocks, BotMessageSquare, BrainCircuit, CalendarClock, CircleArrowUp, FileCode, FolderCode, House, Inbox, ListTree, Package, Puzzle, Search, Settings, type LucideIcon } from 'lucide-react';
 import { t, tn } from '../i18n';
 import { useApprovals } from '../lib/api';
 import { cn } from '../lib/cn';
 import { useEngineStatus } from '../lib/engine';
+import { useUpdatesInfo } from '../lib/updates';
 import { usePalette } from './command-palette';
 import { Kbd, modKey } from './ui/kbd';
 import { Tooltip } from './ui/tooltip';
@@ -66,6 +68,29 @@ function EngineIndicator(): React.JSX.Element {
   );
 }
 
+/** Shown while a newer AEL is available or downloaded; it leads to Settings → Updates. */
+function UpdateIndicator(): React.JSX.Element | null {
+  const { data } = useUpdatesInfo();
+  if (!data?.latest || (data.state !== 'available' && data.state !== 'ready' && data.state !== 'downloading')) return null;
+  const label = t(data.state === 'ready' ? 'nav.updateReady' : 'nav.updateAvailable', { version: data.latest.version });
+  return (
+    <li>
+      <Tooltip content={label}>
+        <Link
+          to="/settings"
+          hash="updates"
+          data-testid="update-indicator"
+          data-state={data.state}
+          className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm text-accent-text hover:bg-hover max-[960px]:justify-center max-[960px]:px-0"
+        >
+          <CircleArrowUp aria-hidden="true" className="size-4 shrink-0" />
+          <span className={cn('truncate', narrow)}>{label}</span>
+        </Link>
+      </Tooltip>
+    </li>
+  );
+}
+
 export function Rail(): React.JSX.Element {
   const approvals = useApprovals();
   const pending = approvals.data?.length ?? 0;
@@ -107,6 +132,7 @@ export function Rail(): React.JSX.Element {
         <NavItem to="/settings" icon={Settings} label={t('nav.settings')} />
       </ul>
       <ul className="mt-auto flex flex-col gap-0.5 border-t border-line pt-2">
+        <UpdateIndicator />
         <NavItem
           to="/approvals"
           icon={Inbox}

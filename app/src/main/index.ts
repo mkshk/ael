@@ -86,6 +86,9 @@ import { TrustedKeys } from './packs/trusted';
 import { builtInPacksDir } from './packs/builtin';
 import { ModulesManager, modulesHandlers } from './modules/manager';
 import { modulesCatalogDir } from './modules/catalog-dir';
+import { detectInstall } from './updates/kind';
+import { UpdatesManager, updatesHandlers, type UpdaterLike } from './updates/manager';
+import { createUpdater, updateRequestAllowed, UPDATER_PARTITION } from './updates/updater';
 import { AssistantManager, assistantHandlers } from './assistant';
 import { DesktopJobs, PdfPrinter } from './desktop';
 import { Background, BACKGROUND_ARG, findOnPath, loginItem, type MenuItemSpec } from './background';
@@ -113,6 +116,27 @@ protocol.registerSchemesAsPrivileged([
 app.enableSandbox();
 
 const paths = resolvePaths(process.env, process.platform, app.getPath('home'));
+
+/** The full third-party notices of a packaged build (scripts/notices.mjs writes them into resources/notices). */
+const noticesFile = path.join(process.resourcesPath, 'notices', 'THIRD_PARTY_NOTICES.txt');
+
+/** The window icon on Linux: the packaged one, or the source rendering in a development build. */
+const windowIcon = ((): string | null => {
+  if (process.platform !== 'linux') return null;
+  const file = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(app.getAppPath(), 'packaging', 'icon.png');
+  return fs.existsSync(file) ? file : null;
+})();
+
+/** An http URL on this computer (127.0.0.1, ::1 or localhost), or null: test servers only. */
+function loopbackUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The Supabase project this build signs in with (electron.vite.config.ts); see ./auth/config.ts. */
 declare const __AEL_AUTH__: RawAuthConfig | undefined;
@@ -669,6 +693,45 @@ async function main(): Promise<void> {
     log,
   });
   const modulesIpc = modulesHandlers(modules, presence, log, (url) => void shell.openExternal(url));
+  // Updates of AEL itself, from GitHub Releases (./updates/manager.ts, decision 0017). Tests of an unpackaged
+  // build may point the check at a loopback server (AEL_UPDATES_API); a packaged AEL ignores that variable.
+  const updatesApi = !app.isPackaged ? loopbackUrl(process.env.AEL_UPDATES_API) : null;
+  let updaterSession: Session | null = null;
+  let updater: Promise<UpdaterLike> | null = null;
+  const updates = new UpdatesManager({
+    version: app.getVersion(),
+    kind: detectInstall({
+      platform: process.platform,
+      packaged: app.isPackaged || updatesApi !== null,
+      execPath: process.execPath,
+      resourcesPath: process.resourcesPath,
+      env: process.env,
+      exists: (file) => fs.existsSync(file),
+      readFile: (file) => fs.readFileSync(file, 'utf8'),
+    }),
+    settingsFile: path.join(paths.settingsDir, 'updates.json'),
+    fetch: (url, init) => fetch(url, init),
+    ...(updatesApi ? { api: updatesApi } : {}),
+    updater: () => {
+      // electron-updater's own session reaches only this repository's release files (harden, below).
+      updaterSession ??= session.fromPartition(UPDATER_PARTITION, { cache: false });
+      updater ??= createUpdater(process.platform, { info: (m) => log.info('updates', m), warn: (m) => log.warn('updates', m) });
+      return updater;
+    },
+    prepareInstall: async () => {
+      if (!(await workspaceManager.confirmClose())) return false;
+      if (background) background.quitting = true;
+      quitting = true;
+      await stopEverything();
+      engineStopped = true;
+      // electron-updater quits AEL once the installer is on its way; if it did not, quit anyway.
+      setTimeout(() => app.quit(), 10_000).unref();
+      return true;
+    },
+    emit: (info) => broadcast(Events.updatesChanged, info),
+    log,
+  });
+  const updatesIpc = updatesHandlers(updates, presence, log, (url) => void shell.openExternal(url));
   // The Assistant and the tool builder; each profile keeps its own history (./assistant.ts, decision 0015).
   const assistant = new AssistantManager({
     client,
@@ -953,7 +1016,7 @@ async function main(): Promise<void> {
   const harden = (s: Session): void => {
     if (hardened.has(s)) return;
     hardened.add(s);
-    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url));
+    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url) || (s === updaterSession && updateRequestAllowed(url)));
   };
   app.on('session-created', harden);
   app.on('web-contents-created', (_event, contents) =>
@@ -1020,6 +1083,7 @@ async function main(): Promise<void> {
     packaged: app.isPackaged,
     dataDir: paths.dataDir,
     logsDir: paths.logsDir,
+    notices: fs.existsSync(noticesFile),
   });
   registerInvokeHandlers(
     ipcMain,
@@ -1033,6 +1097,12 @@ async function main(): Promise<void> {
       [Invoke.openDataFolder]: async () => {
         const problem = await shell.openPath(paths.dataDir);
         if (problem) log.warn('app', `could not open the data folder: ${problem}`);
+      },
+      // The full third-party notices of this build (scripts/notices.mjs), in the system's text viewer.
+      [Invoke.openNotices]: async () => {
+        if (!fs.existsSync(noticesFile)) return;
+        const problem = await shell.openPath(noticesFile);
+        if (problem) log.warn('app', `could not open the third-party notices: ${problem}`);
       },
       [Invoke.engineStatus]: () => supervisor.status(),
       [Invoke.engineRestart]: () => {
@@ -1210,6 +1280,12 @@ async function main(): Promise<void> {
       [Invoke.modulesCancel]: modulesIpc.modulesCancel,
       [Invoke.modulesStop]: modulesIpc.modulesStop,
       [Invoke.modulesOpenLicence]: modulesIpc.modulesOpenLicence,
+      [Invoke.updatesInfo]: updatesIpc.updatesInfo,
+      [Invoke.updatesCheck]: updatesIpc.updatesCheck,
+      [Invoke.updatesSetAutomatic]: updatesIpc.updatesSetAutomatic,
+      [Invoke.updatesDownload]: updatesIpc.updatesDownload,
+      [Invoke.updatesInstall]: updatesIpc.updatesInstall,
+      [Invoke.updatesOpenRelease]: updatesIpc.updatesOpenRelease,
     },
     trustedSender(appOrigins),
     log,
@@ -1232,6 +1308,8 @@ async function main(): Promise<void> {
       minWidth: 720,
       minHeight: 480,
       show: false,
+      // Linux takes the window's icon from here; macOS and Windows from the app bundle.
+      ...(windowIcon ? { icon: windowIcon } : {}),
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#16161a' : '#ffffff',
       webPreferences: {
         preload: path.join(__dirname, '../preload/index.js'),
@@ -1288,6 +1366,7 @@ async function main(): Promise<void> {
   let shownOnce = false;
   mainWindow = createWindow();
   background.start();
+  updates.start();
   if (startedInBackground) {
     // Started at login: if no automation is on after all, show the window rather than nothing.
     setTimeout(() => {
@@ -1335,7 +1414,15 @@ async function main(): Promise<void> {
     });
   });
   const stopAll = (): void => {
+    void stopEverything().finally(() => {
+      engineStopped = true;
+      log.info('app', 'quit');
+      app.quit();
+    });
+  };
+  const stopEverything = (): Promise<void> => {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
+    updates.stop();
     watches.stopAll();
     pages.stop();
     desktop.stop();
@@ -1348,15 +1435,10 @@ async function main(): Promise<void> {
     workspaceRuntimes.stopAll();
     modules.stopAll();
     auth?.stop();
-    void workspaceManager
+    return workspaceManager
       .profileChanged()
       .then(() => supervisor.stop())
       .then(() => setup.stopServices())
-      .catch((error: unknown) => log.warn('app', `while stopping: ${String(error)}`))
-      .finally(() => {
-        engineStopped = true;
-        log.info('app', 'quit');
-        app.quit();
-      });
+      .catch((error: unknown) => log.warn('app', `while stopping: ${String(error)}`));
   };
 }

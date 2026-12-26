@@ -464,6 +464,44 @@ The **Modules** screen (`main/modules/manager.ts`, `screens/modules.tsx`; [docs/
 - **Runs.** A step that calls a module shows its progress (`capability_progress`) as a bar under the
   running step.
 
+## Updates
+
+Settings → **Updates** (`main/updates/`, `screens/settings.tsx`; [decision 0017](decisions/0017-packaging-signing-updates.md);
+[RELEASING.md](RELEASING.md)). The owner chose "check, then ask".
+
+- **Checking.** AEL asks GitHub's API for the latest published release of `mkshk/ael`
+  (`GET https://api.github.com/repos/mkshk/ael/releases/latest`; drafts and prereleases are never
+  "latest"): 10 seconds after it starts and every 6 hours, while **Check for new versions
+  automatically** is on (the default), and whenever the person presses **Check now**. The request
+  carries `User-Agent: AEL/<version>` and nothing else about the computer or the person. The setting
+  is in `<settings>/updates.json`.
+- **When a newer version exists**, the card says so with the release's notes (plain text, never HTML),
+  and the rail shows **AEL x.y.z is available**, which leads to the card.
+- **How this copy updates** depends on how it was installed (`main/updates/kind.ts`):
+
+  | Copy | Updates |
+  |---|---|
+  | Windows setup program (`Uninstall AEL.exe` next to `AEL.exe`) | downloads on **Download**, installs on **Restart now** or when AEL next quits |
+  | Linux AppImage (`$APPIMAGE` set) | the same; the new AppImage replaces the file |
+  | macOS app signed with a Developer ID and notarised (`resources/build.json`) | the same, through Squirrel.Mac |
+  | Windows portable zip, Linux `.deb` (`resources/package-type`), Linux `.tar.gz`, the unsigned macOS beta | **Open the download page** opens the release on GitHub |
+  | A development build | never checks |
+
+  The unsigned macOS beta cannot replace itself: Squirrel.Mac accepts only an update with the same
+  designated requirement as the running app, and an ad hoc signature has none that survives a new build.
+- **Downloading** uses electron-updater 6.8.11: it reads the release's `latest.yml`,
+  `latest-mac.yml` or `latest-linux.yml`, downloads the file named there into the user's cache folder
+  (`@aelapp-updater/`), and checks its SHA-512 against that file. Its requests go through its own
+  Electron session, which the app limits to this repository's release files on `github.com` and the
+  hosts GitHub redirects downloads to (`release-assets.githubusercontent.com`,
+  `objects.githubusercontent.com`). It never checks or downloads by itself, and never takes a
+  prerelease or an older version.
+- **Installing.** **Restart now** first closes the Workspace editor (asking about unsaved changes) and
+  stops the engine, Ollama and PostgreSQL cleanly, because the Windows installer closes whatever still
+  runs from AEL's folder within about a second. Then the installer runs silently and AEL starts again.
+- Download, Restart now, Open the download page and the automatic-checks setting each need a click or key
+  press just before. Models and modules update on their own screens.
+
 ## LinkedIn
 
 Settings → **LinkedIn** (`main/accounts/linkedin.ts`, `screens/settings-linkedin.tsx`;
@@ -664,6 +702,7 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `app:info` | renderer → main | none | app, Electron and Chrome versions, platform, arch, packaged or not, data and log folders |
 | `app:open-logs` | renderer → main | none | opens the log folder in the system file manager |
 | `app:open-data-folder` | renderer → main | none | opens the data folder in the system file manager |
+| `app:open-notices` | renderer → main | none | opens this build's `THIRD_PARTY_NOTICES.txt` in the system's text viewer (packaged builds; `app:info` says whether there is one) |
 | `engine:status` | renderer → main | none | the engine status (below) |
 | `engine:restart` | renderer → main | none | stops the engine, clears a "failed" state, starts it again |
 | `runs:list` | renderer → main | none | the latest 200 runs |
@@ -772,7 +811,12 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `modules:remove` | renderer → main | a module id | removes the module's folder (only after a real click), as `modules:install` reports; `busy` while another install or removal runs |
 | `modules:cancel`, `modules:stop` | renderer → main | a module id | stops the install in progress (a removal cannot be stopped); stops the module's server |
 | `modules:open-licence` | renderer → main | a module id and a model or component name | opens that licence's page in the browser (only after a real click) |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed`, `modules:changed` | main → renderer | | the matching view, on every change |
+| `updates:info` | renderer → main | none | this copy's version, how it updates (`auto`, `notify` or `off`, and why), whether automatic checks are on, the state, the newer release with its plain-text notes, download progress |
+| `updates:check` | renderer → main | none | asks GitHub for the latest release now (a check within 10 seconds of the last one reuses its answer) |
+| `updates:set-automatic` | renderer → main | on or off | the same view; checks at start and every 6 hours, or not (only after a real click) |
+| `updates:download`, `updates:install` | renderer → main | none | downloads the newer version, or restarts into it (`auto` copies only, and only after a real click) |
+| `updates:open-release` | renderer → main | none | opens the newer release's page on GitHub, built from its version (only after a real click) |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed`, `modules:changed`, `updates:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -1139,17 +1183,34 @@ and the packs' tables in `<profile>/.ael/tables.sqlite3`. The Assistant's histor
 `<settings>/trusted-publishers.json`, and the LinkedIn client ID and sign-in in
 `<settings>/linkedin-secrets.json` (encrypted with the OS keychain). Computer use keeps its screenshots in
 `<data folder>/computer/shots/`, its retention setting in `<settings>/computer.json`, and its
-action log in `logs/computer.log`. The optional modules are in `<data folder>/modules/`: each module's
+action log in `logs/computer.log`. Whether AEL checks for updates by itself is in
+`<settings>/updates.json`; a downloaded update waits in the user's cache folder, in electron-updater's
+`@aelapp-updater/` (`~/.cache`, `~/Library/Caches` or `%LOCALAPPDATA%`). The optional modules are in `<data folder>/modules/`: each module's
 version folder, models, working files and server log, plus Python and uv for modules in `.runtime/`
 ([docs/modules.md](modules.md), "Folders"). Reset removes them with the rest.
 
 ## Packaging and fuses
 
-`app/scripts/package.mjs` builds an unpacked app with electron-builder (`--dir`) for `linux-x64`,
-`win-x64`, `mac-x64` or `mac-arm64`. The app code goes into `app.asar`, and the engine bundle into
-`resources/engine` (on macOS, `AEL.app/Contents/Resources/engine`). The app ships no
-`node_modules`: everything is bundled at build time. Installers, signing, notarisation and
-updates are M9.
+`app/scripts/package.mjs` builds the app with electron-builder for `linux-x64`, `win-x64`, `mac-x64`
+or `mac-arm64`: an unpacked folder, or with `--installers` the installers people download
+([RELEASING.md](RELEASING.md)):
+
+| Target | Installers |
+|---|---|
+| `win-x64` | `AEL-<version>-win-x64.exe` (NSIS, per user into `%LOCALAPPDATA%\Programs\AEL`, no administrator rights, Start menu and desktop shortcuts) and `AEL-<version>-win-x64.zip` (portable) |
+| `mac-x64`, `mac-arm64` | `AEL-<version>-mac-<arch>.dmg` and `.zip` (the zip is what updates download) |
+| `linux-x64` | `AEL-<version>-linux-x64.AppImage` (electron-builder's static runtime, no libfuse2 needed), `.deb` (installs to `/opt/AEL` with an AppArmor profile for Chromium's sandbox) and `.tar.gz` |
+
+The app code goes into `app.asar`, and the engine bundle into `resources/engine` (on macOS,
+`AEL.app/Contents/Resources/engine`), next to the editor bundle, pgvector, the packs and the module
+manifests. The app ships no `node_modules`: everything is bundled at build time. Every build also gets
+`resources/build.json` (version, target, commit, engine version, how it was signed) and
+`resources/notices/`: `THIRD_PARTY_NOTICES.txt` (every bundled component with its licence text, and what
+AEL downloads on request) and `sbom.cdx.json` (the same as a CycloneDX 1.6 SBOM), written by
+`app/scripts/notices.mjs`. Settings → About opens the notices. electron-builder keeps Electron's
+`LICENSE.electron.txt` and Chromium's `LICENSES.chromium.html` next to the program on Windows and Linux,
+and in `AEL.app/Contents/Resources` on macOS.
+The icon is `app/packaging/icon.svg`, rendered to PNGs by `app/scripts/render-icon.mjs`.
 
 The packaged app runs the engine from the bundle's `BUNDLE.json` `entry`, for example
 `python/bin/python3 -I -B -m ael`. An entry that would leave the engine folder is refused.
@@ -1168,14 +1229,16 @@ Electron fuses, set on every packaged build and checked by `check-package.mjs`
 | `GrantFileProtocolExtraPrivileges` | off | the app does not use `file://` |
 | `LoadBrowserProcessSpecificV8Snapshot` | off | not used |
 
-Unsigned macOS builds are re-signed ad hoc after the fuses are flipped, which Apple Silicon needs to
-run them at all. Gatekeeper still treats them as unsigned. Developer ID signing and notarisation
-of every Mach-O, the bundled Python included, are M9.
+Unsigned macOS builds are signed ad hoc after the fuses are flipped, which Apple Silicon needs to
+run them at all. Gatekeeper still treats them as unsigned. With a Developer ID (release tags, once the
+owner adds the secrets: [RELEASING.md](RELEASING.md#signing)), electron-builder signs every Mach-O
+inside, the bundled Python and Node.js included, with the hardened runtime, and notarises the app.
 
 Because the inspect fuse is off, Playwright cannot drive a packaged app. The end-to-end tests run
 the unpacked build, and `check-package.mjs --launch` checks the packaged one from outside: it
 starts it, waits for the bundled engine in the log, kills the app, and checks that the engine
-exits.
+exits. A build with sign-in starts no engine until someone signs in, so there it checks that the app
+starts and waits. `check-installers.mjs` checks the installers ([RELEASING.md](RELEASING.md#what-ci-checks)).
 
 Sizes, linux-x64 (local build):
 
@@ -1213,6 +1276,7 @@ hashes.
 | electron-vite | 6.0.0 | MIT |
 | Vite | 8.4.5 | MIT |
 | electron-builder | 26.18.0 | MIT |
+| electron-updater | 6.8.11 (bundled into the main process with builder-util-runtime, fs-extra, js-yaml, semver, sax and others, all listed in the notices) | MIT |
 | @electron/fuses | 2.1.3 | MIT |
 | React, React DOM | 19.3.1 | MIT |
 | @vitejs/plugin-react | 6.3.1 | MIT |
@@ -1281,6 +1345,12 @@ instruct the agents working on this repository.
   (`tests/support/fake-supabase.ts`): links by loopback, website and `ael://`, codes, refused
   and stale callbacks, offline starts, the 30 days, revoked sessions, sign-out on and offline,
   deleting the account, and Reset. It also covers the delete-account Edge Function's logic.
+  `updates.test.ts` covers how each kind of install updates, version order, GitHub's answer (drafts,
+  prereleases, odd tags, plain-text notes), what electron-updater's session may reach, the check,
+  the 6-hour timer and its setting, download, install after a clean stop, and the presence checks,
+  with a fake GitHub and a fake electron-updater. `packaging.test.ts` covers the signing plan, the
+  installer names, the size budget, the licence texts' pinned hashes, the notices and SBOM, the update
+  files, and the draft release's merged `latest-mac.yml`, `SHA256SUMS` and notes.
 - **End-to-end tests** (`app/tests/e2e/`, Playwright driving Electron) run the built app against
   the real engine. `app.spec.ts` covers the shell and the supervisor. `screens.spec.ts` runs
   `triage_invoices` on a demo profile, waits for its approval, clicks Approve and checks that the
@@ -1350,6 +1420,12 @@ instruct the agents working on this repository.
   `modules.spec.ts` checks the Modules screen: the four modules, the OCR module's fit on each OS,
   the ComfyUI models with the two marked not verified, a licence button opening its page (stubbed),
   an installed Voice module that keeps a model only when asked, and Remove with its confirmation.
+
+  `updates.spec.ts` points the update check at a loopback server standing in for GitHub's releases
+  API: Check now finds a newer release, the request carries only `User-Agent: AEL/<version>`, the
+  notes stay plain text, the rail says so and leads to the card, Open the download page opens the
+  page built from the version (stubbed), a script without a click is refused, and turning automatic
+  checks off is kept. The unpacked build counts as the copy that cannot replace itself on each system.
 
   `packs.spec.ts` grants and installs the built-in Lead magnets pack (its folder picked with the
   stubbed dialog, the policy's `[packs.lead_magnets]` checked), runs its tests and a dry run with a
@@ -1430,7 +1506,9 @@ instruct the agents working on this repository.
   - a passphrase for the sign-in tokens where Linux has no keyring;
   - CAPTCHA ([decision 0007](decisions/0007-accounts-and-sign-in.md));
   - moving `default` profile data into an account.
-- Icons, installers, signing, notarisation and auto-update (M9).
+- Signing and notarisation with real certificates: wired, and off until the owner adds the secrets
+  ([RELEASING.md](RELEASING.md#signing)). Until then macOS and Windows warn before the first launch,
+  and the macOS app does not update itself.
 - Killing the engine's own child processes (MCP servers, the code sandbox) when the engine is
   killed hard. A graceful stop lets the engine end them itself.
 - In setup:

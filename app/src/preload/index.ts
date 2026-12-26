@@ -14,6 +14,7 @@ import type { PacksInfo } from '../shared/packs';
 import type { AssistantInfo } from '../shared/assistant';
 import type { LinkedInInfo } from '../shared/linkedin';
 import type { ModulesInfo } from '../shared/modules';
+import type { UpdatesInfo } from '../shared/updates';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -33,6 +34,7 @@ const api: AelApi = {
     info: () => ipcRenderer.invoke(Invoke.appInfo),
     openLogs: () => ipcRenderer.invoke(Invoke.openLogs),
     openDataFolder: () => ipcRenderer.invoke(Invoke.openDataFolder),
+    openNotices: () => ipcRenderer.invoke(Invoke.openNotices),
     setTheme: (theme) => ipcRenderer.invoke(Invoke.appSetTheme, theme),
     onNavigate: (listener) => subscribe<Navigate>(Events.navigate, listener),
     copy: (text) => ipcRenderer.invoke(Invoke.appCopy, text),
@@ -93,6 +95,15 @@ const api: AelApi = {
     stop: (id) => ipcRenderer.invoke(Invoke.modulesStop, id),
     openLicence: (licence) => ipcRenderer.invoke(Invoke.modulesOpenLicence, licence),
     onChange: (listener) => subscribe<ModulesInfo>(Events.modulesChanged, listener),
+  },
+  updates: {
+    info: () => ipcRenderer.invoke(Invoke.updatesInfo),
+    check: () => ipcRenderer.invoke(Invoke.updatesCheck),
+    setAutomatic: (on) => ipcRenderer.invoke(Invoke.updatesSetAutomatic, on === true),
+    download: () => ipcRenderer.invoke(Invoke.updatesDownload),
+    install: () => ipcRenderer.invoke(Invoke.updatesInstall),
+    openRelease: () => ipcRenderer.invoke(Invoke.updatesOpenRelease),
+    onChange: (listener) => subscribe<UpdatesInfo>(Events.updatesChanged, listener),
   },
   workspace: {
     info: () => ipcRenderer.invoke(Invoke.workspaceInfo),

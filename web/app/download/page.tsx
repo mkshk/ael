@@ -82,6 +82,30 @@ export default async function DownloadPage() {
       ) : null}
       {latest.state === 'ready' ? (
         <>
+          <h2>Opening AEL the first time</h2>
+          <p className="muted" data-testid="unsigned-beta">
+            This beta is not signed by Apple or Microsoft yet, so your system warns you before it opens AEL the first time.
+          </p>
+          <ul className="muted">
+            <li>
+              <strong>macOS:</strong> open the disk image and drag AEL to Applications, then open it. When macOS says it cannot check AEL, open System
+              Settings, then Privacy &amp; Security, and click <em>Open Anyway</em> next to the message about AEL (it shows for about an hour after you
+              tried). Confirm, and macOS remembers your choice.
+            </li>
+            <li>
+              <strong>Windows:</strong> when SmartScreen says &ldquo;Windows protected your PC&rdquo;, click <em>More info</em>, then <em>Run anyway</em>. If
+              Smart App Control is on, Windows blocks apps that are not signed and offers no exception for one app: wait for a signed release, or use a
+              computer where it is off.
+            </li>
+            <li>
+              <strong>Linux:</strong> make the AppImage executable with <code>chmod +x AEL-*.AppImage</code> and run it; or install the package with{' '}
+              <code>sudo apt install ./AEL-*.deb</code>; or unpack the archive and run <code>ael</code> inside it.
+            </li>
+          </ul>
+          <p className="muted">
+            The Windows installer, the AppImage and a signed macOS app update themselves when you agree to it in Settings, Updates. The other
+            downloads tell you when a new version is out.
+          </p>
           <h2>Check your download</h2>
           <p className="muted">
             Each file above shows its SHA-256 checksum. Compare it with the checksum of the file you downloaded:

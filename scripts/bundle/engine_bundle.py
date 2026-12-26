@@ -228,6 +228,20 @@ def launchers(stage: Path, target: str) -> None:
         sh.chmod(0o755)
 
 
+# The licence file names app/scripts/notices.mjs also looks for.
+LICENCE_FILE = re.compile(r"^(licen[cs]e|copying|notice|unlicense)(\.(md|txt|markdown|rst))?$|^licen[cs]e[-_.]", re.IGNORECASE)
+
+
+def licence_files(site: Path, dist_info: Path, declared: list[str]) -> set[str]:
+    """A package's licence files, relative to site-packages. Metadata 2.4 puts them in .dist-info/licenses;
+    older wheels (python-dateutil, six, sniffio) put them at the top of .dist-info, and License-File does not
+    always name all of them (sniffio ships LICENSE.APACHE2 and LICENSE.MIT beside the LICENSE it names)."""
+    found = {p for p in dist_info.glob("licenses/**/*") if p.is_file()}
+    found |= {p for p in dist_info.iterdir() if p.is_file() and LICENCE_FILE.match(p.name)}
+    found |= {dist_info / name for name in declared if (dist_info / name).is_file()}
+    return {p.relative_to(site).as_posix() for p in found}
+
+
 def packages(site: Path) -> list[dict]:
     out = []
     for meta_path in sorted(site.glob("*.dist-info/METADATA")):
@@ -237,7 +251,7 @@ def packages(site: Path) -> list[dict]:
             classifiers = [c.split(" :: ")[-1] for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
             raw = (meta.get("License") or "").strip()
             licence = ", ".join(classifiers) or (raw if raw and "\n" not in raw and len(raw) < 60 else "see licence files")
-        files = sorted(p.relative_to(site).as_posix() for p in meta_path.parent.glob("licenses/**/*") if p.is_file())
+        files = sorted(licence_files(site, meta_path.parent, meta.get_all("License-File") or []))
         source = next((u.split(",", 1)[1].strip() for u in meta.get_all("Project-URL") or []
                        if u.split(",", 1)[0].strip().lower() in ("source", "repository", "code", "source code")),
                       meta.get("Home-page") or "")
