@@ -60,6 +60,46 @@ function keepLogsOfFailure(dataDir: string): void {
   });
 }
 
+/** The encrypted key stores (src/main/setup/secrets.ts): the one place a saved secret is meant to be. */
+const SECRET_STORES = new Set(['secrets.json', 'auth.json', 'cloud-keys.json', 'search-keys.json', 'account-secrets.json', 'integration-secrets.json', 'linkedin-secrets.json']);
+
+/**
+ * No secret is anywhere in the data folder (SECURITY.md, "Secrets and logs"): not in a log, the run
+ * history, a profile, Electron's own storage or the cache. Every file is read as bytes and searched for
+ * the secret as UTF-8 and as UTF-16 (Chromium keeps some strings that way). Only the encrypted key
+ * stores in the settings folder are skipped. Call it at the end of a test that saved a secret.
+ */
+export function expectNoSecretOnDisk(dataDir: string, secrets: string[]): void {
+  const forms = secrets.flatMap((secret) => [Buffer.from(secret, 'utf8'), Buffer.from(secret, 'utf16le')]);
+  const found: string[] = [];
+  let files = 0;
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // went away while the app was writing
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && !(SECRET_STORES.has(entry.name) && path.dirname(full) === path.join(dataDir, 'settings'))) {
+        let bytes: Buffer;
+        try {
+          bytes = fs.readFileSync(full);
+        } catch {
+          continue;
+        }
+        files += 1;
+        if (forms.some((form) => bytes.includes(form))) found.push(path.relative(dataDir, full));
+      }
+    }
+  };
+  walk(dataDir);
+  expect(files, 'files looked at in the data folder').toBeGreaterThan(3);
+  expect(found, 'files in the data folder that hold a secret').toEqual([]);
+}
+
 /** For a test that breaks the CSP on purpose, to check that it holds. */
 export function allowCspViolations(launched: Launched): void {
   launched.csp.allowed = true;

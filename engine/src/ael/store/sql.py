@@ -11,6 +11,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any
 
+from .. import redact
 from .base import Store, StoreError, canonical
 
 SCHEMA = [
@@ -83,6 +84,11 @@ NODE_FIELDS = ("kind", "state", "call", "effect", "idempotent", "attempts", "arg
 JSON_NODE_FIELDS = {"error", "result"}
 
 
+def _kept(value: Any) -> str:
+    """A run's results, errors, events and approvals as stored: JSON, with secrets masked (ael.redact)."""
+    return canonical(redact.value(value))
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
@@ -150,8 +156,8 @@ class _SQLStore(Store):
         with self.lock:
             self._execute(self._sql("UPDATE {p}runs SET status = ?, outputs = ?, error = ?, updated_at = ? "
                                     "WHERE run_id = ?"),
-                          (status, canonical(outputs) if outputs is not None else None,
-                           canonical(error) if error is not None else None, _now(), run_id))
+                          (status, _kept(outputs) if outputs is not None else None,
+                           _kept(error) if error is not None else None, _now(), run_id))
 
     def get_run(self, run_id: str) -> dict | None:
         with self.lock:
@@ -184,7 +190,7 @@ class _SQLStore(Store):
             if v is None and f in ("attempts", "execution"):
                 v = 0 if f == "attempts" else 1
             if f in JSON_NODE_FIELDS:
-                v = canonical(v) if v is not None else None
+                v = _kept(v) if v is not None else None
             elif f == "idempotent" and v is not None:
                 v = int(bool(v))
             values.append(v)
@@ -212,7 +218,7 @@ class _SQLStore(Store):
         with self.lock:
             self._execute(self._sql("INSERT INTO {p}events (run_id, execution, seq, t_ms, event, data) "
                                     "VALUES (?, ?, ?, ?, ?, ?)"),
-                          (run_id, execution, seq, event["t_ms"], event["event"], canonical(data)))
+                          (run_id, execution, seq, event["t_ms"], event["event"], _kept(data)))
 
     def events(self, run_id: str) -> list[dict]:
         with self.lock:
@@ -240,9 +246,9 @@ class _SQLStore(Store):
                 "args_hash = excluded.args_hash, reason = excluded.reason, status = 'pending', "
                 "requested_at = excluded.requested_at, decided_at = NULL, decided_by = NULL, "
                 "preview = excluded.preview WHERE a.args_hash <> excluded.args_hash"),
-                (run_id, path, request["capability"], request["effect"], canonical(request.get("args", {})),
+                (run_id, path, request["capability"], request["effect"], _kept(request.get("args", {})),
                  request["args_hash"], request.get("reason"), _now(),
-                 canonical(request["preview"]) if request.get("preview") is not None else None))
+                 _kept(request["preview"]) if request.get("preview") is not None else None))
 
     def decide(self, run_id: str, path: str, approved: bool, by: str, args_hash: str | None = None) -> bool:
         sql = "UPDATE {p}approvals SET status = ?, decided_at = ?, decided_by = ? WHERE run_id = ? AND path = ?"

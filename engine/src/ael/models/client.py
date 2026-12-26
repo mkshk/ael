@@ -17,6 +17,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from .. import redact
 from ..runtime.errors import CapabilityError
 from .config import Role, check_local
 
@@ -38,6 +39,7 @@ def _post(role: Role, path: str, body: dict, allow_remote: bool, method: str = "
     headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if role.api_key_env:
         key = os.environ.get(role.api_key_env)
+        redact.register(key)  # masked in the log and the run store
         if not key:
             raise CapabilityError(f"role {role.name} wants an API key in ${role.api_key_env}, which is not set",
                                   type="ModelUnavailable", retryable=False)

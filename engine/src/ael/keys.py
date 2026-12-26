@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from . import redact
 from .permissions import URLPattern
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -51,6 +52,7 @@ class ApiKey:
     def value(self) -> str | None:
         """The header's value, or None when the app has not set the key."""
         secret = os.environ.get(self.env, "")
+        redact.register(secret)  # masked in the log and the run store
         return f"{self.prefix}{secret}" if secret else None
 
     def to_dict(self) -> dict:

@@ -36,7 +36,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, redact
 from .builtins import BUILTINS, SPECIAL_FORMS
 from .capabilities import ManifestError, Registry
 from .checker import Checker
@@ -1459,6 +1459,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    redact.install_log_masking()  # keys and passwords from the environment never reach a log line
     return args.func(args)
 
 

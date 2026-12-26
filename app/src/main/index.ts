@@ -47,7 +47,7 @@ import { resolveEngineCommand } from './engine/command';
 import { EngineSupervisor } from './engine/supervisor';
 import { registerInvokeHandlers, trustedSender, type SenderLike } from './ipc';
 import { BackupManager, backupsHandlers } from './data/backups';
-import { RotatingLog } from './log';
+import { RotatingLog, secretParts } from './log';
 import { buildMenuTemplate } from './menu';
 import { resolvePaths } from './paths';
 import { PresenceGate } from './presence';
@@ -377,6 +377,13 @@ async function main(): Promise<void> {
   // Computer use (./computer/manager.ts, docs/decisions/0012): the helper acts, only within a session the
   // person approved, with the overlay up and the stop key held.
   const computerLog = new RotatingLog(path.join(paths.logsDir, 'computer.log'));
+  // Every secret the app keeps (keys, passwords, sign-ins) is masked in every log from the moment it is
+  // read or saved: each SecretStore reports what passes through it (SECURITY.md, "Secrets and logs").
+  const logs = [log, engineLog, ollamaLog, workspaceLog, computerLog];
+  const maskInLogs = (value: string): void => {
+    for (const part of secretParts(value)) for (const each of logs) each.addSecret(part);
+  };
+  const secretStore = (file: string): SecretStore => new SecretStore(file, safeStorageCipher(safeStorage, process.platform), maskInLogs);
   const engineCommand = () =>
     resolveEngineCommand({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
   const hands = new HandsHelper({
@@ -523,7 +530,7 @@ async function main(): Promise<void> {
       const profile = activeProfile;
       if (!profile) throw new Error('no profile is open');
       const file = path.join(workspaceDir(paths.dataDir, profile), 'secrets.json');
-      return new EditorSecrets(new SecretStore(file, safeStorageCipher(safeStorage, process.platform))).handle(op);
+      return new EditorSecrets(secretStore(file)).handle(op);
     },
     open: openFromEditor,
     onState: (state, error) => {
@@ -570,7 +577,7 @@ async function main(): Promise<void> {
   // Cloud model providers with the person's own key (./cloud/cloud.ts).
   cloud = new CloudManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'cloud-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'cloud-keys.json')),
     profileDir: () => (activeProfile ? path.join(paths.dataDir, 'profiles', activeProfile) : null),
     restartEngine: () => supervisor.restart(),
     log,
@@ -580,7 +587,7 @@ async function main(): Promise<void> {
   // Web search for workflows with the person's own key or SearXNG (./search.ts).
   search = new SearchManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'search-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'search-keys.json')),
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.searchChanged, info),
@@ -589,7 +596,7 @@ async function main(): Promise<void> {
   // Mail, calendars, contacts and notes in the person's accounts (./accounts/manager.ts, decision 0013).
   accounts = new AccountsManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'account-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'account-secrets.json')),
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.accountsChanged, info),
@@ -619,7 +626,7 @@ async function main(): Promise<void> {
   // API keys and MCP servers (./integrations/manager.ts, decision 0014).
   integrations = new IntegrationsManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'integration-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'integration-secrets.json')),
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.integrationsChanged, info),
@@ -646,7 +653,7 @@ async function main(): Promise<void> {
   const automationsIpc = automationsHandlers(automations, presence, log);
   // Settings → LinkedIn: posting to the person's own profile through the Posts API (./accounts/linkedin.ts, decision 0015).
   linkedin = new LinkedInManager({
-    keys: new SecretStore(path.join(paths.settingsDir, 'linkedin-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'linkedin-secrets.json')),
     fetch: (url, init) => fetch(url, init),
     openExternal: (url) => openExternal(url),
     forgetInEngine: async () => {
@@ -945,7 +952,7 @@ async function main(): Promise<void> {
     arch: process.arch,
     client,
     state: new SetupStateStore(path.join(paths.settingsDir, 'setup.json')),
-    secrets: new SecretStore(path.join(paths.settingsDir, 'secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    secrets: secretStore(path.join(paths.settingsDir, 'secrets.json')),
     ollama,
     postgres,
     download: (request) =>
@@ -1005,7 +1012,7 @@ async function main(): Promise<void> {
   const makeAuth = (): AuthManager =>
     new AuthManager({
       config: authConfig,
-      store: new AuthStore(new SecretStore(path.join(paths.settingsDir, 'auth.json'), safeStorageCipher(safeStorage, process.platform))),
+      store: new AuthStore(secretStore(path.join(paths.settingsDir, 'auth.json'))),
       fetch: (input, init) => fetch(input, init),
       loopback: (onCallback) => new LoopbackServer({ onCallback, log: (level, message) => log[level]('auth', message) }),
       registrar: protocolRegistrar({

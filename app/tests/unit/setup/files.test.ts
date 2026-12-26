@@ -70,6 +70,19 @@ describe('SecretStore', () => {
     expect(store.protected).toBe(false);
   });
 
+  it('shows every value it reads or saves to its observer, encrypted or not', () => {
+    const dir = tempDir();
+    const seen: string[] = [];
+    const store = new SecretStore(path.join(dir, 's.json'), xor, (value) => seen.push(value));
+    store.set('a', 'saved-value-1');
+    expect(new SecretStore(path.join(dir, 's.json'), xor, (value) => seen.push(value)).get('a')).toBe('saved-value-1');
+    const plain = new SecretStore(path.join(dir, 'p.json'), { ...xor, available: () => false, protected: () => false }, (value) => seen.push(value));
+    plain.set('b', 'plain-value-2');
+    plain.get('b');
+    expect(store.get('missing')).toBeNull();
+    expect(seen).toEqual(['saved-value-1', 'saved-value-1', 'plain-value-2', 'plain-value-2']);
+  });
+
   it('reports a damaged file', () => {
     const dir = tempDir();
     fs.writeFileSync(path.join(dir, 's.json'), '{nope');

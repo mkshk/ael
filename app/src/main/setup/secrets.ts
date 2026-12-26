@@ -25,9 +25,14 @@ const FileSchema = z
   .strict();
 
 export class SecretStore {
+  /**
+   * `observe` sees every value read or saved, so the app can mask it in its logs from then on
+   * (src/main/log.ts, secretParts).
+   */
   constructor(
     private readonly file: string,
     private readonly cipher: Cipher,
+    private readonly observe: (value: string) => void = () => {},
   ) {}
 
   get protected(): boolean {
@@ -47,10 +52,13 @@ export class SecretStore {
     const entry = this.read().values[name];
     if (!entry) return null;
     const data = Buffer.from(entry.data, 'base64');
-    return entry.encrypted ? this.cipher.decrypt(data) : data.toString('utf8');
+    const value = entry.encrypted ? this.cipher.decrypt(data) : data.toString('utf8');
+    this.observe(value);
+    return value;
   }
 
   set(name: string, value: string): void {
+    this.observe(value);
     const file = this.read();
     const encrypted = this.cipher.available();
     const data = encrypted ? this.cipher.encrypt(value) : Buffer.from(value, 'utf8');
