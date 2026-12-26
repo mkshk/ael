@@ -366,6 +366,16 @@ class PostgresStore(_SQLStore):
 STORE_TABLES = ("runs", "nodes", "events", "approvals")
 
 
+def clear_runs(store: Store) -> None:
+    """Delete every run, node, event and approval of a SQL store (a restore, before the backup's runs are
+    copied in)."""
+    if not isinstance(store, _SQLStore):
+        raise StoreError("only SQL stores can be cleared")
+    with store.lock:
+        for table in reversed(STORE_TABLES):
+            store._update(store._sql(f"DELETE FROM {{p}}{table}"))
+
+
 def copy_runs(source: Store, target: Store) -> dict[str, int]:
     """Copy every run, node, event and approval from one SQL store into another.
 

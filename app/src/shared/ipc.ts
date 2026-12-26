@@ -5,6 +5,7 @@
 // and validates its own answers too, so the contract cannot drift silently.
 // No schema here carries an engine token, and none ever should.
 import { z } from 'zod';
+import { BackupExportSchema, BackupRefSchema, BackupsInfoSchema, BackupSummarySchema } from './backups';
 import { Invoke, type InvokeChannel } from './channels';
 import {
   ApprovalSchema,
@@ -413,6 +414,16 @@ export const invokeContract = {
   [Invoke.updatesInstall]: { args: noArgs, result: resultOf(UpdatesInfoSchema) },
   // Opens the newer release's page on GitHub (built from its version, never a URL the renderer names).
   [Invoke.updatesOpenRelease]: { args: noArgs, result: resultOf(z.null()) },
+  // Settings → Backups (main/data/backups.ts, docs/backups.md). Backing up and exporting need nothing more than
+  // the dialog the person answers; a restore needs a click or a key press just before, and names a backup by
+  // a ref: one in the list, or a file chosen in the open dialog. The renderer never names a path.
+  [Invoke.backupsInfo]: { args: noArgs, result: resultOf(BackupsInfoSchema) },
+  [Invoke.backupsNow]: { args: noArgs, result: resultOf(BackupsInfoSchema) },
+  [Invoke.backupsExport]: { args: noArgs, result: resultOf(BackupExportSchema.nullable()) },
+  [Invoke.backupsInspect]: { args: z.tuple([BackupRefSchema]), result: resultOf(BackupSummarySchema) },
+  [Invoke.backupsChoose]: { args: noArgs, result: resultOf(BackupSummarySchema.nullable()) },
+  [Invoke.backupsRestore]: { args: z.tuple([BackupRefSchema]), result: resultOf(BackupsInfoSchema) },
+  [Invoke.backupsOpenFolder]: { args: noArgs, result: resultOf(z.null()) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

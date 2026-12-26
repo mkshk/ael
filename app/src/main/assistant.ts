@@ -75,6 +75,13 @@ export class AssistantManager {
 
   constructor(private readonly deps: AssistantDeps) {}
 
+  /** After a restore (./data/backups.ts): read the history from its file again. */
+  forget(): void {
+    this.stopAll();
+    this.loadedFrom = null;
+    this.items = [];
+  }
+
   /** Each profile has its own history: read it again when the open profile changed. */
   private sync(): void {
     const file = this.deps.file();

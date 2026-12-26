@@ -534,20 +534,6 @@ describe('SetupManager: policy, services, backups, reset', () => {
     await r.manager.stopServices();
   });
 
-  it('backs up the profile database once a day', async () => {
-    let now = NOW;
-    const r = rig({ now: () => now });
-    expect(await r.manager.backupIfDue()).toBeNull();
-    await install(r, { choice: 'recommended', ollama: 'managed' });
-    const file = await r.manager.backupIfDue();
-    expect(file).toBe(path.join(r.paths.dataDir, 'profiles', 'default', 'backups', 'default-2026-12-23.dump'));
-    expect(r.state.read().postgres.lastBackupAt).toBe(NOW.toISOString());
-    now = new Date(NOW.getTime() + 60 * 60_000);
-    expect(await r.manager.backupIfDue()).toBeNull();
-    now = new Date(NOW.getTime() + 25 * 60 * 60_000);
-    expect(await r.manager.backupIfDue()).toMatch(/default-2026-12-24\.dump$/);
-  });
-
   it("gives each account its own database: on install, and when another account signs in later", async () => {
     const ADA = '3f1c2b9e-8d4a-4b6e-9f0a-1c2d3e4f5a6b';
     const BOB = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -567,9 +553,6 @@ describe('SetupManager: policy, services, backups, reset', () => {
     // Nobody signed in: no store.
     profile = null;
     expect(r.manager.engineLaunch()).toEqual({});
-    // Both are backed up.
-    expect(await r.manager.backupIfDue()).toBe(path.join(r.paths.dataDir, 'profiles', BOB, 'backups', `${BOB}-2026-12-23.dump`));
-    expect(fs.existsSync(path.join(r.paths.dataDir, 'profiles', ADA, 'backups'))).toBe(true);
   });
 
   it('leaves a new account on SQLite when runs are not in PostgreSQL', async () => {

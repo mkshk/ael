@@ -139,24 +139,4 @@ describe('PostgresService', () => {
     expect(fs.readFileSync(path.join(share, 'extension', 'vector.control'), 'utf8')).toBe('control');
     expect(await pg.hasPgvector(path.join(dir, 'pg'))).toBe(true);
   });
-
-  it('backs up with pg_dump and keeps the newest seven', async () => {
-    const dir = tempDir();
-    const backups = path.join(dir, 'backups');
-    fs.mkdirSync(backups);
-    for (let i = 1; i <= 8; i++) fs.writeFileSync(path.join(backups, `ael_default-2026-12-0${i}T00-00-00-000Z.dump`), '');
-    const { run, ran } = runner((r) => {
-      fs.writeFileSync(r.args[r.args.indexOf('-f') + 1] as string, 'dump');
-      return {};
-    });
-    const pg = new PostgresService({ run, log: tempLog(), platform: 'linux', env });
-    const file = await pg.backup('/pg', 5433, 'default', PASSWORD, backups, new Date('2026-12-23T10:00:00Z'));
-    expect(path.basename(file)).toBe('ael_default-2026-12-23T10-00-00-000Z.dump');
-    expect(ran[0]?.env.PGPASSWORD).toBe(PASSWORD);
-    expect(ran[0]?.args).toEqual(expect.arrayContaining(['-U', 'ael_default', '-Fc']));
-    const left = fs.readdirSync(backups).sort();
-    expect(left).toHaveLength(7);
-    expect(left.at(-1)).toBe(path.basename(file));
-    expect(left[0]).toBe('ael_default-2026-12-03T00-00-00-000Z.dump');
-  });
 });

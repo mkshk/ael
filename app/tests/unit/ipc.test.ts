@@ -331,6 +331,13 @@ describe('registerInvokeHandlers', () => {
       'updates:download': () => unavailable,
       'updates:install': () => unavailable,
       'updates:open-release': () => unavailable,
+      'backups:info': () => unavailable,
+      'backups:now': () => unavailable,
+      'backups:export': () => unavailable,
+      'backups:inspect': () => unavailable,
+      'backups:choose': () => unavailable,
+      'backups:restore': () => unavailable,
+      'backups:open-folder': () => unavailable,
     };
     registerInvokeHandlers({ handle: (channel: string) => void registered.push(channel) }, handlers, isTrusted, tempLog());
     expect(registered.sort()).toEqual(Object.keys(invokeContract).sort());

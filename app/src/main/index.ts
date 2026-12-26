@@ -46,6 +46,7 @@ import { editorHandlers } from './editor/handlers';
 import { resolveEngineCommand } from './engine/command';
 import { EngineSupervisor } from './engine/supervisor';
 import { registerInvokeHandlers, trustedSender, type SenderLike } from './ipc';
+import { BackupManager, backupsHandlers } from './data/backups';
 import { RotatingLog } from './log';
 import { buildMenuTemplate } from './menu';
 import { resolvePaths } from './paths';
@@ -743,6 +744,61 @@ async function main(): Promise<void> {
       return profile === DEFAULT_PROFILE ? path.join(paths.dataDir, 'assistant', 'history.json') : path.join(paths.dataDir, 'profiles', profile, 'assistant', 'history.json');
     },
   });
+  // Settings → Backups (./data/backups.ts, docs/backups.md): a daily archive of the profile, Export and Restore.
+  const backupWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+  const backups = new BackupManager({
+    dataDir: paths.dataDir,
+    profile: () => activeProfile,
+    engineCommand,
+    spawn: (command, args, options) => spawn(command, args, options),
+    env: () => childEnv(engineEnv()),
+    store: () => manager?.engineLaunch() ?? {},
+    engineReady: () => supervisor.status().state === 'ready',
+    stopEngine: () => supervisor.stop(),
+    startEngine: () => supervisor.start(),
+    beforeRestore: async () => {
+      await workspaceManager.close().catch((error: unknown) => log.warn('backups', `closing the Workspace: ${String(error)}`));
+    },
+    afterRestore: (profile) => {
+      documentsByProfile.delete(profile);
+      assistant.forget();
+      // every screen reads the restored profile again
+      backupWindow()?.webContents.reload();
+    },
+    log: {
+      info: (area, message) => log.info(area, message),
+      warn: (area, message) => log.warn(area, message),
+      addSecret: (secret) => {
+        log.addSecret(secret);
+        engineLog.addSecret(secret);
+      },
+    },
+    emit: (info) => broadcast(Events.backupsChanged, info),
+  });
+  const backupFilters = [{ name: 'AEL backups', extensions: ['aelbackup'] }];
+  const backupsIpc = backupsHandlers(
+    backups,
+    presence,
+    {
+      saveAs: async (suggested) => {
+        const win = backupWindow();
+        const options: Electron.SaveDialogOptions = { title: 'Export a backup', defaultPath: path.join(app.getPath('documents'), suggested), filters: backupFilters };
+        const answer = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+        return answer.canceled || !answer.filePath ? null : answer.filePath;
+      },
+      open: async () => {
+        const win = backupWindow();
+        const options: Electron.OpenDialogOptions = { title: 'Restore a backup', properties: ['openFile'], filters: backupFilters };
+        const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        return answer.canceled ? null : (answer.filePaths[0] ?? null);
+      },
+      showFolder: async (folder) => {
+        const problem = await shell.openPath(folder);
+        if (problem) throw new Error(problem);
+      },
+    },
+    log,
+  );
   const assistantIpc = assistantHandlers(assistant);
   // notify.send and PDF export (./desktop.ts, decision 0015).
   const printer = new PdfPrinter({ fromPartition: (partition) => session.fromPartition(partition), createView: (options) => new WebContentsView(options) });
@@ -1286,6 +1342,13 @@ async function main(): Promise<void> {
       [Invoke.updatesDownload]: updatesIpc.updatesDownload,
       [Invoke.updatesInstall]: updatesIpc.updatesInstall,
       [Invoke.updatesOpenRelease]: updatesIpc.updatesOpenRelease,
+      [Invoke.backupsInfo]: backupsIpc.backupsInfo,
+      [Invoke.backupsNow]: backupsIpc.backupsNow,
+      [Invoke.backupsExport]: backupsIpc.backupsExport,
+      [Invoke.backupsInspect]: backupsIpc.backupsInspect,
+      [Invoke.backupsChoose]: backupsIpc.backupsChoose,
+      [Invoke.backupsRestore]: backupsIpc.backupsRestore,
+      [Invoke.backupsOpenFolder]: backupsIpc.backupsOpenFolder,
     },
     trustedSender(appOrigins),
     log,
@@ -1367,6 +1430,7 @@ async function main(): Promise<void> {
   mainWindow = createWindow();
   background.start();
   updates.start();
+  backups.start();
   if (startedInBackground) {
     // Started at login: if no automation is on after all, show the window rather than nothing.
     setTimeout(() => {
@@ -1423,6 +1487,7 @@ async function main(): Promise<void> {
   const stopEverything = (): Promise<void> => {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     updates.stop();
+    backups.stop();
     watches.stopAll();
     pages.stop();
     desktop.stop();

@@ -86,7 +86,7 @@ export function skipSetup(dataDir: string): void {
     choice: null,
     roles: {},
     ollama: { mode: 'none', version: null, port: null, url: null },
-    postgres: { version: null, root: null, initialized: false, databases: [], lastBackupAt: null },
+    postgres: { version: null, root: null, initialized: false, databases: [] },
     models: [],
     modelsDir: null,
     store: 'sqlite',

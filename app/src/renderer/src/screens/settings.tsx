@@ -9,6 +9,7 @@ import { errorText, Row, selectClass } from '../components/settings-parts';
 import { Accounts, Email } from './settings-accounts';
 import { ApiKeys, McpServers } from './settings-integrations';
 import { LinkedIn } from './settings-linkedin';
+import { Backups } from './settings-backups';
 import { QueryView } from '../components/states';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -1156,6 +1157,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#linkedin')) document.getElementById('linkedin-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#policy')) document.getElementById('policy-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#updates')) document.getElementById('updates-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#backups')) document.getElementById('backups-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -1175,6 +1177,7 @@ export function SettingsScreen(): React.JSX.Element {
         <ComputerUse />
         <Policy />
         <DataLocation />
+        <Backups />
         <Updates />
         <About />
       </div>

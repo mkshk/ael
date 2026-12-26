@@ -12,6 +12,7 @@ import type { Diagnostic } from './editor';
 import type { LinkedInInfo } from './linkedin';
 import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
 import type { UpdatesInfo } from './updates';
+import type { BackupExport, BackupRef, BackupsInfo, BackupSummary } from './backups';
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
@@ -151,6 +152,22 @@ export interface AelApi {
     /** Opens the newer release's page on GitHub in the browser. */
     openRelease(): Promise<IpcResult<null>>;
     onChange(listener: (info: UpdatesInfo) => void): () => void;
+  };
+  /**
+   * Backups of the signed-in profile (docs/backups.md): the daily ones AEL keeps, Back up now, Export to a
+   * folder the person chooses, and Restore, which needs a click or a key press on the button.
+   */
+  backups: {
+    info(): Promise<IpcResult<BackupsInfo>>;
+    now(): Promise<IpcResult<BackupsInfo>>;
+    /** Shows a save dialog; null if cancelled. */
+    export(): Promise<IpcResult<BackupExport | null>>;
+    inspect(ref: BackupRef): Promise<IpcResult<BackupSummary>>;
+    /** Shows an open dialog and checks the file; null if cancelled. */
+    choose(): Promise<IpcResult<BackupSummary | null>>;
+    restore(ref: BackupRef): Promise<IpcResult<BackupsInfo>>;
+    openFolder(): Promise<IpcResult<null>>;
+    onChange(listener: (info: BackupsInfo) => void): () => void;
   };
   /**
    * The Workspace: a folder open in the code editor (docs/desktop-app.md, "Workspace"). Folders
