@@ -99,13 +99,17 @@ async function runToEnd(page: Page, url: string): Promise<any> {
 }
 
 test('browser.fetch renders in the app, and nothing the gate refuses leaves the page', async () => {
+  test.setTimeout(180_000); // the hung page alone takes the page limit, 30 s
   const web = await site();
   try {
     const grants = [`http://127.0.0.1:${web.port}/ok/`, `http://localhost:${web.port}/ok/`];
+    // The page limit is the engine's default (BrowserConfig.timeout_ms), written out for the hung page below.
+    // 10 s was not enough on CI's Intel macOS runner: the first page, which also starts the view's renderer
+    // process, once used all of it there (CONTRIBUTING.md, "App tests").
     const { page } = await launchDemo({
       policyEdit: (policy) =>
         policy.replace('[permissions]\n', `[permissions]\n"web.browse" = ${JSON.stringify(grants)}\n`) +
-        '\n[web]\nallow_private = true\nmin_interval = "0s"\n\n[browser]\ntimeout = "10s"\nwait_until = "networkidle"\n',
+        '\n[web]\nallow_private = true\nmin_interval = "0s"\n\n[browser]\ntimeout = "30s"\nwait_until = "networkidle"\n',
     });
     await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     const base = `http://127.0.0.1:${web.port}`;
@@ -147,7 +151,7 @@ test('browser.fetch renders in the app, and nothing the gate refuses leaves the 
     // a page that never answers times out, and the renderer goes on with the next page
     const hung = await runToEnd(page, `${base}/ok/hang`);
     expect(hung.status).toBe('failed');
-    expect(hung.error.message).toContain('did not load within 10 s');
+    expect(hung.error.message).toContain('did not load within 30 s');
     const again = await runToEnd(page, `${base}/ok/frame`);
     expect(again.status, JSON.stringify(again.error)).toBe('succeeded');
     expect(again.outputs.text).toContain('cross-origin frame');
