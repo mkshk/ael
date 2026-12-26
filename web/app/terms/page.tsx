@@ -10,8 +10,8 @@ export default function TermsPage() {
       <h1>Terms</h1>
       <div className="notice warning" data-testid="draft">
         <p>
-          <strong>Draft.</strong> These terms are not in effect yet. They will be reviewed and completed before AEL&apos;s
-          first public release. The bracketed parts are still to be filled in.
+          <strong>Draft.</strong> These terms are not in effect yet. Limitation of liability and governing law are still to
+          be written and reviewed. The <Link href="/privacy">privacy policy</Link> is in effect.
         </p>
       </div>
 

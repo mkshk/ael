@@ -39,7 +39,7 @@ export function RemoteBanner(): React.JSX.Element | null {
         {provider && <> {t('remote.search', { provider: provider === 'searxng' ? (search.data?.url ?? SEARCH_LABELS.searxng) : SEARCH_LABELS[provider] })}</>}
         {mcp.length > 0 && <> {t('remote.mcp', { servers: mcp.join(', ') })}</>}
       </p>
-      <Link to="/settings" hash={remote.length > 0 ? 'cloud' : provider ? 'search' : 'mcp'} className="shrink-0 text-sm font-medium text-accent-text underline-offset-2 hover:underline">
+      <Link to="/settings" hash={remote.length > 0 ? 'cloud' : provider ? 'search' : 'mcp'} className="shrink-0 text-sm font-medium text-accent-text underline underline-offset-2">
         {t('remote.change')}
       </Link>
     </div>

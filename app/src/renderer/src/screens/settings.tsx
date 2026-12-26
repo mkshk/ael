@@ -9,6 +9,7 @@ import { errorText, Row, selectClass } from '../components/settings-parts';
 import { Accounts, Email } from './settings-accounts';
 import { ApiKeys, McpServers } from './settings-integrations';
 import { LinkedIn } from './settings-linkedin';
+import { Backups } from './settings-backups';
 import { QueryView } from '../components/states';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -885,12 +886,12 @@ function Policy(): React.JSX.Element {
                 {t('settings.policy.problem', { problem: data.problem })}
               </p>
             )}
-            <pre data-testid="policy-describe" className="overflow-auto rounded-md border border-line bg-panel p-3 text-sm whitespace-pre-wrap">
+            <pre tabIndex={0} data-testid="policy-describe" className="overflow-auto rounded-md border border-line bg-panel p-3 text-sm whitespace-pre-wrap">
               {data.describe}
             </pre>
             <details>
               <summary className="cursor-default text-sm font-medium text-fg-muted hover:text-fg">{t('settings.policy.contents')}</summary>
-              <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-line bg-panel p-3 text-sm">{data.text}</pre>
+              <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto rounded-md border border-line bg-panel p-3 text-sm">{data.text}</pre>
             </details>
           </div>
         )}
@@ -1009,7 +1010,7 @@ function Updates(): React.JSX.Element {
               <details className="text-sm" data-testid="updates-notes">
                 <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('updates.notes')}</summary>
                 {/* Plain text from GitHub: never rendered as HTML or Markdown. */}
-                <pre className="mt-2 max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-sans text-sm whitespace-pre-wrap">{data.latest.notes}</pre>
+                <pre tabIndex={0} className="mt-2 max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-sans text-sm whitespace-pre-wrap">{data.latest.notes}</pre>
               </details>
             )}
             {failure && (
@@ -1083,7 +1084,7 @@ function Licences(): React.JSX.Element {
               <X aria-hidden="true" />
             </Button>
           </div>
-          <pre className="min-h-0 flex-1 overflow-auto p-4 text-xs whitespace-pre-wrap">{text ?? t('app.loading')}</pre>
+          <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto p-4 text-xs whitespace-pre-wrap">{text ?? t('app.loading')}</pre>
         </div>
       </Modal>
     </>
@@ -1156,6 +1157,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#linkedin')) document.getElementById('linkedin-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#policy')) document.getElementById('policy-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#updates')) document.getElementById('updates-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#backups')) document.getElementById('backups-card')?.scrollIntoView();
   }, []);
   return (
     <Page title={t('settings.title')}>
@@ -1175,6 +1177,7 @@ export function SettingsScreen(): React.JSX.Element {
         <ComputerUse />
         <Policy />
         <DataLocation />
+        <Backups />
         <Updates />
         <About />
       </div>

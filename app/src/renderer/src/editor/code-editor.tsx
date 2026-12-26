@@ -153,7 +153,9 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
             // Tab indents; Escape then Tab leaves the editor (and Ctrl+M toggles it).
             { key: 'Escape', run: temporarilySetTabFocusMode },
           ]),
-          EditorView.contentAttributes.of({ 'aria-label': latest.current.label, 'aria-describedby': 'keyboard-help' }),
+          // The content is editable, so focusable already; tabindex says so to checkers that read only
+          // attributes, such as axe's scrollable-region-focusable rule.
+          EditorView.contentAttributes.of({ 'aria-label': latest.current.label, 'aria-describedby': 'keyboard-help', tabindex: '0' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
           }),

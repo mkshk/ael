@@ -2,15 +2,16 @@
 
 Status: **M4b, built and tested locally; not deployed yet.** The site is a Next.js 16 app in the
 pnpm workspace. The owner deploys it on Vercel ([below](#deploying-on-vercel)). The privacy
-policy and terms are drafts with bracketed gaps, to be completed before the first release.
+policy is in effect from the day it was published (decision 0018). The terms are a draft until limitation of
+liability and governing law are written.
 
 | Page | Path | What it does |
 |---|---|---|
 | Home | `/` | What AEL is, how it works, local first, and the project's status |
 | Download | `/download` | The latest GitHub Release's installers for each system, with SHA-256 checksums; the visitor's system first |
 | Docs | `/docs` | Getting started with the desktop app; links to the full docs on GitHub |
-| Privacy | `/privacy` | What leaves the computer: the account (Supabase), the website's hosting, downloads. Draft |
-| Terms | `/terms` | Licences, the account, acceptable use, no warranty. Draft |
+| Privacy | `/privacy` | Every place data can go: the account (Supabase, Resend), update checks and downloads, what goes out only when the person chooses it (web access, search, cloud models, mail, LinkedIn, MCP servers), the website's hosting. In effect |
+| Terms | `/terms` | Licences, the account, acceptable use, no warranty. Draft: liability and governing law to be written |
 | Sign-in hand-off | `/auth/callback` | Passes the code from a sign-in email to the app ([below](#the-sign-in-hand-off)) |
 
 Every page renders without JavaScript, except the hand-off, which needs it to read the code.

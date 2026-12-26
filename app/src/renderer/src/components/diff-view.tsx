@@ -15,6 +15,7 @@ export function DiffView({ diff, path, className }: { diff: string; path: string
   const lines = diff.replace(/\n$/, '').split('\n');
   return (
     <pre
+      tabIndex={0}
       aria-label={t('diff.label', { path })}
       data-testid="diff"
       className={cn('max-h-96 overflow-auto rounded-md border border-line bg-canvas py-1 font-mono text-xs leading-5', className)}

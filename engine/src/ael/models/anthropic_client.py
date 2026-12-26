@@ -23,6 +23,7 @@ import os
 import threading
 from typing import Any
 
+from .. import redact
 from ..runtime.errors import CapabilityError
 from .config import Role, check_local
 
@@ -59,6 +60,7 @@ def _client(role: Role, allow_remote: bool):
     check_local(role.url, allow_remote or role.allow_remote)
     anthropic = sdk()
     key = os.environ.get(role.api_key_env or "")
+    redact.register(key)  # masked in the log and the run store
     if not key:
         raise CapabilityError(f"role {role.name} wants an API key in ${role.api_key_env}, which is not set",
                               type="ModelUnavailable", retryable=False)

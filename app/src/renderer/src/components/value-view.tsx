@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 /** A workflow value as text (never as HTML): strings raw, anything else as JSON. */
 export function ValueView({ value, className }: { value: unknown; className?: string }): React.JSX.Element {
   return (
-    <pre className={cn('max-h-80 overflow-auto rounded-md border border-line bg-panel p-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap', className)}>
+    <pre tabIndex={0} className={cn('max-h-80 overflow-auto rounded-md border border-line bg-panel p-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap', className)}>
       {valueText(value)}
     </pre>
   );

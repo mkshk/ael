@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+from .. import redact
 from ..runtime.errors import CapabilityError, PermissionDenied
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -74,6 +75,7 @@ class Account:
         """The account's password, from its environment variable."""
         env = self.settings.get("secret_env") or secret_env(self.name)
         value = os.environ.get(env)
+        redact.register(value)  # masked in the log and the run store
         if not value:
             raise CapabilityError(f"account {self.name}: no password: set {env} (the desktop app keeps it in "
                                   "Settings → Accounts)", type="AccountNotReady", retryable=False)

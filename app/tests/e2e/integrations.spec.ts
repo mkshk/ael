@@ -14,7 +14,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeAs } from '../unit/fixtures/fake-as';
 import { baseEngineCommand, repoRoot } from './fixtures/demo.cjs';
-import { engineState, launchDemo, nav, screenshots, sleep } from './helpers';
+import { engineState, expectNoSecretOnDisk, launchDemo, nav, screenshots, sleep } from './helpers';
 
 const SECRET = 'test-key-e2e-0123456789abcdef';
 
@@ -198,6 +198,8 @@ test('integrations: an API key the workflow never sees, an MCP program checked, 
     await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     const after = await policyText(page);
     expect(after).not.toMatch(/\[mcp\.servers\.|"mcp\.|\[keys\./);
+    // The key went to the weather API in a header: no log, run or file holds it.
+    expectNoSecretOnDisk(dataDir, [SECRET]);
   } finally {
     await as.stop();
     await weather.close();

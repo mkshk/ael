@@ -130,6 +130,11 @@ DIR/profiles/NAME/
 Folders and files are created owner-only on POSIX. The policy is the only place permissions come
 from, as for the CLI. See [SECURITY.md](SECURITY.md).
 
+`ael profile backup`, `ael profile restore` and `ael profile inspect` write, put back and check one
+archive of a profile, with its runs and memory from whichever store it uses and without secrets.
+The desktop app's Settings → Backups runs them ([docs/backups.md](../../docs/backups.md)). Restore
+needs the server stopped.
+
 The optional modules that the desktop app installs are in `DIR/modules/`, shared by every profile ("Modules"
 below).
 

@@ -1,5 +1,6 @@
 // The setup wizard's main-process side (docs/desktop-app.md, "Setup"): the machine report,
-// the plans, the install steps, the managed services' lifecycle, the policy change, backups.
+// the plans, the install steps, the managed services' lifecycle, the policy change. Backups are
+// archives of a whole profile now, whatever its store (../data/backups.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Machine, PlanItem, Plan, PolicyChange, Progress, Proposal, Role, SetupView, TierId, InstallRequest, OllamaMode, PlanChoice } from '../../shared/setup';
@@ -38,7 +39,6 @@ export const DEFAULT_PROFILE = 'default';
 const ADMIN_SECRET = 'postgres.admin';
 const profileSecret = (profile: string): string => `postgres.profile.${profile}`;
 const INSTALL_MARKER = '.ael-install.json';
-const BACKUP_EVERY_MS = 24 * 60 * 60 * 1000;
 const GB = 1e9; // decimal, as the wizard shows sizes
 
 export class SetupError extends Error {
@@ -102,8 +102,6 @@ export class SetupManager {
   private readonly target: Target | null;
   private lastMachine: Machine | null = null;
   private pendingModelsDir: string | null = null;
-  private backupTimer: NodeJS.Timeout | null = null;
-  private backingUp = false;
 
   constructor(private readonly deps: ManagerDeps) {
     this.p = setupPaths(deps.paths.dataDir);
@@ -783,13 +781,10 @@ export class SetupManager {
       } catch (error) {
         this.deps.log.error('postgres', `could not start: ${String(error)}`);
       }
-      this.scheduleBackups();
     }
   }
 
   async stopServices(): Promise<void> {
-    if (this.backupTimer) clearInterval(this.backupTimer);
-    this.backupTimer = null;
     this.installer.cancel();
     const state = this.state();
     const started = this.deps.postgres.state !== 'stopped' && this.deps.postgres.state !== 'absent';
@@ -807,39 +802,6 @@ export class SetupManager {
     if (state.store !== 'postgres' || !port || !profile || !state.postgres.databases.includes(profile)) return {};
     const password = this.deps.secrets.get(profileSecret(profile));
     return password ? { store: storeUrl(profile, port, password) } : {};
-  }
-
-  private scheduleBackups(): void {
-    if (this.backupTimer) return;
-    const tick = (): void => void this.backupIfDue().catch((error: unknown) => this.deps.log.warn('postgres', `backup failed: ${String(error)}`));
-    setTimeout(tick, 2 * 60_000).unref();
-    this.backupTimer = setInterval(tick, 60 * 60_000);
-    this.backupTimer.unref();
-  }
-
-  /**
-   * A pg_dump of each profile's database when the last round is a day old (plan: scheduled
-   * pg_dump). Returns the last file written, or null if none was due.
-   */
-  async backupIfDue(): Promise<string | null> {
-    const state = this.state();
-    const port = this.deps.postgres.port;
-    if (this.backingUp || state.store !== 'postgres' || !port || state.postgres.databases.length === 0) return null;
-    const last = state.postgres.lastBackupAt ? Date.parse(state.postgres.lastBackupAt) : 0;
-    if (this.now().getTime() - last < BACKUP_EVERY_MS) return null;
-    this.backingUp = true;
-    try {
-      let written: string | null = null;
-      for (const profile of state.postgres.databases) {
-        const password = this.deps.secrets.get(profileSecret(profile));
-        if (!password) continue;
-        written = await this.deps.postgres.backup(this.installedPostgresRoot(state), port, profile, password, this.p.backups(profile), this.now());
-      }
-      if (written) this.deps.state.update((s) => void (s.postgres.lastBackupAt = this.now().toISOString()));
-      return written;
-    } finally {
-      this.backingUp = false;
-    }
   }
 
   // ------------------------------------------------------------------ the view and reset

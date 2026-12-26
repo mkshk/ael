@@ -1,6 +1,9 @@
 // Registers the invoke handlers. Each request is checked before its handler runs:
 // 1. the sender must be the main frame of a page on the app's own origin;
-// 2. the arguments must match the channel's schema exactly.
+// 2. the arguments must be no deeper than MAX_DEPTH and hold no more than MAX_NODES values, so a
+//    hostile page cannot exhaust the schema check's stack or time (found by tests/unit/ipc-fuzz.test.ts:
+//    200,000 nested arrays made zod throw a RangeError);
+// 3. the arguments must match the channel's schema exactly.
 // The handler's answer is validated against the contract as well.
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import type { InvokeChannel } from '../shared/channels';
@@ -44,6 +47,25 @@ export class IpcRefused extends Error {
 
 type EventLike = { senderFrame: FrameLike | null | undefined; sender: SenderLike };
 
+export const MAX_DEPTH = 64;
+export const MAX_NODES = 200_000;
+
+/** Whether `value` nests no deeper than `maxDepth` and holds at most `maxNodes` values. Iterative: no recursion. */
+export function withinShape(value: unknown, maxDepth = MAX_DEPTH, maxNodes = MAX_NODES): boolean {
+  const stack: [unknown, number][] = [[value, 0]];
+  let nodes = 0;
+  while (stack.length > 0) {
+    const [item, depth] = stack.pop()!;
+    if (++nodes > maxNodes) return false;
+    if (item === null || typeof item !== 'object') continue;
+    if (depth >= maxDepth) return false;
+    const children = Array.isArray(item) ? item : Object.values(item);
+    if (nodes + stack.length + children.length > maxNodes) return false;
+    for (const child of children) stack.push([child, depth + 1]);
+  }
+  return true;
+}
+
 export function wrapInvokeHandler<C extends InvokeChannel>(
   channel: C,
   handler: InvokeHandlers[C],
@@ -58,7 +80,19 @@ export function wrapInvokeHandler<C extends InvokeChannel>(
       log.warn('ipc', `refused ${channel}: the sender is not the app's own page`);
       throw new IpcRefused(`${channel}: refused`);
     }
-    const parsed = contract.args.safeParse(raw);
+    if (!withinShape(raw)) {
+      log.warn('ipc', `refused ${channel}: arguments nested too deeply or too large`);
+      throw new IpcRefused(`${channel}: invalid arguments`);
+    }
+    // safeParse can throw: zod runs a length check even after the type check failed, and comparing a
+    // `length` that is an object without a prototype raises a TypeError (found by ipc-fuzz.test.ts). Electron's
+    // structured clone gives every object a prototype, so it should not happen over IPC; either way it is a refusal.
+    let parsed: ReturnType<typeof contract.args.safeParse>;
+    try {
+      parsed = contract.args.safeParse(raw);
+    } catch {
+      parsed = { success: false } as ReturnType<typeof contract.args.safeParse>;
+    }
     if (!parsed.success) {
       log.warn('ipc', `refused ${channel}: invalid arguments`);
       throw new IpcRefused(`${channel}: invalid arguments`);

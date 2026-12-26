@@ -229,7 +229,7 @@ function RequestRow({ view, request, choice, onChoice }: { view: PackInspection;
             (request.accounts.length === 0 ? (
               <p className="text-sm text-warning">
                 {t('packs.request.noAccounts')}{' '}
-                <Link to="/settings" hash="accounts" className="text-accent-text hover:underline">
+                <Link to="/settings" hash="accounts" className="text-accent-text underline underline-offset-2">
                   {t('packs.request.addAccount')}
                 </Link>
               </p>
@@ -350,7 +350,7 @@ function InspectionView({ initial, onClose, onDone }: { initial: PackInspection;
               {w.plan && (
                 <details>
                   <summary className="cursor-default text-sm text-fg-muted">{t('packs.workflow.plan')}</summary>
-                  <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs whitespace-pre">{w.plan}</pre>
+                  <pre tabIndex={0} className="mt-2 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs whitespace-pre">{w.plan}</pre>
                 </details>
               )}
             </li>
@@ -403,7 +403,7 @@ function InspectionView({ initial, onClose, onDone }: { initial: PackInspection;
       {view.readme && (
         <details className="rounded-lg border border-line" data-testid="pack-readme">
           <summary className="cursor-default px-4 py-2 font-medium">{t('packs.readme')}</summary>
-          <pre className="max-h-96 overflow-auto border-t border-line px-4 py-3 font-sans text-sm whitespace-pre-wrap">{view.readme}</pre>
+          <pre tabIndex={0} className="max-h-96 overflow-auto border-t border-line px-4 py-3 font-sans text-sm whitespace-pre-wrap">{view.readme}</pre>
         </details>
       )}
 
@@ -510,7 +510,7 @@ function PackRunDialog({ pack, workflow, initialMode, onClose }: { pack: PackSum
               {prompts.map((p) => (
                 <details key={p.name} className="mt-3 rounded-md border border-line">
                   <summary className="cursor-default px-3 py-2 text-sm">{t('packs.run.promptOf', { name: p.name })}</summary>
-                  <pre className="max-h-48 overflow-auto border-t border-line px-3 py-2 font-sans text-sm whitespace-pre-wrap">{p.prompt}</pre>
+                  <pre tabIndex={0} className="max-h-48 overflow-auto border-t border-line px-3 py-2 font-sans text-sm whitespace-pre-wrap">{p.prompt}</pre>
                 </details>
               ))}
             </>

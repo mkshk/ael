@@ -15,6 +15,7 @@ import type { AssistantInfo } from '../shared/assistant';
 import type { LinkedInInfo } from '../shared/linkedin';
 import type { ModulesInfo } from '../shared/modules';
 import type { UpdatesInfo } from '../shared/updates';
+import type { BackupsInfo } from '../shared/backups';
 import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
@@ -104,6 +105,16 @@ const api: AelApi = {
     install: () => ipcRenderer.invoke(Invoke.updatesInstall),
     openRelease: () => ipcRenderer.invoke(Invoke.updatesOpenRelease),
     onChange: (listener) => subscribe<UpdatesInfo>(Events.updatesChanged, listener),
+  },
+  backups: {
+    info: () => ipcRenderer.invoke(Invoke.backupsInfo),
+    now: () => ipcRenderer.invoke(Invoke.backupsNow),
+    export: () => ipcRenderer.invoke(Invoke.backupsExport),
+    inspect: (ref) => ipcRenderer.invoke(Invoke.backupsInspect, ref),
+    choose: () => ipcRenderer.invoke(Invoke.backupsChoose),
+    restore: (ref) => ipcRenderer.invoke(Invoke.backupsRestore, ref),
+    openFolder: () => ipcRenderer.invoke(Invoke.backupsOpenFolder),
+    onChange: (listener) => subscribe<BackupsInfo>(Events.backupsChanged, listener),
   },
   workspace: {
     info: () => ipcRenderer.invoke(Invoke.workspaceInfo),

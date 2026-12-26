@@ -253,26 +253,4 @@ export class PostgresService {
     await this.admin(root, port, adminPassword, profileSql(profile, password));
     this.deps.log.info('postgres', `database ${databaseOf(profile)} is ready, with pgvector`);
   }
-
-  /** A pg_dump of the profile's database into `dir`; keeps the newest `keep`. */
-  async backup(root: string, port: number, profile: string, password: string, dir: string, now: Date, keep = 7): Promise<string> {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const db = databaseOf(profile);
-    const stamp = now.toISOString().replace(/[:.]/g, '-');
-    const file = path.join(dir, `${db}-${stamp}.dump`);
-    await this.check(
-      'pg_dump',
-      this.deps.run(this.bin(root, 'pg_dump'), ['-h', '127.0.0.1', '-p', String(port), '-U', db, '-d', db, '-Fc', '-f', file], {
-        env: this.env({ PGPASSWORD: password }),
-        timeoutMs: 30 * 60_000,
-      }),
-    );
-    const dumps = fs
-      .readdirSync(dir)
-      .filter((n) => n.startsWith(`${db}-`) && n.endsWith('.dump'))
-      .sort();
-    for (const old of dumps.slice(0, Math.max(0, dumps.length - keep))) fs.rmSync(path.join(dir, old), { force: true });
-    this.deps.log.info('postgres', `backed up ${db} to ${file}`);
-    return file;
-  }
 }

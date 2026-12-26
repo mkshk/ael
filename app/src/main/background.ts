@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AutomationsInfo } from '../shared/automations';
+import { desktopString } from './auth/registrar';
 
 export interface MenuItemSpec {
   label?: string;
@@ -159,10 +160,14 @@ export interface LoginItemApp {
 
 export const BACKGROUND_ARG = '--background';
 
-/** The XDG autostart entry for AEL (Linux): starts the AppImage, or the installed program, in the background. */
+/**
+ * The XDG autostart entry for AEL (Linux): starts the AppImage, or the installed program, in the background.
+ * TryExec names the program: once it is gone (an AppImage deleted, the deb removed), the desktop skips the
+ * entry (XDG Autostart spec), so nothing fails at every login.
+ */
 export function autostartEntry(exec: string): string {
   const quoted = /[\s"'\\$`]/.test(exec) ? `"${exec.replace(/(["\\$`])/g, '\\$1')}"` : exec;
-  return ['[Desktop Entry]', 'Type=Application', 'Name=AEL', 'Comment=Runs your AEL automations', `Exec=${quoted} ${BACKGROUND_ARG}`, 'Terminal=false', 'X-GNOME-Autostart-enabled=true', ''].join('\n');
+  return ['[Desktop Entry]', 'Type=Application', 'Name=AEL', 'Comment=Runs your AEL automations', `TryExec=${desktopString(exec)}`, `Exec=${quoted} ${BACKGROUND_ARG}`, 'Terminal=false', 'X-GNOME-Autostart-enabled=true', ''].join('\n');
 }
 
 /** Start AEL when the person logs in: the OS's login items on macOS and Windows, ~/.config/autostart on Linux. */

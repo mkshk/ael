@@ -35,7 +35,7 @@ export function MailSendPreview({ preview }: { preview: MailPreview }): React.JS
           {preview.subject}
         </dd>
       </dl>
-      <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-panel px-3 py-2 font-sans text-sm" data-testid="mail-text">
+      <pre tabIndex={0} className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-panel px-3 py-2 font-sans text-sm" data-testid="mail-text">
         {preview.text.trimEnd()}
       </pre>
       {preview.marketing && (

@@ -14,7 +14,7 @@ authors = [{ name = "mkshk" }]
 dependencies = []  # the core uses the standard library only
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "hypothesis>=6.179,<7"]  # hypothesis: the fuzz tests (tests/test_fuzz.py)
 pdf = ["pypdf>=4"]
 postgres = ["psycopg[binary]>=3.1"]  # only for a Postgres run store; SQLite is built in
 browser = ["playwright>=1.45"]  # only for browser.fetch; then: playwright install chromium

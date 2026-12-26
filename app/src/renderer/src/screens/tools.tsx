@@ -82,7 +82,7 @@ function VersionsDialog({ name, onClose }: { name: string; onClose(): void }): R
               <p className="p-5 text-sm text-fg-muted">{t('tools.versions.pick')}</p>
             ) : (
               <>
-                <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs whitespace-pre" data-testid="tool-version-source">
+                <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs whitespace-pre" data-testid="tool-version-source">
                   {version.data?.source ?? t('app.loading')}
                 </pre>
                 {!versions.data?.versions.find((v) => v.version === shown)?.current && (

@@ -25,6 +25,28 @@ export function redact(text: string, secrets: Iterable<string>): string {
   return out;
 }
 
+/**
+ * What to mask in the logs for a stored secret: the value, and, when it is a JSON object (a sign-in
+ * session), every string under a name such as access_token, refresh_token, password, secret or key.
+ */
+export function secretParts(value: string): string[] {
+  const parts = [value];
+  if (!value.startsWith('{')) return parts;
+  try {
+    const walk = (node: unknown, depth: number): void => {
+      if (depth > 8 || node === null || typeof node !== 'object') return;
+      for (const [name, child] of Object.entries(node)) {
+        if (typeof child === 'string' && /token|secret|password|passwd|key|code_verifier/i.test(name)) parts.push(child);
+        else walk(child, depth + 1);
+      }
+    };
+    walk(JSON.parse(value), 0);
+  } catch {
+    // not JSON: the value as a whole
+  }
+  return parts;
+}
+
 export class RotatingLog {
   readonly file: string;
   private readonly maxBytes: number;

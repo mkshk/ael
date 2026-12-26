@@ -47,7 +47,7 @@ export function LinkedIn(): React.JSX.Element {
         {!data?.clientId ? (
           <p className="text-sm text-fg-muted" data-testid="linkedin-state" data-state="no-client">
             {t('linkedin.noClient')}{' '}
-            <Link to="/packs" search={{ tab: 'tables', table: 'linkedin_posts' }} className="text-accent-text hover:underline">
+            <Link to="/packs" search={{ tab: 'tables', table: 'linkedin_posts' }} className="text-accent-text underline underline-offset-2">
               {t('linkedin.drafts')}
             </Link>
           </p>
