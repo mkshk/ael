@@ -60,5 +60,6 @@ The app shows five kinds of web content. Each runs sandboxed and with context is
 | A 200,000-deep array sent over IPC overflowed zod's stack. The `RangeError` escaped as an unhandled error instead of a refusal. | Arguments are measured before parsing (`withinShape`, iterative). |
 | `shell.openExternal` was called in ten places, each with its own check. | One guard (`src/main/external.ts`); a test finds any new caller. |
 | The mail settings' postal address had no length limit. | 1,000 characters (`MailSettingsInputSchema`). |
+| zod's `safeParse` threw a `TypeError` on an argument whose `length` is an object without a prototype: zod runs length checks after the type check failed (found by the fuzz test on the Windows runner). Structured clone gives every object a prototype, so it should not be reachable over IPC. | A schema that throws counts as a refusal (`src/main/ipc.ts`), with a fixed test for every channel. |
 | Reset on Windows deleted Electron's profile with `Remove-Item -Recurse`, which in Windows PowerShell 5.1 follows a junction out of the folder. | `[System.IO.Directory]::Delete`, which removes the link only. |
 | Only the engine's tokens and the PostgreSQL password were masked in logs. | Every value a `SecretStore` reads or saves is masked in all logs. |

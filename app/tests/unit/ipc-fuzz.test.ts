@@ -46,6 +46,15 @@ const value = fc.oneof(
   { weight: 1, arbitrary: fc.constant(JSON.parse('{"__proto__": {"polluted": true}, "constructor": {"prototype": {"polluted": true}}}')) },
 );
 
+/** Whether `schema` accepts `args`; a schema that throws accepts nothing (src/main/ipc.ts). */
+function accepts(schema: { safeParse(value: unknown): { success: boolean } }, args: unknown[]): boolean {
+  try {
+    return schema.safeParse(args).success;
+  } catch {
+    return false;
+  }
+}
+
 async function outcome(call: (event: never, ...args: unknown[]) => Promise<unknown>, frame: unknown, args: unknown[]) {
   try {
     await call({ senderFrame: frame, sender } as never, ...args);
@@ -57,6 +66,16 @@ async function outcome(call: (event: never, ...args: unknown[]) => Promise<unkno
   }
 }
 
+describe('arguments that make a schema throw', () => {
+  // Found by the fuzzing below on CI: zod runs a length check after the type check failed, and comparing a
+  // `length` without a prototype raised a TypeError out of safeParse.
+  it.each(channels)('%s refuses a value whose length has no prototype', async (channel) => {
+    const { call } = probe(channel);
+    const args = [{ length: Object.create(null) }];
+    expect(await outcome(call, appFrame, args)).toBe('refused');
+  });
+});
+
 describe('every channel, random arguments from the app page', () => {
   it.each(channels)('%s runs its handler only with arguments its schema accepts', async (channel) => {
     const { call, seen } = probe(channel);
@@ -65,7 +84,7 @@ describe('every channel, random arguments from the app page', () => {
       fc.asyncProperty(fc.array(value, { maxLength: 4 }), async (args) => {
         const result = await outcome(call, appFrame, args);
         expect(result).not.toBe('answered');
-        const accepted = schema.safeParse(args).success;
+        const accepted = accepts(schema, args);
         if (result === 'reached') {
           expect(accepted).toBe(true);
           // the handler gets the schema's output, not the page's objects

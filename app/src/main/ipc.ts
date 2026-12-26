@@ -84,7 +84,15 @@ export function wrapInvokeHandler<C extends InvokeChannel>(
       log.warn('ipc', `refused ${channel}: arguments nested too deeply or too large`);
       throw new IpcRefused(`${channel}: invalid arguments`);
     }
-    const parsed = contract.args.safeParse(raw);
+    // safeParse can throw: zod runs a length check even after the type check failed, and comparing a
+    // `length` that is an object without a prototype raises a TypeError (found by ipc-fuzz.test.ts). Electron's
+    // structured clone gives every object a prototype, so it should not happen over IPC; either way it is a refusal.
+    let parsed: ReturnType<typeof contract.args.safeParse>;
+    try {
+      parsed = contract.args.safeParse(raw);
+    } catch {
+      parsed = { success: false } as ReturnType<typeof contract.args.safeParse>;
+    }
     if (!parsed.success) {
       log.warn('ipc', `refused ${channel}: invalid arguments`);
       throw new IpcRefused(`${channel}: invalid arguments`);
