@@ -1,5 +1,6 @@
 // Shared by the end-to-end specs: launching the built app with its own data folder, light
 // and dark screenshots, and the demo profile (fixtures/demo.cjs).
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -149,9 +150,8 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string,
     // Sign-in is off unless a test turns it on (auth.spec.ts): AEL_SUPABASE_URL set but empty.
     env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, AEL_SUPABASE_URL: '', ...env },
   });
-  cleanups.push(async () => {
-    await app.close().catch(() => {});
-  });
+  const done = processDone(app);
+  cleanups.push(() => closeApp(app, done));
   const page = await app.firstWindow();
   const csp: CspWatch = { violations: [], allowed: false };
   cspWatches.push(csp);
@@ -161,6 +161,64 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string,
     csp.violations.push(`${message.text().slice(0, 200)} [at ${at.url}:${at.lineNumber}:${at.columnNumber}]`);
   });
   return { app, page, dataDir, csp };
+}
+
+/** How long the app may take to quit after `app.close()` before the test kills it. */
+const EXIT_GRACE_MS = 30_000;
+
+/** Resolves when the app's process has exited and its output pipes are closed (Node's 'close'). */
+function processDone(app: ElectronApplication): Promise<void> {
+  const child = app.process();
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve();
+    child.once('close', () => resolve());
+  });
+}
+
+/**
+ * Closes the app and waits until it is gone: the process has exited and nothing holds its output pipes.
+ * Playwright's `app.close()` waits for that, or returns early once the window's connection drops, while the
+ * process, or a child process that shares its output pipes, still runs. Playwright then waits for it when the
+ * worker stops, and the run fails with "Worker teardown timeout" after every test passed (seen in M10, after
+ * the Workspace tests, on Linux and macOS). So if the app is not gone EXIT_GRACE_MS after the close, the test
+ * gets a warning naming what still ran, and the app's process group is killed.
+ */
+async function closeApp(app: ElectronApplication, done: Promise<void>): Promise<void> {
+  const closing = app.close().catch(() => {});
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = await Promise.race([
+    Promise.all([closing, done]).then(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), EXIT_GRACE_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!timedOut) return;
+  const child = app.process();
+  const pid = child.pid;
+  if (pid === undefined) return;
+  let left = '';
+  try {
+    left =
+      process.platform === 'win32'
+        ? execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true })
+        : execFileSync('ps', ['-A', '-o', 'pid=,pgid=,etime=,command='], { encoding: 'utf8' })
+            .split('\n')
+            .filter((line) => line.trim().split(/\s+/)[1] === String(pid))
+            .join('\n');
+  } catch {
+    // ps or tasklist failed: the warning says less
+  }
+  const message = `the app (pid ${pid}, exited: ${child.exitCode ?? child.signalCode ?? 'no'}) was still there ${EXIT_GRACE_MS / 1000} s after close; killed. Still running:\n${left.slice(0, 2000) || '(none found)'}`;
+  console.warn(`warning: ${message}`);
+  test.info().annotations.push({ type: 'warning', description: message });
+  try {
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    else process.kill(-pid, 'SIGKILL'); // Playwright starts the app as the leader of its own process group
+  } catch {
+    // already gone
+  }
+  await Promise.race([Promise.all([closing, done]), sleep(10_000)]);
 }
 
 export interface LaunchedDemo extends Launched {

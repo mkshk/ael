@@ -77,6 +77,12 @@ are copied into `app/test-results/output/<test>/app-logs/`. CI uploads `app/test
 as the artifact `app-test-results-<os>`. `AEL_E2E_KEEP=1` keeps each test's whole data
 folder instead.
 
+After each test the app is closed, and the test waits until its process has exited and
+nothing holds its output pipes. If the app is still there 30 seconds later, the test gets
+a warning that lists the processes left in the app's process group, and they are killed.
+Without this, a leftover process made the run fail with "Worker teardown timeout" after
+every test had passed. Read such a warning as a bug in how AEL quits.
+
 On CI (`CI` set) a failed test runs once more. A test that passes on that second try is
 reported as flaky, not hidden: the list says "flaky", and the run carries the first
 failure as an error annotation, with its app logs in the artifact. Read flaky tests as
