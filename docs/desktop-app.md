@@ -554,7 +554,9 @@ app's own Chromium, so nothing is downloaded for it (`main/browser/`;
   The HTML is served by that session's own protocol handler at one address; every other request is
   cancelled, and the document carries a Content-Security-Policy of `default-src 'none'` (inline
   styles and `data:` images only), so neither a web address nor a local file reaches the PDF.
-  Printing gives up after 60 seconds. Without the app, `ael` writes HTML, DOCX and Markdown, not PDF.
+  Printing gives up after 60 seconds. The printer holds the view until its page is closed: Electron
+  destroys the page of a view that is garbage-collected, and a view in no window has no other holder.
+  Without the app, `ael` writes HTML, DOCX and Markdown, not PDF.
 
 ## Computer use
 
