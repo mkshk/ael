@@ -555,6 +555,17 @@ Postgres URL in `--store` or `$AEL_STORE` carries its password: prefer a
 Anyone who can write to the store can approve steps. `ael approve` records the
 local user name as the decider.
 
+Secret values are masked (`[redacted]`) before they reach the store or the log
+(`ael.redact`): step results and errors, events, and approvals' arguments and
+previews. The secrets are the values of `AEL_KEY_*`, `AEL_ACCOUNT_*` and
+`AEL_APIKEY_*`, any variable a policy names as a key (`api_key_env`,
+`web.search.key_env`), and the service's own tokens and store password. So a key
+that a server echoes back in an error, or a password a step prints, is not kept.
+Values shorter than 8 characters are not masked. A run's IR and inputs are kept
+as written, because resuming the run executes them: put keys in the environment,
+not in a workflow or its inputs. The desktop app's backups copy the store
+([../../docs/backups.md](../../docs/backups.md)), so they carry no masked secret either.
+
 Replay calls no capability, so it needs no permissions. Resume runs under the
 policy in force *now* (the run's `ael.toml`, or `--policy`), not the one the
 run started with: revoking a grant takes effect on resume.
@@ -585,6 +596,19 @@ runtime, under the profile's `ael.toml`.
   and a caller must grant all of them. At run time the tool is a sub-workflow,
   narrowed to the caller's grants and its own declaration. A run carries a copy of
   each tool it uses, so editing a tool cannot change a paused run.
+
+## Links
+
+AEL does not follow links in its own folders. A symbolic link, or a junction on
+Windows, inside the tool library, a pack or a backup is skipped, and the tool
+library opens files without following links (`ael.fslinks`). Python's
+`is_symlink()` and `os.walk` do not see junctions; `fslinks.is_link` does, from
+the reparse tag `os.lstat` reports. The filesystem capabilities are different: they
+check a path's real location against the grant ([Layers of defence](#layers-of-defence),
+item 4), so a link inside a granted folder that points outside it is refused.
+
+The threat model for the desktop product as a whole, and how to report a
+vulnerability, are in the repository's [SECURITY.md](../../SECURITY.md).
 
 ## Known limits
 

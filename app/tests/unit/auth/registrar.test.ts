@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { DESKTOP_FILE, desktopEntry, desktopQuote, protocolRegistrar, withOurDefault, withoutOurDefault, type RegistrarDeps } from '../../../src/main/auth/registrar';
+import { DESKTOP_FILE, desktopEntry, desktopQuote, desktopString, protocolRegistrar, withOurDefault, withoutOurDefault, type RegistrarDeps } from '../../../src/main/auth/registrar';
 import { tempDir } from '../setup/helpers';
 
 function deps(over: Partial<RegistrarDeps> = {}) {
@@ -22,6 +22,11 @@ describe('desktop entries', () => {
     expect(desktopEntry(['/opt/AEL/ael'])).toContain('Exec="/opt/AEL/ael" %u');
     expect(desktopEntry(['/opt/AEL/ael'])).toContain('MimeType=x-scheme-handler/ael;');
     expect(desktopEntry(['/opt/AEL/ael'])).toContain('NoDisplay=true');
+  });
+
+  it('names the program in TryExec, so the handler is ignored once AEL is gone', () => {
+    expect(desktopEntry(['/home/me/AEL.AppImage'])).toContain('\nTryExec=/home/me/AEL.AppImage\n');
+    expect(desktopString(' lead\\back\nline\ttab')).toBe('\\slead\\\\back\\nline\\ttab');
   });
 
   it("removes only AEL's default from mimeapps.list", () => {

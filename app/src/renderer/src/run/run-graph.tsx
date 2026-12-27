@@ -58,7 +58,8 @@ function StepNode({ data, selected }: NodeProps<Node<StepData>>): React.JSX.Elem
         'flex h-full w-full flex-col justify-center gap-1.5 rounded-lg border bg-canvas px-3 shadow-sm transition-colors',
         state === 'waiting' ? 'border-warning' : state === 'failed' ? 'border-danger' : 'border-line-strong',
         selected && 'outline-2 outline-offset-2 outline-accent',
-        (state === 'skipped' || state === 'pending') && 'opacity-75',
+        // not dimmed with opacity, which would take the text below WCAG's contrast; a dashed border says it did not run
+        (state === 'skipped' || state === 'pending') && 'border-dashed',
       )}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} className="!size-1.5 !border-0 !bg-line-strong" />

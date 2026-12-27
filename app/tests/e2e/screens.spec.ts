@@ -214,3 +214,40 @@ test('the command palette opens with Ctrl+K and reaches every screen', async () 
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+test('the keyboard reaches the rail with a visible focus ring, and reduced motion stops the transitions', async () => {
+  const { page } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  // Tab from the top of the page reaches the rail's links in order, and each one shows the focus ring
+  // (styles/app.css, :focus-visible): docs/accessibility.md, "Keyboard".
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const links = nav(page).getByRole('link');
+  const first = (await links.first().textContent())?.trim();
+  let reached = false;
+  for (let i = 0; i < 20 && !reached; i += 1) {
+    await page.keyboard.press('Tab');
+    reached = await links.first().evaluate((el) => el === document.activeElement);
+  }
+  expect(reached, `Tab reaches the rail's first link (${first})`).toBe(true);
+  for (const link of [links.nth(0), links.nth(1)]) {
+    await expect(link).toBeFocused();
+    const ring = await link.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+    });
+    expect(ring.style).toBe('solid');
+    expect(ring.width).toBeGreaterThanOrEqual(2);
+    await page.keyboard.press('Tab');
+  }
+  await page.keyboard.press('Shift+Tab');
+  await expect(links.nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const durations = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    return [root.getPropertyValue('--ael-duration-fast').trim(), root.getPropertyValue('--ael-duration-normal').trim()];
+  });
+  expect(durations.map((d) => parseFloat(d)), `durations with reduced motion: ${durations.join(', ')}`).toEqual([0, 0]);
+});

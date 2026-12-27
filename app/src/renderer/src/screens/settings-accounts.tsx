@@ -392,7 +392,7 @@ function AccountForm({ account, onDone }: { account: AccountSummary | null; onDo
         {offered.length === 0 ? (
           <p className="text-sm text-fg-muted">{t('settings.accounts.grantsLater')}</p>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2.5">
             {offered.map((grant) => (
               <label key={grant} className="inline-flex items-center gap-2 text-sm">
                 <input

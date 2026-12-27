@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 from typing import Callable, Mapping
 from urllib.parse import quote, urlencode, urlsplit
 
-from . import web
+from . import redact, web
 from .runtime.errors import CapabilityError, PermissionDenied
 
 KEYS = {"provider", "url", "key_env", "safesearch"}
@@ -260,6 +260,7 @@ def search(query, count, config: web.WebConfig, allowed: Callable[[str], bool],
     key = None
     if cfg.key_env:
         key = env.get(cfg.key_env)
+        redact.register(key)  # masked in the log and the run store
         if not key:
             raise CapabilityError(f"web.search uses the {cfg.label} with the key in ${cfg.key_env}, which is not set: "
                                   "save the key in the app (Settings → Web search)", type="SearchNotConfigured",

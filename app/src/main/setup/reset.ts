@@ -4,10 +4,12 @@
 // - folders setup created, which carry the .ael-owned marker (bin/, pg/, ollama/, downloads/,
 //   runtimes/ (the Workspace's), modules/ (the optional modules: speech, voice, images and video, OCR),
 //   and models/ unless it existed before AEL used it);
-// - folders only AEL makes: profiles/ (the engine's runs, policy and tools), editor/;
-// - AEL's own files: setup.json, secrets.json, auth.json (the sign-in session), cloud-keys.json
-//   (the cloud model keys, Settings → Models), and its log files;
-// - the cache folder.
+// - folders only AEL makes: profiles/ (the engine's runs, policy and tools), editor/ and assistant/
+//   (the editor's documents and the Assistant's history without sign-in), computer/ (computer use's
+//   screenshots), mcp/ (the MCP servers' state);
+// - AEL's own files in the settings folder (SETTINGS_FILES: the setup state, the keys, passwords and
+//   sign-ins, and the small settings), and its log files;
+// - the cache folder, and electron-updater's downloads.
 // Anything else in the data folder stays, and the result lists it. This matters in development,
 // where AEL_DATA_DIR is the checkout's .data/ with the dev Ollama's models and backups.
 //
@@ -26,12 +28,27 @@ export interface ResetTargets {
   logsDir: string;
   electronDir: string;
   modelsDir: string;
+  updatesCacheDir: string;
 }
 
 const OWNED_FOLDERS = ['bin', 'pg', 'ollama', 'downloads', 'runtimes', 'modules'];
-const AEL_FOLDERS = ['profiles', 'editor'];
-const SETTINGS_FILES = ['setup.json', 'secrets.json', 'auth.json', 'cloud-keys.json'];
-const LOG_FILE = /^(app|engine|ollama|postgres|workspace)\.log(\.\d+)?$/;
+const AEL_FOLDERS = ['profiles', 'editor', 'assistant', 'computer', 'mcp'];
+// Every file AEL writes in the settings folder (src/main/index.ts). A test checks the list against it.
+export const SETTINGS_FILES = [
+  'setup.json',
+  'secrets.json',
+  'auth.json',
+  'cloud-keys.json',
+  'search-keys.json',
+  'account-secrets.json',
+  'integration-secrets.json',
+  'linkedin-secrets.json',
+  'trusted-publishers.json',
+  'updates.json',
+  'computer.json',
+  'background.json',
+];
+const LOG_FILE = /^(app|engine|ollama|postgres|workspace|computer)\.log(\.\d+)?$/;
 
 function remove(target: string, removed: string[]): void {
   if (!fs.existsSync(target)) return;
@@ -64,6 +81,7 @@ export function resetFiles(t: ResetTargets): ResetResult {
     removeIfEmpty(t.logsDir, removed);
   }
   remove(t.cacheDir, removed);
+  remove(t.updatesCacheDir, removed);
   // Settings and data may be one folder (macOS, AEL_DATA_DIR); the Electron profile is still in use.
   const kept: string[] = [];
   for (const root of new Set([t.dataDir, t.settingsDir])) {
@@ -99,9 +117,11 @@ export function cleanupAfterExit(
     const quote = (p: string): string => `'${p.replace(/'/g, "''")}'`;
     // Chromium's helper processes (GPU, crashpad) can keep files in the profile open for a few
     // seconds after the app exits, and Windows refuses to delete open files: retry for a minute.
+    // .NET's Directory.Delete removes a junction or symbolic link and does not go through it;
+    // Windows PowerShell 5.1's Remove-Item -Recurse follows junctions (PowerShell issue 621).
     const script = [
       `try { Wait-Process -Id ${pid} -Timeout 120 -ErrorAction SilentlyContinue } catch {}`,
-      `for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { Remove-Item -LiteralPath ${quote(t.electronDir)} -Recurse -Force -ErrorAction Stop }; break } catch { Start-Sleep -Milliseconds 500 } }`,
+      `for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath ${quote(t.electronDir)}) { [System.IO.Directory]::Delete(${quote(t.electronDir)}, $true) }; break } catch { Start-Sleep -Milliseconds 500 } }`,
       `foreach ($d in @(${quote(t.settingsDir)}, ${quote(t.dataDir)})) { if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) { Remove-Item -LiteralPath $d -Force } }`,
     ].join('; ');
     // Base64 of UTF-16LE: no quoting for cmd or PowerShell to get wrong.

@@ -81,6 +81,8 @@ export const MailSettingsSchema = z
   })
   .strict();
 export type MailSettings = z.infer<typeof MailSettingsSchema>;
+/** What the page may send: the same, with a bound on the address (Settings' field takes 300 characters). */
+export const MailSettingsInputSchema = MailSettingsSchema.extend({ postalAddress: z.string().max(1000).nullable() }).strict();
 
 export const AccountsInfoSchema = z
   .object({

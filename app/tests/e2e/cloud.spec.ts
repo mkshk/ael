@@ -5,14 +5,14 @@
 // No request leaves this computer: the engine's HTTPS proxy is a closed local port, so the model
 // list that Settings asks for ends in "cannot reach", which also shows that the key arrived.
 import { expect, test } from '@playwright/test';
-import { engineState, launchDemo, nav, screenshots } from './helpers';
+import { engineState, expectNoSecretOnDisk, launchDemo, nav, screenshots } from './helpers';
 
 const KEY = 'sk-ant-e2e-0000-not-a-real-key';
 const MODELS = '[models]\nurl = "http://127.0.0.1:9"\ntimeout = "5s"\n\n[models.roles]\ndefault = "local-chat:1"\ncoder = "local-coder:1"\nembed = "local-embed:1"';
 const NO_INTERNET = { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' };
 
 test('a role switches to Anthropic with your key, the banner says so, and it all goes back', async () => {
-  const { app, page } = await launchDemo({ policyExtra: MODELS, env: NO_INTERNET });
+  const { app, page, dataDir } = await launchDemo({ policyExtra: MODELS, env: NO_INTERNET });
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await nav(page).getByRole('link', { name: 'Settings' }).click();
   const card = page.getByTestId('settings-cloud');
@@ -69,4 +69,6 @@ test('a role switches to Anthropic with your key, the banner says so, and it all
   expect(restored.value.text).not.toContain('anthropic');
   await card.getByTestId('cloud-key-remove').click();
   await expect(card.getByTestId('cloud-key-status')).toHaveAttribute('data-saved', 'false', { timeout: 30_000 });
+  // The engine ran with the key and failed to reach Anthropic with it: no log or file holds it.
+  expectNoSecretOnDisk(dataDir, [KEY]);
 });

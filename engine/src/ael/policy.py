@@ -174,7 +174,21 @@ class Policy:
 
     @classmethod
     def from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
+        """The policy in `data` (a parsed ael.toml). Raises PolicyError for anything it cannot use, a value of
+        the wrong type in a hand-written section included (tests/test_fuzz.py found `approvals = false`
+        crashing with a TypeError)."""
+        try:
+            return cls._from_dict(data, base, source)
+        except PolicyError:
+            raise
+        except (TypeError, AttributeError, KeyError, ValueError) as exc:
+            raise PolicyError(f"{source or 'policy'}: a value has the wrong type or form ({exc})") from None
+
+    @classmethod
+    def _from_dict(cls, data: dict, base: str, source: str | None = None) -> "Policy":
         where = source or "policy"
+        if not isinstance(data, dict):
+            raise PolicyError(f"{where}: the policy must be a TOML table")
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
                                "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys",
                                "triggers", "webhooks", "linkedin", "packs"}
@@ -195,16 +209,20 @@ class Policy:
         policy.workspace_folders, policy.workspace_allow = folders, extra_rules
 
         approvals = data.get("approvals", {})
+        if not isinstance(approvals, dict):
+            raise PolicyError(f"{where}: [approvals] must be a table with effects and capabilities")
         unknown = set(approvals) - {"effects", "capabilities"}
         if unknown:
             raise PolicyError(f"{where}: unknown [approvals] keys {', '.join(sorted(unknown))}")
         if "effects" in approvals:
             effects = approvals["effects"]
-            bad = [e for e in effects if e not in EFFECTS]
-            if bad or not isinstance(effects, list):
+            if not isinstance(effects, list) or [e for e in effects if not isinstance(e, str) or e not in EFFECTS]:
                 raise PolicyError(f"{where}: approvals.effects must be a list of {', '.join(EFFECTS)}")
             policy.approval_effects = set(effects)
-        policy.approval_capabilities = set(approvals.get("capabilities", []))
+        capabilities = approvals.get("capabilities", [])
+        if not isinstance(capabilities, list) or not all(isinstance(c, str) for c in capabilities):
+            raise PolicyError(f"{where}: approvals.capabilities must be a list of capability names")
+        policy.approval_capabilities = set(capabilities)
 
         limits = data.get("limits", {})
         unknown = set(limits) - LIMIT_KEYS

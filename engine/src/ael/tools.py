@@ -31,6 +31,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -43,6 +44,7 @@ from .capabilities.contract import (MANIFEST_VERSION, TOOL_PREFIX, VERSION_RE, M
                                     parse_manifest)
 from .capabilities.registry import Registry
 from .checker import check_source
+from .fslinks import has_link, is_link
 from .ir import IRError, lower, validate
 from .runtime.errors import EvaluationError
 from .runtime.evaluator import Evaluator
@@ -315,16 +317,43 @@ def _write_atomic(path: Path, text: str) -> None:
         raise
 
 
+def _read_text(path: Path) -> str:
+    """A regular file's text. FileNotFoundError for a symlink, a FIFO or anything else that is not a regular
+    file: no link in the library is read through (tests/test_path_safety.py)."""
+    if is_link(path):
+        raise FileNotFoundError(path)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise
+    except OSError:
+        raise FileNotFoundError(path) from None  # ELOOP: it became a link after the check
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise FileNotFoundError(path)
+        return fh.read().decode("utf-8")
+
+
 class ToolLibrary:
-    """Saved tools in a folder: `<name>.ael` (the source) and `<name>.json` (version, ui, updated)."""
+    """Saved tools in a folder: `<name>.ael` (the source) and `<name>.json` (version, ui, updated).
+
+    No symlink in the folder is followed: a tool file, the history folder or a kept version that is a link
+    reads as missing, is never written through and never deleted through (SECURITY.md, "A local
+    unprivileged attacker")."""
 
     def __init__(self, root: str | Path):
         self.root = Path(root)
 
+    def _plain(self, path: Path) -> bool:
+        """True if neither the folder itself nor any part of `path` below it is a link (a symlink, or on
+        Windows a junction)."""
+        return not has_link(self.root, path)
+
     def names(self) -> list[str]:
-        if not self.root.is_dir():
+        if not self.root.is_dir() or is_link(self.root):
             return []
-        return sorted(p.stem for p in self.root.glob("*.ael") if TOOL_NAME.fullmatch(p.stem))
+        return sorted(p.stem for p in self.root.glob("*.ael") if TOOL_NAME.fullmatch(p.stem) and not is_link(p))
 
     def files(self) -> list[Path]:
         """The files a registry built from this library depends on (for caching)."""
@@ -333,12 +362,14 @@ class ToolLibrary:
     def read(self, name: str) -> tuple[str, dict] | None:
         _check_name(name)
         path = self.root / f"{name}.ael"
+        if not self._plain(path):
+            return None
         try:
-            source = path.read_text(encoding="utf-8")
+            source = _read_text(path)
         except FileNotFoundError:
             return None
         try:
-            meta = json.loads((self.root / f"{name}.json").read_text(encoding="utf-8"))
+            meta = json.loads(_read_text(self.root / f"{name}.json"))
         except (OSError, ValueError):
             meta = {}
         return source, meta if isinstance(meta, dict) else {}
@@ -415,6 +446,8 @@ class ToolLibrary:
         except ManifestError as exc:
             raise ToolError(f"the tool does not fit next to the other saved tools: {exc.message}") from None
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if is_link(self.root):
+            raise ToolError("the tools folder is a symbolic link; AEL does not write through it")
         if old is not None and plan["change"] != "same":
             self._keep(name, plan["previous"])
         tool.updated = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -429,10 +462,12 @@ class ToolLibrary:
 
     def _keep(self, name: str, version: str) -> None:
         folder = self._history(name)
+        if not self._plain(folder):
+            return  # a linked history folder is never written into
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         for ext in (".ael", ".json"):
             src = self.root / f"{name}{ext}"
-            if src.is_file():
+            if src.is_file() and not is_link(src) and not is_link(folder / f"{version}{ext}"):
                 shutil.copyfile(src, folder / f"{version}{ext}")
         kept = sorted({p.stem for p in folder.glob("*.ael")}, key=_version_key)
         for stale in kept[:-KEEP_VERSIONS]:
@@ -452,12 +487,12 @@ class ToolLibrary:
             out.append({"version": meta.get("version", DEFAULT_VERSION), "updated": meta.get("updated"),
                         "current": True})
         folder = self._history(name)
-        if folder.is_dir():
+        if folder.is_dir() and self._plain(folder):
             for path in folder.glob("*.ael"):
-                if not VERSION_RE.fullmatch(path.stem):
+                if not VERSION_RE.fullmatch(path.stem) or is_link(path):
                     continue
                 try:
-                    meta = json.loads((folder / f"{path.stem}.json").read_text(encoding="utf-8"))
+                    meta = json.loads(_read_text(folder / f"{path.stem}.json"))
                 except (OSError, ValueError):
                     meta = {}
                 out.append({"version": path.stem, "updated": meta.get("updated") if isinstance(meta, dict) else None,
@@ -472,12 +507,14 @@ class ToolLibrary:
         if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
             return None
         folder = self._history(name)
+        if not self._plain(folder / f"{version}.ael"):
+            return None
         try:
-            source = (folder / f"{version}.ael").read_text(encoding="utf-8")
+            source = _read_text(folder / f"{version}.ael")
         except FileNotFoundError:
             return None
         try:
-            meta = json.loads((folder / f"{version}.json").read_text(encoding="utf-8"))
+            meta = json.loads(_read_text(folder / f"{version}.json"))
         except (OSError, ValueError):
             meta = {}
         return source, meta if isinstance(meta, dict) else {}
@@ -491,5 +528,6 @@ class ToolLibrary:
                 existed = existed or ext == ".ael"
             except FileNotFoundError:
                 pass
-        shutil.rmtree(self._history(name), ignore_errors=True)
+        if self._plain(self._history(name)):
+            shutil.rmtree(self._history(name), ignore_errors=True)
         return existed

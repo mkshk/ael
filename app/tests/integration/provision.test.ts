@@ -90,6 +90,7 @@ describe.skipIf(!enabled)('provisioning on this OS', () => {
     cacheDir: path.join(dataDir, 'cache'),
     logsDir: path.join(dataDir, 'logs'),
     electronDir: path.join(dataDir, 'settings', 'electron'),
+    updatesCacheDir: path.join(dataDir, 'cache', '@aelapp-updater'),
   };
   const log = new RotatingLog(path.join(paths.logsDir, 'app.log'));
   const engine = { policy: '[permissions]\n"filesystem.read" = []\n' };
@@ -196,17 +197,13 @@ describe.skipIf(!enabled)('provisioning on this OS', () => {
     expect((await manager.view()).status).toBe('ready');
   });
 
-  it('stops and starts the services, and backs the database up', { timeout: 5 * 60_000 }, async () => {
+  it('stops and starts the services', { timeout: 5 * 60_000 }, async () => {
     await manager.stopServices();
     expect(ollama.state).toBe('stopped');
     expect(postgres.state).toBe('stopped');
     await manager.startServices();
     expect(postgres.state).toBe('running');
     await expect.poll(() => ollama.state, { timeout: 60_000, interval: 500 }).toBe('running');
-    const backup = await manager.backupIfDue();
-    expect(backup).not.toBeNull();
-    expect(fs.statSync(backup!).size).toBeGreaterThan(0);
-    expect(await manager.backupIfDue()).toBeNull(); // one a day
   });
 
   it('reset leaves nothing of AEL behind', { timeout: 5 * 60_000 }, async () => {

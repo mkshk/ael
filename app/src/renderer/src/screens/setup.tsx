@@ -563,11 +563,11 @@ function ApplyStage({ onDone }: { onDone(applied: boolean): void }): React.JSX.E
           <div className="grid gap-3 lg:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">
               <h3 className="text-sm font-medium text-fg-muted">{t('setup.apply.before')}</h3>
-              <pre className="max-h-72 overflow-auto rounded-md border border-line bg-panel p-3 text-sm whitespace-pre-wrap">{change.before ?? t('setup.apply.none')}</pre>
+              <pre tabIndex={0} className="max-h-72 overflow-auto rounded-md border border-line bg-panel p-3 text-sm whitespace-pre-wrap">{change.before ?? t('setup.apply.none')}</pre>
             </div>
             <div className="flex min-w-0 flex-col gap-1">
               <h3 className="text-sm font-medium text-fg-muted">{t('setup.apply.after')}</h3>
-              <pre className="max-h-72 overflow-auto rounded-md border border-accent bg-accent-subtle p-3 text-sm whitespace-pre-wrap" data-testid="setup-policy-after">
+              <pre tabIndex={0} className="max-h-72 overflow-auto rounded-md border border-accent bg-accent-subtle p-3 text-sm whitespace-pre-wrap" data-testid="setup-policy-after">
                 {change.after}
               </pre>
             </div>

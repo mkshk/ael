@@ -48,13 +48,26 @@ export function desktopQuote(value: string): string {
   return `"${value.replace(/["`$\\]/g, (c) => `\\${c}`)}"`;
 }
 
-/** The hidden .desktop entry that opens ael:// links with `command`. */
+/**
+ * A value for a .desktop file's string keys, such as TryExec (Desktop Entry spec, "Possible value types":
+ * the escapes are \s for a leading space, \n, \t, \r and \\).
+ */
+export function desktopString(value: string): string {
+  return value.replace(/[\\\n\t\r]/g, (c) => ({ '\\': '\\\\', '\n': '\\n', '\t': '\\t', '\r': '\\r' })[c]!).replace(/^ /, '\\s');
+}
+
+/**
+ * The hidden .desktop entry that opens ael:// links with `command`. TryExec names the program: once it is
+ * gone (an AppImage deleted, the deb removed), desktops ignore the entry, so AEL leaves no link handler
+ * that opens nothing.
+ */
 export function desktopEntry(command: string[]): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
     'Name=AEL',
     'Comment=Opens AEL sign-in links',
+    `TryExec=${desktopString(command[0] ?? '')}`,
     `Exec=${command.map(desktopQuote).join(' ')} %u`,
     'NoDisplay=true',
     'Terminal=false',

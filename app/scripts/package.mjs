@@ -244,7 +244,9 @@ async function main() {
         createDesktopShortcut: true,
         createStartMenuShortcut: true,
         shortcutName: 'AEL',
-        // Uninstalling keeps the person's data; Settings → Data says where it is.
+        // Uninstalling asks whether to delete the person's data, No by default, and removes what AEL
+        // registered (packaging/installer.nsh; docs/desktop-app.md, "Uninstalling"). electron-builder's own
+        // deletion stays off: it would delete without asking.
         deleteAppDataOnUninstall: false,
       },
       linux: {

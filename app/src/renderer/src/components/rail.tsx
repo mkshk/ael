@@ -22,7 +22,6 @@ function NavItem({ to, icon: Icon, label, badge, exact }: { to: '/' | '/assistan
         <Link
           to={to}
           activeOptions={{ exact: exact ?? false }}
-          aria-label={badge && badge.count > 0 ? `${label}, ${badge.label}` : undefined}
           className={cn(
             'relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted hover:bg-hover hover:text-fg compact:h-7',
             'data-[status=active]:bg-active data-[status=active]:font-medium data-[status=active]:text-fg',
@@ -31,6 +30,8 @@ function NavItem({ to, icon: Icon, label, badge, exact }: { to: '/' | '/assistan
         >
           <Icon aria-hidden="true" className="size-4 shrink-0" />
           <span className={cn('truncate', narrow)}>{label}</span>
+          {/* the name comes from the text, so it holds what is shown (WCAG 2.5.3); the count is read out in words */}
+          {badge && badge.count > 0 && <span className="sr-only">, {badge.label}</span>}
           {badge && badge.count > 0 && (
             <span
               data-testid={`${to.slice(1)}-badge`}
@@ -107,7 +108,7 @@ export function Rail(): React.JSX.Element {
         <button
           type="button"
           onClick={() => openPalette(true)}
-          aria-label={t('nav.searchHint', { shortcut: `${modKey()}+K` })}
+          aria-keyshortcuts={modKey() === 'Ctrl' ? 'Control+K' : 'Meta+K'}
           className="mb-2 flex h-8 items-center gap-2 rounded-md border border-line bg-canvas px-2 text-sm text-fg-subtle hover:border-line-strong hover:text-fg-muted max-[960px]:justify-center max-[960px]:px-0"
         >
           <Search aria-hidden="true" className="size-4 shrink-0" />

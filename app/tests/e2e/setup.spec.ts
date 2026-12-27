@@ -4,16 +4,21 @@
 // policy with a click, running setup again changes nothing, and Reset removes everything.
 // Downloads of AEL's own Ollama and PostgreSQL are tested by the provisioning job in CI.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { startFakeOllama } from './fixtures/fake-ollama';
-import { engineState, launch, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
+import { engineState, launch, mainNow, nav, removeLater, screenshots, waitOnMainClock } from './helpers';
 
 test('setup with my own Ollama: plan, install, apply, run again, then reset', async () => {
   test.setTimeout(180_000); // on Windows, Reset's last folder goes some seconds after AEL exits
   const ollama = await startFakeOllama({ holdPulls: true });
   try {
-    const { app, page, dataDir } = await launch({ OLLAMA_HOST: ollama.host }, undefined, { firstRun: true });
+    // Linux: the autostart entry (start at login) lives in XDG_CONFIG_HOME; Reset must remove it.
+    const xdgConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-xdg-'));
+    removeLater(xdgConfig);
+    const autostart = path.join(xdgConfig, 'autostart', 'ael.desktop');
+    const { app, page, dataDir } = await launch({ OLLAMA_HOST: ollama.host, ...(process.platform === 'linux' ? { XDG_CONFIG_HOME: xdgConfig } : {}) }, undefined, { firstRun: true });
     const setup = page.getByTestId('setup');
 
     // A fresh install opens on the wizard.
@@ -95,7 +100,11 @@ test('setup with my own Ollama: plan, install, apply, run again, then reset', as
     await expect(page.getByTestId('setup-applied')).toBeVisible();
     expect(fs.readFileSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'), 'utf8')).toBe(policy);
 
-    // Reset: everything AEL made goes, and AEL closes.
+    // Reset: everything AEL made goes, start at login included, and AEL closes.
+    if (process.platform === 'linux') {
+      fs.mkdirSync(path.dirname(autostart), { recursive: true });
+      fs.writeFileSync(autostart, '[Desktop Entry]\nType=Application\nName=AEL\n');
+    }
     await nav(page).getByRole('link', { name: 'Settings' }).click();
     await expect(page.getByTestId('setup-status')).toHaveText('Ready');
     await page.getByRole('button', { name: 'Reset AEL…' }).click();
@@ -117,6 +126,7 @@ test('setup with my own Ollama: plan, install, apply, run again, then reset', as
       }
     };
     await expect.poll(left, { timeout: 70_000 }).toEqual([]);
+    expect(fs.existsSync(autostart)).toBe(false);
   } finally {
     await ollama.close();
   }

@@ -183,6 +183,13 @@ export const Invoke = {
   updatesDownload: 'updates:download',
   updatesInstall: 'updates:install',
   updatesOpenRelease: 'updates:open-release',
+  backupsInfo: 'backups:info',
+  backupsNow: 'backups:now',
+  backupsExport: 'backups:export',
+  backupsInspect: 'backups:inspect',
+  backupsChoose: 'backups:choose',
+  backupsRestore: 'backups:restore',
+  backupsOpenFolder: 'backups:open-folder',
 } as const;
 
 /** Channels the main process pushes to the renderer with `webContents.send`. */
@@ -205,6 +212,7 @@ export const Events = {
   linkedinChanged: 'linkedin:changed',
   modulesChanged: 'modules:changed',
   updatesChanged: 'updates:changed',
+  backupsChanged: 'backups:changed',
   /** The editor's AEL commands asking the app to show a screen (main/workspace/manager.ts). */
   navigate: 'app:navigate',
 } as const;

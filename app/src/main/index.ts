@@ -46,7 +46,8 @@ import { editorHandlers } from './editor/handlers';
 import { resolveEngineCommand } from './engine/command';
 import { EngineSupervisor } from './engine/supervisor';
 import { registerInvokeHandlers, trustedSender, type SenderLike } from './ipc';
-import { RotatingLog } from './log';
+import { BackupManager, backupsHandlers } from './data/backups';
+import { RotatingLog, secretParts } from './log';
 import { buildMenuTemplate } from './menu';
 import { resolvePaths } from './paths';
 import { PresenceGate } from './presence';
@@ -68,6 +69,7 @@ import { safeStorageCipher, SecretStore } from './setup/secrets';
 import { PageRenderer } from './browser/renderer';
 import { HandsHelper, HelperError, resolveHelperCommand } from './computer/helper';
 import { ComputerManager, computerHandlers } from './computer/manager';
+import { guardedOpenExternal } from './external';
 import { Overlay } from './computer/overlay';
 import { ComputerService } from './computer/service';
 import { SessionStore } from './computer/sessions';
@@ -368,9 +370,20 @@ async function main(): Promise<void> {
       throw error;
     }
   };
+  // Every link AEL hands to the OS goes through one check (./external.ts): web links and the two System
+  // Settings panes, nothing else.
+  const openExternal = guardedOpenExternal((url) => shell.openExternal(url), log);
+  const openExternalQuietly = (url: string): void => void openExternal(url).catch(() => undefined);
   // Computer use (./computer/manager.ts, docs/decisions/0012): the helper acts, only within a session the
   // person approved, with the overlay up and the stop key held.
   const computerLog = new RotatingLog(path.join(paths.logsDir, 'computer.log'));
+  // Every secret the app keeps (keys, passwords, sign-ins) is masked in every log from the moment it is
+  // read or saved: each SecretStore reports what passes through it (SECURITY.md, "Secrets and logs").
+  const logs = [log, engineLog, ollamaLog, workspaceLog, computerLog];
+  const maskInLogs = (value: string): void => {
+    for (const part of secretParts(value)) for (const each of logs) each.addSecret(part);
+  };
+  const secretStore = (file: string): SecretStore => new SecretStore(file, safeStorageCipher(safeStorage, process.platform), maskInLogs);
   const engineCommand = () =>
     resolveEngineCommand({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
   const hands = new HandsHelper({
@@ -430,7 +443,7 @@ async function main(): Promise<void> {
     broadcast: (info) => broadcast(Events.computerChanged, info),
     log,
     platform: process.platform,
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     addRole: (role, ref) => {
       if (!manager) throw new EngineRequestError('no_setup', 'Setup is not ready yet.');
       return manager.addRole(role, ref);
@@ -471,7 +484,7 @@ async function main(): Promise<void> {
   const workspaceView = new WorkspaceView({
     log,
     fromPartition: (partition) => session.fromPartition(partition),
-    openExternal: (url) => void shell.openExternal(url),
+    openExternal: (url) => openExternalQuietly(url),
     devTools: !app.isPackaged,
     platform: process.platform,
     confirmLeave: (win) => {
@@ -505,7 +518,7 @@ async function main(): Promise<void> {
   const previews = new PreviewManager({
     log,
     fromPartition: (partition) => session.fromPartition(partition),
-    openExternal: (url) => void shell.openExternal(url),
+    openExternal: (url) => openExternalQuietly(url),
     changed: () => workspace?.previewsChanged(),
   });
   const editorServer = new EditorServer({
@@ -517,7 +530,7 @@ async function main(): Promise<void> {
       const profile = activeProfile;
       if (!profile) throw new Error('no profile is open');
       const file = path.join(workspaceDir(paths.dataDir, profile), 'secrets.json');
-      return new EditorSecrets(new SecretStore(file, safeStorageCipher(safeStorage, process.platform))).handle(op);
+      return new EditorSecrets(secretStore(file)).handle(op);
     },
     open: openFromEditor,
     onState: (state, error) => {
@@ -564,7 +577,7 @@ async function main(): Promise<void> {
   // Cloud model providers with the person's own key (./cloud/cloud.ts).
   cloud = new CloudManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'cloud-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'cloud-keys.json')),
     profileDir: () => (activeProfile ? path.join(paths.dataDir, 'profiles', activeProfile) : null),
     restartEngine: () => supervisor.restart(),
     log,
@@ -574,7 +587,7 @@ async function main(): Promise<void> {
   // Web search for workflows with the person's own key or SearXNG (./search.ts).
   search = new SearchManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'search-keys.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'search-keys.json')),
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.searchChanged, info),
@@ -583,11 +596,11 @@ async function main(): Promise<void> {
   // Mail, calendars, contacts and notes in the person's accounts (./accounts/manager.ts, decision 0013).
   accounts = new AccountsManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'account-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'account-secrets.json')),
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.accountsChanged, info),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     chooseFolder: async (what) => {
       const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
       const titles = { calendar: 'Choose a calendar folder or .ics file', contacts: 'Choose a contacts folder or .vcf file', notes: 'Choose your notes folder' };
@@ -613,11 +626,11 @@ async function main(): Promise<void> {
   // API keys and MCP servers (./integrations/manager.ts, decision 0014).
   integrations = new IntegrationsManager({
     client,
-    keys: new SecretStore(path.join(paths.settingsDir, 'integration-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'integration-secrets.json')),
     restartEngine: () => supervisor.restart(),
     log,
     emit: (info) => broadcast(Events.integrationsChanged, info),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     chooseFolder: () => chooseIn({ title: 'Choose the folder this MCP server may use', buttonLabel: 'Choose', properties: ['openDirectory'] }),
     fetch: (url, init) => fetch(url, init),
     mcpDir: path.join(paths.dataDir, 'mcp'),
@@ -625,6 +638,7 @@ async function main(): Promise<void> {
   const integrationsIpc = integrationsHandlers(integrations, presence, log);
   // Automations, and AEL in the background while any is on (./automations.ts, ./background.ts; decision 0014).
   const startedInBackground = process.argv.includes(BACKGROUND_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin === true);
+  const startAtLogin = loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath });
   const automations = new AutomationsManager({
     client,
     log,
@@ -634,14 +648,14 @@ async function main(): Promise<void> {
     },
     chooseWorkflow: () => chooseIn({ title: 'Choose the workflow to automate', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'AEL workflows', extensions: ['ael'] }] }),
     chooseFolder: () => chooseIn({ title: 'Choose the folder to watch', buttonLabel: 'Watch', properties: ['openDirectory'] }),
-    loginItem: loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath }),
+    loginItem: startAtLogin,
   });
   const automationsIpc = automationsHandlers(automations, presence, log);
   // Settings → LinkedIn: posting to the person's own profile through the Posts API (./accounts/linkedin.ts, decision 0015).
   linkedin = new LinkedInManager({
-    keys: new SecretStore(path.join(paths.settingsDir, 'linkedin-secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    keys: secretStore(path.join(paths.settingsDir, 'linkedin-secrets.json')),
     fetch: (url, init) => fetch(url, init),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
     forgetInEngine: async () => {
       await client.request('POST', '/v1/accounts/forget', { body: { linkedin: true } });
     },
@@ -692,7 +706,7 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.modulesChanged, info),
     log,
   });
-  const modulesIpc = modulesHandlers(modules, presence, log, (url) => void shell.openExternal(url));
+  const modulesIpc = modulesHandlers(modules, presence, log, (url) => openExternalQuietly(url));
   // Updates of AEL itself, from GitHub Releases (./updates/manager.ts, decision 0017). Tests of an unpackaged
   // build may point the check at a loopback server (AEL_UPDATES_API); a packaged AEL ignores that variable.
   const updatesApi = !app.isPackaged ? loopbackUrl(process.env.AEL_UPDATES_API) : null;
@@ -731,7 +745,7 @@ async function main(): Promise<void> {
     emit: (info) => broadcast(Events.updatesChanged, info),
     log,
   });
-  const updatesIpc = updatesHandlers(updates, presence, log, (url) => void shell.openExternal(url));
+  const updatesIpc = updatesHandlers(updates, presence, log, (url) => openExternalQuietly(url));
   // The Assistant and the tool builder; each profile keeps its own history (./assistant.ts, decision 0015).
   const assistant = new AssistantManager({
     client,
@@ -743,6 +757,61 @@ async function main(): Promise<void> {
       return profile === DEFAULT_PROFILE ? path.join(paths.dataDir, 'assistant', 'history.json') : path.join(paths.dataDir, 'profiles', profile, 'assistant', 'history.json');
     },
   });
+  // Settings → Backups (./data/backups.ts, docs/backups.md): a daily archive of the profile, Export and Restore.
+  const backupWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+  const backups = new BackupManager({
+    dataDir: paths.dataDir,
+    profile: () => activeProfile,
+    engineCommand,
+    spawn: (command, args, options) => spawn(command, args, options),
+    env: () => childEnv(engineEnv()),
+    store: () => manager?.engineLaunch() ?? {},
+    engineReady: () => supervisor.status().state === 'ready',
+    stopEngine: () => supervisor.stop(),
+    startEngine: () => supervisor.start(),
+    beforeRestore: async () => {
+      await workspaceManager.close().catch((error: unknown) => log.warn('backups', `closing the Workspace: ${String(error)}`));
+    },
+    afterRestore: (profile) => {
+      documentsByProfile.delete(profile);
+      assistant.forget();
+      // every screen reads the restored profile again
+      backupWindow()?.webContents.reload();
+    },
+    log: {
+      info: (area, message) => log.info(area, message),
+      warn: (area, message) => log.warn(area, message),
+      addSecret: (secret) => {
+        log.addSecret(secret);
+        engineLog.addSecret(secret);
+      },
+    },
+    emit: (info) => broadcast(Events.backupsChanged, info),
+  });
+  const backupFilters = [{ name: 'AEL backups', extensions: ['aelbackup'] }];
+  const backupsIpc = backupsHandlers(
+    backups,
+    presence,
+    {
+      saveAs: async (suggested) => {
+        const win = backupWindow();
+        const options: Electron.SaveDialogOptions = { title: 'Export a backup', defaultPath: path.join(app.getPath('documents'), suggested), filters: backupFilters };
+        const answer = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+        return answer.canceled || !answer.filePath ? null : answer.filePath;
+      },
+      open: async () => {
+        const win = backupWindow();
+        const options: Electron.OpenDialogOptions = { title: 'Restore a backup', properties: ['openFile'], filters: backupFilters };
+        const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        return answer.canceled ? null : (answer.filePaths[0] ?? null);
+      },
+      showFolder: async (folder) => {
+        const problem = await shell.openPath(folder);
+        if (problem) throw new Error(problem);
+      },
+    },
+    log,
+  );
   const assistantIpc = assistantHandlers(assistant);
   // notify.send and PDF export (./desktop.ts, decision 0015).
   const printer = new PdfPrinter({ fromPartition: (partition) => session.fromPartition(partition), createView: (options) => new WebContentsView(options) });
@@ -842,7 +911,7 @@ async function main(): Promise<void> {
     workspaceManager,
     workspaceRuntimes,
     ({ sender }) => webContents.fromId(sender.id)?.getZoomFactor() ?? 1,
-    (url) => void shell.openExternal(url),
+    (url) => openExternalQuietly(url),
   );
 
   // First-run setup (docs/desktop-app.md, "Setup"): the managed Ollama and PostgreSQL.
@@ -883,7 +952,7 @@ async function main(): Promise<void> {
     arch: process.arch,
     client,
     state: new SetupStateStore(path.join(paths.settingsDir, 'setup.json')),
-    secrets: new SecretStore(path.join(paths.settingsDir, 'secrets.json'), safeStorageCipher(safeStorage, process.platform)),
+    secrets: secretStore(path.join(paths.settingsDir, 'secrets.json')),
     ollama,
     postgres,
     download: (request) =>
@@ -943,7 +1012,7 @@ async function main(): Promise<void> {
   const makeAuth = (): AuthManager =>
     new AuthManager({
       config: authConfig,
-      store: new AuthStore(new SecretStore(path.join(paths.settingsDir, 'auth.json'), safeStorageCipher(safeStorage, process.platform))),
+      store: new AuthStore(secretStore(path.join(paths.settingsDir, 'auth.json'))),
       fetch: (input, init) => fetch(input, init),
       loopback: (onCallback) => new LoopbackServer({ onCallback, log: (level, message) => log[level]('auth', message) }),
       registrar: protocolRegistrar({
@@ -979,6 +1048,12 @@ async function main(): Promise<void> {
       await workspaceManager.profileChanged();
       await supervisor.stop();
       await auth?.forReset();
+      // AEL no longer starts at login: the OS's login item, or the autostart entry on Linux.
+      try {
+        startAtLogin.set(false);
+      } catch (error) {
+        log.warn('setup', `reset: could not remove the login item: ${error instanceof Error ? error.message : String(error)}`);
+      }
       const result = await setup.reset();
       for (const l of [log, engineLog, ollamaLog, workspaceLog]) l.mute();
       cleanupAfterExit(paths, process.pid, process.platform);
@@ -1061,7 +1136,7 @@ async function main(): Promise<void> {
     auth: signIn,
     presence,
     log: (level, message) => log[level]('auth', message),
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: (url) => openExternal(url),
   });
 
   harden(session.defaultSession);
@@ -1286,6 +1361,13 @@ async function main(): Promise<void> {
       [Invoke.updatesDownload]: updatesIpc.updatesDownload,
       [Invoke.updatesInstall]: updatesIpc.updatesInstall,
       [Invoke.updatesOpenRelease]: updatesIpc.updatesOpenRelease,
+      [Invoke.backupsInfo]: backupsIpc.backupsInfo,
+      [Invoke.backupsNow]: backupsIpc.backupsNow,
+      [Invoke.backupsExport]: backupsIpc.backupsExport,
+      [Invoke.backupsInspect]: backupsIpc.backupsInspect,
+      [Invoke.backupsChoose]: backupsIpc.backupsChoose,
+      [Invoke.backupsRestore]: backupsIpc.backupsRestore,
+      [Invoke.backupsOpenFolder]: backupsIpc.backupsOpenFolder,
     },
     trustedSender(appOrigins),
     log,
@@ -1367,6 +1449,7 @@ async function main(): Promise<void> {
   mainWindow = createWindow();
   background.start();
   updates.start();
+  backups.start();
   if (startedInBackground) {
     // Started at login: if no automation is on after all, show the window rather than nothing.
     setTimeout(() => {
@@ -1423,6 +1506,7 @@ async function main(): Promise<void> {
   const stopEverything = (): Promise<void> => {
     log.info('app', 'quitting; stopping the editor and the engine, then Ollama and PostgreSQL');
     updates.stop();
+    backups.stop();
     watches.stopAll();
     pages.stop();
     desktop.stop();

@@ -1,8 +1,10 @@
 // Shared by the end-to-end specs: launching the built app with its own data folder, light
 // and dark screenshots, and the demo profile (fixtures/demo.cjs).
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { prepareDemo, tappedEngineCommand, waitForTap, type Tap } from './fixtures/demo.cjs';
 
@@ -60,6 +62,46 @@ function keepLogsOfFailure(dataDir: string): void {
   });
 }
 
+/** The encrypted key stores (src/main/setup/secrets.ts): the one place a saved secret is meant to be. */
+const SECRET_STORES = new Set(['secrets.json', 'auth.json', 'cloud-keys.json', 'search-keys.json', 'account-secrets.json', 'integration-secrets.json', 'linkedin-secrets.json']);
+
+/**
+ * No secret is anywhere in the data folder (SECURITY.md, "Secrets and logs"): not in a log, the run
+ * history, a profile, Electron's own storage or the cache. Every file is read as bytes and searched for
+ * the secret as UTF-8 and as UTF-16 (Chromium keeps some strings that way). Only the encrypted key
+ * stores in the settings folder are skipped. Call it at the end of a test that saved a secret.
+ */
+export function expectNoSecretOnDisk(dataDir: string, secrets: string[]): void {
+  const forms = secrets.flatMap((secret) => [Buffer.from(secret, 'utf8'), Buffer.from(secret, 'utf16le')]);
+  const found: string[] = [];
+  let files = 0;
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // went away while the app was writing
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && !(SECRET_STORES.has(entry.name) && path.dirname(full) === path.join(dataDir, 'settings'))) {
+        let bytes: Buffer;
+        try {
+          bytes = fs.readFileSync(full);
+        } catch {
+          continue;
+        }
+        files += 1;
+        if (forms.some((form) => bytes.includes(form))) found.push(path.relative(dataDir, full));
+      }
+    }
+  };
+  walk(dataDir);
+  expect(files, 'files looked at in the data folder').toBeGreaterThan(3);
+  expect(found, 'files in the data folder that hold a secret').toEqual([]);
+}
+
 /** For a test that breaks the CSP on purpose, to check that it holds. */
 export function allowCspViolations(launched: Launched): void {
   launched.csp.allowed = true;
@@ -86,7 +128,7 @@ export function skipSetup(dataDir: string): void {
     choice: null,
     roles: {},
     ollama: { mode: 'none', version: null, port: null, url: null },
-    postgres: { version: null, root: null, initialized: false, databases: [], lastBackupAt: null },
+    postgres: { version: null, root: null, initialized: false, databases: [] },
     models: [],
     modelsDir: null,
     store: 'sqlite',
@@ -108,9 +150,8 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string,
     // Sign-in is off unless a test turns it on (auth.spec.ts): AEL_SUPABASE_URL set but empty.
     env: { ...(process.env as Record<string, string>), AEL_DATA_DIR: dataDir, AEL_SUPABASE_URL: '', ...env },
   });
-  cleanups.push(async () => {
-    await app.close().catch(() => {});
-  });
+  const done = processDone(app);
+  cleanups.push(() => closeApp(app, done));
   const page = await app.firstWindow();
   const csp: CspWatch = { violations: [], allowed: false };
   cspWatches.push(csp);
@@ -120,6 +161,64 @@ export async function launch(env: Record<string, string> = {}, dataDir?: string,
     csp.violations.push(`${message.text().slice(0, 200)} [at ${at.url}:${at.lineNumber}:${at.columnNumber}]`);
   });
   return { app, page, dataDir, csp };
+}
+
+/** How long the app may take to quit after `app.close()` before the test kills it. */
+const EXIT_GRACE_MS = 30_000;
+
+/** Resolves when the app's process has exited and its output pipes are closed (Node's 'close'). */
+function processDone(app: ElectronApplication): Promise<void> {
+  const child = app.process();
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve();
+    child.once('close', () => resolve());
+  });
+}
+
+/**
+ * Closes the app and waits until it is gone: the process has exited and nothing holds its output pipes.
+ * Playwright's `app.close()` waits for that, or returns early once the window's connection drops, while the
+ * process, or a child process that shares its output pipes, still runs. Playwright then waits for it when the
+ * worker stops, and the run fails with "Worker teardown timeout" after every test passed (seen in M10, after
+ * the Workspace tests, on Linux and macOS). So if the app is not gone EXIT_GRACE_MS after the close, the test
+ * gets a warning naming what still ran, and the app's process group is killed.
+ */
+async function closeApp(app: ElectronApplication, done: Promise<void>): Promise<void> {
+  const closing = app.close().catch(() => {});
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = await Promise.race([
+    Promise.all([closing, done]).then(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), EXIT_GRACE_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!timedOut) return;
+  const child = app.process();
+  const pid = child.pid;
+  if (pid === undefined) return;
+  let left = '';
+  try {
+    left =
+      process.platform === 'win32'
+        ? execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true })
+        : execFileSync('ps', ['-A', '-o', 'pid=,pgid=,etime=,command='], { encoding: 'utf8' })
+            .split('\n')
+            .filter((line) => line.trim().split(/\s+/)[1] === String(pid))
+            .join('\n');
+  } catch {
+    // ps or tasklist failed: the warning says less
+  }
+  const message = `the app (pid ${pid}, exited: ${child.exitCode ?? child.signalCode ?? 'no'}) was still there ${EXIT_GRACE_MS / 1000} s after close; killed. Still running:\n${left.slice(0, 2000) || '(none found)'}`;
+  console.warn(`warning: ${message}`);
+  test.info().annotations.push({ type: 'warning', description: message });
+  try {
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    else process.kill(-pid, 'SIGKILL'); // Playwright starts the app as the leader of its own process group
+  } catch {
+    // already gone
+  }
+  await Promise.race([Promise.all([closing, done]), sleep(10_000)]);
 }
 
 export interface LaunchedDemo extends Launched {
@@ -178,8 +277,27 @@ export async function screenshots(app: ElectronApplication, page: Page, name: st
         await sleep(500);
       }
     }
+    await expectAccessible(page, `${name}-${scheme}`);
   }
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+}
+
+/** The WCAG 2.2 A and AA rules axe checks (docs/accessibility.md). */
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
+const a11yDir = path.join(appDir, 'test-results', 'accessibility');
+
+/**
+ * Every screen a test takes screenshots of is also checked with axe-core, in light and in dark: no
+ * WCAG 2.2 A or AA violation (docs/accessibility.md). The full results go to test-results/accessibility/.
+ */
+export async function expectAccessible(page: Page, name: string): Promise<void> {
+  // Legacy mode runs axe inside the page: the default opens a new page to merge frames, which Electron cannot.
+  const results = await new AxeBuilder({ page }).withTags(WCAG).setLegacyMode(true).analyze();
+  fs.mkdirSync(a11yDir, { recursive: true });
+  fs.writeFileSync(path.join(a11yDir, `${name}.json`), JSON.stringify({ url: results.url, violations: results.violations, incomplete: results.incomplete.map((r) => ({ id: r.id, impact: r.impact, nodes: r.nodes.length })) }, null, 1));
+  const found = results.violations.map((v) => `${v.id} (${v.impact}): ${v.help}: ${v.nodes.slice(0, 5).map((n) => n.target.join(' ')).join(' | ')}`);
+  if (process.env.AEL_A11Y_REPORT_ONLY === '1') return;
+  expect(found, `accessibility violations on ${name}`).toEqual([]);
 }
 
 /**

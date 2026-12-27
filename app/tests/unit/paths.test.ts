@@ -14,6 +14,7 @@ describe('resolvePaths', () => {
       cacheDir: '/x/cache/ael',
       logsDir: '/x/data/ael/logs',
       electronDir: '/x/config/ael/electron',
+      updatesCacheDir: '/x/cache/@aelapp-updater',
     });
   });
 
@@ -22,6 +23,7 @@ describe('resolvePaths', () => {
     expect(p.dataDir).toBe('/home/u/.local/share/ael');
     expect(p.settingsDir).toBe('/home/u/.config/ael');
     expect(p.cacheDir).toBe('/home/u/.cache/ael');
+    expect(p.updatesCacheDir).toBe('/home/u/.cache/@aelapp-updater');
   });
 
   it('uses Application Support and Caches on macOS', () => {
@@ -30,6 +32,7 @@ describe('resolvePaths', () => {
     expect(p.settingsDir).toBe(p.dataDir);
     expect(p.cacheDir).toBe('/Users/u/Library/Caches/AEL');
     expect(p.electronDir).toBe('/Users/u/Library/Application Support/AEL/electron');
+    expect(p.updatesCacheDir).toBe('/Users/u/Library/Caches/@aelapp-updater');
   });
 
   it('splits roaming settings from local data on Windows', () => {
@@ -42,6 +45,7 @@ describe('resolvePaths', () => {
     expect(p.dataDir).toBe('C:\\Users\\u\\AppData\\Local\\AEL');
     expect(p.cacheDir).toBe('C:\\Users\\u\\AppData\\Local\\AEL\\Cache');
     expect(p.logsDir).toBe('C:\\Users\\u\\AppData\\Local\\AEL\\logs');
+    expect(p.updatesCacheDir).toBe('C:\\Users\\u\\AppData\\Local\\@aelapp-updater');
   });
 
   it('falls back to the profile folder on Windows without APPDATA', () => {
@@ -58,6 +62,7 @@ describe('resolvePaths', () => {
       cacheDir: '/dev/ael/.data/cache',
       logsDir: '/dev/ael/.data/logs',
       electronDir: '/dev/ael/.data/settings/electron',
+      updatesCacheDir: '/dev/ael/.data/cache/@aelapp-updater',
     });
   });
 });

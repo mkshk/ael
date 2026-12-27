@@ -304,7 +304,7 @@ function RunForm({ document, source, workflows, workflow, onWorkflow, mode, onMo
         <details className="mt-5 rounded-md border border-line">
           <summary className="cursor-default px-3 py-2 text-sm font-semibold">{t('runForm.plan')}</summary>
           <p className="px-3 text-sm text-fg-muted">{t('runForm.plan.help')}</p>
-          <pre data-testid="run-plan" className="m-3 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs whitespace-pre">
+          <pre tabIndex={0} data-testid="run-plan" className="m-3 max-h-64 overflow-auto rounded-md bg-panel p-3 font-mono text-xs whitespace-pre">
             {workflow.plan}
           </pre>
         </details>

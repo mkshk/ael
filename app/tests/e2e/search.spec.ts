@@ -7,7 +7,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
-import { engineState, launchDemo, mainNow, nav, screenshots, sleep, waitOnMainClock } from './helpers';
+import { engineState, expectNoSecretOnDisk, launchDemo, mainNow, nav, screenshots, sleep, waitOnMainClock } from './helpers';
 
 const KEY = 'BSA-e2e-0000-not-a-real-key';
 
@@ -65,7 +65,7 @@ async function runToEnd(page: Page): Promise<any> {
 test('web search: a key, a provider chosen with a click, the banner, a real search of your SearXNG, and off again', async () => {
   const searxng = await fakeSearxng();
   try {
-    const { app, page } = await launchDemo();
+    const { app, page, dataDir } = await launchDemo();
     await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     const before = ((await page.evaluate(() => window.ael.policy.get())) as { ok: true; value: { text: string } }).value.text;
     await nav(page).getByRole('link', { name: 'Settings' }).click();
@@ -137,6 +137,7 @@ test('web search: a key, a provider chosen with a click, the banner, a real sear
     await waitOnMainClock(app, await mainNow(app), 1_800);
     const refused = (await page.evaluate(() => window.ael.search.use({ provider: 'searxng', url: 'https://s.example.org' }))) as { ok: boolean; error?: { code: string } };
     expect(refused).toMatchObject({ ok: false, error: { code: 'presence_required' } });
+    expectNoSecretOnDisk(dataDir, [KEY]);
   } finally {
     await searxng.close();
   }

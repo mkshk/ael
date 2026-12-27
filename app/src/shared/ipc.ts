@@ -5,6 +5,7 @@
 // and validates its own answers too, so the contract cannot drift silently.
 // No schema here carries an engine token, and none ever should.
 import { z } from 'zod';
+import { BackupExportSchema, BackupRefSchema, BackupsInfoSchema, BackupSummarySchema } from './backups';
 import { Invoke, type InvokeChannel } from './channels';
 import {
   ApprovalSchema,
@@ -34,7 +35,7 @@ import { InstallRequestSchema, PlanSchema, ProgressSchema, ProposalSchema, Reset
 import { AuthViewSchema, SitePageSchema } from './auth';
 import { CloudInfoSchema, CloudKeySchema, CloudProviderSchema, CloudUseSchema } from './cloud';
 import { SearchInfoSchema, SearchKeyProviderSchema, SearchKeySchema, SearchUseSchema } from './search';
-import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsSchema } from './accounts';
+import { AccountNameSchema, AccountSaveSchema, AccountsInfoSchema, FolderChoiceSchema, MailSettingsInputSchema } from './accounts';
 import {
   CatalogAddSchema,
   ApiKeySaveSchema,
@@ -293,7 +294,7 @@ export const invokeContract = {
   [Invoke.accountsSignOut]: { args: z.tuple([AccountNameSchema]), result: resultOf(AccountsInfoSchema) },
   // null: the person cancelled the folder dialog.
   [Invoke.accountsChooseFolder]: { args: z.tuple([FolderChoiceSchema]), result: resultOf(z.string().nullable()) },
-  [Invoke.mailSettings]: { args: z.tuple([MailSettingsSchema]), result: resultOf(AccountsInfoSchema) },
+  [Invoke.mailSettings]: { args: z.tuple([MailSettingsInputSchema]), result: resultOf(AccountsInfoSchema) },
   [Invoke.mailUnsuppress]: { args: z.tuple([z.string().min(3).max(254)]), result: resultOf(AccountsInfoSchema) },
   // The Memory screen (main/memory.ts). Adding and removing a watched folder change the policy's
   // [[memory.watch]] tables, so they need a click or key press in the app just before; the folder
@@ -413,6 +414,16 @@ export const invokeContract = {
   [Invoke.updatesInstall]: { args: noArgs, result: resultOf(UpdatesInfoSchema) },
   // Opens the newer release's page on GitHub (built from its version, never a URL the renderer names).
   [Invoke.updatesOpenRelease]: { args: noArgs, result: resultOf(z.null()) },
+  // Settings → Backups (main/data/backups.ts, docs/backups.md). Backing up and exporting need nothing more than
+  // the dialog the person answers; a restore needs a click or a key press just before, and names a backup by
+  // a ref: one in the list, or a file chosen in the open dialog. The renderer never names a path.
+  [Invoke.backupsInfo]: { args: noArgs, result: resultOf(BackupsInfoSchema) },
+  [Invoke.backupsNow]: { args: noArgs, result: resultOf(BackupsInfoSchema) },
+  [Invoke.backupsExport]: { args: noArgs, result: resultOf(BackupExportSchema.nullable()) },
+  [Invoke.backupsInspect]: { args: z.tuple([BackupRefSchema]), result: resultOf(BackupSummarySchema) },
+  [Invoke.backupsChoose]: { args: noArgs, result: resultOf(BackupSummarySchema.nullable()) },
+  [Invoke.backupsRestore]: { args: z.tuple([BackupRefSchema]), result: resultOf(BackupsInfoSchema) },
+  [Invoke.backupsOpenFolder]: { args: noArgs, result: resultOf(z.null()) },
 } as const satisfies Record<InvokeChannel, { args: z.ZodTuple; result: z.ZodType }>;
 
 export type InvokeArgs<C extends InvokeChannel> = z.infer<(typeof invokeContract)[C]['args']>;

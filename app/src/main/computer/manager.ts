@@ -19,14 +19,12 @@ import type { HandsHelper } from './helper';
 import type { ComputerService } from './service';
 import type { SessionStore } from './sessions';
 import type { ShotStore } from './shots';
+import { MACOS_SETTINGS_PANES } from '../external';
 
 const SettingsSchema = z.object({ retentionDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7) });
 
 /** macOS System Settings panes for the two permissions computer use needs. */
-const PANES: Record<PermissionPane, string> = {
-  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
-  screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
-};
+const PANES: Record<PermissionPane, string> = MACOS_SETTINGS_PANES;
 
 export interface ComputerManagerDeps {
   client: Pick<EngineClient, 'request'>;

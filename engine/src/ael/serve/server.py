@@ -14,10 +14,11 @@ import socket
 import sys
 import threading
 from typing import IO, Callable
+from urllib.parse import unquote, urlsplit
 
 import uvicorn
 
-from .. import __version__
+from .. import __version__, redact
 from ..ir import IR_VERSION
 from ..store import open_store
 from ..store.sql import copy_runs
@@ -122,6 +123,14 @@ def run_server(*, data_dir: str, tokens: Tokens, profile_name: str = "default", 
                port: int = 0, store_url: str | None = None, manifests: list[str] | None = None,
                allow_origins: tuple[str, ...] = (), stdin: IO[bytes] | None = None,
                out: IO[str] = sys.stdout) -> None:
+    # the tokens and the store's password are masked in the log and the run store (ael.redact)
+    for token in (tokens.app, tokens.editor, tokens.presence):
+        redact.register(token)
+    password = urlsplit(store_url).password if store_url else None
+    if password:
+        redact.register(password)
+        redact.register(unquote(password))
+    redact.install_log_masking()
     profile = Profile.open(data_dir, profile_name)
     store = open_store(store_url or profile.store_url)
     memory = memory_error = None

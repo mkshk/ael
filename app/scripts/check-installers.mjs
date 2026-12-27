@@ -12,7 +12,9 @@
 //      files (control fields, the desktop file with the ael:// link, icons, the AppArmor profile),
 //      the tar.gz extracted;
 //    - win: the zip extracted; with --install, the NSIS installer run silently for this user, its
-//      uninstall entry and shortcut checked, then uninstalled;
+//      uninstall entry and shortcut checked, then uninstalled twice: silently, which must remove what
+//      the app registered (login item, ael:// link, cache) and keep the data, and with
+//      --delete-app-data, which must remove the data too without following a junction out of it;
 //    - mac: the dmg mounted and the zip extracted, each AEL.app checked for a valid signature on
 //      every Mach-O file (ad hoc, or Developer ID and notarised when build.json says so) and, with
 //      --launch, its engine's Python run under that signature and the hardened runtime.
@@ -219,31 +221,153 @@ function checkWinZip(target, file, launch) {
   }
 }
 
-async function checkNsis(target, file, launch) {
-  const local = process.env.LOCALAPPDATA;
-  const installDir = path.join(local, 'Programs', 'AEL');
-  if (!check('no AEL is installed for this user yet', !fs.existsSync(installDir), installDir)) return;
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
+const LINK_KEY = 'HKCU\\Software\\Classes\\ael';
+const LOGIN_VALUE = 'io.github.mkshk.ael';
+const FOREIGN_VALUE = 'AEL check: another program';
+
+/** Writes registry values from a .reg file (UTF-16 with a byte order mark, as regedit writes them). */
+function regImport(lines) {
+  const dir = tempDir('reg');
+  try {
+    const file = path.join(dir, 'values.reg');
+    fs.writeFileSync(file, Buffer.from(`\ufeff${['Windows Registry Editor Version 5.00', '', ...lines, ''].join('\r\n')}`, 'utf16le'));
+    return spawnSync('reg', ['import', file], { encoding: 'utf8' }).status === 0;
+  } finally {
+    rm(dir);
+  }
+}
+
+const regString = (text) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const regHas = (key, value) => spawnSync('reg', ['query', key, ...(value ? ['/v', value] : [])], { encoding: 'utf8' }).status === 0;
+
+function listedUninstall(installDir) {
+  const query = spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'AEL', '/d'], { encoding: 'utf8' });
+  return { listed: query.status === 0 && query.stdout.toLowerCase().includes(path.join(installDir, 'Uninstall AEL.exe').toLowerCase()), stdout: query.stdout ?? '' };
+}
+
+/** What the app registers for this user (src/main/background.ts, src/main/auth/registrar.ts), as Electron writes it. */
+function registerLikeTheApp(installDir) {
+  const exe = path.join(installDir, 'AEL.exe');
+  return regImport([
+    `[${RUN_KEY.replace('HKCU', 'HKEY_CURRENT_USER')}]`,
+    `${regString(LOGIN_VALUE)}=${regString(`"${exe}" --background`)}`,
+    `${regString(FOREIGN_VALUE)}=${regString(`"${path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'notepad.exe')}"`)}`,
+    '',
+    `[${APPROVED_KEY.replace('HKCU', 'HKEY_CURRENT_USER')}]`,
+    `${regString(LOGIN_VALUE)}=hex:02,00,00,00,00,00,00,00,00,00,00,00`,
+    '',
+    `[${LINK_KEY.replace('HKCU', 'HKEY_CURRENT_USER')}]`,
+    `@=${regString('URL:ael')}`,
+    `"URL Protocol"=""`,
+    '',
+    `[${LINK_KEY.replace('HKCU', 'HKEY_CURRENT_USER')}\\shell\\open\\command]`,
+    `@=${regString(`"${exe}" "%1"`)}`,
+  ]);
+}
+
+async function install(file, installDir) {
   const started = Date.now();
   const result = spawnSync(file, ['/S'], { stdio: 'inherit' });
-  check('the installer runs silently, for this user, without admin', result.status === 0 && fs.existsSync(path.join(installDir, 'AEL.exe')), `exit ${result.status} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+  return check('the installer runs silently, for this user, without admin', result.status === 0 && fs.existsSync(path.join(installDir, 'AEL.exe')), `exit ${result.status} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+}
+
+async function uninstall(installDir, args) {
+  const uninstaller = path.join(installDir, 'Uninstall AEL.exe');
+  if (!fs.existsSync(uninstaller)) return false;
+  spawnSync(uninstaller, args, { stdio: 'inherit' });
+  // The uninstaller copies itself elsewhere and returns at once. Its last step removes the uninstall
+  // entry: wait for that, and for the app to be gone.
+  const end = Date.now() + 120_000;
+  while (Date.now() < end && (fs.existsSync(path.join(installDir, 'AEL.exe')) || listedUninstall(installDir).listed)) await sleep(1000);
+  await sleep(2000);
+  return !fs.existsSync(path.join(installDir, 'AEL.exe'));
+}
+
+/** Files standing in for the person's data, the cache and electron-updater's downloads. */
+function placeData(local, roaming) {
+  const files = {
+    profile: path.join(local, 'AEL', 'profiles', 'default', 'work', 'kept.txt'),
+    settings: path.join(roaming, 'AEL', 'settings-kept.txt'),
+    cache: path.join(local, 'AEL', 'Cache', 'gone.txt'),
+    updates: path.join(local, '@aelapp-updater', 'pending', 'gone.txt'),
+  };
+  for (const file of Object.values(files)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'AEL installer check');
+  }
+  return files;
+}
+
+// The NSIS installer and uninstaller (packaging/installer.nsh; docs/desktop-app.md, "Uninstalling").
+// Installs, checks, then uninstalls twice: once silently, which keeps the data and removes what the app
+// registered; once with --delete-app-data, which also removes the data but does not follow a junction
+// out of it. The question a person gets when they uninstall needs a click, so CI cannot answer it.
+async function checkNsis(target, file, launch) {
+  const local = process.env.LOCALAPPDATA;
+  const roaming = process.env.APPDATA;
+  const installDir = path.join(local, 'Programs', 'AEL');
+  if (!check('no AEL is installed for this user yet', !fs.existsSync(installDir), installDir)) return;
+  // The data checks delete %LOCALAPPDATA%\AEL and %APPDATA%\AEL: only where there was none before.
+  const dataBefore = [path.join(local, 'AEL'), path.join(roaming, 'AEL')].filter((dir) => fs.existsSync(dir));
+  const dataChecks = dataBefore.length === 0;
+  if (!dataChecks) console.log(`[check] note: the data checks are skipped, AEL data is here already: ${dataBefore.join(', ')}`);
+  const outside = tempDir('outside');
   try {
+    if (!(await install(file, installDir))) return;
     const uninstaller = path.join(installDir, 'Uninstall AEL.exe');
     check('the uninstaller is there', fs.existsSync(uninstaller));
-    const query = spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'AEL', '/d'], { encoding: 'utf8' });
-    const listed = query.status === 0 && query.stdout.toLowerCase().includes(path.join(installDir, 'Uninstall AEL.exe').toLowerCase());
-    check('Windows lists AEL under this user\'s installed apps, in that folder', listed, listed ? installDir : (query.stdout.match(/UninstallString\s+REG_SZ\s+(.*)/i) ?? ['', 'not found'])[1].trim());
-    const shortcut = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'AEL.lnk');
+    const { listed, stdout } = listedUninstall(installDir);
+    check('Windows lists AEL under this user\'s installed apps, in that folder', listed, listed ? installDir : (stdout.match(/UninstallString\s+REG_SZ\s+(.*)/i) ?? ['', 'not found'])[1].trim());
+    const shortcut = path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'AEL.lnk');
     check('the Start menu has AEL', fs.existsSync(shortcut));
     runCheckPackage(target, installDir, launch);
-  } finally {
-    const uninstaller = path.join(installDir, 'Uninstall AEL.exe');
-    if (fs.existsSync(uninstaller)) {
-      spawnSync(uninstaller, ['/S'], { stdio: 'inherit' });
-      // The uninstaller copies itself elsewhere and returns at once; wait for it to finish.
-      const end = Date.now() + 120_000;
-      while (Date.now() < end && fs.existsSync(path.join(installDir, 'AEL.exe'))) await sleep(1000);
+
+    // 1. A silent uninstall: what the app registered goes, the data stays.
+    check('the login item and the ael:// link are registered as the app does', registerLikeTheApp(installDir) && regHas(RUN_KEY, LOGIN_VALUE) && regHas(LINK_KEY));
+    const placed = dataChecks ? placeData(local, roaming) : null;
+    check('uninstalling removes the app', await uninstall(installDir, ['/S']));
+    check('uninstalling removes the Start menu shortcut', !fs.existsSync(shortcut));
+    check('uninstalling removes the login item', !regHas(RUN_KEY, LOGIN_VALUE) && !regHas(APPROVED_KEY, LOGIN_VALUE));
+    check('uninstalling removes the ael:// link handler', !regHas(LINK_KEY));
+    check('uninstalling leaves another program\'s login item alone', regHas(RUN_KEY, FOREIGN_VALUE));
+    if (placed) {
+      check('a silent uninstall keeps the data and the settings', fs.existsSync(placed.profile) && fs.existsSync(placed.settings));
+      check('uninstalling removes the cache and downloaded updates', !fs.existsSync(placed.cache) && !fs.existsSync(path.dirname(placed.updates)));
+
+      // 2. --delete-app-data: the data goes too, and a link in it is removed, not followed: a junction in
+      // %LOCALAPPDATA%\AEL, and a directory symbolic link in %APPDATA%\AEL, which electron-builder's own
+      // deletion would follow if packaging/installer.nsh had not removed the folder first.
+      if (await install(file, installDir)) {
+        const canary = path.join(outside, 'junction', 'canary.txt');
+        const symCanary = path.join(outside, 'symlink', 'canary.txt');
+        for (const marker of [canary, symCanary]) {
+          fs.mkdirSync(path.dirname(marker), { recursive: true });
+          fs.writeFileSync(marker, 'outside the data folder');
+        }
+        const mklink = (kind, link, target) => {
+          fs.mkdirSync(path.dirname(link), { recursive: true });
+          return spawnSync('cmd.exe', ['/d', '/c', 'mklink', kind, link, target], { encoding: 'utf8' }).status === 0;
+        };
+        const junction = path.join(local, 'AEL', 'models', 'outside-link');
+        check('a junction out of the data folder is made', mklink('/J', junction, path.dirname(canary)) && fs.existsSync(path.join(junction, 'canary.txt')));
+        // a symbolic link needs the right to make one (an administrator or Developer Mode); CI has it
+        const symlink = path.join(roaming, 'AEL', 'outside-link');
+        const symlinked = mklink('/D', symlink, path.dirname(symCanary)) && fs.existsSync(path.join(symlink, 'canary.txt'));
+        if (!symlinked) console.log('[check] note: no directory symbolic link could be made here, that check is skipped');
+        check('uninstalling with --delete-app-data removes the app', await uninstall(installDir, ['/S', '--delete-app-data']));
+        check('--delete-app-data removes %LOCALAPPDATA%\\AEL and %APPDATA%\\AEL', !fs.existsSync(path.join(local, 'AEL')) && !fs.existsSync(path.join(roaming, 'AEL')));
+        check('deleting the data does not follow a junction out of it', fs.existsSync(canary));
+        if (symlinked) check('deleting the settings does not follow a symbolic link out of them', fs.existsSync(symCanary));
+      }
     }
-    check('uninstalling removes the app', !fs.existsSync(path.join(installDir, 'AEL.exe')));
+  } finally {
+    if (fs.existsSync(path.join(installDir, 'Uninstall AEL.exe'))) await uninstall(installDir, ['/S']);
+    check('nothing of AEL is left installed', !fs.existsSync(path.join(installDir, 'AEL.exe')));
+    spawnSync('reg', ['delete', RUN_KEY, '/v', FOREIGN_VALUE, '/f'], { stdio: 'ignore' });
+    if (dataChecks) for (const dir of [path.join(local, 'AEL'), path.join(roaming, 'AEL'), path.join(local, '@aelapp-updater')]) rm(dir);
+    rm(outside);
   }
 }
 

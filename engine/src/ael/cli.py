@@ -32,10 +32,11 @@ import dataclasses
 import json
 import os
 import re
+import sqlite3
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, redact
 from .builtins import BUILTINS, SPECIAL_FORMS
 from .capabilities import ManifestError, Registry
 from .checker import Checker
@@ -1027,6 +1028,66 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_profile(args: argparse.Namespace) -> int:
+    """`ael profile backup|restore|inspect`: one archive of a profile, whatever its run store (docs/backups.md)."""
+    from .backup import PROFILE_NAME, BackupError, backup_name, create_backup, read_manifest, restore_backup
+    from .store import StoreError
+
+    if args.action == "inspect":
+        try:
+            manifest = read_manifest(args.file)
+        except BackupError as exc:
+            print(f"ael: {exc}", file=sys.stderr)
+            return EXIT_INVALID
+        manifest.pop("files", None)
+        # one line, like backup and restore: the app reads the last line of the output
+        print(json.dumps(manifest, sort_keys=True))
+        return EXIT_OK
+    data_dir = args.data_dir or os.environ.get("AEL_DATA_DIR")
+    if not data_dir:
+        print(f"ael: profile {args.action} needs --data-dir (or AEL_DATA_DIR)", file=sys.stderr)
+        return EXIT_USAGE
+    if not PROFILE_NAME.fullmatch(args.profile):
+        print(f"ael: invalid profile name {args.profile!r}", file=sys.stderr)
+        return EXIT_USAGE
+    root = Path(data_dir).expanduser().resolve() / "profiles" / args.profile
+    store_url = args.store
+    if args.store_stdin:
+        if store_url:
+            print("ael: give the store either with --store or on stdin, not both", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            line = json.loads(sys.stdin.buffer.readline(8192) or b"{}")
+        except ValueError:
+            print("ael: stdin: expected one JSON line {\"store\": URL}", file=sys.stderr)
+            return EXIT_USAGE
+        store_url = line.get("store") if isinstance(line, dict) else None
+        if store_url is not None and (not isinstance(store_url, str) or not store_url.startswith(
+                ("sqlite:///", "postgresql://", "postgres://"))):
+            print("ael: stdin: store must be a sqlite:/// or postgresql:// URL", file=sys.stderr)
+            return EXIT_USAGE
+    store_url = store_url or "sqlite:///" + str(root / "runs.sqlite3")
+    try:
+        if args.action == "backup":
+            out = Path(args.out) if args.out else root / "backups" / backup_name(kind=args.kind)
+            manifest = create_backup(root, store_url, out, profile=args.profile)
+            manifest.pop("files", None)
+            print(json.dumps({"file": str(out), **manifest}, sort_keys=True))
+        else:
+            def say(message: str) -> None:
+                print(f"ael: restore: {message}", file=sys.stderr, flush=True)
+            result = restore_backup(args.file, root, store_url, progress=say)
+            result["manifest"].pop("files", None)
+            print(json.dumps(result, sort_keys=True))
+    except BackupError as exc:
+        print(f"ael: {exc}", file=sys.stderr)
+        return EXIT_INVALID
+    except (StoreError, OSError, sqlite3.Error) as exc:
+        print(f"ael: profile {args.action}: {exc}", file=sys.stderr)
+        return EXIT_INVALID
+    return EXIT_OK
+
+
 def cmd_capabilities(args: argparse.Namespace) -> int:
     registry = _registry(args)
     if registry is None:
@@ -1354,6 +1415,25 @@ def build_parser() -> argparse.ArgumentParser:
                          help="an Origin header to accept (default: none)")
     serve_p.set_defaults(func=cmd_serve)
 
+    profile_p = sub.add_parser("profile", help="back up, restore or inspect a profile (see docs/backups.md)")
+    profile_sub = profile_p.add_subparsers(dest="action", required=True)
+    for action, help_text in (("backup", "write an archive of the profile: files, runs and memory, no secrets"),
+                              ("restore", "replace the profile with an archive's (stop the engine first)")):
+        a = profile_sub.add_parser(action, help=help_text)
+        a.add_argument("--data-dir", metavar="DIR", help="the data root (default: $AEL_DATA_DIR)")
+        a.add_argument("--profile", default="default", help="profile folder under DIR/profiles (default: default)")
+        a.add_argument("--store", metavar="URL", help="run store (default: the profile's runs.sqlite3)")
+        a.add_argument("--store-stdin", action="store_true", help='read {"store": URL} as one JSON line on stdin')
+        if action == "backup":
+            a.add_argument("--out", metavar="FILE", help="where to write it (default: the profile's backups/ folder)")
+            a.add_argument("--kind", default="manual", help="the word in the default file name (default: manual)")
+        else:
+            a.add_argument("file", help="the .aelbackup file")
+        a.set_defaults(func=cmd_profile)
+    inspect_a = profile_sub.add_parser("inspect", help="check an archive and print its manifest")
+    inspect_a.add_argument("file", help="the .aelbackup file")
+    inspect_a.set_defaults(func=cmd_profile)
+
     doctor_p = sub.add_parser("doctor", help="what this machine can run: OS, CPU, memory, disk, GPUs, Ollama, tier")
     doctor_p.add_argument("--json", action="store_true", help="print the report as JSON (see docs/DOCTOR.md)")
     doctor_p.add_argument("--data-dir", metavar="DIR", help="report free disk here (default: $AEL_DATA_DIR)")
@@ -1379,6 +1459,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    redact.install_log_masking()  # keys and passwords from the environment never reach a log line
     return args.func(args)
 
 

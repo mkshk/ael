@@ -221,6 +221,11 @@ class MemoryIndex(ABC):
     @abstractmethod
     def sources(self, name: str) -> list[str]: ...
 
+    @abstractmethod
+    def rows(self, name: str, after: str = "", limit: int = 500) -> list[tuple]:
+        """Items with their vectors, by id, after the id `after`: (id, text, source, metadata, vector). For copying
+        a collection to another index (backups, docs/backups.md)."""
+
     def check_search(self, name: str, model: str, dimensions: int) -> dict | None:
         """The collection to search, or None when it does not exist (nothing found)."""
         existing = self.collection(check_collection(name))
@@ -383,6 +388,17 @@ class SQLiteMemory(MemoryIndex):
                 return self.conn.execute("DELETE FROM memory_items WHERE collection = ? AND source = ?",
                                          (name, source)).rowcount
         return 0
+
+    def rows(self, name, after="", limit=500):
+        with self.lock:
+            found = self.conn.execute("SELECT id, text, source, metadata, vector FROM memory_items WHERE collection = ? "
+                                      "AND id > ? ORDER BY id LIMIT ?", (name, after, limit)).fetchall()
+        out = []
+        for ident, text, source, meta, blob in found:
+            vector = array("f")
+            vector.frombytes(blob)
+            out.append((ident, text, source, json.loads(meta) if meta else None, list(vector)))
+        return out
 
     def sources(self, name):
         with self.lock:
@@ -556,6 +572,12 @@ class PostgresMemory(MemoryIndex):
                                       "source = %s RETURNING id", (name, source)))
         return 0
 
+    def rows(self, name, after="", limit=500):
+        with self.lock:
+            found = self._rows(f"SELECT id, text, source, metadata, embedding::text FROM {self.schema}.memory_items "
+                               "WHERE collection = %s AND id > %s ORDER BY id LIMIT %s", (name, after, limit))
+        return [(r[0], r[1], r[2], r[3], [float(v) for v in json.loads(r[4])]) for r in found]
+
     def sources(self, name):
         with self.lock:
             rows = self._rows(f"SELECT DISTINCT source FROM {self.schema}.memory_items WHERE collection = %s AND "
@@ -586,3 +608,27 @@ def open_memory(url: str) -> MemoryIndex:
     if url.startswith("sqlite:///"):
         url = url[len("sqlite:///"):]
     return SQLiteMemory(url)
+
+
+def copy_memory(source: MemoryIndex, target: MemoryIndex, replace: bool = False) -> dict[str, int]:
+    """Copy every collection, with its items and vectors, from one memory index into another (backups and
+    restores between SQLite and pgvector). With `replace`, the target's collections are deleted first.
+    The items keep their ids, texts, sources, metadata and vectors; their times become the copy's."""
+    if replace:
+        for existing in target.collections():
+            target.drop(existing["name"])
+    collections = items = 0
+    for found in source.collections():
+        name = found["name"]
+        target.ensure(name, found["model"], found["dimensions"])
+        collections += 1
+        after = ""
+        while True:
+            batch = source.rows(name, after)
+            if not batch:
+                break
+            with target.lock:
+                written, _ = target._write(name, batch, None, [])
+            items += written
+            after = batch[-1][0]
+    return {"collections": collections, "items": items}

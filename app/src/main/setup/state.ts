@@ -7,7 +7,7 @@
 //   DATA/ollama/home/                    HOME for the managed Ollama (its identity key)
 //   DATA/models/                         OLLAMA_MODELS (another folder can be chosen)
 //   DATA/downloads/                      archives while they download (deleted once unpacked)
-//   DATA/profiles/<name>/backups/        pg_dump files
+//   DATA/profiles/<name>/backups/        backups of the profile (.aelbackup, ../data/backups.ts)
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -39,7 +39,6 @@ export const SetupFileSchema = z
         initialized: z.boolean(),
         /** Profiles whose database and role exist. */
         databases: z.array(z.string()),
-        lastBackupAt: z.string().nullable(),
       })
       .strict(),
     models: z.array(z.object({ name: ModelRefSchema, warmed: z.boolean() }).strict()),
@@ -60,7 +59,7 @@ export function emptySetup(): SetupFile {
     choice: null,
     roles: {},
     ollama: { mode: 'none', version: null, port: null, url: null },
-    postgres: { version: null, root: null, initialized: false, databases: [], lastBackupAt: null },
+    postgres: { version: null, root: null, initialized: false, databases: [] },
     models: [],
     modelsDir: null,
     store: 'sqlite',
