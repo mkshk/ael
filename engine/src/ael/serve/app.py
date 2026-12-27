@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__, browser, computer, desktop, readiness
+from .. import __version__, browser, computer, desktop, followup, person, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..ir import IR_VERSION, entry_workflows, lower, validate
@@ -38,6 +38,7 @@ from .automations import Automations
 from .triggers_api import triggers_routes
 from .memory_api import memory_routes
 from .tools_api import tools_search_routes
+from .keys_api import keys_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
@@ -318,8 +319,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         return steps
 
     async def draft(request: Request):
-        data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint", "blocks"},
-                          {"objective"})
+        data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint", "blocks",
+                                    "cloud"}, {"objective"})
         objective = field(data, "objective", str).strip()
         context = (field(data, "context", str) or "").strip()
         repairs = field(data, "repairs", int, 2)
@@ -331,6 +332,9 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         if policy.models is None:
             raise ServeError(409, "no_models", "the profile's policy has no [models] section")
         role_name = field(data, "role", str) or ("planner" if "planner" in policy.models.roles else "default")
+        cloud = manager.cloud_choice(request, data.get("cloud"), roles=(role_name,))
+        if cloud is not None:  # the person chose their cloud model for this task (decision 0022, item 3)
+            policy = manager.cloud_policy(policy, cloud)
         if role_name not in policy.models.roles:
             raise ServeError(409, "no_role", f"no model role {role_name!r}; configured: "
                              f"{', '.join(policy.models.roles)}")
@@ -380,7 +384,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def create_run(request: Request):
         who = role(request)
         data = await body(request, {"source", "ir", "tool_ref", "pack", "workflow", "inputs", "mode", "mocks",
-                                    "workdir"})
+                                    "workdir", "grants", "cloud"})
         mode = field(data, "mode", str, "run")
         if mode not in MODES:
             raise ServeError(400, "bad_field", f"mode must be one of {', '.join(MODES)}")
@@ -432,7 +436,18 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                 raise ServeError(400, "bad_request", "workdir is for real runs started by the app")
             if not os.path.isabs(workdir) or not os.path.isdir(workdir):
                 raise ServeError(422, "bad_workdir", "workdir must be an existing directory, as an absolute path")
-        run_id = await manager.start(doc, workflow, inputs, mode, who, mocks, workdir)
+        grants = None
+        if "grants" in data:  # files and folders the person attached to the request in the app (decision 0022)
+            require(request, presence=True)
+            if mode != "run":
+                raise ServeError(400, "bad_request", "grants are for real runs: a dry run touches nothing")
+            try:
+                grants, _ = person.start_grants(field(data, "grants", dict),
+                                                base=workdir or str(profile.workdir))
+            except person.AnswerError as exc:
+                raise ServeError(422, "bad_grants", str(exc)) from None
+        cloud = manager.cloud_choice(request, data.get("cloud"))
+        run_id = await manager.start(doc, workflow, inputs, mode, who, mocks, workdir, grants=grants, cloud=cloud)
         return JSONResponse({"run_id": run_id, "mode": mode, "workflow": workflow}, status_code=202)
 
     async def list_runs(request: Request):
@@ -542,6 +557,35 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         if to is not None and (not isinstance(to, str) or len(to) > 500):
             raise ServeError(400, "bad_field", "to must name an agent step, such as books")
         return JSONResponse(manager.message(run_id, text, "app-user", to), status_code=202)
+
+    async def ask_run(request: Request):
+        """A follow-up about a task that has ended, answered from its run record (ael.followup, decision 0022)."""
+        require(request, presence=True)  # it costs a model call, perhaps on the cloud model: only the person asks
+        run_id, run = readable(request)
+        data = await body(request, {"question"}, {"question"})
+        question = field(data, "question", str).strip()
+        if not question or len(question) > followup.MAX_QUESTION:
+            raise ServeError(400, "bad_field", f"question must be 1 to {followup.MAX_QUESTION} characters")
+        if run_id in manager.tasks or run["status"] in ("running", "waiting", "paused"):
+            raise ServeError(409, "run_active", "the task has not ended: send it a message instead")
+        policy = manager.policy()
+        if policy.models is None:
+            raise ServeError(409, "no_models", "the profile's policy has no [models] section")
+        spec = manager.launch_spec(run_id)
+        if spec.get("cloud"):  # the task ran on the person's cloud model: its follow-ups do too
+            cloud = manager.cloud_choice(request, {"model": spec["cloud"]["model"]}, roles=(followup.ROLE,))
+            policy = manager.cloud_policy(policy, cloud)
+        from ..runtime.errors import CapabilityError
+
+        try:
+            reply = await asyncio.to_thread(followup.ask, question, run, store.nodes(run_id),
+                                            store.questions(run_id, status=None), store.messages(run_id),
+                                            policy.models)
+        except CapabilityError as exc:
+            raise ServeError(502, "model_error", str(exc)) from None
+        except ValueError as exc:
+            raise ServeError(502, "bad_reply", str(exc)) from None
+        return JSONResponse({"run_id": run_id, **reply})
 
     async def pause_run(request: Request):
         require(request, app_only=True)
@@ -719,6 +763,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/runs/{run_id}/approvals/{node:path}", decide, methods=["POST"]),
         Route("/v1/runs/{run_id}/questions/{node:path}", answer, methods=["POST"]),
         Route("/v1/runs/{run_id}/messages", send_message, methods=["POST"]),
+        Route("/v1/runs/{run_id}/ask", ask_run, methods=["POST"]),
         Route("/v1/runs/{run_id}/pause", pause_run, methods=["POST"]),
         Route("/v1/runs/{run_id}/resume", resume_run, methods=["POST"]),
         Route("/v1/runs/{run_id}/cancel", cancel_run, methods=["POST"]),
@@ -737,6 +782,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *triggers_routes(automations),
         *packs_routes(manager, profile, desk),
         *modules_routes(),
+        *keys_routes(manager),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})

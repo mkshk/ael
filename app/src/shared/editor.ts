@@ -103,6 +103,8 @@ export const PlanStepSchema = z
     kind: z.string(),
     effect: EffectSchema.nullable(),
     description: z.string().nullable(),
+    /** An agent step's objective (a block of a task), as source text unless it is a fixed string. */
+    objective: z.string().nullable(),
     needs: z.array(NeedSchema),
     approval: z.boolean().nullable(),
   })

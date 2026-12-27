@@ -19,7 +19,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
 import { errorText } from '../components/settings-parts';
-import { useRestoreTool, useToolVersion, useToolVersions } from '../lib/assistant';
+import { useRestoreTool, useToolVersion, useToolVersions } from '../lib/tools';
 import { dateTime } from '../lib/format';
 import { t, tDynamic, tn } from '../i18n';
 import { useCapabilities, useToolSearch } from '../lib/api';

@@ -449,3 +449,12 @@ def test_ael_answer_and_ael_message(tmp_path, monkeypatch, capsys):
     assert main(["resume", rid, "--store", url, "--quiet"]) == 0
     assert json.loads(capsys.readouterr().out) == {"month": "March", "format": "pdf"}
     assert main(["message", rid, "late", "--store", url]) == 1  # finished
+
+
+def test_the_person_docs_example_checks():
+    import re
+    from pathlib import Path
+
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "PERSON.md").read_text(encoding="utf-8")
+    [example] = re.findall(r"```ael\n(.*?)```", doc, re.S)
+    assert check_source(example, REG).diagnostics.ok, codes(example)

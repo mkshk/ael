@@ -56,6 +56,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       memory: Object.keys(window.ael.memory).sort(),
       search: Object.keys(window.ael.search).sort(),
       computer: Object.keys(window.ael.computer).sort(),
+      tasks: Object.keys(window.ael.tasks).sort(),
       accounts: Object.keys(window.ael.accounts).sort(),
       packs: Object.keys(window.ael.packs).sort(),
       linkedin: Object.keys(window.ael.linkedin).sort(),
@@ -70,7 +71,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'assistant', 'auth', 'automations', 'backups', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tools', 'updates', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
     app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'openNotices', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -101,6 +102,9 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       'showServerOutput',
       'stopServer',
     ],
+    // Tasks: a file reaches a task only if the person picked it in the system dialog or dropped it on the
+    // window; offerDropped takes File objects, not paths, so the page cannot name one.
+    tasks: ['answer', 'ask', 'clear', 'continue', 'create', 'credential', 'edit', 'info', 'message', 'offerDropped', 'onChange', 'pause', 'pickFiles', 'pickFolder', 'redraft', 'remove', 'request', 'setCloud', 'start', 'stop', 'stopDraft'],
     // The coding agent: requests and its two policy changes, each of which needs a click.
     agent: ['allowCommand', 'allowFolder', 'clear', 'info', 'onChange', 'send', 'stop'],
     cloud: ['info', 'onChange', 'removeKey', 'setKey', 'useRole'],

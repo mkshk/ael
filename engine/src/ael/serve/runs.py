@@ -19,6 +19,7 @@ whenever the run is prepared, so a resumed run never gets more than the grant it
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import os
 import uuid
@@ -44,6 +45,11 @@ MODES = ("run", "mock", "dry_run")
 FINISHED = ("succeeded", "failed", "cancelled")
 HEARTBEAT_S = 15.0
 NOWHERE = "/nonexistent"  # the working directory of mock and dry runs: nothing real is read or written
+# A task run on the person's cloud model (docs/decisions/0022, item 3): the models the app offers, the roles that
+# switch for that one run, and the variable that holds the person's Anthropic key (set by the app, as for Settings).
+CLOUD_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2")
+CLOUD_ROLES = ("orchestrator", "agent")
+CLOUD_KEY_ENV = "AEL_KEY_ANTHROPIC"
 
 
 class ServeError(Exception):
@@ -234,11 +240,15 @@ class RunManager:
         policy = self.policy()
         if spec.get("pack"):
             policy = self.pack_policy(policy, spec["pack"])
+        if spec.get("cloud"):
+            policy = self.cloud_policy(policy, spec["cloud"])
+        grants = person.start_grant_set(spec["grants"]) if spec.get("grants") else None
         return bindings, RunOptions(max_workers=policy.max_workers, timeout_ms=policy.timeout_ms,
                                     max_iterations=policy.max_iterations, resources=policy.resources,
                                     policy=policy, approver=None, on_event=on_event, store=self.store,
                                     run_id=run_id, workdir=spec.get("workdir") or str(self.profile.workdir),
-                                    memory=self.memory, control=self.control, tools=self.tool_finder(policy))
+                                    memory=self.memory, control=self.control, tools=self.tool_finder(policy),
+                                    grants=grants)
 
     async def _launch(self, run_id: str, coro_factory, bindings_and_options) -> None:
         started = asyncio.Event()
@@ -360,16 +370,51 @@ class RunManager:
         run_id = await self.start(doc, workflow, {**prompts, **inputs}, mode, creator, mocks, pack=pack)
         return run_id, workflow
 
+    # ---------------------------------------------------------------- one task on the cloud model
+    def cloud_choice(self, request, raw: Any, roles: tuple[str, ...] = CLOUD_ROLES) -> dict | None:
+        """The person's choice to run one task on their cloud model ({"model": ...}), checked: it needs the
+        presence token (only the person makes it, on the task's plan card) and a saved key. None: no choice."""
+        if raw is None:
+            return None
+        from .app import require
+
+        require(request, presence=True)
+        if not isinstance(raw, dict) or set(raw) != {"model"} or raw["model"] not in CLOUD_MODELS:
+            raise ServeError(400, "bad_field", f"cloud must be {{\"model\": one of {', '.join(CLOUD_MODELS)}}}")
+        if not os.environ.get(CLOUD_KEY_ENV):
+            raise ServeError(409, "no_cloud_key", "save your Anthropic API key in Settings → Models first")
+        return {"model": raw["model"], "roles": list(roles)}
+
+    def cloud_policy(self, policy: Policy, cloud: dict) -> Policy:
+        """`policy` with the chosen roles on the person's cloud model, for one run or one draft. The policy file is
+        not changed: every other run keeps its own roles, and the local-only check stays for every other role."""
+        from ..models.config import DEFAULT_URLS, Role
+
+        if policy.models is None:
+            raise ServeError(409, "no_models", "the profile's policy has no [models] section")
+        base = policy.models.role("default") if "default" in policy.models.roles else None
+        roles = dict(policy.models.roles)
+        for name in cloud["roles"]:
+            roles[name] = Role(name=name, model=cloud["model"], provider="anthropic", url=DEFAULT_URLS["anthropic"],
+                               options={}, api_key_env=CLOUD_KEY_ENV, allow_remote=True,
+                               max_input_chars=base.max_input_chars if base else 24000,
+                               timeout_s=base.timeout_s if base else 300.0)
+        return dataclasses.replace(policy, models=dataclasses.replace(policy.models, roles=roles))
+
     async def start(self, doc: dict, workflow: str, inputs: dict, mode: str, creator: str,
-                    mocks: dict | None = None, workdir: str | None = None, pack: dict | None = None) -> str:
+                    mocks: dict | None = None, workdir: str | None = None, pack: dict | None = None,
+                    grants: dict | None = None, cloud: dict | None = None) -> str:
         if mode not in MODES:
             raise ServeError(400, "bad_request", f"mode must be one of {', '.join(MODES)}")
         if mode == "dry_run":
             wf = doc["workflows"][workflow]
             inputs = {**sample_inputs(wf, doc.get("types", {})), **inputs}
         run_id = uuid.uuid4().hex[:12]
+        if cloud is not None and mode != "run":
+            raise ServeError(400, "bad_request", "cloud is for real runs: a dry run calls no model")
         spec = {"mode": mode, "creator": creator, "created": now(), "mocks": mocks or None,
-                **({"workdir": workdir} if workdir else {}), **({"pack": pack} if pack else {})}
+                **({"workdir": workdir} if workdir else {}), **({"pack": pack} if pack else {}),
+                **({"grants": grants} if grants else {}), **({"cloud": cloud} if cloud else {})}
         bindings_and_options = lambda on_event: self._prepare(run_id, doc, spec, on_event)  # noqa: E731
         # check the bindings before anything is stored
         bindings_and_options(None)

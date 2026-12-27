@@ -412,6 +412,14 @@ def test_a_block_outline_renders_to_checked_loop_agents():
     assert "step summarize { use agent.summarize  dir: input.dir  find: find }" in source
     doc = compile_src(source)
     assert doc["version"] == "ael-ir/2" and doc["workflows"]["report"]["replan"] == {"role": "orchestrator"}
+    # the plan card shows each block's objective: as written, or as source text when it is computed
+    from ael.plan import plan_steps
+    objectives = {s["id"]: s.get("objective") for s in plan_steps(doc, "report")}
+    assert objectives["find"] == 'List the notes; say "done" ${x}' and all(objectives.values())
+    computed = compile_src('agent a {\n  model: agent\n  objective: "Sort ${input.dir}"\n  plan: true\n  input { dir: Path }\n'
+                           '  output: String\n}\nworkflow w {\n  input { dir: Path }\n  step s { use agent.a  dir: input.dir }\n'
+                           '  output { r = s }\n}\n')
+    assert plan_steps(computed)[0]["objective"] == '"Sort ${input.dir}"'
     one = render({**OUTLINE, "blocks": OUTLINE["blocks"][:1]}, REG)
     assert "replan" not in one and check(one, REG)[0] == []
     # a block needs a turn to call a tool before the last turn, which only finishes: fewer than 3 become 3

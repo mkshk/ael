@@ -1,11 +1,11 @@
 // Routes, with hash history (the app is served from app://ael/index.html, so the path stays
 // fixed and only the hash changes; in-page navigation never reaches the main process's
 // navigation guard).
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, redirect, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { z } from 'zod';
 import { DocumentIdSchema } from '../../shared/editor';
-import { AssistantIdSchema } from '../../shared/assistant';
+import { ThreadIdSchema } from '../../shared/tasks';
 import { TriggerKindSchema } from '../../shared/automations';
 import { TableNameSchema } from '../../shared/packs';
 import { runStatuses } from '../../shared/views';
@@ -19,13 +19,13 @@ import { useAccountsEvents } from './lib/accounts';
 import { useComputerEvents } from './lib/computer';
 import { useModulesEvents } from './lib/modules';
 import { usePacksEvents } from './lib/packs';
-import { useAssistantEvents } from './lib/assistant';
+import { useTasksEvents } from './lib/tasks';
 import { useLinkedInEvents } from './lib/linkedin';
 import { useUpdatesEvents } from './lib/updates';
 import { useBackupsEvents } from './lib/backups';
 import { ModulesScreen } from './screens/modules';
 import { PacksScreen } from './screens/packs';
-import { AssistantScreen } from './screens/assistant';
+import { TasksScreen } from './screens/tasks';
 import { Rail } from './components/rail';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ApprovalsScreen } from './screens/approvals';
@@ -90,7 +90,7 @@ function AppShell(): React.JSX.Element {
   useComputerEvents();
   usePacksEvents();
   useModulesEvents();
-  useAssistantEvents();
+  useTasksEvents();
   useLinkedInEvents();
   useUpdatesEvents();
   useBackupsEvents();
@@ -199,16 +199,25 @@ const packsRoute = createRoute({
 
 const modulesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/modules', component: ModulesScreen });
 
+const tasksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tasks',
+  validateSearch: z.object({ thread: ThreadIdSchema.optional().catch(undefined) }),
+  component: TasksScreen,
+});
+
+// The Assistant became Tasks in M13 (decision 0022): old links land there.
 const assistantRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/assistant',
-  validateSearch: z.object({ item: AssistantIdSchema.optional().catch(undefined) }),
-  component: AssistantScreen,
+  beforeLoad: () => {
+    throw redirect({ to: '/tasks', search: {} });
+  },
 });
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, modulesRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, tasksRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, modulesRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

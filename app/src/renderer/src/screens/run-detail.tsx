@@ -7,6 +7,7 @@ import type { RunDetail } from '../../../shared/views';
 import { Page } from '../components/page';
 import { EmptyState, ErrorState, LoadingRows, OfflineState } from '../components/states';
 import { StatusBadge } from '../components/status-badge';
+import { QuestionCard } from '../components/tasks/questions';
 import { ValueTable, ValueView } from '../components/value-view';
 import { Button } from '../components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
@@ -43,8 +44,8 @@ function Actions({ detail }: { detail: RunDetail }): React.JSX.Element {
   const replay = useReplayRun();
   // A run that waits is not executing, but the engine can still end it.
   const canCancel = run.active || run.status === 'waiting';
-  // A waiting run resumes by itself once its approvals are decided; one that waits for an answer would only
-  // ask again, and the app cannot show questions yet. What is left is a pause, which Resume continues.
+  // A waiting run resumes by itself once its approvals are decided or its questions answered (the cards
+  // below); resuming before that would only ask again. What is left is a pause, which Resume continues.
   const canResume =
     !run.active &&
     (run.status === 'failed' ||
@@ -183,9 +184,18 @@ function Detail({ detail, runId }: { detail: RunDetail; runId: string }): React.
     >
       <div className="flex h-full min-h-0 flex-col">
         {run.status === 'waiting' && run.pendingApprovals === 0 && run.error?.type === 'WaitingForAnswer' && (
-          <div className="flex shrink-0 items-center gap-3 border-b border-line bg-warning-subtle px-6 py-2.5" data-testid="run-asking">
-            <Hand aria-hidden="true" className="size-4 shrink-0 text-warning" />
-            <p className="flex-1">{t('run.asking', { node: run.error.step ?? '?' })}</p>
+          <div className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-auto border-b border-line bg-warning-subtle px-6 py-2.5" data-testid="run-asking">
+            <p className="flex items-center gap-3">
+              <Hand aria-hidden="true" className="size-4 shrink-0 text-warning" />
+              {t('run.asking', { node: run.error.step ?? '?' })}
+            </p>
+            {detail.questions
+              .filter((q) => q.status === 'pending')
+              .map((q) => (
+                <div key={`${q.node}-${q.argsHash}`} className="max-w-3xl">
+                  <QuestionCard question={q} />
+                </div>
+              ))}
           </div>
         )}
         {run.pendingApprovals > 0 && (

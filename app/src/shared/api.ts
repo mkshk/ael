@@ -7,7 +7,8 @@ import type { AccountSave, AccountsInfo, FolderChoice, MailSettings } from './ac
 import type { ApiKeySave, CatalogAdd, Effect, IntegrationsInfo, McpCheck, McpServerSave } from './integrations';
 import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
 import type { PackChoose, PackGrant, PackInspection, PackRun, PacksInfo, PackTestResults, RowSave, TablePage, TableSummary, TrustKey } from './packs';
-import type { AssistantInfo, AssistantItem, AssistantSave, ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
+import type { ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
+import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskRequest, TasksInfo, TaskStart, Thread } from './tasks';
 import type { Diagnostic } from './editor';
 import type { LinkedInInfo } from './linkedin';
 import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
@@ -94,22 +95,38 @@ export interface AelApi {
     /** Asks where to save, then writes the table as CSV; null if cancelled. */
     export(table: string): Promise<IpcResult<string | null>>;
   };
-  /** The Assistant (main/assistant.ts): objectives, the planner's drafts, and the runs they started. */
-  assistant: {
-    info(): Promise<IpcResult<AssistantInfo>>;
-    save(request: AssistantSave): Promise<IpcResult<AssistantItem>>;
-    draft(id: string): Promise<IpcResult<AssistantItem>>;
-    stop(id: string): Promise<IpcResult<AssistantItem>>;
-    setSource(request: { id: string; source: string }): Promise<IpcResult<AssistantItem>>;
-    addRun(request: { id: string; runId: string; mode: 'run' | 'dry_run' }): Promise<IpcResult<AssistantItem>>;
-    remove(id: string): Promise<IpcResult<AssistantInfo>>;
-    clear(): Promise<IpcResult<AssistantInfo>>;
-    onChange(listener: (info: AssistantInfo) => void): () => void;
+  /** The Tasks screen (main/tasks.ts): threads of requests, their plans, runs, messages and follow-ups. */
+  tasks: {
+    info(): Promise<IpcResult<TasksInfo>>;
+    create(request: TaskCreate): Promise<IpcResult<Thread>>;
+    request(request: TaskRequest): Promise<IpcResult<Thread>>;
+    edit(edit: TaskEdit): Promise<IpcResult<Thread>>;
+    /** Needs a click or key press just before when the plan is drafted on the cloud model. */
+    redraft(ref: PlanRef): Promise<IpcResult<Thread>>;
+    stopDraft(ref: PlanRef): Promise<IpcResult<Thread>>;
+    setCloud(choice: PlanCloud): Promise<IpcResult<Thread>>;
+    /** A real run needs a click or key press just before. */
+    start(start: TaskStart): Promise<IpcResult<Thread>>;
+    /** These four need a click or key press just before. */
+    message(request: TaskMessage): Promise<IpcResult<Thread>>;
+    ask(request: TaskAsk): Promise<IpcResult<Thread>>;
+    answer(answer: TaskAnswer): Promise<IpcResult<{ status: string; resumed: boolean }>>;
+    credential(card: TaskCredential): Promise<IpcResult<{ status: string; resumed: boolean }>>;
+    pause(runId: string): Promise<IpcResult<null>>;
+    continue(request: { runId: string; force: boolean }): Promise<IpcResult<null>>;
+    stop(runId: string): Promise<IpcResult<null>>;
+    pickFiles(options: PickFiles): Promise<IpcResult<string[]>>;
+    pickFolder(): Promise<IpcResult<string | null>>;
+    /** Files and folders dropped on the page: their paths, read in the preload script from the File objects. */
+    offerDropped(files: File[]): Promise<IpcResult<{ files: string[]; folders: string[] }>>;
+    remove(id: string): Promise<IpcResult<TasksInfo>>;
+    clear(): Promise<IpcResult<TasksInfo>>;
+    onChange(listener: (info: TasksInfo) => void): () => void;
   };
   /** Saved tools: saving with a version, and their earlier versions. */
   tools: {
     plan(save: ToolSave): Promise<IpcResult<ToolPlan>>;
-    save(request: { tool: ToolSave; from?: string }): Promise<IpcResult<{ name: string; version: string; warnings: Diagnostic[] }>>;
+    save(request: { tool: ToolSave; from?: PlanRef }): Promise<IpcResult<{ name: string; version: string; warnings: Diagnostic[] }>>;
     versions(name: string): Promise<IpcResult<ToolVersions>>;
     version(request: { name: string; version: string }): Promise<IpcResult<ToolVersion>>;
     restore(request: { name: string; version: string }): Promise<IpcResult<{ name: string; version: string }>>;

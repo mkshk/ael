@@ -81,13 +81,13 @@ loading, offline (the engine is not running) or failed.
 | Screen | Route | What it shows |
 |---|---|---|
 | Home | `#/` | Requests waiting for a decision, recent runs, and setup health (engine, models, policy) |
-| Assistant | `#/assistant` | An objective in, a drafted workflow out: the planner's attempts, a plan card (steps, effects, permissions against the policy), Dry run, Run, Edit as AEL, and Save as a tool; the history on the left ([below](#the-assistant-and-the-tool-builder)). `?item=<id>` selects one |
+| Tasks | `#/tasks` | Chat-style threads, each request a task: the plan card, Start, the run's progress per block, its questions and approvals inline, messages to it while it runs, its result and follow-up questions; the threads on the left ([below](#the-tasks-screen-and-the-tool-builder)). `?thread=<id>` selects one; `#/assistant` (before M13) lands here |
 | Workspace | `#/workspace` | The folder the person opened, in the full editor (Theia), with tabs for previews, and the Servers, Runtimes and Agent panels ([below](#the-workspace)) |
 | Editor | `#/editor` | The open workflows, the selected one's text with highlighting and the engine's checks, a Problems panel, and Save, Dry run and Run ([below](#the-editor)). `?doc=<id>` selects a document |
 | Runs | `#/runs` | Every run, newest first, filtered by status or searched by workflow or run id |
-| Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it (a run that waits can be cancelled; one waiting for an approval resumes once it is decided, and one waiting for an answer to a `human.*` question says so: the app cannot show questions yet, so it offers no Resume). Tabs: **Graph** (React Flow, read-only, one box per step, `if`, `foreach`, `loop` and `match` as containers with their branches, a `match` with a lane per case), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
+| Run | `#/runs/<id>` | Status, mode and start time; Resume, Replay or Cancel where the engine allows it (a run that waits can be cancelled; one waiting for an approval resumes once it is decided, and one waiting for an answer to a `human.*` question shows the question's card, answered there as on the Tasks screen, and offers no Resume). Tabs: **Graph** (React Flow, read-only, one box per step, `if`, `foreach`, `loop` and `match` as containers with their branches, a `match` with a lane per case), **Steps** (a table), **Timeline** (the run's events, live while it runs) and **Inputs and outputs**. Selecting a step opens the inspector: what it calls, its arguments as AEL expressions, checks, retries and its result or error. `?node=<path>` selects a step |
 | Approvals | `#/approvals` | The pending requests, and for the selected one: what will happen (the capability's own summary and effect), the exact arguments with their fingerprint, why the policy asks, and Approve and Deny |
-| Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer. A search ranks the tools in the engine's tool index (`/v1/capabilities/search`, [engine/docs/TOOLS.md](../engine/docs/TOOLS.md)) a moment after the last key press: **Best matches** first, then any other tool whose name or description holds the text, with a line saying whether the ranking used the words alone or their meaning too (when the profile has an embed model). A saved tool has **Versions**: the kept versions, each one's AEL, and Bring back ([below](#the-assistant-and-the-tool-builder)) |
+| Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer. A search ranks the tools in the engine's tool index (`/v1/capabilities/search`, [engine/docs/TOOLS.md](../engine/docs/TOOLS.md)) a moment after the last key press: **Best matches** first, then any other tool whose name or description holds the text, with a line saying whether the ranking used the words alone or their meaning too (when the profile has an embed model). A saved tool has **Versions**: the kept versions, each one's AEL, and Bring back ([below](#the-tasks-screen-and-the-tool-builder)) |
 | Packs | `#/packs` | The installed packs with what each was granted, their workflows (Dry run, Run), suggested automations and Test; the built-in packs; Import; trusted publishers. The **Tables** tab shows the packs' local tables: rows edited, copied or deleted, a table exported to CSV or emptied ([below](#packs-and-tables)). `?tab=tables&table=<name>` opens one |
 | Modules | `#/modules` | This computer (OS, accelerator, GPU and its memory, RAM) and the optional modules: speech to text, voice, images and video, and OCR on Linux. Each shows how well it runs here and why, its models with their sizes and licences, Install, Update, Apply changes, Remove, progress with Cancel, and Stop while its server runs ([below](#modules)) |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
@@ -321,7 +321,9 @@ Settings → **API keys** and Settings → **MCP servers** (`main/integrations/`
 - **An API key** is a `[keys.<name>]` table: the addresses it may go to (`urls`), the header
   (default `Authorization`) and its prefix (default `Bearer `). The key itself is kept like the
   account passwords, in `<settings>/integration-secrets.json` with the OS keychain, and reaches the
-  engine as `AEL_APIKEY_<NAME>` when it starts, so saving one restarts the engine. Inherited
+  engine as `AEL_APIKEY_<NAME>` when it starts. A key saved while the engine runs is handed to it
+(`PUT /v1/keys/{name}`, with the presence token), so the engine does not restart; an engine without
+that route is restarted, as before M13. Removing a key takes it out the same way. Inherited
   `AEL_APIKEY_*` variables are dropped: only what Settings saved reaches the engine. Workflows call
   APIs with `http.request` and name a key at most; the engine adds the header itself, only for the
   key's addresses, over https or to this computer. A key an MCP server signs in with cannot be
@@ -380,30 +382,61 @@ The **Automations** screen (`main/automations.ts`, `main/background.ts`, `screen
   `--background`. Started that way, AEL opens no window. If no automation is on within 60 seconds,
   the window opens after all. Starting AEL again, or clicking its Dock icon, brings it back.
 
-## The Assistant and the tool builder
+## The Tasks screen and the tool builder
 
-The **Assistant** screen (`main/assistant.ts`, `screens/assistant.tsx`;
-[decision 0015](decisions/0015-packs-assistant-tool-builder.md), items 1, 12 and 13).
+The **Tasks** screen (`main/tasks.ts`, `screens/tasks.tsx`, `components/tasks/`;
+[decision 0022](decisions/0022-m13-tasks-screen.md), and for the tool builder
+[decision 0015](decisions/0015-packs-assistant-tool-builder.md), items 1, 12 and 13). It replaced the
+Assistant screen in M13.
 
-- The person types what they want done and picks **Do a task** or **Build a tool**. Draft sends it
-  to the planner (`POST /v1/draft`, a stream of attempts); each attempt shows as it ends, with
-  "fixing" when the checker found problems. Stop ends the draft. The objective is saved as it is
-  typed.
-- **The plan card** comes from `POST /v1/compile`: each step with its effect badge, an "Asks you
-  first" badge where the policy wants approval, and each permission in plain words, marked
-  **allowed**, **not allowed** (a real run stops there; a link goes to Settings → Policy) or
-  **depends** (known only while it runs, such as an input). The checker's warnings follow.
-- **Dry run** and **Run** open the run form and start the run; the run is listed on the objective.
-  **Edit as AEL** opens the draft as a new document in the editor. **Copy** copies the AEL.
-- Nothing the planner writes runs by itself: a run is a separate click, and the engine checks every
-  call against the policy, with approvals as usual.
+- **A thread** starts with a request: the person types what they want done, attaches files or folders
+  (Attach files, Attach a folder, or a drop on the window) and picks **Do a task** or **Build a tool**.
+  Enter sends; Shift+Enter is a new line. The request goes to the planner (`POST /v1/draft`, a stream of
+  attempts): as a block outline for a task (`blocks: true`), as one reusable workflow for a tool. Each
+  attempt shows as it ends, with "fixing" when the checker found problems; Stop ends the draft, and a
+  plan that failed can be planned again.
+- **The plan card** comes from `POST /v1/compile`: each block with its agent's objective, or each step
+  with its description, its effect badge, an "Asks you first" badge where the policy wants approval, and
+  each permission in plain words, marked **allowed**, **not allowed** (a real run stops there unless it
+  asks and the person grants it; a link goes to Settings → Policy) or **depends** (known only while it
+  runs, or granted by what the person attached). The checker's warnings and the workflow's inputs follow.
+  **Start** runs it for real and **Dry run** runs it with mocks; **Edit as AEL** opens the source as a new
+  document in the editor, and **Copy the AEL** copies it. Nothing the planner writes runs before Start.
+- **The cloud offer.** When an Anthropic key is saved and the task looks large (three blocks or more, or
+  the local planner failed), the plan card offers to run that task's orchestrator and agent roles on a
+  Claude model. Choosing it shows a banner on the card, on the run and in the app's banner while the run
+  runs; **Run it locally** takes it back. It is never chosen by itself, and it applies to that task only
+  (`POST /v1/runs` `cloud`). On a plan that failed, it plans the task again with that model.
+- **Attachments** are granted to that run only, read-only unless the person ticks "may write" on a folder
+  (`POST /v1/runs` `grants`; [engine/docs/PERSON.md](../engine/docs/PERSON.md#files-and-folders-attached-at-the-start)).
+  Only paths the person picked in the system dialog or dropped on the window are accepted: the main
+  process keeps them, and the renderer's drop hands it `File` objects, whose paths the preload reads, so
+  the page cannot name a path of its own.
+- **The run** shows in the thread: its phase (running, asks you something, waits for your approval,
+  paused, interrupted, done, failed, stopped), each block with its state, its last line for the person,
+  its plan checklist, the tools it used and an objective replanning gave it; then its questions and
+  approvals, its result, or where it stopped. **Pause**, **Continue** and **Stop** control it; a run the
+  engine was stopped in the middle of continues from its last checkpoint. **Open the run** goes to the
+  run's page. Phase changes are announced to screen readers.
+- **Questions** are answered in the thread, each kind with its own card (PERSON.md): a line of text, a
+  choice, a form, files or a folder picked in the system dialog (the task gets those only), a permission
+  for that task, or a key in a **credential card**. The card saves the key in Settings → API keys, adding
+  the card's addresses to the key's, hands it to the running engine (`PUT /v1/keys/{name}`), and answers
+  with the key's name: the task never sees the key. Each can be declined with a note the task reads.
+  Approvals are decided in the thread as on the Approvals screen.
+- **Messages.** While the task runs or waits, the composer writes to it (`POST /v1/runs/{id}/messages`):
+  the message shows "waiting for the task's next turn", then which block read it at which turn.
+- **Follow-ups.** After the task ends, the composer asks about it (`POST /v1/runs/{id}/ask`): the fast
+  role answers from the run's record, or says that the message asks for more, which becomes a new request
+  in the same thread, with the run's outputs as its context, and a plan card that waits for Start.
 - **Save as a tool** (in "Build a tool") takes a name, a title and a line about it, shows the version
   the tool will get (`POST /v1/tools/plan`: new, major, minor, patch or the same), and saves it as
   `tool.<name>` (`POST /v1/tools`). The Tools screen's **Versions** shows the last 20 versions with
   their AEL; **Bring back** saves an old one again as the next version.
-- **History:** the last 100 objectives of the open profile, with their drafts and runs, in
-  `assistant/history.json` beside the editor's documents ([Data folders](#data-folders)). Each can
-  be deleted, or all of them.
+- **Threads:** the last 100 of the open profile, each up to 200 entries, in `tasks/threads.json` beside
+  the editor's documents ([Data folders](#data-folders)). Each can be deleted, or all of them; runs and
+  saved tools stay. The Assistant's history (`assistant/history.json`) is moved into threads once and
+  the old file is kept.
 
 ## Packs and tables
 
@@ -800,10 +833,15 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `tables:list`, `tables:page` | renderer → main | none, or a table, offset and limit | the tables with their row counts; a page of rows |
 | `tables:save-row`, `tables:delete-row` | renderer → main | table, key (and the row) | the saved row, or the number deleted |
 | `tables:drop`, `tables:export` | renderer → main | a table | empties it (only after a real click); shows a save dialog and writes CSV |
-| `assistant:info` | renderer → main | none | the open profile's history |
-| `assistant:save`, `assistant:set-source`, `assistant:add-run` | renderer → main | an objective and mode (and id), a draft's new source, or a run | the item |
-| `assistant:draft`, `assistant:stop` | renderer → main | an item id | starts or stops drafting; progress arrives on `assistant:changed` |
-| `assistant:remove`, `assistant:clear` | renderer → main | an item id, or none | the history |
+| `tasks:info` | renderer → main | none | the open profile's threads |
+| `tasks:create`, `tasks:request` | renderer → main | a request's text, mode and attachments (and the thread) | the thread, its plan drafting; progress arrives on `tasks:changed`; an attachment the person did not pick or drop is refused |
+| `tasks:edit`, `tasks:redraft`, `tasks:stop-draft`, `tasks:set-cloud` | renderer → main | a plan (and its new source, or a cloud model) | the thread; choosing a cloud model only after a real click |
+| `tasks:start` | renderer → main | a plan, its workflow, inputs and mode | the thread with its run; a real run only after a real click |
+| `tasks:message`, `tasks:ask` | renderer → main | a run and the text | the thread (only after a real click or key press) |
+| `tasks:answer`, `tasks:credential` | renderer → main | a run's question (node and arguments hash) and the answer or a decline; or a key for a credential card | the run (only after a real click or key press); picked paths must have come from the dialog |
+| `tasks:pause`, `tasks:continue`, `tasks:stop` | renderer → main | a run (and whether to force) | the run |
+| `tasks:pick-files`, `tasks:pick-folder`, `tasks:offer` | renderer → main | the file types and whether several; none; dropped files' paths, read by the preload | the paths the person picked or dropped, kept by the main process for attachments and answers |
+| `tasks:remove`, `tasks:clear` | renderer → main | a thread, or none | the threads |
 | `tools:plan`, `tools:save` | renderer → main | a name, source, title and summary (and the item it came from) | the version it would get (new, major, minor, patch, same), or the saved tool |
 | `tools:versions`, `tools:version`, `tools:restore` | renderer → main | a tool name (and version) | the kept versions; one version's AEL; the version it was brought back as |
 | `linkedin:info` | renderer → main | none | the client ID, whether signed in, the member's name, when the sign-in runs out (never the token) |
@@ -825,7 +863,7 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `backups:inspect` | renderer → main | a backup's reference | what the backup holds: when and by which version it was made, its runs and memory items, its size, whether it is another account's |
 | `backups:restore` | renderer → main | a backup's reference | backs up the current state, then restores that backup (only after a real click) |
 | `backups:open-folder` | renderer → main | none | opens the profile's `backups/` folder in the system file manager |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `assistant:changed`, `linkedin:changed`, `modules:changed`, `updates:changed`, `backups:changed` | main → renderer | | the matching view, on every change |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `tasks:changed`, `linkedin:changed`, `modules:changed`, `updates:changed`, `backups:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -1040,8 +1078,9 @@ needs a click, like Apply. It stops the engine, Ollama and PostgreSQL, then dele
 
 - `bin/`, `pg/`, `ollama/` and `downloads/` in the data folder, and the models folder, but only
   folders that hold AEL's `.ael-owned` marker (AEL writes it in the folders it creates);
-- the profiles, the editor's documents, the Assistant's history, computer use's screenshots and the
-  MCP servers' state (`profiles/`, `editor/`, `assistant/`, `computer/`, `mcp/`);
+- the profiles, the editor's documents, the task threads (and the Assistant's history from before
+  M13), computer use's screenshots and the MCP servers' state (`profiles/`, `editor/`, `tasks/`,
+  `assistant/`, `computer/`, `mcp/`);
 - every file AEL keeps in the settings folder: `setup.json`, the keys, passwords and sign-ins
   (`secrets.json`, `auth.json` after signing out as far as the network allows, `cloud-keys.json`,
   `search-keys.json`, `account-secrets.json`, `integration-secrets.json`,
@@ -1197,8 +1236,9 @@ are in `<settings>/auth.json`, the cloud model keys in `<settings>/cloud-keys.js
 profile also has `workspace/` (recent folders, the coding agent's conversations, the editor's
 secrets) and `cloud.json` (the roles' lines from before a switch to a cloud model). The
 Workspace runtimes are in `<data folder>/runtimes/`. Installed packs are in `<profile>/packs/<id>/`
-and the packs' tables in `<profile>/.ael/tables.sqlite3`. The Assistant's history is in
-`assistant/history.json` next to `editor/`. The trusted publishers are in
+and the packs' tables in `<profile>/.ael/tables.sqlite3`. The task threads are in
+`tasks/threads.json` next to `editor/` (the Assistant's history from before M13 stays in
+`assistant/history.json`). The trusted publishers are in
 `<settings>/trusted-publishers.json`, and the LinkedIn client ID and sign-in in
 `<settings>/linkedin-secrets.json` (encrypted with the OS keychain). Computer use keeps its screenshots in
 `<data folder>/computer/shots/`, its retention setting in `<settings>/computer.json`, and its
@@ -1387,9 +1427,11 @@ instruct the agents working on this repository.
   minisign verifier against signatures made by minisign 2.0.1 itself
   (`tests/unit/fixtures/minisign/`: a public key, a signature of a pack manifest, a legacy one).
   `packs.test.ts` covers import, grants and their refusals, signatures, update, removal and
-  orphaned grants against a fake engine; `assistant.test.ts`, `linkedin.test.ts` and
-  `desktop.test.ts` cover the Assistant, the LinkedIn sign-in and token answers, and the desktop
-  jobs. `modules.test.ts` installs a module end to end against a fake engine, a fake uv and a fake
+  orphaned grants against a fake engine; `tasks.test.ts`, `linkedin.test.ts` and
+  `desktop.test.ts` cover the Tasks screen's main process (drafting, attachments only from the
+  dialogs, start grants, the cloud choice, messages, follow-ups, answers and credential cards, the
+  Assistant's history moved), the LinkedIn sign-in and token answers, and the desktop jobs;
+  `task-progress.test.ts` covers the blocks, phases and form answers the Tasks screen shows. `modules.test.ts` installs a module end to end against a fake engine, a fake uv and a fake
   downloader: the plan's checks and refusals, the runtimes, uv's arguments and environment, archives,
   verified model files, a second install that downloads and runs nothing, a changed file hashed
   again, a new version replacing the old, cancelling, removal, and the presence checks.
@@ -1487,10 +1529,10 @@ instruct the agents working on this repository.
   prompt input, installs Automation starters with nothing granted and sets up a suggested
   automation from it, imports a signed copy (an unknown key, a wrong key refused, the right key
   trusted, then removed), edits, copies, exports and empties a table, and removes the pack and its
-  grant. `assistant.spec.ts` drafts with a scripted planner whose first answer does not check, then
-  checks the plan card's marks (depends, not allowed, the approval badge), dry-runs the draft,
-  opens it in the editor, builds and saves a tool, brings an old version back from Tools, and
-  clears the history. `linkedin.spec.ts` saves a client ID and checks the authorization address
+  grant. `tasks.spec.ts` plans a task in blocks with a scripted model, starts it with the keyboard,
+  answers its question in the thread while a message waits for its next turn, checks the result, the
+  message read at that turn and a follow-up answered from the record, sends one that becomes a new
+  task, opens the run, follows an old `#/assistant` link and deletes the thread. `linkedin.spec.ts` saves a client ID and checks the authorization address
   the sign-in opens (the browser stubbed), then cancels it. `export.spec.ts` prints a PDF through
   the app.
   `auth.spec.ts` runs against the fake Supabase. It signs in by the loopback link, signs out,

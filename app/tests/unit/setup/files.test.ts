@@ -148,7 +148,7 @@ describe('resetFiles', () => {
       updatesCacheDir: path.join(root, 'os-cache', '@aelapp-updater'),
     };
     for (const owned of ['bin', 'pg', 'ollama', 'downloads']) ensureOwnedDir(path.join(dataDir, owned));
-    for (const ael of ['profiles/default', 'editor', 'assistant', 'computer/shots', 'mcp']) fs.mkdirSync(path.join(dataDir, ael), { recursive: true });
+    for (const ael of ['profiles/default', 'editor', 'assistant', 'tasks', 'computer/shots', 'mcp']) fs.mkdirSync(path.join(dataDir, ael), { recursive: true });
     fs.mkdirSync(t.electronDir, { recursive: true });
     for (const f of SETTINGS_FILES) fs.writeFileSync(path.join(t.settingsDir, f), '{}');
     fs.mkdirSync(t.logsDir);

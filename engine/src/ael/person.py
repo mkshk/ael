@@ -118,6 +118,46 @@ def check_answer(capability: str, args: dict, answer: Any, *, base: str, policy:
     return value, grants_of(capability, args, value)
 
 
+MAX_FOLDERS = 10  # folders attached to one request
+# The scopes an answer to each question can grant (grants_of); human.request_permission grants the one it names.
+ASK_GRANTS = {"human.request_files": ("filesystem.read",),
+              "human.request_folder": ("filesystem.read", "filesystem.write"),
+              "human.request_credential": ("web.request",)}
+
+
+def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
+    """What the person attached to a request in the app (`{"files": [path, ...], "folders": [{"path", "write"}]}`),
+    checked as answers to human.request_files and human.request_folder are, and what it grants the run: read on
+    each file and folder, write on a folder only when the person ticked it. (The attached form, normalised; the
+    grants.) Raises AnswerError."""
+    if not isinstance(attached, dict) or set(attached) - {"files", "folders"}:
+        raise AnswerError("grants: give files and folders only")
+    files, folders = attached.get("files") or [], attached.get("folders") or []
+    if not isinstance(files, list) or not isinstance(folders, list):
+        raise AnswerError("grants: files and folders are lists")
+    if len(folders) > MAX_FOLDERS:
+        raise AnswerError(f"grants: at most {MAX_FOLDERS} folders")
+    picked = _files({"max_files": MAX_FILES}, files, base) if files else []
+    given = []
+    for f in folders:
+        raw = f if isinstance(f, str) else (f or {}).get("path")
+        write = isinstance(f, dict) and f.get("write") is True
+        given.append(_folder({"write": write}, {"path": raw, "write": write}, base))
+    normalised = {"files": [f["path"] for f in picked], "folders": given}
+    return normalised, start_grant_set(normalised)
+
+
+def start_grant_set(normalised: dict) -> PermissionSet:
+    """The grants of attachments already checked (start_grants), as stored with the run: a resumed run gets
+    them back even if a file has gone since (its read then fails as any read of a missing file does)."""
+    files = [str(p) for p in normalised.get("files") or []]
+    grants = PermissionSet({"filesystem.read": files}) if files else PermissionSet()
+    for folder in normalised.get("folders") or []:
+        grants = grants.union(grants_of("human.request_folder", {"write": bool(folder.get("write"))},
+                                        {"path": str(folder["path"]), "write": bool(folder.get("write"))}))
+    return grants
+
+
 def grants_of(capability: str, args: dict, value: Any) -> PermissionSet:
     """What an accepted answer grants the run: the same for a stored answer as when it was given."""
     if capability == "human.request_files":

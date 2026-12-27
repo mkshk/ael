@@ -164,7 +164,7 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements`, `catalog` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, steps: {workflow: [step, …]}, diagnostics}`; `422 invalid_source` with `diagnostics` |
-| `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?, blocks?}` | an SSE stream, below |
+| `POST /draft` | both; presence for `cloud` | `{objective, context?, role?, repairs?, think?, policy_hint?, blocks?, cloud?}` | an SSE stream, below |
 | `GET /doctor?ollama=URL` | app | | the machine report of `ael doctor --json` ([DOCTOR.md](DOCTOR.md)) for the data folder. `ollama` (up to 4, repeatable) adds Ollama servers to look for, as `--ollama` does. Takes a second or two |
 
 The search syncs the tool index with the registry (built-in contracts, `--manifest` files, synced MCP
@@ -172,8 +172,9 @@ manifests and saved tools) when that changed, and starts embedding what the inde
 `embed` role in a background thread. A search does not wait for it. After a failed attempt the next starts
 after five minutes, or at `POST /capabilities/index`. A broken policy file leaves search by words.
 
-`steps` is the plan as data, for the Assistant's plan card. Each step is `{id, call, kind, effect,
-description, needs, approval}`. `needs` lists the permissions the step uses: `{scope, target,
+`steps` is the plan as data, for the plan card on the app's Tasks screen. Each step is `{id, call, kind,
+effect, description, needs, approval}`; a step that calls an agent (`kind` `agent`, a task's block) also has
+the agent's `objective`, as source text unless the source fixes it. `needs` lists the permissions the step uses: `{scope, target,
 literal, granted}`. `target` is the argument's expression as source text, or `null` for a scope
 with no target. `literal` is its value when the source fixes it, else `null`. `granted` compares
 the need with the profile's policy: `granted`, `missing`, or `depends` when the target is computed
@@ -196,6 +197,9 @@ these frames:
 
 With `blocks: true` the task is planned as blocks, loop agents with replanning between them, as
 `ael draft --blocks` does ([TASKS.md](TASKS.md)); its attempts have `mode: "blocks"`.
+
+`cloud: {"model": ...}` drafts this one task on the person's cloud model instead (below, "The cloud model
+for one task"): the drafting role, and only it, uses that model for this request. `started` names it.
 
 The model call runs in a worker thread. If the client disconnects, that call still finishes, and
 its result is discarded. Nothing the planner writes is run: running is a separate request.
@@ -245,13 +249,14 @@ changes a stored run, its resume or its replay.
 
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
-| `POST /runs` | app; editor for `mock`, `dry_run` | `{source`, `ir`, `tool_ref` or `pack, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
+| `POST /runs` | app; editor for `mock`, `dry_run`; presence for `grants` and `cloud` | `{source`, `ir`, `tool_ref` or `pack, workflow?, inputs?, mode?, mocks?, workdir?, grants?, cloud?}` | `202 {run_id, mode, workflow}` once the run has started |
 | `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals`, `pending_questions`, and `pack` (the pack's id, or `null`) |
 | `GET /runs/{id}?ir=1` | app; editor its own | | `{run, launch, active, nodes, approvals, questions, messages}`; the IR only with `ir=1` |
 | `GET /runs/{id}/events` | app; editor its own | | SSE: every stored event, then live ones ([EVENTS.md](EVENTS.md)) |
 | `POST /runs/{id}/approvals/{node}` | app + presence | `{decision: approve or deny, args_hash, resume?}` | `{run_id, node, decision, resumed}` |
 | `POST /runs/{id}/questions/{node}` | app + presence | `{answer, args_hash, resume?}` or `{decline: true, note?, args_hash}` | `{run_id, node, status: answered or declined, resumed}` |
 | `POST /runs/{id}/messages` | app + presence | `{text, to?}` (1 to 4,000 characters; `to`: one agent step) | `202 {run_id, seq, status: "queued"}` |
+| `POST /runs/{id}/ask` | app + presence | `{question}` (1 to 2,000 characters) | `{run_id, route: answer or new_task, answer, model, role}`, below |
 | `POST /runs/{id}/pause` | app | | `202 {run_id, status: "pausing"}` |
 | `POST /runs/{id}/resume` | app | `{force?}` | `202 {run_id}` |
 | `POST /runs/{id}/cancel` | app; editor its own | | `{run_id, status}` |
@@ -324,6 +329,45 @@ The answer is checked as in PERSON.md, "Answering":
 (with secrets masked) and delivered at the next turn of a loop agent ([TASKS.md](TASKS.md)). A message
 instructs the agent, so it needs the presence token, as an approval does.
 
+**Files and folders attached to a request** (`grants`, real runs only). The desktop app's Tasks screen
+lets the person attach files and folders to what they ask for; the app sends them as
+`{"files": [path, …], "folders": [{"path", "write"}, …]}`, at most 100 files and 10 folders. The
+engine checks them as it checks the answers to `human.request_files` and `human.request_folder`
+(PERSON.md): each file and folder must exist, a relative path resolves against the run's `workdir`
+(or the profile's `work/`), and a whole drive cannot be given. A list that does not pass is
+`422 bad_grants` with the reason. The run may then read those files, and read (and with `write`, write)
+inside those folders. The grant belongs to that run only, is stored in its launch spec (`launch.grants`),
+is given again when the run resumes, and is logged as a `person_grants` event with `at: "start"`. It
+needs the presence token: only the person attaches files. A dry run touches nothing, so `grants` with
+`mode` other than `run` is `400`.
+
+A workflow still names the scopes it uses (`permissions { filesystem.read: [] }` names a scope and grants
+no path). At its start the runtime checks that the policy can allow each one. A scope the policy grants
+nothing for no longer stops the run there when the person can grant it to this run: one that was
+attached, or one a question in the workflow can grant by its answer (`human.request_files`,
+`human.request_folder`, `human.request_credential`, `human.request_permission`, also when an agent with
+`ask: true` asks it). Every call is still checked against the policy and the person's grants.
+
+**The cloud model for one task** (`cloud: {"model": ...}`, real runs only). On the Tasks screen's plan
+card the person may choose to run one task on their cloud model. The model is one of
+`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` or `claude-fable-5-2` (`400` otherwise).
+That task's `orchestrator` and `agent` roles then use it, through the Anthropic API with the key in
+`AEL_KEY_ANTHROPIC`; every other role keeps the policy's. It needs the presence token, and answers
+`409 no_cloud_key` while no Anthropic key is set. The policy file is not changed, so no other run is
+affected. The choice is stored in the run's launch spec (`launch.cloud: {model, roles}`) and used again
+when the run resumes. `GET /models` does not list it: the app shows its banner from the run's launch spec.
+
+**Follow-ups.** `POST /runs/{id}/ask` answers a question about a run that has ended
+(`409 run_active` while it runs, waits or pauses: send it a message instead). One model call, with the
+`fast` role (falling back to `default`), reads the run record: workflow, status, inputs, outputs, error,
+each step's state and result or error, the questions asked and their answers, and the messages sent. The
+record is cut to 12,000 characters, with each value cut to 800 characters. The record is quoted as data,
+and the reply must fit a JSON Schema: `route` is `answer` (a question about the run, answered from the
+record) or `new_task` (a request to do more, restated as one objective, which the app drafts as a new
+plan). No tool is offered and nothing is run. A run that used the cloud model asks the same model, and
+answers `409 no_cloud_key` if the key has been removed since. A model that cannot be reached is
+`502 model_error`; a reply outside the schema is `502 bad_reply`. It needs the presence token.
+
 **Pause** asks an executing run to stop at its next quiet point (`409 not_active` if this server is not
 executing it); it ends `waiting`, and `POST /runs/{id}/resume` continues it.
 
@@ -345,6 +389,8 @@ waits for them again.
 | `GET /policy` | app | | `{path, text, describe, problem, memory: {watch}}`; `problem` names an error in the file, if any, and `memory.watch` lists its watched folders |
 | `PUT /policy` | app + presence | `{text}` | `{path, describe}`; `422 bad_policy` if the TOML or the policy is invalid |
 | `GET /models?check=1` | app | | `{roles: [{name, model, provider, url, describe, remote, available?, problem?}], allow_remote, remote}` |
+| `PUT /keys/{name}` | app + presence | `{value}` (1 to 8,192 characters, one line) | `{name, set: true}` |
+| `DELETE /keys/{name}` | app + presence | | `{name, set: false}` |
 
 `PUT /policy` validates the whole text as `ael.toml` before it writes anything. It then replaces the
 file atomically, owner-only. Runs that are executing keep the policy they started with.
@@ -352,6 +398,14 @@ file atomically, owner-only. Runs that are executing keep the policy they starte
 `remote` names the roles that may send data off this machine: their server is outside it and private
 networks, and the policy allows it (`allow_remote`, for the role or in `[models]`). The desktop app shows
 its "data leaves this machine" banner while the list is not empty.
+
+`PUT /keys/{name}` hands an API key the person has just saved to the running engine, so a run waiting
+on a credential card can go on without a restart. The policy must already have `[keys.<name>]`, which
+says where the key may be sent (`409 no_key` otherwise; save the policy first). The engine keeps the
+value in its environment as `AEL_APIKEY_<NAME>` and masks it in everything it stores and logs. It is not
+written to disk: the app keeps keys in the operating system's key store and passes them again when it
+next starts the engine. `DELETE /keys/{name}` drops it from the running engine. Both need the presence
+token.
 
 ### Memory
 

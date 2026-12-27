@@ -143,19 +143,25 @@ test('Deny from the keyboard stops the run at that step', async () => {
   expect(fs.existsSync(path.join(workDir, 'out', 'reviewed'))).toBe(false);
 });
 
-test('a run that asks the person a question waits, says so, and can be cancelled', async () => {
+test('a run that asks the person a question waits, shows the question on its page, is answered there; another is cancelled', async () => {
   const { app, page } = await launchDemo();
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   const source = 'workflow ask_month {\n  step month { use human.ask question: "Which month?" }\n  output { month = month }\n}\n';
-  const started = (await page.evaluate((s) => window.ael.runs.start({ source: s, workflow: 'ask_month', inputs: {}, mode: 'run' }), source)) as {
-    ok: boolean;
-    value?: { runId: string };
-    error?: unknown;
+  const start = async (): Promise<string> => {
+    const started = (await page.evaluate((s) => window.ael.runs.start({ source: s, workflow: 'ask_month', inputs: {}, mode: 'run' }), source)) as {
+      ok: boolean;
+      value?: { runId: string };
+      error?: unknown;
+    };
+    if (!started.ok || !started.value) throw new Error(`the run did not start: ${JSON.stringify(started.error)}`);
+    return started.value.runId;
   };
-  if (!started.ok || !started.value) throw new Error(`the run did not start: ${JSON.stringify(started.error)}`);
-  await page.goto(`app://ael/index.html#/runs/${started.value.runId}`);
-  // the app cannot show questions yet (M13): it says what the run waits for, and offers no Resume
-  await expect(page.getByTestId('run-asking')).toContainText('waiting for your answer to a question (month)', { timeout: 15_000 });
+  await page.goto(`app://ael/index.html#/runs/${await start()}`);
+  // it says what the run waits for, shows the question (decision 0022), and offers no Resume
+  const asking = page.getByTestId('run-asking');
+  await expect(asking).toContainText('waiting for your answer (month)', { timeout: 15_000 });
+  const card = asking.locator('[data-testid="question-card"][data-kind="ask"]');
+  await expect(card).toContainText('Which month?');
   await expect(page.getByTestId('graph-node-month')).toHaveAttribute('data-state', 'waiting');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Waiting for you');
   await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
@@ -163,9 +169,16 @@ test('a run that asks the person a question waits, says so, and can be cancelled
   await page.getByRole('tab', { name: 'Timeline' }).click();
   await expect(page.getByTestId('timeline')).toContainText('month asks you a question');
   await expect(page.getByTestId('timeline')).toContainText('Waiting for your answer to month');
+  await card.getByTestId('question-text').fill('March');
+  await card.getByTestId('question-text').press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Succeeded', { timeout: 15_000 });
+  await expect(asking).toHaveCount(0);
+
+  await page.goto(`app://ael/index.html#/runs/${await start()}`);
+  await expect(asking).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Cancel run' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Cancelled', { timeout: 15_000 });
-  await expect(page.getByTestId('run-asking')).toHaveCount(0);
+  await expect(asking).toHaveCount(0);
 });
 
 test('Tools lists the capabilities by category, with a ranked search and what is ready here', async () => {

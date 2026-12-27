@@ -379,7 +379,7 @@ describe('ModulesManager', () => {
     expect(h.downloads.map((d) => path.basename(d.dest))).toContain('model.bin');
     expect(fs.readdirSync(base).filter((n) => /^\d/.test(n))).toEqual(['1.1.0']);
     expect(JSON.parse(read(path.join(base, 'installed.json'))).version).toBe('1.1.0');
-  });
+  }, 20_000); // two installs that hash every file: past 5 s on a slow macOS runner (main's CI on 106cae6)
 
   it('refuses when the disk is too small, the plan is bad or the module is in use, and says why', async () => {
     const h = harness();

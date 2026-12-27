@@ -105,8 +105,10 @@ def select(doc: dict, workflow: str | None) -> dict:
 
 def plan_steps(doc: dict, workflow: str | None = None) -> list[dict]:
     """The steps of a workflow for a plan card: each step's id, what it calls, its effect, and each permission it
-    needs with the target as source text (`literal` when the target is a fixed string)."""
+    needs with the target as source text (`literal` when the target is a fixed string). A step that calls an
+    agent also has the agent's `objective`, as source text unless it is a fixed string."""
     wf = select(doc, workflow)
+    agents = doc.get("agents") or {}
     out = []
     for n in iter_nodes(wf["graph"]):
         if n["kind"] != "step":
@@ -117,8 +119,13 @@ def plan_steps(doc: dict, workflow: str | None = None) -> list[dict]:
             literal = target["lit"] if isinstance(target, dict) and isinstance(target.get("lit"), str) else None
             needs.append({"scope": q["scope"], "target": fmt(target) if target is not None else None,
                           "literal": literal})
-        out.append({"id": n["id"], "call": n["call"]["name"], "kind": n["call"]["type"], "effect": n["effect"],
-                    "description": n.get("description"), "needs": needs})
+        step = {"id": n["id"], "call": n["call"]["name"], "kind": n["call"]["type"], "effect": n["effect"],
+                "description": n.get("description"), "needs": needs}
+        if n["call"]["type"] == "agent":
+            objective = (agents.get(n["call"]["name"]) or {}).get("objective")
+            if objective is not None:
+                step["objective"] = objective["lit"] if isinstance(objective.get("lit"), str) else fmt(objective)
+        out.append(step)
     return out
 
 

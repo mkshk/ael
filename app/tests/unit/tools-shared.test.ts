@@ -1,4 +1,4 @@
-// The Assistant's shared helpers: a workflow's name as the name of a saved tool.
+// A workflow's name as the name of a saved tool (shared/assistant.ts, used by the Tasks screen and Tools).
 import { describe, expect, it } from 'vitest';
 import { ToolNameSchema, toolNameOf } from '../../src/shared/assistant';
 

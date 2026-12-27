@@ -20,7 +20,7 @@ A backup holds the profile folder (`<data>/profiles/<profile>/`, see
 [desktop-app.md](desktop-app.md#data-folders)):
 
 - the policy (`ael.toml`), saved tools, packs and their grants;
-- the editor's documents and drafts, the Assistant's history and the Workspace's recent folders;
+- the editor's documents and drafts, the task threads and the Workspace's recent folders;
 - the runs' working files (`work/`, `runs/`), and in `.ael/` the packs' tables and the do-not-mail
   list;
 - the runs, their events and approvals, and the memory index.

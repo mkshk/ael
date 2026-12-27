@@ -2,7 +2,7 @@
 // bottom: a notice when a new version of AEL is out, the approvals inbox with its badge, and the
 // engine's status.
 import { Link } from '@tanstack/react-router';
-import { Blocks, BotMessageSquare, BrainCircuit, CalendarClock, CircleArrowUp, FileCode, FolderCode, House, Inbox, ListTree, Package, Puzzle, Search, Settings, type LucideIcon } from 'lucide-react';
+import { Blocks, MessagesSquare, BrainCircuit, CalendarClock, CircleArrowUp, FileCode, FolderCode, House, Inbox, ListTree, Package, Puzzle, Search, Settings, type LucideIcon } from 'lucide-react';
 import { t, tn } from '../i18n';
 import { useApprovals } from '../lib/api';
 import { cn } from '../lib/cn';
@@ -15,7 +15,7 @@ import { Tooltip } from './ui/tooltip';
 /** Below this window width the rail shows icons only (labels stay for screen readers). */
 const narrow = 'max-[960px]:sr-only';
 
-function NavItem({ to, icon: Icon, label, badge, exact }: { to: '/' | '/assistant' | '/editor' | '/workspace' | '/runs' | '/tools' | '/packs' | '/modules' | '/memory' | '/automations' | '/settings' | '/approvals'; icon: LucideIcon; label: string; badge?: { count: number; label: string }; exact?: boolean }): React.JSX.Element {
+function NavItem({ to, icon: Icon, label, badge, exact }: { to: '/' | '/tasks' | '/editor' | '/workspace' | '/runs' | '/tools' | '/packs' | '/modules' | '/memory' | '/automations' | '/settings' | '/approvals'; icon: LucideIcon; label: string; badge?: { count: number; label: string }; exact?: boolean }): React.JSX.Element {
   return (
     <li>
       <Tooltip content={badge && badge.count > 0 ? `${label}: ${badge.label}` : label}>
@@ -121,7 +121,7 @@ export function Rail(): React.JSX.Element {
       </Tooltip>
       <ul className="flex flex-col gap-0.5">
         <NavItem to="/" icon={House} label={t('nav.home')} exact />
-        <NavItem to="/assistant" icon={BotMessageSquare} label={t('nav.assistant')} />
+        <NavItem to="/tasks" icon={MessagesSquare} label={t('nav.tasks')} />
         <NavItem to="/editor" icon={FileCode} label={t('nav.editor')} />
         <NavItem to="/workspace" icon={FolderCode} label={t('nav.workspace')} />
         <NavItem to="/runs" icon={ListTree} label={t('nav.runs')} />

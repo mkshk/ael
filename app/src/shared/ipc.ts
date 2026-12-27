@@ -68,12 +68,6 @@ import {
   TrustKeySchema,
 } from './packs';
 import {
-  AssistantIdSchema,
-  AssistantInfoSchema,
-  AssistantItemSchema,
-  AssistantRunSchema,
-  AssistantSaveSchema,
-  AssistantSourceSchema,
   ToolNameSchema,
   ToolPlanSchema,
   ToolSavedSchema,
@@ -83,6 +77,25 @@ import {
   ToolVersionsSchema,
 } from './assistant';
 import { LinkedInClientIdSchema, LinkedInInfoSchema } from './linkedin';
+import {
+  OfferPathsSchema,
+  PickFilesSchema,
+  PlanCloudSchema,
+  PlanRefSchema,
+  RunContinueSchema,
+  RunRefSchema,
+  TaskAnswerSchema,
+  TaskAskSchema,
+  TaskCreateSchema,
+  TaskCredentialSchema,
+  TaskEditSchema,
+  TaskMessageSchema,
+  TaskRequestSchema,
+  TasksInfoSchema,
+  TaskStartSchema,
+  ThreadIdSchema,
+  ThreadSchema,
+} from './tasks';
 import { ModuleIdSchema, ModuleInstallSchema, ModuleLicenceSchema, ModulesInfoSchema } from './modules';
 import { UpdatesInfoSchema } from './updates';
 import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
@@ -377,17 +390,31 @@ export const invokeContract = {
   [Invoke.tablesDrop]: { args: z.tuple([TableNameSchema]), result: resultOf(z.null()) },
   // null: the person cancelled the save dialog; else where the CSV file went.
   [Invoke.tablesExport]: { args: z.tuple([TableNameSchema]), result: resultOf(z.string().nullable()) },
-  // The Assistant and the tool builder (main/assistant.ts). Drafts arrive as assistant:changed events.
-  [Invoke.assistantInfo]: { args: noArgs, result: resultOf(AssistantInfoSchema) },
-  [Invoke.assistantSave]: { args: z.tuple([AssistantSaveSchema]), result: resultOf(AssistantItemSchema) },
-  [Invoke.assistantDraft]: { args: z.tuple([AssistantIdSchema]), result: resultOf(AssistantItemSchema) },
-  [Invoke.assistantStop]: { args: z.tuple([AssistantIdSchema]), result: resultOf(AssistantItemSchema) },
-  [Invoke.assistantSetSource]: { args: z.tuple([AssistantSourceSchema]), result: resultOf(AssistantItemSchema) },
-  [Invoke.assistantAddRun]: { args: z.tuple([AssistantRunSchema]), result: resultOf(AssistantItemSchema) },
-  [Invoke.assistantRemove]: { args: z.tuple([AssistantIdSchema]), result: resultOf(AssistantInfoSchema) },
-  [Invoke.assistantClear]: { args: noArgs, result: resultOf(AssistantInfoSchema) },
+  // The Tasks screen (main/tasks.ts, decision 0022). Plans arrive as tasks:changed events. Starting a real
+  // run, a message, a follow-up, an answer and a credential card need a click or a key press just before.
+  [Invoke.tasksInfo]: { args: noArgs, result: resultOf(TasksInfoSchema) },
+  [Invoke.tasksCreate]: { args: z.tuple([TaskCreateSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksRequest]: { args: z.tuple([TaskRequestSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksEdit]: { args: z.tuple([TaskEditSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksRedraft]: { args: z.tuple([PlanRefSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksStopDraft]: { args: z.tuple([PlanRefSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksSetCloud]: { args: z.tuple([PlanCloudSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksStart]: { args: z.tuple([TaskStartSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksMessage]: { args: z.tuple([TaskMessageSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksAsk]: { args: z.tuple([TaskAskSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksAnswer]: { args: z.tuple([TaskAnswerSchema]), result: resultOf(z.object({ status: z.string(), resumed: z.boolean() }).strict()) },
+  [Invoke.tasksCredential]: { args: z.tuple([TaskCredentialSchema]), result: resultOf(z.object({ status: z.string(), resumed: z.boolean() }).strict()) },
+  [Invoke.tasksPause]: { args: z.tuple([RunRefSchema]), result: resultOf(z.null()) },
+  [Invoke.tasksContinue]: { args: z.tuple([RunContinueSchema]), result: resultOf(z.null()) },
+  [Invoke.tasksStop]: { args: z.tuple([RunRefSchema]), result: resultOf(z.null()) },
+  // Native pickers and dropped files: the paths the main process will accept as attachments and answers.
+  [Invoke.tasksPickFiles]: { args: z.tuple([PickFilesSchema]), result: resultOf(z.array(z.string())) },
+  [Invoke.tasksPickFolder]: { args: noArgs, result: resultOf(z.string().nullable()) },
+  [Invoke.tasksOffer]: { args: z.tuple([OfferPathsSchema]), result: resultOf(z.object({ files: z.array(z.string()), folders: z.array(z.string()) }).strict()) },
+  [Invoke.tasksRemove]: { args: z.tuple([ThreadIdSchema]), result: resultOf(TasksInfoSchema) },
+  [Invoke.tasksClear]: { args: noArgs, result: resultOf(TasksInfoSchema) },
   [Invoke.toolsPlan]: { args: z.tuple([ToolSaveSchema]), result: resultOf(ToolPlanSchema) },
-  [Invoke.toolsSave]: { args: z.tuple([z.object({ tool: ToolSaveSchema, from: AssistantIdSchema.optional() }).strict()]), result: resultOf(ToolSavedSchema) },
+  [Invoke.toolsSave]: { args: z.tuple([z.object({ tool: ToolSaveSchema, from: PlanRefSchema.optional() }).strict()]), result: resultOf(ToolSavedSchema) },
   [Invoke.toolsVersions]: { args: z.tuple([ToolNameSchema]), result: resultOf(ToolVersionsSchema) },
   [Invoke.toolsVersion]: { args: z.tuple([ToolVersionRefSchema]), result: resultOf(ToolVersionSchema) },
   [Invoke.toolsRestore]: { args: z.tuple([ToolVersionRefSchema]), result: resultOf(z.object({ name: z.string(), version: z.string() }).strict()) },

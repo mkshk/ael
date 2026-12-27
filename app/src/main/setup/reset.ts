@@ -4,8 +4,8 @@
 // - folders setup created, which carry the .ael-owned marker (bin/, pg/, ollama/, downloads/,
 //   runtimes/ (the Workspace's), modules/ (the optional modules: speech, voice, images and video, OCR),
 //   and models/ unless it existed before AEL used it);
-// - folders only AEL makes: profiles/ (the engine's runs, policy and tools), editor/ and assistant/
-//   (the editor's documents and the Assistant's history without sign-in), computer/ (computer use's
+// - folders only AEL makes: profiles/ (the engine's runs, policy and tools), editor/, assistant/ and tasks/
+//   (the editor's documents, the Assistant's old history and the task threads without sign-in), computer/ (computer use's
 //   screenshots), mcp/ (the MCP servers' state);
 // - AEL's own files in the settings folder (SETTINGS_FILES: the setup state, the keys, passwords and
 //   sign-ins, and the small settings), and its log files;
@@ -32,7 +32,7 @@ export interface ResetTargets {
 }
 
 const OWNED_FOLDERS = ['bin', 'pg', 'ollama', 'downloads', 'runtimes', 'modules'];
-const AEL_FOLDERS = ['profiles', 'editor', 'assistant', 'computer', 'mcp'];
+const AEL_FOLDERS = ['profiles', 'editor', 'assistant', 'tasks', 'computer', 'mcp'];
 // Every file AEL writes in the settings folder (src/main/index.ts). A test checks the list against it.
 export const SETTINGS_FILES = [
   'setup.json',

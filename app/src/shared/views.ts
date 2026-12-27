@@ -190,6 +190,8 @@ export interface GraphNode {
   args?: Record<string, string>;
   verify?: { expect: string; message?: string }[];
   description?: string;
+  /** A step that calls an agent (a task's block): the agent's objective, as written or as source text. */
+  objective?: string;
   /** if: the condition; foreach: the list it iterates; let: the value. */
   expr?: string;
   /** foreach: the loop variable. */
@@ -211,6 +213,7 @@ export const GraphNodeSchema: z.ZodType<GraphNode> = z.lazy(() =>
       args: z.record(z.string(), z.string()).optional(),
       verify: z.array(z.object({ expect: z.string(), message: z.string().optional() }).strict()).optional(),
       description: z.string().optional(),
+      objective: z.string().optional(),
       expr: z.string().optional(),
       var: z.string().optional(),
       timeoutMs: z.number().optional(),
@@ -234,6 +237,30 @@ export const WorkflowGraphSchema = z
   .strict();
 export type WorkflowGraph = z.infer<typeof WorkflowGraphSchema>;
 
+/** A question a run asked the person (engine docs/PERSON.md): what to show, and how it was answered. */
+export const QuestionSchema = z
+  .object({
+    runId: RunIdSchema,
+    node: NodePathSchema,
+    /** The human.* capability, without its version: human.ask, human.choose, human.form, human.request_files, ... */
+    capability: z.string(),
+    /** What the person is shown: the question's arguments as the workflow or the agent wrote them. */
+    request: z.record(z.string(), JsonSchema),
+    argsHash: ArgsHashSchema,
+    status: z.enum(['pending', 'answered', 'declined']),
+    answer: JsonSchema.optional(),
+    note: z.string().optional(),
+    askedAt: z.string(),
+  })
+  .strict();
+export type Question = z.infer<typeof QuestionSchema>;
+
+/** A message the person sent to a run, and the turn it reached its agent at. */
+export const RunMessageSchema = z
+  .object({ seq: z.number().int(), text: z.string(), at: z.string(), deliveredTo: z.string().nullable(), deliveredAt: z.string().nullable() })
+  .strict();
+export type RunMessage = z.infer<typeof RunMessageSchema>;
+
 export const RunDetailSchema = z
   .object({
     run: RunSummarySchema,
@@ -242,6 +269,12 @@ export const RunDetailSchema = z
     workdir: z.string().optional(),
     nodes: z.array(NodeRowSchema),
     approvals: z.array(ApprovalSchema),
+    questions: z.array(QuestionSchema),
+    messages: z.array(RunMessageSchema),
+    /** The cloud model the person chose for this run (the Tasks screen's plan card); absent: local. */
+    cloud: z.string().optional(),
+    /** Files and folders the person attached when it started. */
+    grants: z.object({ files: z.array(z.string()), folders: z.array(z.object({ path: z.string(), write: z.boolean() }).strict()) }).strict().optional(),
     /** From the run's IR; absent if the IR is missing or not understood. */
     graph: WorkflowGraphSchema.optional(),
   })

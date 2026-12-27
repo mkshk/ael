@@ -94,6 +94,9 @@ class RunOptions:
     tools: Any = None
     # set by whoever runs the run (ael serve): a pause the person asked for (ael.runtime.loop.Control)
     control: Any = None
+    # what the person granted the run when they started it (a PermissionSet): the files and folders they attached
+    # to the request in the app (ael.person.start_grants). Like an answer's grants, for this run only.
+    grants: Any = None
 
 
 @dataclass
@@ -340,6 +343,9 @@ class _Run:
             inputs = self.prepare_inputs(wf, raw_inputs)
             if self.store is not None and self.mode != "replay":
                 self.person_grants = self.load_person_grants()
+            if self.opts.grants is not None and self.mode != "replay" and not self.opts.dry_run:
+                self.person_grants = self.person_grants.union(self.opts.grants)
+                self.emit("person_grants", {"at": "start", "granted": self.opts.grants.to_dict()})
             if self.mode == "replay":
                 watchdog = asyncio.create_task(self.replay_watchdog())
             else:
@@ -396,6 +402,14 @@ class _Run:
                     "message": "waiting for your answer to " + ", ".join(asked)}
         where = next((p[: -len(PAUSE_MARK)] for p in self.paused if p.endswith(PAUSE_MARK)), "")
         return {"type": "Paused", "step": where, "attempt": 0, "message": "paused, as you asked"}
+
+    def askable(self, scope: str) -> bool:
+        """Whether the person may grant `scope` to this run by answering one of its questions (ael.person): the
+        workflow, or an agent in it with `ask: true`, can call a human.* tool that grants it."""
+        asked = {ref.split("@", 1)[0] for ref in self.doc.get("capabilities", {})}
+        if "human.request_permission" in asked and scope not in person.NOT_GRANTABLE:
+            return True
+        return any(scope in person.ASK_GRANTS.get(cap, ()) for cap in asked)
 
     def load_person_grants(self) -> PermissionSet:
         grants = PermissionSet()
@@ -463,7 +477,10 @@ class _Run:
         scope[READ_ONLY] = (wf["permissions"] or {}).get("preset") == "read_only"
         scope[WORKFLOW] = next(k for k, v in self.doc["workflows"].items() if v is wf)  # its key in the IR
         for req in wf["requirements"] if self.mode != "replay" else []:  # a replay calls nothing
-            if not perms.has(req["scope"]):
+            # A scope the person granted this run, or may grant it by answering, is checked at each call instead
+            # (check_grants): failing here would stop the run before it could ask (decision 0022, item 4).
+            if not perms.has(req["scope"]) and not self.person_grants.has(req["scope"]) \
+                    and not self.askable(req["scope"]):
                 why = ("the policy grants nothing for it" if not self.policy.permissions.has(req["scope"])
                        else "the workflow's grants do not overlap with what is allowed here")
                 raise PermissionDenied(f"workflow {wf['name']} needs '{req['scope']}', but {why}"
