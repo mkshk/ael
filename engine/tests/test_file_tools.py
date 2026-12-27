@@ -53,19 +53,20 @@ def raises(kind, fn, *args):
 
 @pytest.fixture
 def tree(tmp_path):
-    """data/ with a few files and folders, and secret.txt beside it (outside the grant in most tests)."""
+    """data/ with a few files and folders, and secret.txt beside it (outside the grant in most tests). Files are
+    written with newline="" so they hold the same bytes on Windows."""
     root = tmp_path / "data"
     (root / "docs" / "2026").mkdir(parents=True)
     (root / "node_modules" / "pkg").mkdir(parents=True)
     (root / ".hidden").mkdir()
-    (root / "a.txt").write_text("alpha\nbeta\nGamma\n", encoding="utf-8")
-    (root / "docs" / "report.md").write_text("# Report\nquarterly review\n", encoding="utf-8")
+    (root / "a.txt").write_text("alpha\nbeta\nGamma\n", encoding="utf-8", newline="")
+    (root / "docs" / "report.md").write_text("# Report\nquarterly review\n", encoding="utf-8", newline="")
     (root / "docs" / "2026" / "inv-1.pdf").write_bytes(b"%PDF" + b"x" * 100)
     (root / "docs" / "2026" / "inv-2.PDF").write_bytes(b"%PDF" + b"x" * 100)
-    (root / "node_modules" / "pkg" / "index.js").write_text("quarterly", encoding="utf-8")
-    (root / ".hidden" / "h.txt").write_text("quarterly", encoding="utf-8")
+    (root / "node_modules" / "pkg" / "index.js").write_text("quarterly", encoding="utf-8", newline="")
+    (root / ".hidden" / "h.txt").write_text("quarterly", encoding="utf-8", newline="")
     (root / "bin.dat").write_bytes(b"quarterly\0\1\2")
-    (tmp_path / "secret.txt").write_text("quarterly secret", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("quarterly secret", encoding="utf-8", newline="")
     return root
 
 
@@ -167,7 +168,7 @@ def test_a_regular_expression_runs_in_a_child_process_that_is_stopped_in_time(tm
     out = fs.search_text({"path": "data", "query": r"^(alpha|gamma)$", "regex": True}, ctx)
     assert [(m["line"], m["text"]) for m in out["matches"]] == [(1, "alpha"), (3, "Gamma")]
     raises("InvalidArgument", fs.search_text, {"path": "data", "query": "(", "regex": True}, ctx)
-    (tree / "evil.txt").write_text("a" * 40 + "!\n", encoding="utf-8")
+    (tree / "evil.txt").write_text("a" * 40 + "!\n", encoding="utf-8", newline="")
     monkeypatch.setattr(fs, "REGEX_SECONDS", 2)
     started = time.monotonic()
     error = raises("Timeout", fs.search_text, {"path": "data/evil.txt", "query": "^(a+)+$", "regex": True}, ctx)
@@ -175,7 +176,7 @@ def test_a_regular_expression_runs_in_a_child_process_that_is_stopped_in_time(tm
 
 
 def test_read_lines_pages_through_a_file(tmp_path):
-    (tmp_path / "log.txt").write_text("".join(f"line {i}\r\n" for i in range(1, 11)), encoding="utf-8")
+    (tmp_path / "log.txt").write_text("".join(f"line {i}\r\n" for i in range(1, 11)), encoding="utf-8", newline="")
     ctx = ctx_for(tmp_path)
     first = fs.read_lines({"path": "log.txt", "count": 4}, ctx)
     assert first == {"path": "log.txt", "start": 1, "end": 4, "lines": ["line 1", "line 2", "line 3", "line 4"],
@@ -225,7 +226,7 @@ def test_mkdir_is_idempotent(tmp_path):
     ctx = ctx_for(tmp_path)
     assert fs.mkdir({"path": "a/b/c"}, ctx) == {"path": "a/b/c", "created": True}
     assert fs.mkdir({"path": "a/b/c"}, ctx)["created"] is False
-    (tmp_path / "f").write_text("x", encoding="utf-8")
+    (tmp_path / "f").write_text("x", encoding="utf-8", newline="")
     raises("Exists", fs.mkdir, {"path": "f"}, ctx)
 
 
@@ -241,7 +242,7 @@ def test_delete_dir_empty_recursive_and_idempotent(tmp_path, tree):
     assert fs.delete_dir({"path": "data/docs", "recursive": True}, ctx)["deleted"] is False
     if sys.platform == "win32":
         (tree / "ro").mkdir()
-        (tree / "ro" / "f.txt").write_text("x", encoding="utf-8")
+        (tree / "ro" / "f.txt").write_text("x", encoding="utf-8", newline="")
         os.chmod(tree / "ro" / "f.txt", stat.S_IREAD)
         assert fs.delete_dir({"path": "data/ro", "recursive": True}, ctx)["files"] == 1
 
@@ -251,7 +252,7 @@ def test_delete_dir_removes_links_and_never_what_they_point_to(tmp_path, tree):
         pytest.skip("symbolic links need privileges here")
     keep = tmp_path / "keep"
     (keep / "inner").mkdir(parents=True)
-    (keep / "inner" / "precious.txt").write_text("keep me", encoding="utf-8")
+    (keep / "inner" / "precious.txt").write_text("keep me", encoding="utf-8", newline="")
     (tree / "docs" / "to-keep").symlink_to(keep, target_is_directory=True)
     (tree / "docs" / "file-link").symlink_to(keep / "inner" / "precious.txt")
     ctx = ctx_for(tmp_path)
@@ -269,7 +270,7 @@ def test_delete_dir_removes_a_junction_and_not_its_target(tmp_path, tree):
 
     keep = tmp_path / "keep"
     keep.mkdir()
-    (keep / "precious.txt").write_text("keep me", encoding="utf-8")
+    (keep / "precious.txt").write_text("keep me", encoding="utf-8", newline="")
     _winapi.CreateJunction(str(keep), str(tree / "docs" / "j"))
     out = fs.delete_dir({"path": "data/docs", "recursive": True}, ctx_for(tmp_path))
     assert out["links"] == 1 and (keep / "precious.txt").read_text(encoding="utf-8") == "keep me"
@@ -302,9 +303,9 @@ def test_zip_and_unzip_round_trip(tmp_path, tree):
     raises("Exists", fs.unzip, {"path": "out/pack.zip", "to": "unpacked"}, ctx)
     assert fs.unzip({"path": "out/pack.zip", "to": "unpacked", "overwrite": True}, ctx)["files"] == 4
     (tmp_path / "other").mkdir()
-    (tmp_path / "other" / "a.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "other" / "a.txt").write_text("x", encoding="utf-8", newline="")
     raises("InvalidArgument", fs.zip_files, {"paths": ["data/a.txt", "other/a.txt"], "to": "two.zip"}, ctx)
-    (tmp_path / "plain.txt").write_text("not a zip", encoding="utf-8")
+    (tmp_path / "plain.txt").write_text("not a zip", encoding="utf-8", newline="")
     raises("InvalidArgument", fs.unzip, {"path": "plain.txt", "to": "x"}, ctx)
 
 
@@ -362,8 +363,8 @@ def test_unzip_refuses_archives_over_the_limits(tmp_path, monkeypatch):
     monkeypatch.setattr(fs, "MAX_ARCHIVE_FILES", 1)
     raises("TooLarge", fs.unzip, {"path": "big.zip", "to": "x"}, ctx)
     (tmp_path / "two").mkdir()
-    (tmp_path / "two" / "a").write_text("a", encoding="utf-8")
-    (tmp_path / "two" / "b").write_text("b", encoding="utf-8")
+    (tmp_path / "two" / "a").write_text("a", encoding="utf-8", newline="")
+    (tmp_path / "two" / "b").write_text("b", encoding="utf-8", newline="")
     raises("TooLarge", fs.zip_files, {"paths": ["two"], "to": "y.zip"}, ctx)
     assert not (tmp_path / "x").exists() and not (tmp_path / "y.zip").exists()
 
@@ -374,8 +375,8 @@ def test_hash_diff_replace_text(tmp_path):
     assert fs.file_hash({"path": "f.bin"}, ctx)["hash"] == hashlib.sha256(b"hello").hexdigest()
     assert fs.file_hash({"path": "f.bin", "algorithm": "md5"}, ctx)["hash"] == hashlib.md5(b"hello").hexdigest()
     raises("InvalidArgument", fs.file_hash, {"path": "f.bin", "algorithm": "crc"}, ctx)
-    (tmp_path / "v1.md").write_text("one\ntwo\nthree\n", encoding="utf-8")
-    (tmp_path / "v2.md").write_text("one\n2\nthree\nfour", encoding="utf-8")
+    (tmp_path / "v1.md").write_text("one\ntwo\nthree\n", encoding="utf-8", newline="")
+    (tmp_path / "v2.md").write_text("one\n2\nthree\nfour", encoding="utf-8", newline="")
     d = fs.diff({"from": "v1.md", "to": "v2.md"}, ctx)
     assert d["changed"] and d["added"] == 2 and d["removed"] == 1 and "--- v1.md" in d["diff"]
     assert fs.diff({"from": "v1.md", "to": "v1.md"}, ctx) == {"diff": "", "changed": False, "added": 0, "removed": 0,
@@ -393,7 +394,7 @@ def test_hash_diff_replace_text(tmp_path):
 def test_replacing_text_keeps_a_script_runnable_and_new_files_get_the_usual_mode(tmp_path):
     ctx = ctx_for(tmp_path)
     script = tmp_path / "run.sh"
-    script.write_text("echo old\n", encoding="utf-8")
+    script.write_text("echo old\n", encoding="utf-8", newline="")
     script.chmod(0o755)
     fs.replace_text({"path": "run.sh", "old": "old", "new": "new"}, ctx)
     assert stat.S_IMODE(script.stat().st_mode) == 0o755
