@@ -1,12 +1,16 @@
 """code.python: the docker command, result handling, and (when Docker is available) the real sandbox."""
 import io
 import json
+import re
 import shutil
 import subprocess
+import sys
 import threading
+import time
 
 import pytest
 
+from ael import sandbox
 from ael.capabilities import Registry
 from ael.checker import check_source
 from ael.ir import lower
@@ -108,6 +112,129 @@ def test_output_is_capped():
     assert r["stdout"] == "y" * 20 and r["stderr"] == "e" * 20 and r["truncated"]
 
 
+class HangingProc:
+    """A `docker run` client that never ends by itself: its pipes stay open until it is killed."""
+
+    def __init__(self, cmd):
+        self.cmd, self.returncode, self.killed = cmd, None, threading.Event()
+        self.stdin = io.BytesIO()
+        proc = self
+
+        class Pipe:
+            def read(self, n):
+                proc.killed.wait()
+                return b""
+
+        self.stdout, self.stderr = Pipe(), Pipe()
+
+    def wait(self, timeout=None):
+        if not self.killed.is_set() and timeout is not None:
+            raise subprocess.TimeoutExpired(self.cmd, timeout)
+        self.killed.wait()
+        return self.returncode
+
+    def kill(self):
+        self.returncode = -9
+        self.killed.set()
+
+
+class FakeDocker:
+    """The docker CLI and daemon, for a run whose time is up. By default the daemon is still creating the
+    container when the first `docker rm -f` comes, so that rm finds nothing (and, like Docker, prints nothing and
+    exits 0). The container is created after that rm, and `ps` lists it only from its `hidden_for + 1`-th call
+    on. It never starts, so `--rm` never removes it. `hidden_for=None`: it is never created. `started=True`: it is
+    running when the time is up, and the first rm removes it. Two other containers must outlive the run."""
+
+    OTHERS = {"db": {}, "ael-code-0123456789ab": {"ael": "code.python"}}
+
+    def __init__(self, hidden_for=0, started=False):
+        self.hidden_for, self.started = hidden_for, started
+        self.containers = dict(self.OTHERS)  # name -> labels
+        self.name = self.pending = self.creating = self.proc = None
+        self.calls = []
+
+    def popen(self, cmd, **opts):
+        self.name = cmd[cmd.index("--name") + 1]
+        key, _, value = cmd[cmd.index("--label") + 1].partition("=")
+        if self.started:
+            self.containers[self.name] = {key: value}
+        else:
+            self.pending = {key: value}  # the create request is on its way to the daemon
+        self.proc = HangingProc(cmd)
+        return self.proc
+
+    def cli(self, cmd, **opts):
+        args = cmd[1:]
+        self.calls.append(args)
+        out = ""
+        if args[:2] == ["rm", "-f"]:
+            if args[2] in self.containers:
+                del self.containers[args[2]]
+                out = args[2] + "\n"
+            elif self.pending is not None and self.hidden_for is not None:
+                self.creating, self.pending = self.pending, None
+        elif args[:3] == ["ps", "-a", "-q"]:
+            if self.creating is not None:
+                if self.hidden_for == 0:
+                    self.containers[self.name], self.creating = self.creating, None
+                else:
+                    self.hidden_for -= 1
+            filters = [args[i + 1].partition("=")[::2] for i, a in enumerate(args) if a == "--filter"]
+            out = "".join(f"id-{n}\n" for n, labels in self.containers.items()
+                          if all(self.matches(n, labels, key, value) for key, value in filters))
+        else:
+            raise AssertionError(f"unexpected docker command {args}")
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    @staticmethod
+    def matches(name, labels, key, value):
+        if key == "name":
+            return re.search(value, name) is not None
+        label, _, want = value.partition("=")
+        return key == "label" and labels.get(label) == want
+
+    def left_over(self):
+        """The run's containers once the daemon has done what it was asked: it finishes a create in progress."""
+        if self.creating is not None:
+            self.containers[self.name], self.creating = self.creating, None
+        return set(self.containers) - set(self.OTHERS)
+
+    def time_out(self):
+        with pytest.raises(CapabilityError) as e:
+            run(SandboxConfig(docker=sys.executable, timeout_ms=10), "while True: pass", None,
+                runner=self.popen, cli=self.cli)
+        assert e.value.type == "SandboxTimeout" and self.proc.returncode == -9
+        rm = ["rm", "-f", self.name]
+        ps = ["ps", "-a", "-q", "--filter", f"name=^{self.name}$", "--filter", "label=ael=code.python"]
+        assert all(a in (rm, ps) for a in self.calls), self.calls  # only this run's container is named
+        assert {n: self.containers[n] for n in self.OTHERS} == self.OTHERS
+
+
+@pytest.mark.parametrize("hidden_for", [0, 3])
+def test_a_container_created_after_the_kill_is_removed(hidden_for):
+    docker = FakeDocker(hidden_for=hidden_for)
+    docker.time_out()
+    assert docker.left_over() == set()
+    assert [a[0] for a in docker.calls].count("rm") == 2  # the first found nothing, the second removed it
+
+
+def test_a_running_container_is_removed_at_once():
+    docker = FakeDocker(started=True)
+    docker.time_out()
+    assert docker.calls == [["rm", "-f", docker.name]]  # removed: nothing to watch for
+    assert docker.left_over() == set()
+
+
+def test_the_watch_for_a_late_container_is_bounded(monkeypatch):
+    monkeypatch.setattr(sandbox, "LATE_CONTAINER_WAIT_S", 0.3)
+    docker = FakeDocker(hidden_for=None)
+    started = time.monotonic()
+    docker.time_out()
+    assert time.monotonic() - started < 3 and [a[0] for a in docker.calls].count("rm") == 1
+    assert [a[0] for a in docker.calls].count("ps") >= 2  # it kept watching until the time was up
+    assert docker.left_over() == set()
+
+
 def test_without_docker_on_path():
     with pytest.raises(CapabilityError) as e:
         run(SandboxConfig(docker="no-such-docker-binary"), "print(1)", None)
@@ -205,9 +332,24 @@ def test_real_sandbox_limits():
     assert e.value.type == "CodeFailed"
     r = run(SandboxConfig(max_output_bytes=1000), "print('z' * 100000)\nRESULT = 1", None)
     assert len(r["stdout"]) == 1000 and r["truncated"] and r["result"] == 1
-    out = subprocess.run(["docker", "ps", "-a", "--filter", "label=ael=code.python", "-q"], capture_output=True,
-                         text=True, timeout=30).stdout
-    assert out.strip() == ""  # every container is gone, killed ones included
+    assert ael_containers() == ""  # every container is gone, killed ones included
+
+
+@needs_docker
+def test_real_sandbox_removes_a_container_created_after_the_kill():
+    # the time is up within a millisecond: `docker rm -f` comes while the daemon is still creating the container,
+    # which appears a few hundred ms after the client is killed and never starts (it used to stay "Created")
+    for _ in range(3):
+        with pytest.raises(CapabilityError) as e:
+            run(SandboxConfig(timeout_ms=1), "while True: pass", None)
+        assert e.value.type == "SandboxTimeout"
+    time.sleep(1)  # a container a run failed to remove can take a few hundred ms to appear
+    assert ael_containers() == ""
+
+
+def ael_containers():
+    return subprocess.run(["docker", "ps", "-a", "--filter", "label=ael=code.python", "-q"], capture_output=True,
+                          text=True, timeout=30).stdout.strip()
 
 
 @needs_docker
