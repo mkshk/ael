@@ -167,6 +167,7 @@ describe('registerInvokeHandlers', () => {
       'approvals:list': () => ({ ok: true, value: [] }),
       'approvals:decide': () => unavailable,
       'capabilities:list': () => ({ ok: true, value: [] }),
+      'capabilities:search': () => ({ ok: true, value: { mode: 'keyword', results: [] } }),
       'models:list': () => unavailable,
       'policy:get': () => unavailable,
       'runs:start': () => unavailable,

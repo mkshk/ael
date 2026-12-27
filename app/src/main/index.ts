@@ -1194,6 +1194,7 @@ async function main(): Promise<void> {
       [Invoke.approvalsList]: engine.approvalsList,
       [Invoke.approvalsDecide]: engine.approvalsDecide,
       [Invoke.capabilitiesList]: engine.capabilitiesList,
+      [Invoke.capabilitiesSearch]: engine.capabilitiesSearch,
       [Invoke.modelsList]: engine.modelsList,
       [Invoke.policyGet]: engine.policyGet,
       [Invoke.runsStart]: engine.runsStart,

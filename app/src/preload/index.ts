@@ -185,6 +185,7 @@ const api: AelApi = {
   },
   capabilities: {
     list: () => ipcRenderer.invoke(Invoke.capabilitiesList),
+    search: (query) => ipcRenderer.invoke(Invoke.capabilitiesSearch, query),
   },
   models: {
     list: () => ipcRenderer.invoke(Invoke.modelsList),

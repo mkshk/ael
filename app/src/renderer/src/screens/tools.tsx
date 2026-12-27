@@ -1,4 +1,7 @@
-// Tools (plan section 7.1): the engine's capabilities by category, with search. Each card
+// Tools (plan section 7.1): the engine's capabilities by category, with search. A search ranks the tools
+// in the engine's tool index (by words, and by meaning when the profile has an embed model; AGENT_PLAN.md
+// section 4.4), and shows the best matches first, then any other tool whose name or description holds the
+// text. Each card
 // shows what it does, its effect, the permissions it needs, and whether it can run here now
 // (the engine's readiness: ready, needs setup with the reasons, or not on this computer);
 // the details list its inputs, output and the modules it depends on. A saved tool also has its earlier
@@ -19,7 +22,7 @@ import { errorText } from '../components/settings-parts';
 import { useRestoreTool, useToolVersion, useToolVersions } from '../lib/assistant';
 import { dateTime } from '../lib/format';
 import { t, tDynamic, tn } from '../i18n';
-import { useCapabilities } from '../lib/api';
+import { useCapabilities, useToolSearch } from '../lib/api';
 import { cn } from '../lib/cn';
 
 const route = getRouteApi('/tools');
@@ -211,6 +214,7 @@ export function ToolsScreen(): React.JSX.Element {
   const setSearch = (next: { category?: string | undefined; q?: string | undefined }): void =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
   const query = (q ?? '').trim().toLowerCase();
+  const search = useToolSearch(q ?? '');
 
   return (
     <Page
@@ -243,6 +247,15 @@ export function ToolsScreen(): React.JSX.Element {
                 [c.name, c.displayName, c.summary ?? '', c.description, c.category].some((s) => s.toLowerCase().includes(query)),
             );
           const groups = categories.filter((cat) => shown.some((c) => c.category === cat));
+          // With a query and the engine's ranking: one list, best first, then the plain text matches.
+          const ranking = query && search.data ? search.data : null;
+          const byName = new Map(caps.map((c) => [c.name, c]));
+          const ranked = ranking
+            ? ranking.results
+                .map((r) => byName.get(r.name))
+                .filter((c): c is Capability => c !== undefined && (!category || c.category === category))
+            : [];
+          const best = ranking ? [...ranked, ...shown.filter((c) => !ranked.includes(c))] : [];
           return (
             <div className="flex flex-col">
               <div role="group" aria-label={t('tools.category.label')} className="flex flex-wrap gap-1.5 border-b border-line px-6 py-2.5">
@@ -258,7 +271,27 @@ export function ToolsScreen(): React.JSX.Element {
                   </button>
                 ))}
               </div>
-              {groups.length === 0 ? (
+              {ranking ? (
+                best.length === 0 ? (
+                  <EmptyState icon={SearchX} title={t('tools.noMatch')} />
+                ) : (
+                  <section aria-labelledby="best-matches" className="px-6 py-4" data-testid="tool-ranked" data-mode={ranking.mode}>
+                    <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h2 id="best-matches" className="text-sm font-semibold text-fg-muted">
+                        {t('tools.ranked.title')}
+                      </h2>
+                      <p className="text-xs text-fg-subtle" data-testid="tool-ranked-mode">
+                        {ranking.mode === 'hybrid' ? t('tools.ranked.hybrid') : t('tools.ranked.keyword')}
+                      </p>
+                    </div>
+                    <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+                      {best.map((c) => (
+                        <ToolCard key={c.name} cap={c} />
+                      ))}
+                    </ul>
+                  </section>
+                )
+              ) : groups.length === 0 ? (
                 <EmptyState icon={SearchX} title={t('tools.noMatch')} />
               ) : (
                 groups.map((cat) => (

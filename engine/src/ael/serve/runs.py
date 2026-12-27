@@ -120,6 +120,11 @@ class RunManager:
         """Every saved tool, by name, with its problems when it does not compile."""
         return self._load()[1]
 
+    def registry_key(self) -> tuple:
+        """What the cached registry was built from (file names and times): it changes when the registry does."""
+        self._load()
+        return self._registry[0] if self._registry is not None else ()
+
     def forget_registry(self) -> None:
         self._registry = None
 

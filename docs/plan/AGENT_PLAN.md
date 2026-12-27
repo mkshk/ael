@@ -216,7 +216,8 @@ New statements, all bounded, because AEL stays free of unbounded loops and recur
 **What a tool record holds.** Everything in today's contract, plus:
 
 - tags: the domain (`code`, `web`, `finance`...), the objects it works on (`file`, `deployment`,
-  `invoice`), and its verb: `create`, `read`, `update`, `delete`, `search`, `run` or `send`;
+  `invoice`), and its verb: `create`, `read`, `update`, `delete`, `search`, `run`, `send` or
+  `transform` (added in M11 for tools that turn one value into another);
 - when to use it and when not to, in a sentence each, and 1–3 example calls;
 - its source and trust: built-in, signed pack, connector, MCP server or the person's own;
 - whether it is ready here, needs setup (and what), or cannot run on this computer, as the Tools
@@ -230,13 +231,15 @@ by content hash, so only changed tools are re-indexed:
 - an FTS5 index (built into the bundled Python's SQLite, checked: SQLite 3.55.0 with `ENABLE_FTS5`)
   over the name, description, tags and example phrases, with BM25 ranking;
 - an embedding per tool from the local `embed` role. With about 1,000 tools, a plain scan of the
-  vectors may be fast enough without a vector extension; M11 measures it. `sqlite-vec` (MIT or
+  vectors may be fast enough without a vector extension; M11 measured it at about 20 ms for 1,000 tools
+  on the dev box, so there is no extension yet ([decision 0020](../decisions/0020-m11-tool-index.md)). `sqlite-vec` (MIT or
   Apache-2.0) is the fallback, and so are shorter vectors if the embedding model supports them
   (**verify**).
 
 **Search.** Keyword and meaning results are merged by reciprocal rank fusion, filtered to what the
 agent may call (its granted scopes and effects), and ranked up when ready. Without an embedding model,
-search uses keywords alone. `ael tools search`, `/v1/tools/search` and the agent's `tools.search`
+search uses keywords alone. `ael tools search`, `/v1/capabilities/search` (not `/v1/tools/search`, which would clash with saved
+tools; [decision 0020](../decisions/0020-m11-tool-index.md)) and the agent's `tools.search`
 all use it, and so do the planner and the Tools screen.
 
 **Why search at all.** Tool choice degrades as the tool list grows: Anthropic's docs put the point at
@@ -247,7 +250,8 @@ whole roster: it sees a small core set and loads the rest by search.
 **Measured, not assumed.** M11 adds a labelled set of queries with the tools they should find
 (recall at 5 and at 10, in CI with keywords and on the dev box with embeddings). It also adds a spike
 on the dev box: how often the local model picks the right tool with 5, 20, 50 and 100 tools
-offered, to set the size of the core set.
+offered, to set the size of the core set. (M11 ran 5, 20, 40 and all 83 tools, the most there are, and
+the top 10 from search; [decision 0020](../decisions/0020-m11-tool-index.md).)
 
 ### 4.5 How the model calls tools
 
@@ -340,7 +344,7 @@ Counts are targets, not promises; each tool lands with its contract, tests and t
 |---|---|---|---|---|
 | Loop and memory | `plan.*`, `scratchpad.*`, `tools.search`, `tools.load`, `tools.call`, `artifact.read`, `memory.*` | 3 | 15 | M11–M12 |
 | Person | `human.ask`, `choose`, `request_files`, `request_folder`, `request_credential`, `request_permission`, `handoff` | 0 | 8 | M12 |
-| Files | list, tree, find, read, write, append, move, copy, delete, mkdir, stat, hash, zip and unzip, watch, diff | 7 | 30 | M11 |
+| Files | list, tree, find, read, write, append, move, copy, delete, mkdir, stat, hash, zip and unzip, watch, diff | 23 | 30 | M11 |
 | Code | index status, search, symbols, definition, references, outline, repo map, read range, edit (search and replace), create, move, delete, rename symbol, diagnostics, format, test, scaffold, packages | 1 + 4 workspace | 50 | M14 |
 | Git | status, diff, log, branch, checkout, commit, stash, push (approval), clone | 3 | 12 | M14 |
 | Terminal and processes | run (D9), start and stop servers, read logs, ports | 1 + preview | 8 | M14 |
@@ -393,7 +397,7 @@ About 20–40 operations each, around 700 in all: with about 300 built-in, the r
 
 | Milestone | Scope | Done when |
 |---|---|---|
-| **M11** Tool registry and search | Tool records with tags, verbs, examples and trust; the SQLite index with FTS5 and embeddings, rebuilt by hash; hybrid search; `ael tools search`, `/v1/tools/search`; search on the Tools screen; all 67 tools and MCP tools tagged; the files family widened; the retrieval eval and the tool-count spike | recall at 10 measured and in the PR; search time for 1,000 tools measured on the dev box (target under 100 ms) |
+| **M11** Tool registry and search | Tool records with tags, verbs, examples and trust; the SQLite index with FTS5 and embeddings, rebuilt by hash; hybrid search; `ael tools search`, `/v1/capabilities/search`; search on the Tools screen; all 67 tools and MCP tools tagged; the files family widened; the retrieval eval and the tool-count spike | recall at 10 measured and in the PR; search time for 1,000 tools measured on the dev box (target under 100 ms) |
 | **M12** The task loop and language | Loop agents (tools found by search, plan and scratchpad, several reads per turn, budgets, context management, artifacts); `human.*`; messages to a running task; `loop`, `match`, tool patterns; block outlines and replanning; `ael-ir/2`; the task eval set | the eval set's local results in the PR; resume after a restart mid-task |
 | **M13** The Tasks screen | Chat-style threads: each request a task, the plan card, live progress per block, inline questions, file drops, folder picks, credential cards, approvals, queued messages, stop and pause, follow-up questions. It replaces the Assistant screen; runs stay reachable | a task from request to result without leaving the thread, in light and dark, keyboard and screen reader |
 | **M14** Coding tools | The code index (file hashes in a Merkle tree, tree-sitter symbols, a ranked repo map, ripgrep, optional semantic chunks), the code, git and process tools, project scaffolds, the coding eval | the eval's local results; a site scaffolded, edited, tested and previewed by a task |

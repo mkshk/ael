@@ -140,7 +140,7 @@ test('Deny from the keyboard stops the run at that step', async () => {
   expect(fs.existsSync(path.join(workDir, 'out', 'reviewed'))).toBe(false);
 });
 
-test('Tools lists the capabilities by category, with search and what is ready here', async () => {
+test('Tools lists the capabilities by category, with a ranked search and what is ready here', async () => {
   const { app, page } = await launchDemo();
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await nav(page).getByRole('link', { name: 'Tools' }).click();
@@ -168,6 +168,16 @@ test('Tools lists the capabilities by category, with search and what is ready he
   // browser.fetch renders in the app's own Chromium, so it is ready with nothing to install
   await page.getByRole('button', { name: /^Browser/ }).click();
   await expect(page.locator('[data-tool="browser.fetch"] [data-testid="tool-status"]')).toHaveAttribute('data-state', 'ready');
+  // A search in words ranks the engine's tool index: the best matches first. The demo profile has no embed
+  // model, so the ranking goes by the words alone, and says so.
+  await page.getByRole('button', { name: /^All/ }).click();
+  await page.getByRole('searchbox', { name: 'Search tools' }).fill('rename a file');
+  await expect(page.getByTestId('tool-ranked')).toHaveAttribute('data-mode', 'keyword');
+  await expect(page.getByTestId('tool-ranked-mode')).toHaveText('Ranked by the words of your search');
+  await expect(page.getByTestId('tool-card').first()).toHaveAttribute('data-tool', 'filesystem.move');
+  await page.getByRole('searchbox', { name: 'Search tools' }).fill('make a zip of my invoices');
+  await expect(page.getByTestId('tool-card').first()).toHaveAttribute('data-tool', 'filesystem.zip');
+  await screenshots(app, page, 'tools-search');
 });
 
 test('Settings shows models, policy and data folder; theme and density apply', async () => {

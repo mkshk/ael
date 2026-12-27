@@ -76,11 +76,42 @@ ael capabilities describe filesystem.copy --json
 | `resources` | Shared resources the call occupies, for example `gpu`. The runtime serialises calls that use the same resource. |
 | `implementation` | `module:function`. The runtime imports it only from an allowed module prefix (`ael.capabilities.impl.` by default). |
 | `ui` | Optional roster metadata for the desktop app: `display_name` (at most 60 characters), `category` (see below), `icon` (a lower-case name with dashes, such as `folder-search`) and `summary` (at most 160 characters). |
+| `catalog` | Optional search metadata for the tool index (below and TOOLS.md). Every built-in capability has one. |
 | `requirements` | Optional. What must be present for the capability to work: `modules`, a list of lower-case names such as `["docker"]`, and `hardware`, with `gpu`, `display` (true or false), `min_vram_gb`, `min_ram_gb` (numbers) and `os` (some of `linux`, `macos`, `windows`). |
 
-`ui` and `requirements` describe a capability for people and installers. They
-are not part of the contract that a compiled workflow pins: `ael capabilities
---json` and `GET /v1/capabilities` show them, and the IR leaves them out.
+`ui`, `requirements` and `catalog` describe a capability for people, installers
+and search. They are not part of the contract that a compiled workflow pins:
+`ael capabilities --json` and `GET /v1/capabilities` show them, and the IR leaves
+them out.
+
+**Search metadata** (`catalog`), which the tool index searches (TOOLS.md):
+
+```json
+"catalog": {
+  "domain": "files",
+  "verb": "update",
+  "objects": ["file", "folder"],
+  "tags": ["rename", "relocate", "organise", "mv"],
+  "phrases": ["rename a file", "move the invoices into the 2026 folder"],
+  "use_when": "To rename a file or folder, or move it somewhere else, without keeping the original.",
+  "avoid_when": "To keep the original use filesystem.copy.",
+  "examples": [{"args": {"from": "~/Downloads/inv-0042.pdf", "to": "~/Documents/invoices/inv-0042.pdf"}}]
+}
+```
+
+- `domain`: one of `files`, `documents`, `data`, `llm`, `memory`, `web`, `browser`, `code`, `git`,
+  `terminal`, `computer`, `mail`, `calendar`, `contacts`, `notes`, `notify`, `time`, `http`, `media`,
+  `tables`, `social`, `mcp`, `tools`, and for the connectors of later milestones `hosting`, `commerce`,
+  `payments`, `accounting`, `storage`, `knowledge`, `projects`, `chat`, `crm`, `marketing`, `databases`,
+  `analytics` and `design`.
+- `verb`: `create`, `read`, `update`, `delete`, `search`, `run`, `send` or `transform` (computes new data
+  from what it is given, with no effect).
+- `objects` (at most 6) and `tags` (at most 12): lower-case words of up to 30 characters.
+- `phrases`: 1 to 8 ways a person might ask for it, 3 to 120 characters each.
+- `use_when`, `avoid_when`: a sentence of up to 200 characters each.
+- `examples`: up to 3 calls, `{"args": {...}, "note": "..."}`. Each names only inputs the capability has,
+  gives every required one, and gives values of the inputs' types; a manifest whose examples do not fit
+  fails to load.
 
 **Categories** (`ui.category`): `files`, `documents`, `data`, `models`, `memory`,
 `web`, `browser`, `code`, `computer`, `personal`, `http`, `mcp`, `media` and
@@ -114,7 +145,7 @@ manifests loaded earlier.
 - A permission `target` must be one of the capability's inputs.
 - The same `name@version` cannot be defined twice.
 - Names starting with `tool.` are reserved for saved tools.
-- `ui` and `requirements` must have the shapes above. Unknown keys are rejected.
+- `ui`, `requirements` and `catalog` must have the shapes above. Unknown keys are rejected.
 
 ## What the checker enforces with contracts
 
@@ -146,6 +177,15 @@ not known until then. See SECURITY.md.
 | `filesystem.write` | write | filesystem.write |
 | `filesystem.copy` | write | filesystem.read (`from`), filesystem.write (`to`) |
 | `filesystem.delete` | irreversible | filesystem.delete |
+| `filesystem.list`, `filesystem.tree`, `filesystem.find`, `filesystem.search_text`, `filesystem.read_lines`, `filesystem.hash`, `filesystem.disk_usage`, `filesystem.duplicates` | read | filesystem.read |
+| `filesystem.diff` | read | filesystem.read (`from` and `to`) |
+| `filesystem.append` | write | filesystem.write |
+| `filesystem.mkdir` | write, idempotent | filesystem.write |
+| `filesystem.replace_text` | write | filesystem.read and filesystem.write (`path`) |
+| `filesystem.move` | write | filesystem.delete (`from`), filesystem.write (`to`) |
+| `filesystem.zip` | write | filesystem.read (each of `paths`), filesystem.write (`to`) |
+| `filesystem.unzip` | write | filesystem.read (`path`), filesystem.write (`to`) |
+| `filesystem.delete_dir` | irreversible, idempotent | filesystem.delete |
 | `document.extract_text` | read | filesystem.read |
 | `document.chunk` | read (pure) | none |
 | `document.export` | write, idempotent | filesystem.write (`path`) |
@@ -196,6 +236,48 @@ not known until then. See SECURITY.md.
 | `git.diff` | read | workspace.read |
 | `git.commit` | write, always approved | git.commit |
 | `preview.open` | read | none (local addresses only) |
+
+The file capabilities never follow a link they find while walking a folder (a
+symbolic link, or on Windows a junction): `filesystem.list` shows it as a
+link, the others skip it, and nothing below it is read. Every file a walk finds
+is checked against the grant again. Writes go to a temporary file renamed into
+place; replacing a file keeps its permission bits.
+
+- `filesystem.find` filters by a name glob (case ignored), `extensions`,
+  `min_size` and `max_size` in bytes, and `modified_after` and
+  `modified_before` (a date or time; without a zone, the computer's own).
+  `node_modules`, `__pycache__` and `venv` are skipped unless `skip` says
+  otherwise, and names starting with a dot unless `hidden` is true.
+- `filesystem.search_text` returns `{matches: [{path, line, text}],
+  files_searched, skipped, truncated}`. Binary files (a zero byte in the first
+  8 KiB) and files over `max_file_bytes` (2 MiB) are skipped. With `regex:
+  true` the query is a Python regular expression; the search then runs in a
+  child process of the engine's own Python that is stopped after 20 seconds
+  (`Timeout`), because a pattern such as `(a+)+$` can backtrack for hours.
+- `filesystem.read_lines` returns at most 2,000 lines from `start`, and `next`,
+  the line to ask for next (null at the end).
+- `filesystem.move` renames, or copies across drives and then removes the
+  original (a folder cannot cross drives). It never replaces anything, and it
+  needs `filesystem.delete` on the source.
+- `filesystem.delete_dir` deletes an empty folder, or with `recursive: true`
+  everything in it; a link inside is removed, never what it points to. It
+  never deletes a drive's root, the home folder or a folder that holds it,
+  whatever is granted. Its effect is irreversible, so the policy asks first.
+- `filesystem.zip` packs files and folders (links left out; two entries with
+  the same name are refused). `filesystem.unzip` skips entries whose names
+  would land outside the target folder (absolute, `..`, a drive letter,
+  characters Windows refuses, and on Windows device names such as `CON`),
+  links, a second entry of the same name, entries that would be written
+  through a link, and entries outside the grant; it refuses an archive of more
+  than 50,000 entries or 1 GiB, counting the bytes as they are written, and
+  will not replace files unless `overwrite` is true. A failure partway leaves
+  the files written so far.
+- `filesystem.hash` gives `sha256` (the default), `sha1`, `md5` or `sha512`;
+  `filesystem.duplicates` groups files of the same size by SHA-256, reading the
+  first 64 KiB first, and deletes nothing.
+- `filesystem.replace_text` replaces exact text and keeps the file's line
+  endings. With `count`, the file must hold the text exactly that many times,
+  or nothing changes (`Mismatch`).
 
 Model-backed capabilities need no permission scope: they read nothing and
 write nothing outside the run. What gates them is the policy's `[models]`

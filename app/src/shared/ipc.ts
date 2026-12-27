@@ -19,6 +19,8 @@ import {
   RunIdSchema,
   RunStatusSchema,
   RunSummarySchema,
+  ToolSearchQuerySchema,
+  ToolSearchSchema,
 } from './views';
 import {
   CheckResultSchema,
@@ -201,6 +203,7 @@ export const invokeContract = {
   [Invoke.approvalsList]: { args: noArgs, result: resultOf(z.array(ApprovalSchema)) },
   [Invoke.approvalsDecide]: { args: z.tuple([DecisionSchema]), result: resultOf(DecisionResultSchema) },
   [Invoke.capabilitiesList]: { args: noArgs, result: resultOf(z.array(CapabilitySchema)) },
+  [Invoke.capabilitiesSearch]: { args: z.tuple([ToolSearchQuerySchema]), result: resultOf(ToolSearchSchema) },
   [Invoke.modelsList]: { args: noArgs, result: resultOf(ModelsSchema) },
   [Invoke.policyGet]: { args: noArgs, result: resultOf(PolicySchema) },
   [Invoke.runsStart]: { args: z.tuple([StartRunSchema]), result: resultOf(StartedRunSchema) },

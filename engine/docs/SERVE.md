@@ -125,6 +125,7 @@ DIR/profiles/NAME/
     memory.sqlite3    the memory index, next to a SQLite run store (with PostgreSQL it is in that database)
     memory/watch/     progress of each watched folder (which files were indexed, with what content)
     .ael/mcp/         synced MCP manifests (`ael mcp sync --policy DIR/profiles/NAME/ael.toml`)
+    .ael/tools-index.sqlite3  the tool index (TOOLS.md): derived from the contracts, rebuilt when missing, not backed up
 ```
 
 Folders and files are created owner-only on POSIX. The policy is the only place permissions come
@@ -157,11 +158,19 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 |---|---|---|---|
 | `GET /health` | both | | `{ok, version, ir_version, pid, profile, role}` |
 | `GET /capabilities?category=` | both | | `{capabilities: [contract, …]}`: the built-in contracts, `--manifest` files, synced MCP manifests and saved tools. Each has its `ui` and `requirements` when it declares them, and a `status`: `{state, reasons}`, where `state` is `ready`, `needs_setup` or `unsupported` (CAPABILITIES.md, "Readiness"); saved tools have `"tool": true`. `category` keeps those whose `ui.category` matches; an unknown category is `400 bad_query` |
-| `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
+| `GET /capabilities/search?q=&limit=&domain=&verb=&effect=&source=&ready=` | both | | `{query, mode, results: [hit, …]}`, the tools that fit `q`, best first (TOOLS.md). `mode` is `hybrid` (by words and meaning), `keyword` (by words: no embed role, no embeddings yet, or the model server is away) or `list` (no `q`: the filtered tools by name). Each hit is `{name, version, title, summary, category, icon, domain, verb, effect, source, score, matched, status}`; `matched` says which rankings found it (`keyword`, `meaning`). `limit` is 1 to 100 (20); `domain`, `verb`, `effect` and `source` take one value or several, repeated or comma-separated; `ready=1` keeps only tools whose `status` is `ready`. `q` is at most 500 characters. Anything else is `400 bad_query` |
+| `GET /capabilities/index` | both | | `{tools, by_source, model, embedded, synced_at, embedding: {state, error, model}}`: the index, synced with the registry; `embedding.state` is `off` (no embed role), `idle`, `running`, `done` or `failed` |
+| `POST /capabilities/index` | app | | the same, after starting to embed what the index lacks, even if the last attempt failed |
+| `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements`, `catalog` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, steps: {workflow: [step, …]}, diagnostics}`; `422 invalid_source` with `diagnostics` |
 | `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
 | `GET /doctor?ollama=URL` | app | | the machine report of `ael doctor --json` ([DOCTOR.md](DOCTOR.md)) for the data folder. `ollama` (up to 4, repeatable) adds Ollama servers to look for, as `--ollama` does. Takes a second or two |
+
+The search syncs the tool index with the registry (built-in contracts, `--manifest` files, synced MCP
+manifests and saved tools) when that changed, and starts embedding what the index lacks with the policy's
+`embed` role in a background thread. A search does not wait for it. After a failed attempt the next starts
+after five minutes, or at `POST /capabilities/index`. A broken policy file leaves search by words.
 
 `steps` is the plan as data, for the Assistant's plan card. Each step is `{id, call, kind, effect,
 description, needs, approval}`. `needs` lists the permissions the step uses: `{scope, target,

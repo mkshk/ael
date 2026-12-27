@@ -1229,6 +1229,130 @@ def cmd_modules(args: argparse.Namespace) -> int:
     return EXIT_INVALID if view["errors"] else EXIT_OK
 
 
+def _tool_searcher(args: argparse.Namespace, registry, policy):
+    """The tool index of the policy's folder (`.ael/tools-index.sqlite3`), synced with `registry`; in memory when
+    no policy file was found, so a search in any folder leaves no file behind."""
+    from .toolindex import Searcher, ToolIndex, index_path, policy_embedder
+
+    path = index_path(policy.base) if policy.source and policy.base else None
+    index = ToolIndex(path)
+    embed, model = (None, None) if getattr(args, "keyword_only", False) else policy_embedder(policy)
+    searcher = Searcher(index, embed, model)
+    searcher.ensure(registry)
+    return searcher
+
+
+def _embed_now(searcher, quiet: bool) -> bool:
+    """Embed what the index lacks with the policy's embed role. False if the model could not be reached."""
+    from .runtime.errors import AELRuntimeError
+
+    if searcher.embed is None:
+        return True
+    pending = len(searcher.index.pending(searcher.model))
+    if not pending:
+        return True
+    if not quiet:
+        print(f"embedding {pending} tool{'s' if pending != 1 else ''} with {searcher.model} ...", file=sys.stderr)
+    try:
+        searcher.index.embed_pending(searcher.embed, searcher.model)
+    except (AELRuntimeError, OSError) as exc:
+        print(f"ael: cannot embed with the embed role ({exc}); searching by keyword", file=sys.stderr)
+        return False
+    return True
+
+
+def cmd_tools(args: argparse.Namespace) -> int:
+    from .toolindex import ToolIndexError
+
+    registry, policy = _registry(args), _policy(args)
+    if registry is None or policy is None:
+        return EXIT_USAGE
+    try:
+        searcher = _tool_searcher(args, registry, policy)
+        if args.action == "describe":
+            if not args.query:
+                print("ael: tools describe needs a NAME, e.g. filesystem.move", file=sys.stderr)
+                return EXIT_USAGE
+            rec = searcher.index.describe(args.query[0])
+            if rec is None:
+                print(f"ael: unknown tool {args.query[0]}", file=sys.stderr)
+                return EXIT_INVALID
+            if args.json:
+                print(json.dumps(rec, indent=2, ensure_ascii=False))
+                return EXIT_OK
+            print(f"{rec['name']}@{rec['version']}  {rec['title']}  [{rec['domain']} / {rec['verb']} / {rec['effect']}]")
+            print(f"  {rec['description']}")
+            if rec["use_when"]:
+                print(f"  use when: {rec['use_when']}")
+            if rec["avoid_when"]:
+                print(f"  not for:  {rec['avoid_when']}")
+            for p in rec["inputs"]:
+                default = "" if p["required"] else f" = {json.dumps(p['default'])}" if "default" in p else " (optional)"
+                print(f"    {p['name']}: {p['type']}{default}")
+            print(f"  output: {rec['output']}")
+            for e in rec["examples"]:
+                print(f"  e.g. {json.dumps(e['args'], ensure_ascii=False)}" + (f"  ({e['note']})" if e.get("note") else ""))
+            return EXIT_OK
+        if args.action == "index":
+            ok = _embed_now(searcher, args.json) if args.embed else True
+            status = searcher.index.status(searcher.model)
+            status["path"] = searcher.index.path
+            if args.json:
+                print(json.dumps(status, indent=2))
+            else:
+                sources = ", ".join(f"{n} {k}" for k, n in sorted(status["by_source"].items()))
+                print(f"{status['tools']} tools ({sources}) in {status['path']}")
+                if searcher.model:
+                    print(f"embedded with {searcher.model}: {status['embedded']} of {status['tools']}"
+                          + ("" if args.embed else "  (ael tools index --embed embeds the rest)"))
+                else:
+                    print("no embed role in the policy: searches go by keyword")
+            return EXIT_OK if ok else EXIT_INVALID
+        if args.action == "eval":
+            from .toolindex_eval import evaluate, labelled, pack_tasks, planner_tasks
+
+            _embed_now(searcher, args.json)
+            tasks = planner_tasks() + (pack_tasks(args.packs) if args.packs else [])
+            report = evaluate(searcher, labelled(), tasks)
+            if args.json:
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+                return EXIT_OK
+            r, c = report["recall"], report["coverage"]
+            print(f"{report['queries']} queries, {report['mode']}: recall@1 {r['@1']:.3f}  @5 {r['@5']:.3f}  "
+                  f"@10 {r['@10']:.3f}  MRR {report['mrr']:.3f}")
+            print(f"{report['tasks']} held-out tasks: coverage@10 {c['@10']:.3f}  @20 {c['@20']:.3f}")
+            print(f"search time: mean {report['search_ms']['mean']} ms, p95 {report['search_ms']['p95']} ms")
+            for m in report["misses"]:
+                if m["rank"] is None or m["rank"] > 5:
+                    print(f"  not in the top 5: {m['q']!r} (wanted {' or '.join(m['expect'])}; got {', '.join(m['got'][:3])})")
+            return EXIT_OK
+        query = " ".join(args.query)
+        if args.embed:
+            _embed_now(searcher, args.json)
+        hits, mode = searcher.search(query, limit=args.limit, domains=args.domain or (), verbs=args.verb or (),
+                                     effects=args.effect or (), sources=args.source or ())
+    except ToolIndexError as exc:
+        print(f"ael: {exc}", file=sys.stderr)
+        return EXIT_INVALID
+    if args.json:
+        print(json.dumps({"query": query, "mode": mode, "results": [h.to_dict() for h in hits]}, indent=2,
+                         ensure_ascii=False))
+        return EXIT_OK
+    if not hits:
+        print("no tool matches" + ("" if query.strip() else " the filters"))
+        return EXIT_INVALID
+    width = max(len(h.record["name"]) for h in hits)
+    for h in hits:
+        print(f"{h.record['name']:<{width}}  {h.record['effect']:<12} {h.record['summary']}")
+    if mode == "list":
+        print(f"\n{len(hits)} tool{'s' if len(hits) != 1 else ''}, by name")
+        return EXIT_OK
+    print(f"\n{len(hits)} result{'s' if len(hits) != 1 else ''}, by {mode}"
+          + ("" if mode != "keyword" or searcher.embed is None else
+             " (no embeddings yet: ael tools index --embed)"))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="ael", description="AEL: Agent Execution Language")
     p.add_argument("--version", action="version", version=f"ael {__version__}")
@@ -1248,6 +1372,33 @@ def build_parser() -> argparse.ArgumentParser:
     caps.add_argument("--json", action="store_true")
     caps.add_argument("--manifest", action="append", metavar="PATH")
     caps.set_defaults(func=cmd_capabilities)
+
+    tools_p = sub.add_parser("tools", help="search the tool index: every capability, MCP tool and saved tool")
+    tools_sub = tools_p.add_subparsers(dest="action", required=True)
+    for action, help_text in (("search", "the tools that fit what you want done, best first"),
+                              ("describe", "one tool's record: what it does, when to use it, inputs, examples"),
+                              ("index", "sync the index with the registry and show it; --embed embeds what it lacks"),
+                              ("eval", "measure retrieval on the labelled queries and the held-out tasks")):
+        a = tools_sub.add_parser(action, help=help_text)
+        if action == "search":
+            a.add_argument("query", nargs="*", help="what you want done, in your words")
+            a.add_argument("--limit", type=int, default=10)
+            a.add_argument("--domain", action="append", metavar="NAME", help="only this domain (repeatable)")
+            a.add_argument("--verb", action="append", metavar="NAME", help="only this verb, e.g. create (repeatable)")
+            a.add_argument("--effect", action="append", metavar="NAME", help="only this effect, e.g. read (repeatable)")
+            a.add_argument("--source", action="append", metavar="NAME", help="builtin, mcp, tool or manifest")
+        if action == "describe":
+            a.add_argument("query", nargs=1, metavar="NAME", help="a tool's name, e.g. filesystem.move")
+        if action in ("search", "index"):
+            a.add_argument("--embed", action="store_true", help="first embed the tools the index lacks (embed role)")
+        if action in ("search", "eval"):
+            a.add_argument("--keyword-only", action="store_true", help="search by keyword alone")
+        if action == "eval":
+            a.add_argument("--packs", metavar="DIR", help="also use the workflows of the packs in DIR")
+        a.add_argument("--json", action="store_true")
+        a.add_argument("--policy", metavar="FILE")
+        a.add_argument("--manifest", action="append", metavar="PATH")
+        a.set_defaults(func=cmd_tools)
 
     builtins_p = sub.add_parser("builtins", help="list the functions usable in expressions")
     builtins_p.set_defaults(func=cmd_builtins)

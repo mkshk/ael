@@ -289,6 +289,33 @@ export const CapabilitySchema = z
   .strict();
 export type Capability = z.infer<typeof CapabilitySchema>;
 
+/** A tool search (engine ael/toolindex.py, GET /v1/capabilities/search). */
+export const ToolSearchQuerySchema = z
+  .object({
+    query: z.string().max(500),
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+export type ToolSearchQuery = z.infer<typeof ToolSearchQuerySchema>;
+
+export const ToolSearchSchema = z
+  .object({
+    /** hybrid: by words and by meaning; keyword: by words alone (no embed model, or none yet); list: no query. */
+    mode: z.enum(['hybrid', 'keyword', 'list']),
+    /** Best first. */
+    results: z.array(
+      z
+        .object({
+          name: z.string(),
+          score: z.number(),
+          matched: z.array(z.enum(['keyword', 'meaning'])),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type ToolSearch = z.infer<typeof ToolSearchSchema>;
+
 export const ModelRoleSchema = z
   .object({
     name: z.string(),

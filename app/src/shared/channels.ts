@@ -19,6 +19,7 @@ export const Invoke = {
   approvalsList: 'approvals:list',
   approvalsDecide: 'approvals:decide',
   capabilitiesList: 'capabilities:list',
+  capabilitiesSearch: 'capabilities:search',
   modelsList: 'models:list',
   policyGet: 'policy:get',
   runsStart: 'runs:start',
