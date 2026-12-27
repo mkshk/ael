@@ -374,6 +374,17 @@ def test_the_terminal_asker_reads_each_kind_of_answer(notes, monkeypatch):
     assert q("human.ask", question="?") == {"decline": True}  # an empty answer declines
 
 
+
+@pytest.mark.parametrize("os_name, typed, paths", [
+    ("nt", r'C:\data\a.txt "C:\My Files\b.txt"', [r"C:\data\a.txt", r"C:\My Files\b.txt"]),
+    ("posix", r'/data/a.txt /My\ Files/b.txt "/c d.txt"', ["/data/a.txt", "/My Files/b.txt", "/c d.txt"]),
+])
+def test_typed_file_paths_keep_windows_backslashes_and_quoted_spaces(os_name, typed, paths, monkeypatch):
+    import ael.asker
+    monkeypatch.setattr(ael.asker.os, "name", os_name)
+    ask = terminal_asker(None, read=lambda prompt: typed, secret=lambda prompt: "")
+    assert ask({"node": "n", "capability": "human.request_files", "args": {"purpose": "p"}}) == {"answer": paths}
+
 def test_a_choice_mistyped_in_the_terminal_is_asked_again(capsys):
     lines = iter(["March", "7", "html", "x", "y", "z"])
     ask = terminal_asker(None, read=lambda prompt: next(lines), secret=lambda prompt: "")

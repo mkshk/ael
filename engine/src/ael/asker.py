@@ -20,6 +20,19 @@ from . import redact
 from .keys import env_name
 
 
+
+def _split_paths(raw: str) -> list[str]:
+    """Split typed paths on spaces, keeping quoted ones whole.
+
+    On Windows a backslash separates folders, so it is not an escape there; elsewhere
+    `My\\ File.txt` (what a dragged-in file becomes) stays one path.
+    """
+    lex = shlex.shlex(raw, posix=True)
+    lex.whitespace_split = True
+    if os.name == "nt":
+        lex.escape = ""
+    return list(lex)
+
 def _out(text: str = "") -> None:
     print(text, file=sys.stderr)
 
@@ -88,7 +101,7 @@ def terminal_asker(policy: Any, read: Callable[[str], str] = input,
                 if args.get("extensions"):
                     _out(f"  file types: {', '.join(args['extensions'])}")
                 raw = read("  file paths, separated by spaces (empty declines): ").strip()
-                return {"decline": True} if not raw else {"answer": shlex.split(raw)}
+                return {"decline": True} if not raw else {"answer": _split_paths(raw)}
             if kind == "request_folder":
                 raw = read("  folder path (empty declines): ").strip()
                 if not raw:
