@@ -3,8 +3,8 @@
 // truth: a request in the log got out. The policy grants only the /ok/ paths of two origins.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, test, type Page } from '@playwright/test';
-import { engineState, engineStatus, launchDemo, sleep } from './helpers';
+import { expect, type Page } from '@playwright/test';
+import { engineState, engineStatus, launchDemo, sleep, test } from './helpers';
 
 const SOURCE = `workflow page {
   input { url: String }

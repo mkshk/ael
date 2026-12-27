@@ -148,7 +148,8 @@ class Bindings:
                         needed[clause["check"]["ref"]] = None
 
         visit(workflow)
-        return [ref for ref in needed if self.lookup(*ref.split("@")) is None]
+        # human.* is answered by the person, through the runtime, unless something is bound in its place
+        return [ref for ref in needed if self.lookup(*ref.split("@")) is None and not ref.startswith("human.")]
 
 
 async def invoke(fn: Implementation, args: dict, ctx: CallContext) -> Any:

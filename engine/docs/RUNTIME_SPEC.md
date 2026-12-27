@@ -45,6 +45,10 @@ ael run flow.ael --inputs inputs.json --json --policy my.toml
 - Region nodes run their inner graphs with the same rules.
 - `for each` runs up to `parallel` iterations at a time (default 1, which runs them in order). Results are collected **in item order**, whatever the completion order. A list longer than the loop's `limit` fails the loop with `LimitExceeded`; it is never silently truncated. Loops without a limit are capped at 1000.
 - `if` runs one branch. Every node of the other branch is marked `SKIPPED`, and its names evaluate to `null`.
+- `loop until` (ael-ir/2) runs its body, then checks the condition, at most `max` times. Each pass's nodes run under `loop#N[i]/` and are checkpointed there; `previous` is the pass before's values (`null` on the first). If the condition never holds, the loop fails with `LimitExceeded`.
+- `match` (ael-ir/2) runs the first case whose literal equals the value, by type and value (`1` is not `"1"`), else the `else` graph, else nothing; the nodes of the cases not taken are `SKIPPED`.
+- **Pausing.** When the person asks a run to pause (`POST /v1/runs/{id}/pause`, ael.runtime.control), no new node starts, a loop agent stops at the start of its next turn, running nodes finish, and the run ends `waiting` (`run_paused`). Resuming continues from the checkpoints.
+- **Replanning.** In a workflow with `replan: <role>`, at a quiet point of its own graph after a block (a loop agent step) finished, the role may rewrite the objectives of blocks not started yet ([TASKS.md](TASKS.md)).
 
 ## Node states
 
@@ -56,6 +60,7 @@ ael run flow.ael --inputs inputs.json --json --policy my.toml
 | `FAILED` | Failed after its last attempt. With `on_failure: continue` the run goes on, the result is `null`, and `failed(x)` / `error(x)` report the failure. |
 | `SKIPPED` | In a branch that was not taken. |
 | `CANCELLED` | Stopped, or never started, because the run failed, was cancelled or timed out. |
+| `WAITING_FOR_ANSWER` | A `human.*` step whose question is stored and not yet answered ([PERSON.md](PERSON.md)). The run pauses here, as for an approval. |
 | `WAITING_FOR_APPROVAL` | The step needs approval (from the policy, or because an earlier execution was interrupted, see Persistence) and nobody has answered yet. With a store and no one to ask, the run pauses here. A denial fails the step with `ApprovalDenied`. |
 
 **Fail-fast.** The first failure not covered by `on_failure: continue` stops the
@@ -232,7 +237,13 @@ collection `agent.<name>` (CAPABILITIES.md, "Memory").
 - On resume and replay, the recall step is restored from its checkpoint like any step, so the agent sees the memories it saw before.
 - Dry runs return a sample without recalling.
 
-**Not implemented:** more than one tool call per turn, and streaming.
+**Loop agents** (ael-ir/2: `plan: true`, `ask: true` or `search`) run in `ael.runtime.loop`, with the same
+checkpoints, permissions and approvals, and more: a plan and a scratchpad, tools found by search
+(`<step>/search<N>`, checkpointed), several read calls in one turn (`<step>/tool<N>-<k>`), artifacts for long
+results, compaction of old turns, the person's messages and pauses. A turn that repeats the turn before
+exactly, with no message from the person in between, is refused without running. See [TASKS.md](TASKS.md).
+
+**Not implemented:** streaming.
 
 ## Dry runs
 
@@ -336,6 +347,15 @@ decides every pending request of the run). `ael resume` continues: `before` come
 `removed` runs.
 
 Without a store, an approval nobody answers is denied, as in v0.1.
+
+### Questions that wait
+
+A `human.*` step works the same way ([PERSON.md](PERSON.md)): an answer already stored for these arguments
+is used; then the asker (an interactive terminal); then, with a store, the question is stored, the step is
+`WAITING_FOR_ANSWER`, nothing new starts (as with an approval: steps already running finish), and the run
+ends `waiting` with `pending_questions`. `ael answer RUN` lists and answers
+them, and `ael resume RUN` continues. What an answer grants (files, a folder, a permission, a key's URLs) is
+rebuilt from the stored answers when the run resumes.
 
 ### Replay
 

@@ -76,11 +76,23 @@ This is v0.7, an early release. What exists:
   manifests) in one SQLite file, searched by words (FTS5) and, with an `embed`
   model role, by meaning, the two merged by reciprocal rank fusion. `ael tools
   search "rename a file"`, `GET /v1/capabilities/search`. See
-  [TOOLS.md](docs/TOOLS.md).
+  [TOOLS.md](docs/TOOLS.md);
+- tasks: loop agents (`plan: true`, `ask: true`, `search`) that keep a plan and a
+  scratchpad, find the tools they need in the tool index, call several read tools
+  in a turn, keep long results as artifacts and compact old turns; the person's
+  messages reach them at the next turn, and a run can be paused. A task can be
+  split into blocks that are replanned between them (`ael draft --blocks`), and
+  `ael eval --set tasks` measures it on 42 tasks run for real. The language adds
+  `loop until` and `match` (ael-ir/2). See [TASKS.md](docs/TASKS.md);
+- the person in the loop: `human.ask`, `human.choose`, `human.form` and requests for
+  files, a folder, a permission or a key. A run waits for the answer (`ael answer`,
+  or the desktop app), and what the person gives is granted to that run only. See
+  [PERSON.md](docs/PERSON.md).
 
 The commands are `ael check`, `ael ast`, `ael capabilities list|describe`,
 `ael builtins`, `ael compile`, `ael ir`, `ael plan`, `ael visualize`, `ael run`,
-`ael policy`, `ael models`, `ael draft`, `ael eval`, `ael runs`, `ael inspect`, `ael approve`, `ael resume`,
+`ael policy`, `ael models`, `ael draft`, `ael eval`, `ael runs`, `ael inspect`, `ael approve`, `ael answer`,
+`ael message`, `ael resume`,
 `ael replay`, `ael mcp`, `ael watch`, `ael tools` and `ael serve`.
 
 Real filesystem and document capabilities run under a trusted policy file
@@ -191,3 +203,5 @@ workflow summarize_documents {
 - [SERVE.md](docs/SERVE.md): `ael serve`, the local HTTP API: tokens, request checks, endpoints, run modes, approvals.
 - [EVENTS.md](docs/EVENTS.md): the schema of run events, and how they stream over SSE.
 - [TOOLS.md](docs/TOOLS.md): the tool index, its search, the retrieval eval and the measurements.
+- [TASKS.md](docs/TASKS.md): loop agents, blocks and replanning, messages, pausing, the task eval set.
+- [PERSON.md](docs/PERSON.md): the `human.*` questions, answers and what they grant.

@@ -3,9 +3,9 @@
 // text as it is typed, and runs start from the editor, with approvals clicked in the app.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { settle } from './fixtures/demo.cjs';
-import { engineState, launch, launchDemo, nav, screenshots } from './helpers';
+import { engineState, launch, launchDemo, nav, screenshots, test } from './helpers';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 

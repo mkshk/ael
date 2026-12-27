@@ -1,12 +1,19 @@
-# AEL IR (`ael-ir/1`)
+# AEL IR (`ael-ir/1`, `ael-ir/2`)
 
 The IR is what the compiler produces and what the runtime consumes. It is plain
 JSON, self-contained and deterministic: compiling the same source with the same
 manifests gives byte-identical output.
 
-> Status: lowering, validation, `ael compile / ir / plan / visualize` are
-> implemented. The runtime that executes IR arrives in PR 4. The runtime will
-> refuse any document whose `version` it does not know.
+> Status: lowering, validation, `ael compile / ir / plan / visualize` and the
+> runtime are implemented. The runtime refuses any document whose `version` it
+> does not know.
+
+**Versions.** `ael-ir/2` (M12) adds the `loop` and `match` nodes, a workflow's
+`replan`, loop agents' `plan`, `ask`, `search` and `patterns`, and the `human.*`
+capabilities. The compiler writes `ael-ir/2` only for a document that uses one of
+them, and `ael-ir/1` otherwise, so documents an older engine can run stay
+readable by it. The runtime reads both. A document marked `ael-ir/1` may not hold
+`loop` or `match` nodes (`validate` says so).
 
 ```bash
 ael compile examples/summarize_documents.ael -o summarize.json
@@ -47,6 +54,7 @@ ael visualize summarize.json > summarize.mmd
   "graph": Graph,
   "outputs": { "report": {"type": "Path", "expr": Expr} },
   "agents": { … },                                     // agents declared inside the workflow
+  "replan": {"role": "orchestrator"},                  // ael-ir/2, optional: replanning between blocks
   "span": [line, col]
 }
 ```
@@ -66,9 +74,15 @@ ael visualize summarize.json > summarize.mmd
   "max_iterations": 3, "timeout_ms": null | 120000,
   "budget": {"model_calls": 5, "tokens": 20000, "tool_calls": 10},   // any subset
   "memory": "none",
-  "permissions": null | {"preset": …} | {"grants": …}
+  "permissions": null | {"preset": …} | {"grants": …},
+  // ael-ir/2, loop agents and agents with tool patterns only:
+  "plan": true, "ask": false, "search": true,  // `ask` adds every human.* tool to "tools"
+  "patterns": ["filesystem.*"]                 // as written; the tools they gave are in "tools"
 }
 ```
+
+A loop agent's `max_iterations` is 50 unless given, and its `budget` may also
+hold `turns`, `time` (milliseconds) and `context` (characters).
 
 `tool_types` holds each tool's argument and result types in IR form. The
 runtime builds the model's argument schemas from it and checks every call the
@@ -81,7 +95,7 @@ A graph is `{"nodes": [Node, …]}` in source order. Every node has:
 | Field | Meaning |
 |---|---|
 | `id` | A step, let or verify name, or a generated region id such as `for#1`. A `#` never occurs in user names. |
-| `kind` | `step`, `let`, `verify`, `if`, `foreach` or `parallel`. |
+| `kind` | `step`, `let`, `verify`, `if`, `foreach` or `parallel`; in ael-ir/2 also `loop` and `match`. |
 | `deps` | `[{"node": id, "kind": "data" \| "completion" \| "order"}]`. Each one points to an **earlier node of the same graph**. |
 | `effect` | `read`, `write`, `external` or `irreversible`. For regions, the strongest effect inside. |
 | `span` | `[line, col]` in the source, for run-time error messages. |
@@ -113,6 +127,13 @@ A graph is `{"nodes": [Node, …]}` in source order. Every node has:
 **foreach**: `var`, `iterable`, `limit` (or null), `parallel` (the concurrency) and the graph `body`.
 
 **parallel**: the graph `body`.
+
+**loop** (ael-ir/2): `condition` (an expression over the body's names and
+`previous`), `max` and the graph `body`. Ids are `loop#1`, `loop#2`, …; a pass's
+nodes run under `loop#1[i]/`.
+
+**match** (ael-ir/2): `value`, `cases` (`[{"values": [literal, …], "body": Graph}]`)
+and `else` (a graph or null). Ids are `match#1`, …
 
 **Verification clauses** take two forms:
 
@@ -242,7 +263,7 @@ tool it uses.
 
 `ael.ir.validate(doc)` checks:
 
-- the version;
+- the version (`ael-ir/1` or `ael-ir/2`), and that an `ael-ir/1` document holds no `loop` or `match` node;
 - unique node ids per workflow;
 - known node and dependency kinds;
 - that every dependency points to an earlier node of the same graph, which also rules out cycles;

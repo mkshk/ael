@@ -42,6 +42,11 @@ class ModelConfigError(ValueError):
     pass
 
 
+# Roles of the agent platform (docs/plan/AGENT_PLAN.md, 4.8) that use the default model until the policy names
+# their own: the orchestrator plans and replans tasks, agent runs their blocks, fast serves LLM tools.
+FALLBACK_ROLES = {"orchestrator": "default", "agent": "default", "fast": "default"}
+
+
 @dataclass(frozen=True)
 class Role:
     name: str
@@ -124,6 +129,8 @@ class ModelConfig:
     def role(self, name: str) -> Role:
         from ..runtime.errors import CapabilityError
 
+        if name not in self.roles and name in FALLBACK_ROLES and FALLBACK_ROLES[name] in self.roles:
+            return self.roles[FALLBACK_ROLES[name]]  # the agent platform's roles, until the policy names them
         if name not in self.roles:
             raise CapabilityError(f"no model role {name!r} in the policy; configured: {', '.join(self.roles)}",
                                   type="ModelUnavailable", retryable=False)

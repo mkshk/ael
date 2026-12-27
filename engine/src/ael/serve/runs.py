@@ -30,7 +30,9 @@ from ..mcp import manifest_dir
 from ..packs import ID as PACK_ID, PackError, PackStore, entry, prompt_inputs
 from ..planner.synth import sample_inputs, synth_bindings
 from ..policy import Policy, PolicyError
+from .. import person
 from ..runtime import BindingError, Bindings, MockProvider, RunOptions, Runtime, replay, resume
+from ..runtime.control import Control
 from ..runtime.persist import REPLAYABLE
 from ..store import StoreError
 from ..tools import Tool, ToolLibrary
@@ -78,6 +80,7 @@ class RunManager:
         self.tasks: dict[str, asyncio.Task] = {}
         self.watchers: dict[str, set[asyncio.Event]] = {}
         self.auto_resume: set[str] = set()  # decided while the run was still pausing: resume once it stops
+        self.control = Control()  # pauses the person asked for
         self.background: set[asyncio.Task] = set()
         self._registry: tuple[tuple, Registry, dict[str, Tool]] | None = None
         self.computer = None  # ael.computer.AppComputer: a run that ends ends its computer-use session
@@ -235,7 +238,7 @@ class RunManager:
                                     max_iterations=policy.max_iterations, resources=policy.resources,
                                     policy=policy, approver=None, on_event=on_event, store=self.store,
                                     run_id=run_id, workdir=spec.get("workdir") or str(self.profile.workdir),
-                                    memory=self.memory)
+                                    memory=self.memory, control=self.control, tools=self.tool_finder(policy))
 
     async def _launch(self, run_id: str, coro_factory, bindings_and_options) -> None:
         started = asyncio.Event()
@@ -254,9 +257,28 @@ class RunManager:
             exc = task.exception() if task.done() and not task.cancelled() else None
             raise ServeError(409, "not_started", f"the run did not start: {exc}" if exc else "the run did not start")
 
+    def tool_finder(self, policy: Policy):
+        """What loop agents search for tools with (ael.runtime.loop): this server's tool index. None when there
+        is no index (a Python without FTS5): `search` then finds nothing, and says so."""
+        search = getattr(self, "tool_search", None)  # serve.tools_api.ToolSearch, set by the app
+        if search is None:
+            return None
+        from ..runtime.loop import ToolFinder
+
+        def find(query: str, limit: int) -> list[str]:
+            searcher, _ = search.searcher()
+            hits, _mode = searcher.search(query, limit=limit)
+            return [h.record["name"] for h in hits]
+
+        return ToolFinder(find, self.registry)
+
+    def waiting_on_person(self, run_id: str) -> bool:
+        return bool(self.store.approvals(run_id) or self.store.questions(run_id))
+
     def _finished(self, run_id: str, task: asyncio.Task) -> None:
         if self.tasks.get(run_id) is task:
             del self.tasks[run_id]
+        self.control.clear(run_id)
         if not task.cancelled() and task.exception() is not None:
             exc = task.exception()
             log.error("run %s stopped with %s: %s", run_id, type(exc).__name__, exc)
@@ -268,7 +290,7 @@ class RunManager:
         if run_id in self.auto_resume:
             self.auto_resume.discard(run_id)
             run = self.store.get_run(run_id)
-            if run is not None and run["status"] == "waiting" and not self.store.approvals(run_id):
+            if run is not None and run["status"] == "waiting" and not self.waiting_on_person(run_id):
                 follow_up = self.loop.create_task(self._resume_quietly(run_id))
                 self.background.add(follow_up)
                 follow_up.add_done_callback(self.background.discard)
@@ -379,12 +401,12 @@ class RunManager:
         run = self.get_run(run_id)
         task = self.tasks.get(run_id)
         if task is None and run["status"] == "waiting":
-            # A paused run: nothing executes it, so it just ends (computer use's Stop cancels the runs it
-            # stopped). Its pending approvals stay in the store but are no longer listed; a resume reaches them
-            # and asks again.
+            # A run that waits (for an approval, an answer, or after a pause): nothing executes it, so it just
+            # ends (computer use's Stop cancels the runs it stopped). Its pending approvals and questions stay in
+            # the store but are no longer listed; a resume reaches them and asks again.
             self.store.finish_run(run_id, "cancelled", run.get("outputs"),
-                                  {"type": "Cancelled", "message": "cancelled while it waited for approval"})
-            log.info("run %s cancelled while it waited for approval", run_id)
+                                  {"type": "Cancelled", "message": "cancelled while it waited"})
+            log.info("run %s cancelled while it waited", run_id)
             self.wake(run_id)
             if self.computer is not None:
                 self.computer.end(run_id)
@@ -406,15 +428,64 @@ class RunManager:
                 raise ServeError(409, "already_decided", f"{node} was already {current['status']}")
             raise ServeError(409, "args_changed", "the request's arguments are not the ones you saw; review it "
                              "again (GET the run) and decide with its current args_hash")
-        resumed = False
-        if resume_after and not self.store.approvals(run_id):
-            if run_id in self.tasks:  # still pausing: resume when it stops
-                self.auto_resume.add(run_id)
-            elif self.get_run(run_id)["status"] == "waiting":
-                await self.resume(run_id)
-                resumed = True
+        resumed = await self._continue(run_id, resume_after)
         return {"run_id": run["run_id"], "node": node, "decision": "approved" if approved else "denied",
                 "resumed": resumed}
+
+    async def _continue(self, run_id: str, resume_after: bool) -> bool:
+        """After a decision or an answer: resume the run once nothing else waits for the person."""
+        if not resume_after or self.waiting_on_person(run_id):
+            return False
+        if run_id in self.tasks:  # still pausing: resume when it stops
+            self.auto_resume.add(run_id)
+            return False
+        if self.get_run(run_id)["status"] == "waiting":
+            await self.resume(run_id)
+            return True
+        return False
+
+    async def answer(self, run_id: str, node: str, args_hash: str, by: str, answer=None, decline: bool = False,
+                     note: str | None = None, resume_after: bool = True) -> dict:
+        """The person's answer to a human.* question, checked (ael.person) before it is stored."""
+        run = self.get_run(run_id)
+        q = self.store.question(run_id, node)
+        if q is None:
+            raise ServeError(404, "no_question", f"run {run_id} has no question at {node!r}")
+        if q["status"] != "pending":
+            raise ServeError(409, "already_answered", f"{node} was already {q['status']}")
+        if q["args_hash"] != args_hash:
+            raise ServeError(409, "args_changed", "the question is not the one you saw; GET the run and answer the "
+                             "current one with its args_hash")
+        if note is not None and len(note) > 2000:
+            raise ServeError(400, "bad_field", "note is at most 2000 characters")
+        value = None
+        if not decline:
+            try:
+                value, _grants = person.check_answer(q["capability"], q["request"], answer, base=run["workdir"],
+                                                     policy=self.policy(), scopes=self.registry().scopes())
+            except person.AnswerError as exc:
+                raise ServeError(422, "bad_answer", str(exc)) from None
+        if not self.store.answer(run_id, node, "declined" if decline else "answered", value, by, args_hash, note):
+            raise ServeError(409, "already_answered", f"{node} was answered meanwhile")
+        resumed = await self._continue(run_id, resume_after)
+        return {"run_id": run["run_id"], "node": node, "status": "declined" if decline else "answered",
+                "resumed": resumed}
+
+    def message(self, run_id: str, text: str, by: str, to: str | None = None) -> dict:
+        """Something the person writes into a task: queued until a loop agent's next turn takes it."""
+        run = self.get_run(run_id)
+        if run["status"] in FINISHED:
+            raise ServeError(409, "finished", f"run {run_id} has {run['status']}: start a follow-up task instead")
+        seq = self.store.add_message(run_id, text, by, to)
+        self.wake(run_id)
+        return {"run_id": run_id, "seq": seq, "status": "queued"}
+
+    def pause(self, run_id: str) -> dict:
+        self.get_run(run_id)
+        if run_id not in self.tasks:
+            raise ServeError(409, "not_active", f"run {run_id} is not executing")
+        self.control.pause(run_id)
+        return {"run_id": run_id, "status": "pausing"}
 
     async def replay(self, run_id: str) -> dict:
         run = self.get_run(run_id)

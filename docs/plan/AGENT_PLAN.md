@@ -267,6 +267,10 @@ the top 10 from search; [decision 0020](../decisions/0020-m11-tool-index.md).)
   definition, and it works on Anthropic only. AEL's own search works the same on every provider, keeps the catalog local, and
   `tools.call` leaves the cached prefix unchanged when a tool is loaded. To be reviewed in M12 with
   measurements.
+- **As built in M12** ([decision 0021](../decisions/0021-m12-task-loop.md), item 1): a found tool is
+  loaded and called by name, like the agent's own tools, and the reply schema widens to include it. The
+  found tools appear in the search's result, not in the system prompt, so the cached prefix stays the
+  same; there is no `tools.call` or `tools.load`.
 
 ### 4.6 The person in the loop
 
@@ -307,7 +311,9 @@ something.
   model can read in parts (`artifact.read`), instead of a 4,000-character cut.
 - The plan and the scratchpad are state, shown each turn in a fixed place, not repeated history.
 - When the conversation nears the role's limit, older turns are summarised into the scratchpad's
-  history and dropped from the messages. The summary is checkpointed like a turn.
+  history and dropped from the messages. The summary is checkpointed like a turn. (As built in M12,
+  decision 0021, item 2: past `budget.context` characters the oldest turns become one line each, made
+  by the runtime rather than a model, so they need no checkpoint; the latest 4 turns stay whole.)
 - Agent memory (built) stays: what a task learns can be kept for later tasks, under its scopes.
 - On Anthropic roles, the stable prefix (system prompt and core tools) is cached.
 
@@ -342,7 +348,7 @@ Counts are targets, not promises; each tool lands with its contract, tests and t
 
 | Family | Examples | Today | Target | Milestone |
 |---|---|---|---|---|
-| Loop and memory | `plan.*`, `scratchpad.*`, `tools.search`, `tools.load`, `tools.call`, `artifact.read`, `memory.*` | 3 | 15 | M11–M12 |
+| Loop and memory | `plan.update`, `scratchpad.write`, `tools.search`, `artifact.read`, `memory.*` (M12: no `tools.load` or `tools.call`, decision 0021) | 3 | 15 | M11–M12 |
 | Person | `human.ask`, `choose`, `request_files`, `request_folder`, `request_credential`, `request_permission`, `handoff` | 0 | 8 | M12 |
 | Files | list, tree, find, read, write, append, move, copy, delete, mkdir, stat, hash, zip and unzip, watch, diff | 23 | 30 | M11 |
 | Code | index status, search, symbols, definition, references, outline, repo map, read range, edit (search and replace), create, move, delete, rename symbol, diagnostics, format, test, scaffold, packages | 1 + 4 workspace | 50 | M14 |
@@ -424,7 +430,9 @@ with a check for the owner's Mac.
 To confirm (decision 0019, items 6 onward):
 
 - the architecture in section 4: loop agents with search, blocks as steps, block outlines, the
-  `human.*` tools, messages signed with the presence token, `tools.call`;
+  `human.*` tools, messages signed with the presence token (M12 built these; decision 0021 records where
+  they differ from this plan: found tools called by name rather than through `tools.call`, mechanical
+  compaction, replanning of objectives only, `human.form`);
 - the per-task offer to use the cloud model for large tasks;
 - the services within each domain in section 6.
 

@@ -223,6 +223,10 @@ class Parser:
                     self.advance()
                     wf.permissions = self.permissions()
                     return
+                if key == "replan" and self.peek().kind is T.COLON:
+                    self.advance(), self.advance()
+                    wf.replan = self.dotted_value("replan")
+                    return
             if tok.is_kw("agent"):
                 wf.agents.append(self.agent())
                 return
@@ -311,6 +315,12 @@ class Parser:
             if key == "budget" and self.peek().kind is T.LBRACE:
                 self.advance()
                 for p in self.property_block("budget"):
+                    if p.key == "time":  # a duration, kept in milliseconds
+                        if isinstance(p.value, A.DurationLit):
+                            ag.budget["time"] = p.value.ms
+                        else:
+                            self.diags.error("E0119", "budget.time must be a duration such as 30m or 2h", p.span)
+                        continue
                     ag.budget[p.key] = self.int_value(p.value, f"budget.{p.key}")
                 return
             if key == "permissions":
@@ -324,7 +334,7 @@ class Parser:
             elif key in ("objective", "context", "instructions"):
                 setattr(ag, key, self.expression())
             elif key == "tools":
-                ag.tools = self.capref_list()
+                self.tool_list(ag)
             elif key == "workflow":
                 ag.workflow = self.expect_ident("a workflow name").text
             elif key == "output":
@@ -335,10 +345,16 @@ class Parser:
                 ag.timeout_ms = self.duration_value(key)
             elif key == "memory":
                 ag.memory = self.expect_ident("none, read or read_write").text
+            elif key in ("plan", "ask"):
+                value = self.expression()
+                if not (isinstance(value, A.Literal) and isinstance(value.value, bool)):
+                    self.diags.error("E0128", f"{key} must be true or false", getattr(value, "span", self.span(ktok)))
+                else:
+                    setattr(ag, key, value.value)
             else:
                 raise self.fail("E0105", f"unknown agent property '{key}'", ktok,
                                 hint="agents accept model, objective, context, instructions, tools, permissions, "
-                                     "workflow, input, output, max_iterations, timeout, budget, memory")
+                                     "workflow, input, output, max_iterations, timeout, budget, memory, plan, ask")
 
         span = self.block(item, f"agent '{name}'")
         ag.span = self.span(kw).to(span)
@@ -353,6 +369,43 @@ class Parser:
                 break
         self.expect(T.RBRACKET, "']' to close the list")
         return refs
+
+    def tool_list(self, ag: A.AgentDecl) -> None:
+        """An agent's tools: capabilities, patterns such as `filesystem.*` (ael-ir/2), and `search`."""
+        self.expect(T.LBRACKET, "'[' to start a list of tools")
+        while not self.check(T.RBRACKET):
+            first = self.tok
+            if first.kind is T.IDENT and first.text == "search" and self.peek().kind is not T.DOT:
+                self.advance()
+                ag.search = True
+            elif self.pattern_ahead():
+                path = [self.advance().text]
+                while self.accept(T.DOT):
+                    if self.check(T.OP, "*"):
+                        last = self.advance()
+                        break
+                    path.append(self.advance().text)
+                ag.patterns.append(A.CapRef(path + ["*"], None, self.span(first).to(self.span(last))))
+            else:
+                ag.tools.append(self.capref())
+            if not self.accept(T.COMMA):
+                break
+        self.expect(T.RBRACKET, "']' to close the list")
+
+    def pattern_ahead(self) -> bool:
+        """`name(.name)*.*` comes next."""
+        j = self.i
+        if self.toks[j].kind not in (T.IDENT, T.KEYWORD):
+            return False
+        j += 1
+        while j + 1 < len(self.toks) and self.toks[j].kind is T.DOT:
+            nxt = self.toks[j + 1]
+            if nxt.kind is T.OP and nxt.text == "*":
+                return True
+            if nxt.kind not in (T.IDENT, T.KEYWORD):
+                return False
+            j += 2
+        return False
 
     def capref(self) -> A.CapRef:
         first = self.tok
@@ -390,11 +443,16 @@ class Parser:
             return self.parallel()
         if tok.is_kw("verify"):
             return self.verify_stmt()
+        if tok.kind is T.IDENT and tok.text == "loop" and self.peek().kind is T.IDENT and self.peek().text == "until":
+            return self.loop_stmt()
+        if tok.kind is T.IDENT and tok.text == "match" and self.peek().kind not in (T.COLON, T.EQ, T.DOT):
+            return self.match_stmt()
         if tok.kind is T.IDENT and self.peek().kind is T.COLON:
             raise self.fail("E0107", f"'{tok.text}: ...' is not valid here",
                             hint="arguments belong inside a step { ... }; workflow properties are "
                                  "description, input, output, config and permissions")
-        raise self.fail("E0108", f"expected a statement (step, let, if, for each, parallel, verify), found {self.describe(tok)}")
+        raise self.fail("E0108", "expected a statement (step, let, if, for each, parallel, verify, loop until, match), "
+                        f"found {self.describe(tok)}")
 
     def stmt_block(self, what: str) -> tuple[list[A.Stmt], Span]:
         stmts: list[A.Stmt] = []
@@ -551,6 +609,55 @@ class Parser:
         kw = self.advance()
         body, _ = self.stmt_block("parallel block")
         return A.ParallelStmt(body, self.span(kw))
+
+    def loop_stmt(self) -> A.LoopStmt:
+        kw = self.advance()
+        self.advance()  # until
+        cond = self.expression()
+        mtok = self.tok
+        if not (mtok.kind is T.IDENT and mtok.text == "max"):
+            raise self.fail("E0129", f"expected 'max N' after the condition of loop until, found {self.describe(mtok)}",
+                            hint="a loop is bounded: `loop until tests.ok max 5 { ... }`")
+        self.advance()
+        limit = self.int_value(self.expression(), "max")
+        body, _ = self.stmt_block("loop block")
+        return A.LoopStmt(cond, limit, body, self.span(kw))
+
+    def match_stmt(self) -> A.MatchStmt:
+        kw = self.advance()
+        value = self.expression()
+        st = A.MatchStmt(value, [], None, self.span(kw))
+
+        def item() -> None:
+            start = self.tok
+            if self.accept_kw("else"):
+                self.expect(T.FATARROW, "'=>' after else")
+                if st.otherwise is not None:
+                    self.diags.error("E0130", "match has more than one else", self.span(start))
+                st.otherwise, _ = self.stmt_block("else case")
+                return
+            values: list[A.Literal] = []
+            while True:
+                tok = self.tok
+                lit = self.expression()
+                if isinstance(lit, A.Unary) and lit.op == "-" and isinstance(lit.operand, A.Literal) \
+                        and isinstance(lit.operand.value, (int, float)) and not isinstance(lit.operand.value, bool):
+                    lit = A.Literal(-lit.operand.value, lit.span)
+                if not (isinstance(lit, A.Literal) and lit.value is not None and not isinstance(lit.value, float)):
+                    self.diags.error("E0130", "a match case is a string, a whole number or true/false",
+                                     self.span(tok), hint='write `"refund" => { ... }`')
+                else:
+                    values.append(lit)
+                if not self.accept(T.COMMA):
+                    break
+            self.expect(T.FATARROW, "'=>' after the case", hint='write `"refund" => { ... }`')
+            body, _ = self.stmt_block("match case")
+            st.cases.append(A.MatchCase(values, body, self.span(start)))
+
+        self.block(item, "match")
+        if not st.cases:
+            self.diags.error("E0130", "match needs at least one case", self.span(kw))
+        return st
 
     def verify_stmt(self) -> A.VerifyStmt:
         kw = self.advance()

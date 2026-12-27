@@ -4,8 +4,8 @@
 // copied, exported and emptied; removing a pack takes its grant out of the policy.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type ElectronApplication } from '@playwright/test';
-import { engineState, launchDemo, nav, screenshots } from './helpers';
+import { expect, type ElectronApplication } from '@playwright/test';
+import { engineState, launchDemo, nav, screenshots, test } from './helpers';
 
 const PACKS = path.resolve(__dirname, '..', '..', '..', 'packs');
 const FIXTURES = path.resolve(__dirname, '..', 'unit', 'fixtures', 'minisign');

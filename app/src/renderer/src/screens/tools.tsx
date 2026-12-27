@@ -119,9 +119,8 @@ function VersionsDialog({ name, onClose }: { name: string; onClose(): void }): R
 const categoryLabel = (category: string): string =>
   tDynamic(`category.${category}`, category.charAt(0).toUpperCase() + category.slice(1));
 
-function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
+function ToolCard({ cap, onVersions }: { cap: Capability; onVersions(): void }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  const [versions, setVersions] = useState(false);
   const detailsId = `tool-${cap.name.replace(/[^A-Za-z0-9_-]/g, '-')}-details`;
   return (
     <li className="flex flex-col rounded-lg border border-line bg-canvas" data-testid="tool-card" data-tool={cap.name}>
@@ -153,7 +152,7 @@ function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
           <StatusBadge status={cap.status} />
           {cap.tool && <Badge tone="accent">{t('tools.saved')}</Badge>}
           {cap.tool && (
-            <Button size="sm" variant="ghost" className="h-5 px-1.5 text-xs" onClick={() => setVersions(true)} data-testid="tool-versions-open">
+            <Button size="sm" variant="ghost" className="h-5 px-1.5 text-xs" onClick={onVersions} data-testid="tool-versions-open">
               <History aria-hidden="true" />
               {t('tools.versions')}
             </Button>
@@ -202,7 +201,6 @@ function ToolCard({ cap }: { cap: Capability }): React.JSX.Element {
           {cap.modules.length > 0 && <p className="text-fg-muted">{t('tools.modules', { modules: cap.modules.join(', ') })}</p>}
         </div>
       )}
-      {versions && <VersionsDialog name={cap.name.replace(/^tool\./, '')} onClose={() => setVersions(false)} />}
     </li>
   );
 }
@@ -215,6 +213,9 @@ export function ToolsScreen(): React.JSX.Element {
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true });
   const query = (q ?? '').trim().toLowerCase();
   const search = useToolSearch(q ?? '');
+  // The saved tool whose versions are open. Held here, not in its card: a card moves to "Best matches" when the
+  // ranked search answers, React draws it anew there, and a dialog held in the card closed under the person's hand.
+  const [versionsOf, setVersionsOf] = useState<string | null>(null);
 
   return (
     <Page
@@ -286,7 +287,7 @@ export function ToolsScreen(): React.JSX.Element {
                     </div>
                     <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
                       {best.map((c) => (
-                        <ToolCard key={c.name} cap={c} />
+                        <ToolCard key={c.name} cap={c} onVersions={() => setVersionsOf(c.name)} />
                       ))}
                     </ul>
                   </section>
@@ -303,7 +304,7 @@ export function ToolsScreen(): React.JSX.Element {
                       {shown
                         .filter((c) => c.category === cat)
                         .map((c) => (
-                          <ToolCard key={c.name} cap={c} />
+                          <ToolCard key={c.name} cap={c} onVersions={() => setVersionsOf(c.name)} />
                         ))}
                     </ul>
                   </section>
@@ -313,6 +314,7 @@ export function ToolsScreen(): React.JSX.Element {
           );
         }}
       </QueryView>
+      {versionsOf && <VersionsDialog name={versionsOf.replace(/^tool\./, '')} onClose={() => setVersionsOf(null)} />}
     </Page>
   );
 }

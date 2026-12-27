@@ -8,8 +8,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
-import { appDir, engineState, engineStatus, launch, mainNow, nav, waitOnMainClock } from './helpers';
+import { expect } from '@playwright/test';
+import { appDir, engineState, engineStatus, launch, mainNow, nav, waitOnMainClock, test } from './helpers';
 
 /** The budgets, on a computer with 4 cores, 8 GB of memory and an SSD (docs/performance.md, "Budgets"). */
 export const BUDGETS = {

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { prepareDemo, tappedEngineCommand, waitForTap, type Tap } from './fixtures/demo.cjs';
 
 export const appDir = path.resolve(__dirname, '..', '..');
@@ -29,18 +29,33 @@ const cspWatches: CspWatch[] = [];
 /** The data folders whose logs this test already copied (keepLogsOfFailure). */
 const logsKept = new Set<string>();
 
-// Every test fails if the app's own page broke its CSP: a blocked style, font or script means
-// part of the UI silently did not load (a font subset inlined as a data: URL once did).
-test.afterEach(async () => {
-  logsKept.clear();
-  const watches = cspWatches.splice(0);
-  try {
-    for (const watch of watches) {
-      if (!watch.allowed) expect(watch.violations, 'Content-Security-Policy violations in the app').toEqual([]);
-    }
-  } finally {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  }
+/**
+ * The `test` every spec uses (imported from here, not from '@playwright/test'). After each test it closes the apps
+ * the test launched, keeps their logs if it failed, removes their data folders, and fails the test if the app's own
+ * page broke its CSP: a blocked style, font or script means part of the UI silently did not load (a font subset
+ * inlined as a data: URL once did).
+ *
+ * This is an automatic fixture, not a `test.afterEach` here: a hook at the top of this module is registered only
+ * for the first spec file that imports it, since Node loads the module once per worker. Until M12 every later file
+ * left its apps open until the worker stopped, and skipped the CSP check; the open apps' connections reached the
+ * X server's limit of 256 on the Linux runner, and a launch failed.
+ */
+export const test = base.extend<{ afterEachTest: void }>({
+  afterEachTest: [
+    async ({}, use) => {
+      await use();
+      logsKept.clear();
+      const watches = cspWatches.splice(0);
+      try {
+        for (const watch of watches) {
+          if (!watch.allowed) expect(watch.violations, 'Content-Security-Policy violations in the app').toEqual([]);
+        }
+      } finally {
+        for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+      }
+    },
+    { auto: true },
+  ],
 });
 
 /**

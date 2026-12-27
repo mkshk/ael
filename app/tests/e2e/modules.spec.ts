@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
-import { engineState, launch, nav, removeLater, screenshots } from './helpers';
+import { expect } from '@playwright/test';
+import { engineState, launch, nav, removeLater, screenshots, test } from './helpers';
 
 const CATALOG = path.resolve(__dirname, '..', '..', '..', 'modules');
 const TARGET = process.platform === 'win32' ? 'win-x64' : process.platform === 'darwin' ? (process.arch === 'arm64' ? 'mac-arm64' : 'mac-x64') : 'linux-x64';

@@ -18,6 +18,10 @@ ael run summarize.ael -i directory=data/docs
 `ael plan` shows what the draft would do: its stages, effects and permissions. `--dry-run` runs it
 on synthesized results and touches nothing.
 
+`ael draft --blocks "TASK"` plans the task as blocks instead: loop agents with an objective each, the
+tools they start with, and replanning between them, written as a JSON outline under a schema and rendered
+to AEL. See [TASKS.md](TASKS.md), "Planning blocks".
+
 A draft needs a `[models]` section in `ael.toml` (see MODELS.md). It uses the
 role `planner` if there is one, otherwise `default`, or `--role`.
 

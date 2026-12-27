@@ -43,6 +43,7 @@ from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
 
 MAX_LIST = 500
+MAX_MESSAGE = 4000  # characters of a message to a running task
 SOURCE_NAME = "<serve>"
 
 
@@ -161,6 +162,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     desk = desktop.AppDesktop(expected=os.environ.get(desktop.APP_ENV) == "1")
     automations = Automations(manager, profile)
     search_routes, tool_search = tools_search_routes(manager, profile)
+    manager.tool_search = tool_search  # loop agents search the same index (ael.runtime.loop)
     ingest = None
     if memory is not None:
         from ..ingest import INTERVAL_S, Ingest
@@ -316,7 +318,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         return steps
 
     async def draft(request: Request):
-        data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint"},
+        data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint", "blocks"},
                           {"objective"})
         objective = field(data, "objective", str).strip()
         context = (field(data, "context", str) or "").strip()
@@ -338,19 +340,24 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         task = objective + (f"\n\nContext:\n{context}" if context else "")
         registry = manager.registry()
         think = True if field(data, "think", bool, False) else None
+        blocks = field(data, "blocks", bool, False)
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
 
         def work() -> None:
-            from ..planner import draft as run_draft
+            from ..planner import draft as run_draft, draft_blocks
             from ..runtime.errors import CapabilityError
 
             def on_attempt(a) -> None:
                 loop.call_soon_threadsafe(queue.put_nowait, ("attempt", a.to_dict()))
 
             try:
-                result = run_draft(task, registry, policy.models, role=role_name, max_repairs=repairs,
-                                   policy_hint=hint, think=think, on_attempt=on_attempt)
+                if blocks:
+                    result = draft_blocks(task, registry, policy.models, role=role_name, max_repairs=repairs,
+                                          policy_hint=hint, think=think, on_attempt=on_attempt)
+                else:
+                    result = run_draft(task, registry, policy.models, role=role_name, max_repairs=repairs,
+                                       policy_hint=hint, think=think, on_attempt=on_attempt)
                 item = ("result", result.to_dict())
             except CapabilityError as exc:
                 item = ("error", {"type": exc.type, "message": exc.message})
@@ -439,6 +446,9 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         pending: dict[str, int] = {}
         for a in store.approvals():
             pending[a["run_id"]] = pending.get(a["run_id"], 0) + 1
+        asked: dict[str, int] = {}
+        for q in store.questions():
+            asked[q["run_id"]] = asked.get(q["run_id"], 0) + 1
         out = []
         for r in store.list_runs(limit):
             spec = manager.launch_spec(r["run_id"])
@@ -446,7 +456,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                 continue
             out.append({**r, "launch_mode": spec.get("mode"), "creator": spec.get("creator"),
                         "pack": (spec.get("pack") or {}).get("id"),
-                        "active": r["run_id"] in manager.tasks, "pending_approvals": pending.get(r["run_id"], 0)})
+                        "active": r["run_id"] in manager.tasks, "pending_approvals": pending.get(r["run_id"], 0),
+                        "pending_questions": asked.get(r["run_id"], 0)})
         return JSONResponse({"runs": out})
 
     def readable(request: Request) -> tuple[str, dict]:
@@ -463,7 +474,9 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         spec = manager.launch_spec(run_id)
         return JSONResponse({"run": run, "launch": {k: v for k, v in spec.items() if k != "mocks"},
                              "active": run_id in manager.tasks, "nodes": store.nodes(run_id),
-                             "approvals": store.approvals(run_id, status=None)})
+                             "approvals": store.approvals(run_id, status=None),
+                             "questions": store.questions(run_id, status=None),
+                             "messages": store.messages(run_id)})
 
     async def run_events(request: Request):
         run_id, _ = readable(request)
@@ -497,6 +510,42 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                                       field(data, "args_hash", str), "app-user",
                                       resume_after=field(data, "resume", bool, True))
         return JSONResponse(result)
+
+    async def answer(request: Request):
+        require(request, presence=True)
+        run_id = run_id_of(request)
+        data = await body(request, {"answer", "args_hash", "decline", "note", "resume"}, {"args_hash"})
+        decline = field(data, "decline", bool, False)
+        if not decline and "answer" not in data:
+            raise ServeError(400, "bad_field", "give an answer, or decline: true")
+        note = data.get("note")
+        if note is not None and not isinstance(note, str):
+            raise ServeError(400, "bad_field", "note must be a string")
+        result = await manager.answer(run_id, request.path_params["node"], field(data, "args_hash", str), "app-user",
+                                      data.get("answer"), decline, note, field(data, "resume", bool, True))
+        return JSONResponse(result)
+
+    async def questions(request: Request):
+        require(request, app_only=True)
+        pending = store.questions()
+        cancelled = {r for r in {q["run_id"] for q in pending} if (store.get_run(r) or {}).get("status") == "cancelled"}
+        return JSONResponse({"questions": [q for q in pending if q["run_id"] not in cancelled]})
+
+    async def send_message(request: Request):
+        require(request, presence=True)  # it instructs the agent: only the person writes it
+        run_id = run_id_of(request)
+        data = await body(request, {"text", "to"}, {"text"})
+        text = field(data, "text", str)
+        if not text.strip() or len(text) > MAX_MESSAGE:
+            raise ServeError(400, "bad_field", f"text must be 1 to {MAX_MESSAGE} characters")
+        to = data.get("to")
+        if to is not None and (not isinstance(to, str) or len(to) > 500):
+            raise ServeError(400, "bad_field", "to must name an agent step, such as books")
+        return JSONResponse(manager.message(run_id, text, "app-user", to), status_code=202)
+
+    async def pause_run(request: Request):
+        require(request, app_only=True)
+        return JSONResponse(manager.pause(run_id_of(request)), status_code=202)
 
     async def resume_run(request: Request):
         require(request, app_only=True)
@@ -668,10 +717,14 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         Route("/v1/runs/{run_id}", get_run),
         Route("/v1/runs/{run_id}/events", run_events),
         Route("/v1/runs/{run_id}/approvals/{node:path}", decide, methods=["POST"]),
+        Route("/v1/runs/{run_id}/questions/{node:path}", answer, methods=["POST"]),
+        Route("/v1/runs/{run_id}/messages", send_message, methods=["POST"]),
+        Route("/v1/runs/{run_id}/pause", pause_run, methods=["POST"]),
         Route("/v1/runs/{run_id}/resume", resume_run, methods=["POST"]),
         Route("/v1/runs/{run_id}/cancel", cancel_run, methods=["POST"]),
         Route("/v1/runs/{run_id}/replay", replay_run, methods=["POST"]),
         Route("/v1/approvals", approvals),
+        Route("/v1/questions", questions),
         Route("/v1/policy", get_policy, methods=["GET"]),
         Route("/v1/policy", put_policy, methods=["PUT"]),
         Route("/v1/models", models),

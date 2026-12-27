@@ -8,6 +8,7 @@ import type { GraphNode, NodeRow } from '../../src/shared/views';
 const fixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'engine', name), 'utf8'));
 const triage = toRunDetail(fixture('run-waiting.json'));
 const summarize = toRunDetail(fixture('run-dry.json'));
+const asking = toRunDetail(fixture('run-asking.json'));
 
 const step = (id: string, deps: string[] = []): GraphNode => ({ id, kind: 'step', deps: deps.map((node) => ({ node, kind: 'data' })) });
 
@@ -71,5 +72,15 @@ describe('keyForPath and statusByKey', () => {
     expect(statuses.get('if#1/then/flagged')?.state).toBe('waiting');
     expect(statuses.get('if#1/else/filed')?.state).toBe('skipped');
     expect([...nodesByKey(triage.graph!.nodes).keys()]).toEqual(['text', 'data', 'if#1', 'if#1/then/flagged', 'if#1/else/filed']);
+  });
+
+  it('reads a run with a loop until and a match (ael-ir/2), waiting for an answer', () => {
+    const statuses = statusByKey(asking.graph!.nodes, asking.nodes);
+    expect(statuses.get('loop#1/body/tries')).toMatchObject({ state: 'succeeded' });
+    expect(statuses.get('loop#1/body/tries')?.rows).toHaveLength(3); // one per pass
+    expect(statuses.get('match#2/"b", "c"/other')?.state).toBe('succeeded');
+    expect(statuses.get('match#2/else/none')?.state).toBe('skipped');
+    expect(statuses.get('month')?.state).toBe('waiting');
+    expect(keyForPath(asking.graph!.nodes, 'tries')).toBeNull(); // only exists inside the loop
   });
 });

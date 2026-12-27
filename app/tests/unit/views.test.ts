@@ -43,6 +43,23 @@ describe('engine views (from real engine answers)', () => {
     expect(invokeContract['runs:get'].result.parse(ok(detail))).toBeTruthy();
   });
 
+  it('maps a run that asks the person, with a loop until and a match (ael-ir/2)', () => {
+    const detail = views.toRunDetail(fixture('run-asking.json'));
+    expect(detail.run).toMatchObject({ status: 'waiting', pendingApprovals: 0, error: { type: 'WaitingForAnswer', step: 'month' } });
+    expect(detail.nodes.find((n) => n.path === 'month')?.state).toBe('waiting'); // WAITING_FOR_ANSWER
+    const [loop, match, month] = detail.graph!.nodes;
+    expect(loop).toMatchObject({ id: 'loop#1', kind: 'loop', expr: 'done' });
+    expect(loop!.branches!.map((b) => [b.label, b.nodes.map((n) => n.id)])).toEqual([['body', ['tries', 'done']]]);
+    expect(match).toMatchObject({ id: 'match#2', kind: 'match', expr: 'input.kind' });
+    expect(match!.branches!.map((b) => [b.label, b.nodes.map((n) => n.id)])).toEqual([
+      ['"a"', ['picked']],
+      ['"b", "c"', ['other']],
+      ['else', ['none']],
+    ]);
+    expect(month).toMatchObject({ id: 'month', call: { name: 'human.ask' } });
+    expect(invokeContract['runs:get'].result.parse(ok(detail))).toBeTruthy();
+  });
+
   it('maps a dry run with a loop', () => {
     const detail = views.toRunDetail(fixture('run-dry.json'));
     expect(detail.run.mode).toBe('dry_run');

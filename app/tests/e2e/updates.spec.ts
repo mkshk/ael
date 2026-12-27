@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
-import { engineState, launch, nav, screenshots } from './helpers';
+import { expect } from '@playwright/test';
+import { engineState, launch, nav, screenshots, test } from './helpers';
 
 const WHY = process.platform === 'win32' ? 'portable' : process.platform === 'darwin' ? 'unsigned-mac' : 'archive';
 

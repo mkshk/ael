@@ -4,8 +4,8 @@
 //
 // No request leaves this computer: the engine's HTTPS proxy is a closed local port, so the model
 // list that Settings asks for ends in "cannot reach", which also shows that the key arrived.
-import { expect, test } from '@playwright/test';
-import { engineState, expectNoSecretOnDisk, launchDemo, nav, screenshots } from './helpers';
+import { expect } from '@playwright/test';
+import { engineState, expectNoSecretOnDisk, launchDemo, nav, screenshots, test } from './helpers';
 
 const KEY = 'sk-ant-e2e-0000-not-a-real-key';
 const MODELS = '[models]\nurl = "http://127.0.0.1:9"\ntimeout = "5s"\n\n[models.roles]\ndefault = "local-chat:1"\ncoder = "local-coder:1"\nembed = "local-embed:1"';

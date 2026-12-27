@@ -150,6 +150,9 @@ CATEGORY_WORDS = {
     "tables": ("table", "crm", "lead", "prospect", "row", "record", "database", "pipeline", "queue", "track",
                "calendar of", "content calendar", "contact list"),
     "social": ("linkedin", "social", "post to my", "publish a post"),
+    # the human.* tools: when the task says it needs the person while it runs
+    "person": ("ask me", "ask the", "ask for", "question", "confirm", "choos", "pick", "upload", "my file",
+               "credential", "api key", "permission", "form", "check with"),
 }
 
 # Capabilities that are shown only when the task says one of these words (or names them), whatever their group:

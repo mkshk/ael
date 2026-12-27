@@ -1,4 +1,4 @@
-"""Lowering: checked AST -> versioned, self-contained JSON IR (`ael-ir/1`).
+"""Lowering: checked AST -> versioned, self-contained JSON IR (`ael-ir/1`, or `ael-ir/2` when needed).
 
 The IR is a tree of graphs. A graph is an ordered list of nodes; each node
 lists the nodes of the *same* graph it depends on. Regions (`if`, `for each`,
@@ -37,8 +37,14 @@ from . import ast as A
 from . import types as ty
 from .checker import CheckResult, StepInfo
 
-IR_VERSION = "ael-ir/1"
-NODE_KINDS = {"step", "let", "verify", "if", "foreach", "parallel"}
+IR_VERSION = "ael-ir/2"  # the newest version this compiler writes and this runtime reads
+IR_VERSIONS = ("ael-ir/1", "ael-ir/2")
+NODE_KINDS = {"step", "let", "verify", "if", "foreach", "parallel", "loop", "match"}
+NODE_KINDS_V1 = {"step", "let", "verify", "if", "foreach", "parallel"}
+# A document is written as ael-ir/1 unless it uses something only ael-ir/2 has, so a workflow that uses none
+# of it compiles to exactly what it did before: loop and match nodes, loop agents (plan, ask, search, budgets
+# of turns, time and context), tool patterns, replanning, and the person-in-the-loop tools (human.*).
+V2_AGENT_KEYS = ("plan", "ask", "search", "patterns")
 DEP_KINDS = {"data", "completion", "order"}
 
 
@@ -108,7 +114,7 @@ class Lowerer:
         agents = {a.name: self.agent(a) for a in self.r.module.agents}
         workflows.update(sorted(self.tools.items()))
         doc: dict[str, Any] = {
-            "version": IR_VERSION,
+            "version": "ael-ir/1",  # raised to ael-ir/2 below if the document needs it
             "compiler": f"ael {__version__}",
             "source": {"file": filename, "sha256": hashlib.sha256(source.encode()).hexdigest() if source else None},
             "workflows": workflows,
@@ -131,6 +137,7 @@ class Lowerer:
             doc["types"][name] = {**doc["types"].get(name, {}), **entry}
         doc["types"] = dict(sorted(doc["types"].items()))
         doc["capabilities"] = dict(sorted(self.capabilities.items()))
+        doc["version"] = required_version(doc)
         return doc
 
     def embed_tool(self, spec) -> None:
@@ -182,6 +189,8 @@ class Lowerer:
             "agents": {a.name: self.agent(a) for a in wf.agents},
             "span": [wf.span.line, wf.span.col],
         }
+        if wf.replan:
+            out["replan"] = {"role": wf.replan}
         out["requirements"] = [{"scope": s, "effect": e} for s, e in out["requirements"]]
         self.wf = None
         return out
@@ -212,7 +221,9 @@ class Lowerer:
                 "input": {p.name: type_json(p.type, self.named) for p in spec.inputs.values()},
                 "output": "Any" if spec.output_from_arg else type_json(spec.output, self.named),
             }
-        return {
+        loop = info.loop
+        max_iterations = decl.max_iterations if decl.max_iterations is not None else (50 if loop else 3)
+        out = {
             "name": decl.name,
             "model": decl.model,
             "objective": self.expr(decl.objective) if decl.objective is not None else None,
@@ -223,7 +234,7 @@ class Lowerer:
             "workflow": decl.workflow,
             "inputs": inputs,
             "output": output,
-            "max_iterations": decl.max_iterations,
+            "max_iterations": max_iterations,
             "timeout_ms": decl.timeout_ms,
             "budget": dict(sorted(decl.budget.items())),
             "memory": decl.memory,
@@ -231,6 +242,10 @@ class Lowerer:
             "memory_tools": {spec.name.split(".", 1)[1]: spec.ref for spec in info.memory},
             "permissions": self.permissions(decl.permissions),
         }
+        if loop or decl.patterns:  # ael-ir/2 keys, only on agents that use them
+            out.update({"plan": decl.plan, "ask": decl.ask, "search": decl.search,
+                        "patterns": [p.name for p in decl.patterns]})
+        return out
 
     # ------------------------------------------------------------ graphs
     def graph(self, stmts: list[A.Stmt], parallel: bool) -> tuple[dict, list[_Node]]:
@@ -343,6 +358,33 @@ class Lowerer:
             body, body_nodes = self.graph(st.body, parallel=True)
             data = {"id": rid, "kind": "parallel", "body": body, "span": [st.span.line, st.span.col]}
             return self.region("parallel", data, body_nodes)
+        if isinstance(st, A.LoopStmt):
+            rid = f"loop#{next(self._ids)}"
+            body, body_nodes = self.graph(st.body, parallel=False)
+            data = {"id": rid, "kind": "loop", "condition": self.expr(st.condition), "max": st.max, "body": body,
+                    "span": [st.span.line, st.span.col]}
+            refs, completion = self.free(st.condition)
+            inside = set().union(*(c.defines for c in body_nodes)) if body_nodes else set()
+            n = self.region("loop", data, body_nodes, extra_refs=refs - inside, bound={"previous"})
+            n.completion |= completion - inside
+            return n
+        if isinstance(st, A.MatchStmt):
+            rid = f"match#{next(self._ids)}"
+            cases, children = [], []
+            for case in st.cases:
+                body, nodes = self.graph(case.body, parallel=False)
+                cases.append({"values": [c.value for c in case.values], "body": body})
+                children += nodes
+            other = None
+            if st.otherwise is not None:
+                other, nodes = self.graph(st.otherwise, parallel=False)
+                children += nodes
+            data = {"id": rid, "kind": "match", "value": self.expr(st.value), "cases": cases, "else": other,
+                    "span": [st.span.line, st.span.col]}
+            refs, completion = self.free(st.value)
+            n = self.region("match", data, children, extra_refs=refs)
+            n.completion |= completion
+            return n
         raise IRError(f"cannot lower {type(st).__name__}")
 
     def step(self, st: A.StepStmt) -> _Node:
@@ -510,6 +552,23 @@ class Lowerer:
         raise IRError(f"cannot lower expression {type(e).__name__}")
 
 
+def signature_of(spec) -> tuple[dict, dict]:
+    """A capability's typed signature as an agent's `tool_types` entry, and the record types it uses: for a tool
+    a loop agent finds while it runs (ael.runtime.loop), which the compiled document does not pin."""
+    named: dict[str, ty.Record] = {}
+    sig = {"input": {p.name: type_json(p.type, named) for p in spec.inputs.values()},
+           "output": "Any" if spec.output_from_arg else type_json(spec.output, named)}
+    seen: dict[str, ty.Record] = {}
+    while len(seen) != len(named):
+        for name, rec in list(named.items()):
+            if name not in seen:
+                seen[name] = rec
+                for _, t in rec.fields:
+                    type_json(t, named)
+    types = {name: {"fields": {k: type_json(t, named) for k, t in rec.fields}} for name, rec in sorted(seen.items())}
+    return sig, types
+
+
 def lower(result: CheckResult, source: str | None = None, filename: str | None = None) -> dict:
     return Lowerer(result).module(source, filename)
 
@@ -517,13 +576,30 @@ def lower(result: CheckResult, source: str | None = None, filename: str | None =
 # ---------------------------------------------------------------- validation
 
 
+def required_version(doc: dict) -> str:
+    """ael-ir/2 if the document uses anything only it has, else ael-ir/1."""
+    agents = list(doc.get("agents", {}).values())
+    for wf in doc["workflows"].values():
+        if wf.get("replan"):
+            return "ael-ir/2"
+        agents += list(wf.get("agents", {}).values())
+        if any(n["kind"] not in NODE_KINDS_V1 for n in iter_nodes(wf["graph"])):
+            return "ael-ir/2"
+    if any(any(k in a for k in V2_AGENT_KEYS) for a in agents):
+        return "ael-ir/2"
+    if any(c.get("name", "").startswith("human.") for c in doc.get("capabilities", {}).values()):
+        return "ael-ir/2"
+    return "ael-ir/1"
+
+
 def validate(doc: Any) -> list[str]:
     """Structural validation of an IR document (for the runtime, and for IR written by other tools)."""
     problems: list[str] = []
     if not isinstance(doc, dict):
         return ["the IR must be a JSON object"]
-    if doc.get("version") != IR_VERSION:
-        return [f"unsupported IR version {doc.get('version')!r}; this runtime reads {IR_VERSION}"]
+    if doc.get("version") not in IR_VERSIONS:
+        return [f"unsupported IR version {doc.get('version')!r}; this runtime reads {', '.join(IR_VERSIONS)}"]
+    kinds = NODE_KINDS if doc["version"] == "ael-ir/2" else NODE_KINDS_V1
     workflows = doc.get("workflows")
     if not isinstance(workflows, dict) or not workflows:
         return ["the IR has no workflows"]
@@ -543,8 +619,9 @@ def validate(doc: Any) -> list[str]:
                 problems.append(f"{where}: duplicate node id {nid!r}")
             seen_ids.add(nid)
             kind = node.get("kind")
-            if kind not in NODE_KINDS:
-                problems.append(f"{where}/{nid}: unknown node kind {kind!r}")
+            if kind not in kinds:
+                problems.append(f"{where}/{nid}: unknown node kind {kind!r}"
+                                + (" (it needs ael-ir/2)" if kind in NODE_KINDS else ""))
             for dep in node.get("deps", []):
                 target = dep.get("node")
                 if dep.get("kind") not in DEP_KINDS:
@@ -558,8 +635,14 @@ def validate(doc: Any) -> list[str]:
             if kind == "if":
                 check_graph(node.get("then"), f"{where}/{nid}.then", seen_ids)
                 check_graph(node.get("else"), f"{where}/{nid}.else", seen_ids)
-            elif kind in ("foreach", "parallel"):
+            elif kind in ("foreach", "parallel", "loop"):
                 check_graph(node.get("body"), f"{where}/{nid}", seen_ids)
+            elif kind == "match":
+                for i, case in enumerate(node.get("cases") or []):
+                    check_graph(case.get("body") if isinstance(case, dict) else None, f"{where}/{nid}.case{i}",
+                                seen_ids)
+                if node.get("else") is not None:
+                    check_graph(node["else"], f"{where}/{nid}.else", seen_ids)
 
     for name, wf in workflows.items():
         if not isinstance(wf, dict):
@@ -582,5 +665,10 @@ def iter_nodes(graph: dict):
         if node["kind"] == "if":
             yield from iter_nodes(node["then"])
             yield from iter_nodes(node["else"])
-        elif node["kind"] in ("foreach", "parallel"):
+        elif node["kind"] in ("foreach", "parallel", "loop"):
             yield from iter_nodes(node["body"])
+        elif node["kind"] == "match":
+            for case in node["cases"]:
+                yield from iter_nodes(case["body"])
+            if node.get("else") is not None:
+                yield from iter_nodes(node["else"])

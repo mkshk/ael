@@ -61,6 +61,7 @@ const NODE_STATES: Record<string, NodeState> = {
   PENDING: 'pending',
   RUNNING: 'running',
   WAITING_FOR_APPROVAL: 'waiting',
+  WAITING_FOR_ANSWER: 'waiting',
   SUCCEEDED: 'succeeded',
   FAILED: 'failed',
   SKIPPED: 'skipped',
@@ -377,11 +378,20 @@ function graphNode(raw: RawIrNode, depth: number): GraphNode | null {
   if (raw.kind === 'if' && raw.condition !== undefined) node.expr = printExpr(raw.condition);
   if (raw.kind === 'foreach' && raw.iterable !== undefined) node.expr = printExpr(raw.iterable);
   if (raw.kind === 'let' && raw.expr !== undefined) node.expr = printExpr(raw.expr);
+  if (raw.kind === 'loop' && raw.condition !== undefined) node.expr = printExpr(raw.condition);
+  if (raw.kind === 'match' && raw.value !== undefined) node.expr = printExpr(raw.value);
   if (typeof raw.var === 'string') node.var = raw.var;
   if (typeof raw.timeout_ms === 'number') node.timeoutMs = raw.timeout_ms;
   if (isRecord(raw.retry) && typeof raw.retry.attempts === 'number') node.retryAttempts = raw.retry.attempts;
   if (depth < MAX_DEPTH) {
     const branches: { label: string; nodes: GraphNode[] }[] = [];
+    // a match (ael-ir/2): a lane per case, labelled with its values, then else
+    if (raw.kind === 'match' && Array.isArray(raw.cases)) {
+      for (const c of raw.cases.filter(isRecord)) {
+        const values = Array.isArray(c.values) ? c.values.map((v) => JSON.stringify(v)).join(', ') : '';
+        branches.push({ label: values.slice(0, 80) || '?', nodes: irNodes(c.body).flatMap((child) => graphNode(child, depth + 1) ?? []) });
+      }
+    }
     for (const label of ['then', 'else', 'body']) {
       if (raw[label] === undefined) continue;
       const children = irNodes(raw[label]).flatMap((child) => graphNode(child, depth + 1) ?? []);

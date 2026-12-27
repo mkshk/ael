@@ -10,12 +10,12 @@
 - **Whitespace and newlines** are insignificant. Commas and semicolons between items are optional.
 - **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`.
 - **Reserved words:** `workflow step agent schema let if else for each in parallel verify expect check use true false null and or not`.
-- **Contextual words** stay identifiers: `input output config permissions description limit retry timeout after on_failure`. So `input.directory` works, and so does an argument named `timeout`.
+- **Contextual words** stay identifiers: `input output config permissions description limit retry timeout after on_failure loop until max match replan plan ask search`. So `input.directory` works, and so does an argument named `timeout`. `loop` starts a statement only when `until` follows it, and `match` only when no `:`, `=` or `.` follows it.
 - **Numbers:** `42`, `1_000`, `2.5`.
 - **Durations:** a number with a unit glued on: `250ms 30s 5m 2h 1d`.
 - **Strings:** `"..."` with the escapes `\n \t \r \" \\ \$ \0 \uXXXX` and interpolation `${expr}`.
 - **Triple-quoted strings:** `"""..."""` can span lines. They lose one leading newline, their common indentation and trailing whitespace, and they can also interpolate.
-- **Operators:** `+ - * / % == != < > <= >= and or not in`. Comparisons cannot be chained (`a < b < c` is error E0120).
+- **Operators:** `+ - * / % == != < > <= >= and or not in`, and `=>` in `match` cases. Comparisons cannot be chained (`a < b < c` is error E0120).
 
 ## Module
 
@@ -81,6 +81,9 @@ workflow name {
 }
 ```
 
+`replan: orchestrator` (ael-ir/2) names the model role that may revise the objectives of the workflow's loop
+agent steps not started yet, between them. See TASKS.md, "Blocks and replanning".
+
 ## Statements
 
 ### step
@@ -143,6 +146,37 @@ for each file in files limit 100 parallel 4 { step text { use document.extract_t
 `limit N` caps the iterations. `parallel` with no number defaults to 4. The
 iterable must be a `List` (E0219). A step inside the loop is a `List<T>` outside it.
 There is no `while` and no recursion.
+
+### loop until (ael-ir/2)
+
+```ael
+loop until done max 5 {
+  let tries = default(previous.tries, 0) + 1
+  step there { use filesystem.exists path: "out/report.md" }
+  let done = there or tries >= 3
+}
+```
+
+Runs its body again until the condition holds, at most `max` times (1 to 1,000; required, E0129 when missing,
+E0238 when out of range). The condition is checked after each pass and may use the body's names. Inside the
+body, `previous` holds the names of the pass before (typed `Any`, `null` on the first pass). After the loop, the
+body's names hold the last pass's values. If the condition still does not hold after `max` passes, the
+workflow fails (`LimitExceeded`). Steps inside are checkpointed per pass (`loop#1[2]/there`).
+
+### match (ael-ir/2)
+
+```ael
+match input.kind {
+  "invoice", "receipt" => { step parsed { use data.extract text: input.text  schema: Invoice } }
+  "note" => { let parsed = null }
+  else => { let parsed = null }
+}
+```
+
+Runs the first case whose literal equals the value: a `String`, an `Int` or a `Bool`, compared with its type
+(`1` never matches `"1"`). The value may not be null (E0209), the case literals must have its type (E0247) and
+may not repeat (E0248), and a match needs at least one case and at most one `else` (E0130). As with `if`, a name
+defined in only some cases is optional afterwards.
 
 ### parallel
 
@@ -210,10 +244,14 @@ grant every scope the tool's steps need. See CAPABILITIES.md, "Saved tools".
 - **Agent checks:**
   - it needs an `objective` or a `workflow` (E0231), and an objective needs a `model` (E0239);
   - `max_iterations` must be between 1 and 50 (E0232);
-  - the budget keys are `tokens`, `tool_calls` and `model_calls` (E0233);
+  - the budget keys are `tokens`, `tool_calls` and `model_calls`, and for loop agents `turns`, `time` and `context` (E0233);
   - `memory` is `none`, `read` or `read_write` (E0241). Memory needs `vector.search`, and `read_write` also `vector.index`, in the capability registry (E0242). A deterministic agent cannot have memory (E0243): its workflow uses those capabilities itself;
   - an agent's own permissions must cover its tools.
 - **Running a deterministic agent** (`workflow:`) runs its workflow with the caller's permissions narrowed by the agent's.
+- **Loop agents** (ael-ir/2): `plan: true`, `ask: true` or `search` in `tools` make an agent a loop agent, which keeps a plan and a scratchpad, may find tools by search, ask the person (`ask` gives every `human.*` tool), call several read tools in one turn and has a context budget. See TASKS.md.
+  - `tools` may hold patterns such as `filesystem.*`: every capability under that name that the agent's own `permissions` cover. A pattern needs the agent's own permissions (E0244); it must match a capability, and the permissions must cover one (E0245).
+  - `plan` and `ask` are `true` or `false` (E0128); a loop agent needs an `objective` (E0246).
+  - Its budget may also have `turns` (1 to 1,000; default 50; E0232), `time` (a duration, E0119) and `context` (at least 4,000 characters, E0232). These three are for loop agents only (E0233).
 - **Running a model-backed agent** (`objective:`) is a loop of model turns: each turn the model calls one of the agent's `tools` or finishes with a result of the `output` type. See RUNTIME_SPEC.md, "Agents".
   - `model` names a model role in the policy: `local.reasoning` and `reasoning` both mean the role `reasoning`.
   - `max_iterations` is the number of model turns (default 3). The last turn can only finish.
@@ -282,6 +320,9 @@ Precedence, from loosest to tightest:
 | E0125 | junk after an expression inside `${}` |
 | E0126 | junk after a type |
 | E0127 | statement keyword inside a step |
+| E0128 | an agent's `plan` or `ask` that is not `true` or `false` |
+| E0129 | `loop until` without `max N` |
+| E0130 | a malformed `match`: a case that is not a literal, no case, or two `else` |
 
 ## Error codes (checker)
 
@@ -315,18 +356,23 @@ Precedence, from loosest to tightest:
 | E0229 | a step that uses its own result |
 | E0230 | agent delegates to an unknown workflow |
 | E0231 | agent has neither objective nor workflow |
-| E0232 | bad `max_iterations` |
+| E0232 | bad `max_iterations`, `budget.turns` or `budget.context` |
 | E0233 | unknown budget key |
 | E0234 | output type mismatch |
 | E0235 | output declared twice |
 | E0236 | input, field or config key declared twice |
 | E0237 | condition is not `Bool` |
-| E0238 | bad loop limit or parallelism |
+| E0238 | bad loop limit (`for each`, `loop until`) or parallelism |
 | E0239 | agent has an objective but no model |
 | E0240 | capability reference used as a value |
 | E0241 | unknown agent memory mode |
 | E0242 | agent memory, but no `vector.search` or `vector.index` in the registry |
 | E0243 | memory on an agent that runs a workflow |
+| E0244 | a tool pattern on an agent without its own permissions |
+| E0245 | a tool pattern that matches no capability, or none the agent's permissions cover |
+| E0246 | a loop agent without an objective |
+| E0247 | `match` on a value that is not a `String`, `Int` or `Bool`, or a case of another type |
+| E0248 | a `match` case given twice |
 | E0301 | unknown capability, workflow or agent |
 | E0302 | unknown permission scope |
 | E0303 | unknown permission preset |

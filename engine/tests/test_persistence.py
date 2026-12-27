@@ -487,7 +487,8 @@ def test_copy_runs_moves_everything_once(tmp_path):
         copied = copy_runs(source, target)
         assert copied["runs"] == 2 and copied["nodes"] > 0 and copied["events"] > 0 and copied["approvals"] == 1
         assert _snapshot(target, *ids) == _snapshot(source, *ids)
-        assert copy_runs(source, target) == {"runs": 0, "nodes": 0, "events": 0, "approvals": 0}
+        assert copy_runs(source, target) == {"runs": 0, "nodes": 0, "events": 0, "approvals": 0, "questions": 0,
+                                             "messages": 0}
         assert target.approvals()[0]["run_id"] == ids[1]  # still pending, decidable in the new store
     finally:
         source.close()

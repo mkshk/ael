@@ -157,7 +157,7 @@ def test_a_profile_with_no_runs_is_backed_up_without_creating_a_store(tmp_path):
     _ids, tables = make_profile(root, with_runs=False)
     tables.close()
     manifest = create_backup(root, sqlite_url(root), tmp_path / "b.aelbackup")
-    assert manifest["counts"]["runs"] == {"runs": 0, "nodes": 0, "events": 0, "approvals": 0}
+    assert manifest["counts"]["runs"] == {"runs": 0, "nodes": 0, "events": 0, "approvals": 0, "questions": 0, "messages": 0}
     assert not (root / "runs.sqlite3").exists()
 
 

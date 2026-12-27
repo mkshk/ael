@@ -112,7 +112,19 @@ export function Inspector({
         </Section>
       )}
       {node.expr && (
-        <Section title={node.kind === 'if' ? t('inspector.condition') : node.kind === 'foreach' ? t('inspector.iterates', { var: node.var ?? 'item' }) : t('inspector.value')}>
+        <Section
+          title={
+            node.kind === 'if'
+              ? t('inspector.condition')
+              : node.kind === 'foreach'
+                ? t('inspector.iterates', { var: node.var ?? 'item' })
+                : node.kind === 'loop'
+                  ? t('inspector.until')
+                  : node.kind === 'match'
+                    ? t('inspector.matches')
+                    : t('inspector.value')
+          }
+        >
           <code className="block text-sm break-words">{node.expr}</code>
         </Section>
       )}

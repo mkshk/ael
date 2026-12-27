@@ -43,6 +43,7 @@ CATEGORIES = {
     "tables": "local tables, such as a CRM",
     "social": "posting to your own social profiles",
     "tools": "your saved tools",
+    "person": "asking you: questions, files, folders, permissions and keys",
 }
 UI_KEYS = {"display_name": 60, "category": 0, "icon": 40, "summary": 160}
 
@@ -73,6 +74,7 @@ DOMAINS = {
     "social": "posting to the person's own social profiles",
     "mcp": "tools of MCP servers",
     "tools": "the person's saved tools",
+    "person": "asking the person: questions, choices, files, folders, permissions and keys",
     "hosting": "web hosting and deployments",
     "commerce": "online stores",
     "payments": "payments and payouts",

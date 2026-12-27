@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
-import { engineState, launch, mainNow, nav, removeLater, screenshots, waitOnMainClock } from './helpers';
+import { expect } from '@playwright/test';
+import { engineState, launch, mainNow, nav, removeLater, screenshots, waitOnMainClock, test } from './helpers';
 
 test('backups: back up now, restore with a click, export, and a file checked before a restore', async () => {
   test.setTimeout(240_000);

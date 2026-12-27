@@ -228,7 +228,7 @@ def test_policy_files_that_are_not_toml_give_a_policy_error(tmp_path_factory, te
 
 
 ir_like = st.fixed_dictionaries(
-    {"version": st.sampled_from(["ael-ir/1", "ael-ir/2", None])},
+    {"version": st.sampled_from(["ael-ir/1", "ael-ir/3", None])},
     optional={"workflows": st.dictionaries(st.text(max_size=8), json_value, max_size=3), "capabilities": json_value},
 )
 

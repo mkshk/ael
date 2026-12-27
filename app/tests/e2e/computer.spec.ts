@@ -9,9 +9,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { baseEngineCommand } from './fixtures/demo.cjs';
-import { engineState, launchDemo, screenshots, sleep } from './helpers';
+import { engineState, launchDemo, screenshots, sleep, test } from './helpers';
 
 test.skip(process.platform !== 'linux' || process.env.AEL_E2E_COMPUTER !== '1', 'needs an X11 desktop with the accessibility bus on (CI: the computer-use step)');
 

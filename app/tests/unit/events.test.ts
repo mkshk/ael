@@ -28,7 +28,7 @@ describe('describeEvent', () => {
       'Started flagged',
       'Approval requested for flagged',
       'Waiting for approval of flagged',
-      'Run finished: waiting for approval',
+      'Run finished: waiting for you',
     ]);
   });
 
@@ -43,6 +43,20 @@ describe('describeEvent', () => {
     expect(failed).toMatchObject({ text: 'Run finished: failed', tone: 'danger', detail: 'boom' });
     expect(describeEvent({ id: '1.1', event: 'agent_step', data: { node: 'a' } }).text).toBe('agent_step in a');
     expect(describeEvent({ id: '1.2', event: 'brand_new', data: {} }).text).toBe('brand_new');
+  });
+
+  it('describes the person and task-loop events (M12)', () => {
+    const line = (event: string, data: Record<string, unknown> = {}) => describeEvent({ id: '2.1', event, data });
+    expect(line('question_asked', { node: 'month', capability: 'human.ask' }).text).toBe('month asks you a question');
+    expect(line('question_pending', { node: 'month' })).toMatchObject({ text: 'Waiting for your answer to month', tone: 'warning' });
+    expect(line('question_answered', { node: 'month', by: 'asker' })).toMatchObject({ text: 'Answered month', tone: 'success' });
+    expect(line('question_declined', { node: 'month' }).text).toBe('Declined month');
+    expect(line('message_delivered', { node: 'helper', turn: 2, seq: 1 })).toMatchObject({ text: 'Your message reached helper', tone: 'info' });
+    expect(line('run_paused', { node: '' })).toMatchObject({ text: 'Paused, as you asked', tone: 'warning' });
+    expect(line('loop_again', { node: 'loop#1', iteration: 0 }).text).toBe('loop#1 runs again');
+    expect(line('tools_loaded', { node: 'helper', tools: ['filesystem.read'] }).text).toBe('Tools found for helper');
+    expect(line('plan_revised', { node: 'b', objective: 'x', why: 'y' }).text).toBe('Plan revised for b');
+    expect(line('replan_skipped', { node: '' }).text).toBe('Plan kept as it was');
   });
 });
 
