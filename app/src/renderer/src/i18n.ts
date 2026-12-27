@@ -1416,7 +1416,7 @@ const en = {
   'tasks.composer.message': 'A message to the running task',
   'tasks.composer.followup': 'Ask about this task, or for more',
   'tasks.composer.help': 'Enter sends · Shift+Enter for a new line',
-  'tasks.composer.helpAttach': 'Enter sends · Shift+Enter for a new line · drop files or folders here',
+  'tasks.composer.helpAttach': 'Enter sends · Shift+Enter for a new line · or drop files here',
   'tasks.composer.presence': 'Send it with Enter or a click on Send.',
   'tasks.placeholder.task': 'For example: read the PDFs in my Invoices folder and write a CSV with the date, supplier and total of each.',
   'tasks.placeholder.tool': 'For example: a tool that turns a folder of meeting notes into one summary with the decisions and who does what.',

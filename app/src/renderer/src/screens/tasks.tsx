@@ -360,9 +360,14 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
             ))}
           </ul>
         )}
-        <label htmlFor={`${id}-text`} className="text-sm font-medium">
-          {t(LABEL[target])}
-        </label>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <label htmlFor={`${id}-text`} className="text-sm font-medium">
+            {t(LABEL[target])}
+          </label>
+          <span id={`${id}-help`} className="text-xs text-fg-subtle">
+            {t(attaching ? 'tasks.composer.helpAttach' : 'tasks.composer.help')}
+          </span>
+        </div>
         <textarea
           id={`${id}-text`}
           value={text}
@@ -374,7 +379,7 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
               send();
             }
           }}
-          rows={3}
+          rows={2}
           placeholder={t(target === 'new' || target === 'request' ? (mode === 'tool' ? 'tasks.placeholder.tool' : 'tasks.placeholder.task') : target === 'message' ? 'tasks.placeholder.message' : 'tasks.placeholder.followup')}
           aria-describedby={`${id}-help`}
           className="w-full resize-y rounded-md border border-control-line bg-canvas p-3 text-base focus-visible:border-focus focus-visible:outline-1"
@@ -393,10 +398,7 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
               </Button>
             </>
           )}
-          <span id={`${id}-help`} className="mr-auto text-xs text-fg-subtle">
-            {t(attaching ? 'tasks.composer.helpAttach' : 'tasks.composer.help')}
-          </span>
-          <Button type="submit" variant="primary" disabled={!ready || !text.trim() || busy} data-testid="tasks-send">
+          <Button type="submit" className="ml-auto" variant="primary" disabled={!ready || !text.trim() || busy} data-testid="tasks-send">
             <Send aria-hidden="true" />
             {t(SEND[target])}
           </Button>
