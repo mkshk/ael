@@ -139,8 +139,10 @@ def _cut(data: bytes, limit: int) -> tuple[str, bool]:
 
 
 def run(config: SandboxConfig, code: str, value: Any, log: Callable[..., None] = lambda *a, **k: None,
-        runner: Callable[..., Any] = subprocess.Popen) -> dict:
-    """Run `code` with INPUT = `value`. Returns {stdout, stderr, result, exit_code, duration_ms, truncated}."""
+        runner: Callable[..., Any] = subprocess.Popen, cli: Callable[..., Any] = subprocess.run) -> dict:
+    """Run `code` with INPUT = `value`. Returns {stdout, stderr, result, exit_code, duration_ms, truncated}.
+
+    `runner` starts `docker run`; `cli` runs the short docker commands that remove a timed-out container."""
     if shutil.which(config.docker) is None:
         raise CapabilityError(f"code.python needs Docker, and '{config.docker}' is not on PATH (sandbox.docker)",
                               type="SandboxUnavailable", retryable=False)
@@ -169,9 +171,7 @@ def run(config: SandboxConfig, code: str, value: Any, log: Callable[..., None] =
     try:
         proc.wait(timeout=config.timeout_ms / 1000)
     except subprocess.TimeoutExpired:
-        _kill(config, name)
-        proc.kill()
-        proc.wait()
+        _kill(config, name, proc, cli)
         raise CapabilityError(f"the code ran longer than the sandbox allows ({config.timeout_ms} ms, "
                               "sandbox.timeout) and was killed", type="SandboxTimeout", retryable=False) from None
     finally:
@@ -231,6 +231,49 @@ class _Buffer:
         return bytes(self.data)
 
 
-def _kill(config: SandboxConfig, name: str) -> None:
-    subprocess.run([config.docker, "rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=30, check=False)
+# How long a timed-out run watches for a container that the daemon was still creating when it was told to remove it.
+LATE_CONTAINER_WAIT_S = 5.0
+
+
+def _kill(config: SandboxConfig, name: str, proc, cli: Callable[..., Any]) -> None:
+    """Stop and remove a timed-out run's container, and kill its `docker run` client.
+
+    `docker rm -f` stops a running container at once. But the daemon may still be creating the container (under
+    heavy load, or when the time is up within a few hundred ms of the start). Then `rm` finds nothing, and the
+    container appears after the client is killed. It never starts, so `--rm` never removes it, and it would stay
+    "Created" for good. So unless the first `rm` removed it, watch for it for a few seconds and remove it when it
+    appears. A client creates only one container, so once it is gone, nothing more comes. Only this run's own
+    container is touched: `rm` names it, and the check matches its whole name and AEL's label."""
+    removed = _rm(config, name, cli, timeout=30)
+    proc.kill()
+    proc.wait()
+    deadline = time.monotonic() + LATE_CONTAINER_WAIT_S
+    while not removed and time.monotonic() < deadline:
+        if _listed(config, name, cli):
+            removed = _rm(config, name, cli, timeout=10)
+        else:
+            time.sleep(0.1)
+
+
+def _rm(config: SandboxConfig, name: str, cli: Callable[..., Any], timeout: float) -> bool:
+    """`docker rm -f <name>`. True if it removed a container: Docker prints the name of each one it removes, and,
+    since `-f` ignores a missing container, prints nothing and exits 0 when there is none."""
+    done = _docker(cli, [config.docker, "rm", "-f", name], timeout)
+    return done is not None and done.returncode == 0 and bool(done.stdout.strip())
+
+
+def _listed(config: SandboxConfig, name: str, cli: Callable[..., Any]) -> bool:
+    """Whether the container with exactly this name (a regex, but ours holds no special characters) and AEL's
+    label exists, in any state. False also when docker does not answer: the caller keeps watching."""
+    done = _docker(cli, [config.docker, "ps", "-a", "-q", "--filter", f"name=^{name}$",
+                         "--filter", "label=ael=code.python"], timeout=10)
+    return done is not None and done.returncode == 0 and bool(done.stdout.strip())
+
+
+def _docker(cli: Callable[..., Any], cmd: list[str], timeout: float):
+    """Run one short docker command. None if it could not start or did not answer in time."""
+    try:
+        return cli(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=timeout,
+                   check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
