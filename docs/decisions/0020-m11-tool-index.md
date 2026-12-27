@@ -66,7 +66,11 @@ Facts that shaped the design:
 9. **The spike offered 5, 20, 40 and all 83 tools, and the top 10 from search,** not the plan's 50 and 100:
    there are 83 tools. Results in [TOOLS.md](../../engine/docs/TOOLS.md), "How many tools a model can
    choose from".
-10. **The agent's `tools.search` waits for M12**, with the agent loop that calls it. The planner (`ael draft`)
+10. **For M12: a small core set and a search per step.** In the spike, qwen3.5:9b picked the right tool 0.991
+    of the time from 5 tools, 0.983 from 20, 0.957 from 40 and 0.948 from all 83, and 0.966 from the top 10 of a
+    search, with a seventh of the prompt of the whole list. So the M12 agent sees a core set of at most about 10
+    tools and loads the rest by searching for each step.
+11. **The agent's `tools.search` waits for M12**, with the agent loop that calls it. The planner (`ael draft`)
     keeps picking its tools by keyword categories until then.
 
 ## Consequences

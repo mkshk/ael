@@ -144,7 +144,22 @@ The spike behind the index (AGENT_PLAN.md, section 4.4): the local model is offe
 list of tools (the expected ones plus random others, shuffled) and must answer one name, constrained to the
 list. Model qwen3.5:9b (Q4_K_M) on the dev box's Ollama, no thinking, temperature 0:
 
-SPIKE_TABLE
+| Tools offered | Picked right (of 116) | Prompt tokens, mean |
+|---|---|---|
+| 5 | 0.991 (115) | 208 |
+| 20 | 0.983 (114) | 693 |
+| 40 | 0.957 (111) | 1,336 |
+| all 83 | 0.948 (110) | 2,716 |
+| the top 10 of a fused search | 0.966 (112) | 371 |
+
+The right tool is always among the 5, 20, 40 or 83 offered; among the top 10 of a search it may be missing (recall@10
+is 0.991). Even so, the top 10 of a search does better than the whole list, with a seventh of the prompt. Accuracy
+falls as the list grows, slowly up to 20 tools and faster after. The requests are the labelled ones, so these are
+single, clear requests; a task's steps are harder. The times are not comparable across sizes, since part of the
+model ran on the CPU beside the embedding model.
+
+What it suggests for M12, for the owner to confirm: offer the model a core set of at most about 10 tools, plus the top
+10 of a search for each step, rather than a long fixed list.
 
 ## Limits
 
