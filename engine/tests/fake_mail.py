@@ -375,6 +375,9 @@ class FakeDAV:
             def _auth(self):
                 want = "Basic " + base64.b64encode(f"{fake.user}:{fake.password}".encode()).decode()
                 if self.headers.get("Authorization") != want:
+                    # Read the request first: closing with its body unread resets the connection, and on
+                    # Windows the reset can discard the 401 before the client reads it.
+                    self._body()
                     self._reply(401, b"", headers={"WWW-Authenticate": 'Basic realm="fake"'})
                     return False
                 return True
