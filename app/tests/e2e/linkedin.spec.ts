@@ -2,8 +2,8 @@
 // points to the drafts table; with one, "Sign in" opens LinkedIn's native PKCE authorization in the browser (here
 // a stub that keeps the URL) with a loopback redirect, and the wait can be cancelled. A real sign-in needs
 // LinkedIn itself, so it is not driven here.
-import { expect, test } from '@playwright/test';
-import { engineState, launchDemo, nav, screenshots } from './helpers';
+import { expect } from '@playwright/test';
+import { engineState, launchDemo, nav, screenshots, test } from './helpers';
 
 test('Settings → LinkedIn: the client ID, the PKCE sign-in it opens, a cancelled wait', async () => {
   const { app, page } = await launchDemo();

@@ -6,11 +6,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import electronPath from 'electron';
 import { handoff } from '../../../web/lib/callback';
 import { FAKE_PUBLISHABLE_KEY, FakeSupabase } from '../support/fake-supabase';
-import { appDir, launch, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
+import { appDir, launch, mainNow, nav, screenshots, waitOnMainClock, test } from './helpers';
 
 test.setTimeout(150_000);
 

@@ -2,9 +2,9 @@
 // real runs of engine/examples, and approvals decided by clicking in the app.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { settle, startDryRun, startTriageRun, type Tap } from './fixtures/demo.cjs';
-import { engineState, launchDemo, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
+import { engineState, launchDemo, mainNow, nav, screenshots, waitOnMainClock, test } from './helpers';
 
 const approvalsLink = (page: Page) => nav(page).getByRole('link', { name: /^Approvals/ });
 

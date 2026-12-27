@@ -6,9 +6,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { startFakeOllama } from './fixtures/fake-ollama';
-import { engineState, launch, mainNow, nav, removeLater, screenshots, waitOnMainClock } from './helpers';
+import { engineState, launch, mainNow, nav, removeLater, screenshots, waitOnMainClock, test } from './helpers';
 
 test('setup with my own Ollama: plan, install, apply, run again, then reset', async () => {
   test.setTimeout(180_000); // on Windows, Reset's last folder goes some seconds after AEL exits

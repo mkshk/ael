@@ -6,8 +6,18 @@
 // asked (no workflow runs while it is the provider).
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, test, type Page } from '@playwright/test';
-import { engineState, expectNoSecretOnDisk, launchDemo, mainNow, nav, screenshots, sleep, waitOnMainClock } from './helpers';
+import { expect, type Page } from '@playwright/test';
+import {
+  engineState,
+  expectNoSecretOnDisk,
+  launchDemo,
+  mainNow,
+  nav,
+  screenshots,
+  sleep,
+  waitOnMainClock,
+  test,
+} from './helpers';
 
 const KEY = 'BSA-e2e-0000-not-a-real-key';
 

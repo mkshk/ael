@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
-import { engineState, launchDemo, nav, screenshots, sleep } from './helpers';
+import { expect, type Page } from '@playwright/test';
+import { engineState, launchDemo, nav, screenshots, sleep, test } from './helpers';
 
 const WORKFLOW = `workflow note {
   input { path: String = "none"  word: String = "hi" }

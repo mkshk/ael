@@ -9,9 +9,9 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { baseEngineCommand } from './fixtures/demo.cjs';
-import { engineState, launchDemo, nav, screenshots, sleep } from './helpers';
+import { engineState, launchDemo, nav, screenshots, sleep, test } from './helpers';
 
 const PASSWORD = 'app-pass';
 

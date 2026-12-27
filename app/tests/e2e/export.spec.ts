@@ -3,8 +3,8 @@
 // This runs on every OS in CI, so the print itself is checked on Linux, macOS and Windows.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type ElectronApplication } from '@playwright/test';
-import { engineState, launchDemo, sleep } from './helpers';
+import { expect, type ElectronApplication } from '@playwright/test';
+import { engineState, launchDemo, sleep, test } from './helpers';
 
 const SOURCE = `workflow guide {
   input {

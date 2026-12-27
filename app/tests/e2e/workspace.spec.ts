@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { engineState, launchDemo, nav, screenshots, sleep } from './helpers';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { engineState, launchDemo, nav, screenshots, sleep, test } from './helpers';
 
 const screenshotDir = path.join(__dirname, '..', '..', 'test-results', 'screenshots');
 

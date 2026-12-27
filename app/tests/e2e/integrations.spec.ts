@@ -11,10 +11,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { FakeAs } from '../unit/fixtures/fake-as';
 import { baseEngineCommand, repoRoot } from './fixtures/demo.cjs';
-import { engineState, expectNoSecretOnDisk, launchDemo, nav, screenshots, sleep } from './helpers';
+import { engineState, expectNoSecretOnDisk, launchDemo, nav, screenshots, sleep, test } from './helpers';
 
 const SECRET = 'test-key-e2e-0123456789abcdef';
 

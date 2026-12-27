@@ -3,8 +3,8 @@
 // effect and permissions against the policy, a dry run recorded on the objective, "Edit as AEL", a tool built
 // and saved with the version it gets, its versions in Tools with one brought back, and the history cleared.
 import http from 'node:http';
-import { expect, test } from '@playwright/test';
-import { engineState, launchDemo, nav, screenshots } from './helpers';
+import { expect } from '@playwright/test';
+import { engineState, launchDemo, nav, screenshots, test } from './helpers';
 
 const SOURCE = `workflow notes_digest {
   description: "Copy a notes file into out/digest.txt and tidy the old one away"

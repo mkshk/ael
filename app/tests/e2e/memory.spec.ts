@@ -5,9 +5,9 @@
 // The embedding model is a fake Ollama on loopback (fixtures/fake-ollama.ts): nothing is downloaded.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { startFakeOllama } from './fixtures/fake-ollama';
-import { engineState, launchDemo, mainNow, nav, screenshots, waitOnMainClock } from './helpers';
+import { engineState, launchDemo, mainNow, nav, screenshots, waitOnMainClock, test } from './helpers';
 
 test('a watched folder is indexed, searched, edited and forgotten', async () => {
   const ollama = await startFakeOllama();
