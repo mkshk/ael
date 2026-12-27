@@ -57,6 +57,36 @@ describe('engine views (from real engine answers)', () => {
       ['else', ['none']],
     ]);
     expect(month).toMatchObject({ id: 'month', call: { name: 'human.ask' } });
+    expect(detail.questions).toEqual([
+      {
+        runId: 'e9eac2eea6a3',
+        node: 'month',
+        capability: 'human.ask',
+        request: { capability: 'human.ask', kind: 'ask', multiline: false, question: 'Which month, after 3 tries?' },
+        argsHash: '935b7ac9f685eb36e9d4e1058ff145fc9a69d86a94a1f1a932f5b12a75b0e69f',
+        status: 'pending',
+        askedAt: '2026-12-27T14:22:01.151+00:00',
+      },
+    ]);
+    expect(detail.messages).toEqual([]);
+    expect(detail.cloud).toBeUndefined();
+    expect(invokeContract['runs:get'].result.parse(ok(detail))).toBeTruthy();
+  });
+
+  it('maps a task run: its messages, the cloud model and the attachments it started with; drops questions it cannot show', () => {
+    const raw = fixture('run-asking.json') as Record<string, unknown> & { questions: Record<string, unknown>[] };
+    raw.launch = { ...(raw.launch as object), cloud: { model: 'claude-opus-5-5', roles: ['orchestrator', 'agent'] }, grants: { files: ['/n/a.txt'], folders: [{ path: '/n/out', write: true }] } };
+    raw.messages = [{ run_id: 'e9eac2eea6a3', seq: 1, text: 'Use the EU site', sent_to: null, sent_at: '2026-12-27T14:23:00Z', sent_by: 'app-user', delivered_to: 'books', delivered_at: '2026-12-27T14:23:05Z' }];
+    raw.questions = [
+      { ...raw.questions[0], capability: 'human.request_files@1.0.0', status: 'answered', answer: ['/n/a.txt'], note: null },
+      { ...raw.questions[0], path: 'odd', status: 'expired' },
+      { ...raw.questions[0], path: 'bad', args_hash: 'nope' },
+    ];
+    const detail = views.toRunDetail(raw);
+    expect(detail.cloud).toBe('claude-opus-5-5');
+    expect(detail.grants).toEqual({ files: ['/n/a.txt'], folders: [{ path: '/n/out', write: true }] });
+    expect(detail.messages).toEqual([{ seq: 1, text: 'Use the EU site', at: '2026-12-27T14:23:00Z', deliveredTo: 'books', deliveredAt: '2026-12-27T14:23:05Z' }]);
+    expect(detail.questions.map((q) => [q.node, q.capability, q.status, q.answer])).toEqual([['month', 'human.request_files', 'answered', ['/n/a.txt']]]);
     expect(invokeContract['runs:get'].result.parse(ok(detail))).toBeTruthy();
   });
 
@@ -280,10 +310,12 @@ describe('editor views (from real engine answers)', () => {
         { id: 'odd', effect: 'teleport' },
         { nope: true },
         { id: 'broken', needs: [{ scope: 'x', granted: 'maybe' }] },
+        { id: 'totals', call: 'totals', kind: 'agent', effect: 'read', description: null, objective: 'Total each month', needs: [], approval: false },
       ]),
     ).toEqual([
-      { id: 'send', call: 'mail.send', kind: 'capability', effect: 'irreversible', description: 'Send it', needs: [{ scope: 'mail.send', target: '"work"', literal: 'work', granted: 'missing' }], approval: true },
-      { id: 'odd', call: null, kind: 'call', effect: null, description: null, needs: [], approval: null },
+      { id: 'send', call: 'mail.send', kind: 'capability', effect: 'irreversible', description: 'Send it', objective: null, needs: [{ scope: 'mail.send', target: '"work"', literal: 'work', granted: 'missing' }], approval: true },
+      { id: 'odd', call: null, kind: 'call', effect: null, description: null, objective: null, needs: [], approval: null },
+      { id: 'totals', call: 'totals', kind: 'agent', effect: 'read', description: null, objective: 'Total each month', needs: [], approval: false },
     ]);
   });
 

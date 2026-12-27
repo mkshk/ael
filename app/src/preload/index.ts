@@ -1,7 +1,7 @@
 // The preload script: runs sandboxed, with context isolation, before the renderer's code.
 // It exposes `window.ael` (see ../shared/api.ts) and nothing else: no ipcRenderer, no
 // Node.js. The main process validates every call (sender and arguments).
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { AelApi } from '../shared/api';
 import type { AuthView } from '../shared/auth';
 import type { CloudInfo } from '../shared/cloud';
@@ -11,7 +11,7 @@ import type { ComputerInfo } from '../shared/computer';
 import type { IntegrationsInfo } from '../shared/integrations';
 import type { AutomationsInfo } from '../shared/automations';
 import type { PacksInfo } from '../shared/packs';
-import type { AssistantInfo } from '../shared/assistant';
+import type { TasksInfo } from '../shared/tasks';
 import type { LinkedInInfo } from '../shared/linkedin';
 import type { ModulesInfo } from '../shared/modules';
 import type { UpdatesInfo } from '../shared/updates';
@@ -62,16 +62,29 @@ const api: AelApi = {
     drop: (table) => ipcRenderer.invoke(Invoke.tablesDrop, table),
     export: (table) => ipcRenderer.invoke(Invoke.tablesExport, table),
   },
-  assistant: {
-    info: () => ipcRenderer.invoke(Invoke.assistantInfo),
-    save: (request) => ipcRenderer.invoke(Invoke.assistantSave, request),
-    draft: (id) => ipcRenderer.invoke(Invoke.assistantDraft, id),
-    stop: (id) => ipcRenderer.invoke(Invoke.assistantStop, id),
-    setSource: (request) => ipcRenderer.invoke(Invoke.assistantSetSource, request),
-    addRun: (request) => ipcRenderer.invoke(Invoke.assistantAddRun, request),
-    remove: (id) => ipcRenderer.invoke(Invoke.assistantRemove, id),
-    clear: () => ipcRenderer.invoke(Invoke.assistantClear),
-    onChange: (listener) => subscribe<AssistantInfo>(Events.assistantChanged, listener),
+  tasks: {
+    info: () => ipcRenderer.invoke(Invoke.tasksInfo),
+    create: (request) => ipcRenderer.invoke(Invoke.tasksCreate, request),
+    request: (request) => ipcRenderer.invoke(Invoke.tasksRequest, request),
+    edit: (edit) => ipcRenderer.invoke(Invoke.tasksEdit, edit),
+    redraft: (ref) => ipcRenderer.invoke(Invoke.tasksRedraft, ref),
+    stopDraft: (ref) => ipcRenderer.invoke(Invoke.tasksStopDraft, ref),
+    setCloud: (choice) => ipcRenderer.invoke(Invoke.tasksSetCloud, choice),
+    start: (start) => ipcRenderer.invoke(Invoke.tasksStart, start),
+    message: (request) => ipcRenderer.invoke(Invoke.tasksMessage, request),
+    ask: (request) => ipcRenderer.invoke(Invoke.tasksAsk, request),
+    answer: (answer) => ipcRenderer.invoke(Invoke.tasksAnswer, answer),
+    credential: (card) => ipcRenderer.invoke(Invoke.tasksCredential, card),
+    pause: (runId) => ipcRenderer.invoke(Invoke.tasksPause, { runId }),
+    continue: (request) => ipcRenderer.invoke(Invoke.tasksContinue, request),
+    stop: (runId) => ipcRenderer.invoke(Invoke.tasksStop, { runId }),
+    pickFiles: (options) => ipcRenderer.invoke(Invoke.tasksPickFiles, options),
+    pickFolder: () => ipcRenderer.invoke(Invoke.tasksPickFolder),
+    // A File the page made itself has no path: only files the person dropped (or picked) reach the main process.
+    offerDropped: (files) => ipcRenderer.invoke(Invoke.tasksOffer, files.map((f) => webUtils.getPathForFile(f)).filter((p) => p.length > 0).slice(0, 100)),
+    remove: (id) => ipcRenderer.invoke(Invoke.tasksRemove, id),
+    clear: () => ipcRenderer.invoke(Invoke.tasksClear),
+    onChange: (listener) => subscribe<TasksInfo>(Events.tasksChanged, listener),
   },
   tools: {
     plan: (save) => ipcRenderer.invoke(Invoke.toolsPlan, save),

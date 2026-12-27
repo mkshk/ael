@@ -1,45 +1,12 @@
-// The Assistant and saved tools in the renderer. The planner's progress arrives as change events from
-// the main process, which keeps the history.
+// Saved tools in the renderer: "Save as a tool" on a plan card, and the Tools screen's versions; and the
+// engine's compile of a plan, which the plan card shows.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import type { AssistantInfo, AssistantSave, ToolSave } from '../../../shared/assistant';
+import type { ToolSave } from '../../../shared/assistant';
+import type { PlanRef } from '../../../shared/tasks';
 import { keys as engineKeys, unwrap } from './api';
 import { useEngineReady } from './engine';
 
-export const assistantKey = ['assistant'] as const;
 export const toolVersionsKey = ['tool-versions'] as const;
-
-export function useAssistantInfo() {
-  return useQuery({ queryKey: assistantKey, queryFn: () => unwrap(window.ael.assistant.info()) });
-}
-
-/** Puts each change the main process sends into the cache. Mounted once, in the app shell. */
-export function useAssistantEvents(): void {
-  const client = useQueryClient();
-  useEffect(() => window.ael.assistant.onChange((info: AssistantInfo) => client.setQueryData(assistantKey, info)), [client]);
-}
-
-export function useSaveObjective() {
-  return useMutation({ mutationFn: (request: AssistantSave) => unwrap(window.ael.assistant.save(request)) });
-}
-
-export function useDraft() {
-  return useMutation({ mutationFn: (id: string) => unwrap(window.ael.assistant.draft(id)) });
-}
-
-export function useStopDraft() {
-  return useMutation({ mutationFn: (id: string) => unwrap(window.ael.assistant.stop(id)) });
-}
-
-export function useRemoveObjective() {
-  const client = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => unwrap(window.ael.assistant.remove(id)), onSuccess: (info) => client.setQueryData(assistantKey, info) });
-}
-
-export function useClearHistory() {
-  const client = useQueryClient();
-  return useMutation({ mutationFn: () => unwrap(window.ael.assistant.clear()), onSuccess: (info) => client.setQueryData(assistantKey, info) });
-}
 
 /** The engine's compile of a draft: its workflows, inputs and plan steps (the plan card). */
 export function useCompiled(source: string | null) {
@@ -55,7 +22,7 @@ export function useToolPlan(save: ToolSave | null) {
 export function useSaveTool() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (request: { tool: ToolSave; from?: string }) => unwrap(window.ael.tools.save(request)),
+    mutationFn: (request: { tool: ToolSave; from?: PlanRef }) => unwrap(window.ael.tools.save(request)),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: engineKeys.capabilities });
       void client.invalidateQueries({ queryKey: toolVersionsKey });

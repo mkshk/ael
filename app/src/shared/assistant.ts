@@ -1,50 +1,27 @@
-// The Assistant (docs/decisions/0015, items 1 and 13): an objective in, the planner's draft out, then a
-// plan card, runs, and "Save as a tool". History stays in the app's data folder.
+// The Assistant's history from before M13 (docs/decisions/0015), read once to move it into Tasks
+// (main/tasks.ts, docs/decisions/0022), and the saved tools' shapes, which "Save as a tool" uses.
 import { z } from 'zod';
 import { DiagnosticSchema, MAX_SOURCE_CHARS } from './editor';
 import { RunIdSchema } from './views';
 
-export const AssistantIdSchema = z.string().regex(/^a[0-9a-f]{12}$/);
-export const AssistantModeSchema = z.enum(['task', 'tool']);
-export type AssistantMode = z.infer<typeof AssistantModeSchema>;
-
-export const MAX_OBJECTIVE = 4000;
-export const MAX_HISTORY = 100;
-
-export const AttemptSchema = z
-  .object({ round: z.number().int(), mode: z.string(), errors: z.number().int(), warnings: z.number().int(), seconds: z.number() })
-  .strict();
-
+/** An objective in the Assistant's history file (assistant/history.json), as M12 wrote it. */
 export const AssistantItemSchema = z
   .object({
-    id: AssistantIdSchema,
-    objective: z.string().max(MAX_OBJECTIVE),
-    mode: AssistantModeSchema,
+    id: z.string().regex(/^a[0-9a-f]{12}$/),
+    objective: z.string().max(4000),
+    mode: z.enum(['task', 'tool']),
     created: z.string(),
     updated: z.string(),
-    /** editing: typed, not drafted yet; drafting: the planner is writing; ready: a source that checks; failed. */
     status: z.enum(['editing', 'drafting', 'ready', 'failed']),
     source: z.string().max(MAX_SOURCE_CHARS).nullable(),
     model: z.string().nullable(),
     error: z.string().nullable(),
-    attempts: z.array(AttemptSchema).max(10),
+    attempts: z.array(z.object({ round: z.number().int(), mode: z.string(), errors: z.number().int(), warnings: z.number().int(), seconds: z.number() }).strict()).max(10),
     runs: z.array(z.object({ runId: RunIdSchema, mode: z.enum(['run', 'dry_run']), at: z.string() }).strict()).max(50),
-    /** The saved tool this became, if any. */
     tool: z.string().nullable(),
   })
   .strict();
 export type AssistantItem = z.infer<typeof AssistantItemSchema>;
-
-export const AssistantInfoSchema = z.object({ items: z.array(AssistantItemSchema) }).strict();
-export type AssistantInfo = z.infer<typeof AssistantInfoSchema>;
-
-export const AssistantSaveSchema = z
-  .object({ id: AssistantIdSchema.optional(), objective: z.string().max(MAX_OBJECTIVE), mode: AssistantModeSchema })
-  .strict();
-export type AssistantSave = z.infer<typeof AssistantSaveSchema>;
-
-export const AssistantRunSchema = z.object({ id: AssistantIdSchema, runId: RunIdSchema, mode: z.enum(['run', 'dry_run']) }).strict();
-export const AssistantSourceSchema = z.object({ id: AssistantIdSchema, source: z.string().max(MAX_SOURCE_CHARS) }).strict();
 
 // ---------------------------------------------------------------- saved tools (GET /v1/tools/...)
 

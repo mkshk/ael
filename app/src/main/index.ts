@@ -91,7 +91,8 @@ import { modulesCatalogDir } from './modules/catalog-dir';
 import { detectInstall } from './updates/kind';
 import { UpdatesManager, updatesHandlers, type UpdaterLike } from './updates/manager';
 import { createUpdater, updateRequestAllowed, UPDATER_PARTITION } from './updates/updater';
-import { AssistantManager, assistantHandlers } from './assistant';
+import { TasksManager, tasksHandlers } from './tasks';
+import { ToolsClient, toolsHandlers } from './tools';
 import { DesktopJobs, PdfPrinter } from './desktop';
 import { Background, BACKGROUND_ARG, findOnPath, loginItem, type MenuItemSpec } from './background';
 import { COLOR_16, COLOR_32, TEMPLATE_16, TEMPLATE_32 } from './tray-icon';
@@ -746,17 +747,39 @@ async function main(): Promise<void> {
     log,
   });
   const updatesIpc = updatesHandlers(updates, presence, log, (url) => openExternalQuietly(url));
-  // The Assistant and the tool builder; each profile keeps its own history (./assistant.ts, decision 0015).
-  const assistant = new AssistantManager({
+  // The Tasks screen; each profile keeps its own threads (./tasks.ts, decision 0022). The Assistant's history
+  // (decision 0015) is moved into them once.
+  const profileFile = (folder: string, name: string): string | null => {
+    const profile = activeProfile;
+    if (!profile) return null;
+    return profile === DEFAULT_PROFILE ? path.join(paths.dataDir, folder, name) : path.join(paths.dataDir, 'profiles', profile, folder, name);
+  };
+  const pickerWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+  const tasks = new TasksManager({
     client,
     log,
-    emit: (info) => broadcast(Events.assistantChanged, info),
-    file: () => {
-      const profile = activeProfile;
-      if (!profile) return null;
-      return profile === DEFAULT_PROFILE ? path.join(paths.dataDir, 'assistant', 'history.json') : path.join(paths.dataDir, 'profiles', profile, 'assistant', 'history.json');
+    emit: (info) => broadcast(Events.tasksChanged, info),
+    file: () => profileFile('tasks', 'threads.json'),
+    legacyFile: () => profileFile('assistant', 'history.json'),
+    saveCardKey: async (card, grant) => {
+      if (!integrations) throw new Error('the app is starting');
+      await integrations.saveCardKey(card, grant);
     },
+    pickFiles: async (options) => {
+      const win = pickerWindow();
+      const extensions = (options.extensions ?? []).map((e) => e.replace(/^\./, ''));
+      const dialogOptions: Electron.OpenDialogOptions = {
+        title: options.multiple ? 'Choose files for the task' : 'Choose a file for the task',
+        buttonLabel: 'Choose',
+        properties: options.multiple ? ['openFile', 'multiSelections'] : ['openFile'],
+        ...(extensions.length ? { filters: [{ name: 'Files the task asks for', extensions }] } : {}),
+      };
+      const answer = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+      return answer.canceled ? [] : answer.filePaths.slice(0, 100);
+    },
+    pickFolder: () => chooseIn({ title: 'Choose a folder for the task', buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'] }),
   });
+  const tools = new ToolsClient({ client, log, saved: (from, name) => tasks.markTool(from, name) });
   // Settings → Backups (./data/backups.ts, docs/backups.md): a daily archive of the profile, Export and Restore.
   const backupWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
   const backups = new BackupManager({
@@ -774,7 +797,7 @@ async function main(): Promise<void> {
     },
     afterRestore: (profile) => {
       documentsByProfile.delete(profile);
-      assistant.forget();
+      tasks.forget();
       // every screen reads the restored profile again
       backupWindow()?.webContents.reload();
     },
@@ -812,7 +835,8 @@ async function main(): Promise<void> {
     },
     log,
   );
-  const assistantIpc = assistantHandlers(assistant);
+  const tasksIpc = tasksHandlers(tasks, presence);
+  const toolsIpc = toolsHandlers(tools);
   // notify.send and PDF export (./desktop.ts, decision 0015).
   const printer = new PdfPrinter({ fromPartition: (partition) => session.fromPartition(partition), createView: (options) => new WebContentsView(options) });
   const desktop = new DesktopJobs({
@@ -1332,19 +1356,31 @@ async function main(): Promise<void> {
       [Invoke.tablesDeleteRow]: packsIpc.tablesDeleteRow,
       [Invoke.tablesDrop]: packsIpc.tablesDrop,
       [Invoke.tablesExport]: packsIpc.tablesExport,
-      [Invoke.assistantInfo]: assistantIpc.assistantInfo,
-      [Invoke.assistantSave]: assistantIpc.assistantSave,
-      [Invoke.assistantDraft]: assistantIpc.assistantDraft,
-      [Invoke.assistantStop]: assistantIpc.assistantStop,
-      [Invoke.assistantSetSource]: assistantIpc.assistantSetSource,
-      [Invoke.assistantAddRun]: assistantIpc.assistantAddRun,
-      [Invoke.assistantRemove]: assistantIpc.assistantRemove,
-      [Invoke.assistantClear]: assistantIpc.assistantClear,
-      [Invoke.toolsPlan]: assistantIpc.toolsPlan,
-      [Invoke.toolsSave]: assistantIpc.toolsSave,
-      [Invoke.toolsVersions]: assistantIpc.toolsVersions,
-      [Invoke.toolsVersion]: assistantIpc.toolsVersion,
-      [Invoke.toolsRestore]: assistantIpc.toolsRestore,
+      [Invoke.tasksInfo]: tasksIpc.tasksInfo,
+      [Invoke.tasksCreate]: tasksIpc.tasksCreate,
+      [Invoke.tasksRequest]: tasksIpc.tasksRequest,
+      [Invoke.tasksEdit]: tasksIpc.tasksEdit,
+      [Invoke.tasksRedraft]: tasksIpc.tasksRedraft,
+      [Invoke.tasksStopDraft]: tasksIpc.tasksStopDraft,
+      [Invoke.tasksSetCloud]: tasksIpc.tasksSetCloud,
+      [Invoke.tasksStart]: tasksIpc.tasksStart,
+      [Invoke.tasksMessage]: tasksIpc.tasksMessage,
+      [Invoke.tasksAsk]: tasksIpc.tasksAsk,
+      [Invoke.tasksAnswer]: tasksIpc.tasksAnswer,
+      [Invoke.tasksCredential]: tasksIpc.tasksCredential,
+      [Invoke.tasksPause]: tasksIpc.tasksPause,
+      [Invoke.tasksContinue]: tasksIpc.tasksContinue,
+      [Invoke.tasksStop]: tasksIpc.tasksStop,
+      [Invoke.tasksPickFiles]: tasksIpc.tasksPickFiles,
+      [Invoke.tasksPickFolder]: tasksIpc.tasksPickFolder,
+      [Invoke.tasksOffer]: tasksIpc.tasksOffer,
+      [Invoke.tasksRemove]: tasksIpc.tasksRemove,
+      [Invoke.tasksClear]: tasksIpc.tasksClear,
+      [Invoke.toolsPlan]: toolsIpc.toolsPlan,
+      [Invoke.toolsSave]: toolsIpc.toolsSave,
+      [Invoke.toolsVersions]: toolsIpc.toolsVersions,
+      [Invoke.toolsVersion]: toolsIpc.toolsVersion,
+      [Invoke.toolsRestore]: toolsIpc.toolsRestore,
       [Invoke.linkedinInfo]: linkedinIpc.linkedinInfo,
       [Invoke.linkedinSetClient]: linkedinIpc.linkedinSetClient,
       [Invoke.linkedinSignIn]: linkedinIpc.linkedinSignIn,
@@ -1511,7 +1547,7 @@ async function main(): Promise<void> {
     watches.stopAll();
     pages.stop();
     desktop.stop();
-    assistant.stopAll();
+    tasks.stopAll();
     linkedin?.cancelSignIn();
     accounts?.stop();
     integrations?.stop();

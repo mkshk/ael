@@ -6,6 +6,7 @@ an API key. The seven `human.*` capabilities ask for it. They are ordinary steps
 
 ```ael
 workflow monthly_report {
+  permissions { filesystem.read: [] }
   step month { use human.choose question: "Which month?" options: ["October", "November", "December"] }
   step books { use human.request_files purpose: "the month's bank statements" extensions: ["csv"] }
   step text  { use filesystem.read path: books[0].path }
@@ -13,7 +14,7 @@ workflow monthly_report {
 }
 ```
 
-`filesystem.read` above needs no `permissions` entry: the file the person gives may be read by this run.
+`filesystem.read: []` names the scope and grants no path: the file the person gives is what this run may read. A workflow names every scope its steps use (until M13 this example left the block out, and it did not check).
 
 ## What can be asked
 
@@ -58,7 +59,7 @@ failure as the tool's result and decides what to do next.
 |---|---|
 | Terminal, while the run runs | `ael run` asks: type the answer, a number for a choice (a choice that is not one of the options is asked again, up to three times), paths for files. An empty answer declines. |
 | Terminal, later | `ael answer RUN` lists what is waiting; `ael answer RUN [NODE] --text ...`, `--choice`, `--files F...`, `--folder DIR [--write]`, `--grant` / `--deny`, `--key NAME`, `--json VALUE` (a form), or `--decline [--note]`; then `ael resume RUN`. Without NODE, the one question that the option given answers. |
-| The app (M13 builds the screen) | `GET /v1/questions` and `GET /v1/runs/{id}` (its `questions`), then `POST /v1/runs/{id}/questions/{node}` with `{"answer": ..., "args_hash": ...}` or `{"decline": true, "note": ...}` and the presence token ([SERVE.md](SERVE.md)). |
+| The app's Tasks screen, and the Approvals screen | `GET /v1/questions` and `GET /v1/runs/{id}` (its `questions`), then `POST /v1/runs/{id}/questions/{node}` with `{"answer": ..., "args_hash": ...}` or `{"decline": true, "note": ...}` and the presence token ([SERVE.md](SERVE.md)). |
 
 Every answer is checked on the engine's side, the same way wherever it comes from (`ael.person.check_answer`):
 a choice must be one of the options; a form's values must fit their kinds (a number, `true` or `false`, a
@@ -83,11 +84,24 @@ for a file instead of being given a whole folder up front. They never widen the 
 agent's tool search offers a found tool only if its scopes are granted by the workflow, the agent or the
 person ([TASKS.md](TASKS.md)).
 
+### Files and folders attached at the start
+
+The desktop app's Tasks screen lets the person attach files and folders to a request before it runs. The
+engine checks them as it checks answers to `human.request_files` and `human.request_folder`, and grants them
+the same way, from the run's start (`POST /runs` with `grants`, [SERVE.md](SERVE.md)). They are stored in the
+run's launch spec and given again when it resumes.
+
+A workflow still names each scope its steps use. When the policy grants nothing for a scope, the run's
+start check lets it through only if the person can grant it to this run: it was attached, or one of the
+workflow's questions (or an agent's, with `ask: true`) can grant it by its answer. Every call is still
+checked, so a scope the person has not granted is refused at the call.
+
 ## Keys
 
-`human.request_credential` never carries a key. The person saves the key in the app (Settings → API keys:
-the operating system's key store, and the engine restarts with `AEL_APIKEY_<NAME>` set) and answers with the
-key's name only. The engine accepts the answer only if the policy has `[keys.<name>]`, the key has a value in
+`human.request_credential` never carries a key. The person saves the key in the app (the operating system's
+key store; the app hands it to the running engine, which sets `AEL_APIKEY_<NAME>` without a restart,
+`PUT /keys/{name}` in [SERVE.md](SERVE.md)) and answers with the key's name only. On the Tasks screen the
+credential card saves the key and answers in one step. The engine accepts the answer only if the policy has `[keys.<name>]`, the key has a value in
 the engine's environment, and the key's `urls` cover every URL on the card. In a terminal, `ael run` asks for
 the key without echo when the policy names it but has no value, and keeps it in memory for that run only,
 masked in the log and the run store; `ael answer --key NAME` expects `AEL_APIKEY_<NAME>` to be set in the

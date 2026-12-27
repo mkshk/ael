@@ -75,7 +75,7 @@ interface RequestOptions {
 export interface IntegrationsDeps {
   client: { request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, options?: RequestOptions): Promise<unknown> };
   keys: KeyStore;
-  /** Restarts the engine, so that it starts with the keys saved now. */
+  /** Restarts the engine, so that it starts with the keys saved now: only for an engine without PUT /v1/keys. */
   restartEngine(): Promise<unknown>;
   log: { info(area: string, message: string): void; warn(area: string, message: string): void };
   emit(info: IntegrationsInfo): void;
@@ -443,10 +443,33 @@ export class IntegrationsManager {
     this.deps.log.info('integrations', `saved the key ${save.name} for ${save.urls.join(', ')} (a click in Settings)`);
     if (save.secret) {
       this.deps.keys.set(`apikey:${save.name}`, save.secret.trim());
-      this.deps.log.info('integrations', `saved the value of the key ${save.name} (${this.protectedText()}); restarting the engine to pass it on`);
-      await this.deps.restartEngine();
+      this.deps.log.info('integrations', `saved the value of the key ${save.name} (${this.protectedText()})`);
+      await this.handOver(save.name, save.secret.trim(), grant);
     }
     return this.changed();
+  }
+
+  /**
+   * A credential card on the Tasks screen (decision 0022, item 2): the key goes where the card says, its URLs
+   * added to the key's own, and the running engine gets it at once, so the waiting task can go on.
+   */
+  async saveCardKey(card: { name: string; urls: string[]; secret: string }, grant: PresenceGrant): Promise<void> {
+    const { section } = await this.policy();
+    const current = section.keys[card.name];
+    const urls = [...new Set([...(current?.urls ?? []), ...card.urls])].slice(0, 20);
+    await this.saveKey({ name: card.name, urls, ...(current ? { header: current.header, prefix: current.prefix } : {}), secret: card.secret }, grant);
+  }
+
+  /** Gives a key just saved to the running engine (PUT /v1/keys); an engine that predates it is restarted. */
+  private async handOver(name: string, value: string, grant: PresenceGrant): Promise<void> {
+    try {
+      await this.deps.client.request('PUT', `/v1/keys/${encodeURIComponent(name)}`, { body: { value }, presence: grant });
+      this.deps.log.info('integrations', `handed the key ${name} to the running engine`);
+    } catch (error) {
+      if (!(error instanceof EngineRequestError) || error.status !== 404) throw error;
+      this.deps.log.info('integrations', `the engine cannot take keys while it runs; restarting it to pass the key ${name} on`);
+      await this.deps.restartEngine();
+    }
   }
 
   async removeKey(name: string, grant: PresenceGrant): Promise<IntegrationsInfo> {
@@ -459,7 +482,14 @@ export class IntegrationsManager {
     const had = this.safeNames().includes(`apikey:${name}`);
     this.deps.keys.delete(`apikey:${name}`);
     this.deps.log.info('integrations', `removed the key ${name} (a click in Settings)`);
-    if (had) await this.deps.restartEngine();
+    if (had) {
+      try {
+        await this.deps.client.request('DELETE', `/v1/keys/${encodeURIComponent(name)}`, { presence: grant });
+      } catch (error) {
+        if (!(error instanceof EngineRequestError) || error.status !== 404) throw error;
+        await this.deps.restartEngine();
+      }
+    }
     return this.changed();
   }
 
@@ -503,9 +533,9 @@ export class IntegrationsManager {
     }
     if (save.auth === 'key' && save.key && save.secret) {
       this.deps.keys.set(`apikey:${save.key}`, save.secret.trim());
-      this.deps.log.info('integrations', `saved the value of the key ${save.key} (${this.protectedText()}); restarting the engine to pass it on`);
+      this.deps.log.info('integrations', `saved the value of the key ${save.key} (${this.protectedText()})`);
+      if (restart) await this.handOver(save.key, save.secret.trim(), grant);
     }
-    if (restart) await this.deps.restartEngine();
     return this.changed();
   }
 

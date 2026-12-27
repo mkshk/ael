@@ -89,10 +89,10 @@ export class EngineClient {
    * the caller watches for silence and aborts with `signal`. With `body`, the request is a POST
    * (the planner's POST /v1/draft).
    */
-  async stream(path: string, headers: Record<string, string>, signal: AbortSignal, body?: unknown): Promise<ReadableStream<Uint8Array>> {
+  async stream(path: string, headers: Record<string, string>, signal: AbortSignal, body?: unknown, presence?: PresenceGrant): Promise<ReadableStream<Uint8Array>> {
     const response = await (body === undefined
       ? this.send('GET', path, {}, 'text/event-stream', DEFAULT_TIMEOUT_MS, headers, signal)
-      : this.send('POST', path, { body }, 'text/event-stream', DEFAULT_TIMEOUT_MS, headers, signal));
+      : this.send('POST', path, { body, ...(presence ? { presence } : {}) }, 'text/event-stream', DEFAULT_TIMEOUT_MS, headers, signal));
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       let body: unknown = null;

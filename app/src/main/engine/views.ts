@@ -14,8 +14,10 @@ import {
   type NodeRow,
   type NodeState,
   type Policy,
+  type Question,
   type ReplayReport,
   type RunDetail,
+  type RunMessage,
   type RunError,
   type RunStatus,
   type RunSummary,
@@ -301,6 +303,47 @@ function nodeRow(raw: z.infer<typeof RawNode>): NodeRow {
   return row;
 }
 
+const RawQuestion = z.looseObject({
+  run_id: str,
+  path: str,
+  capability: str,
+  request: z.record(z.string(), z.unknown()).nullish(),
+  args_hash: str,
+  status: str,
+  answer: z.unknown().optional(),
+  note: optStr,
+  asked_at: str,
+});
+
+const QUESTION_STATUS = new Set(['pending', 'answered', 'declined']);
+
+function question(raw: z.infer<typeof RawQuestion>): Question | null {
+  if (!QUESTION_STATUS.has(raw.status) || !/^[0-9a-f]{64}$/.test(raw.args_hash)) return null;
+  const out: Question = {
+    runId: raw.run_id,
+    node: raw.path,
+    capability: raw.capability.split('@')[0] ?? raw.capability,
+    request: raw.request ?? {},
+    argsHash: raw.args_hash,
+    status: raw.status as Question['status'],
+    askedAt: raw.asked_at,
+  };
+  if (raw.answer !== undefined && raw.answer !== null) out.answer = raw.answer;
+  if (raw.note) out.note = raw.note.slice(0, 2000);
+  return out;
+}
+
+const RawMessage = z.looseObject({ seq: z.number().int(), text: str, sent_at: str, delivered_to: optStr, delivered_at: optStr });
+
+function runMessage(raw: z.infer<typeof RawMessage>): RunMessage {
+  return { seq: raw.seq, text: raw.text.slice(0, 4000), at: raw.sent_at, deliveredTo: raw.delivered_to ?? null, deliveredAt: raw.delivered_at ?? null };
+}
+
+const RawGrants = z.looseObject({
+  files: z.array(z.string().max(4096)).max(100).default([]),
+  folders: z.array(z.looseObject({ path: z.string().max(4096), write: z.boolean().default(false) })).max(10).default([]),
+});
+
 const RawRunDetail = z.looseObject({
   run: RawRun.extend({
     inputs: z.unknown().optional(),
@@ -308,10 +351,12 @@ const RawRunDetail = z.looseObject({
     workdir: optStr,
     ir: z.unknown().optional(),
   }),
-  launch: z.looseObject({ mode: optStr, creator: optStr, workdir: optStr }).nullish(),
+  launch: z.looseObject({ mode: optStr, creator: optStr, workdir: optStr, cloud: z.looseObject({ model: z.string().max(100) }).nullish(), grants: RawGrants.nullish() }).nullish(),
   active: z.boolean().nullish(),
   nodes: z.array(RawNode),
   approvals: z.array(RawApproval),
+  questions: z.array(RawQuestion).default([]),
+  messages: z.array(RawMessage).default([]),
 });
 
 export function toRunDetail(body: unknown): RunDetail {
@@ -327,7 +372,11 @@ export function toRunDetail(body: unknown): RunDetail {
     inputs: raw.run.inputs ?? {},
     nodes: raw.nodes.map(nodeRow),
     approvals,
+    questions: raw.questions.flatMap((q) => question(q) ?? []),
+    messages: raw.messages.map(runMessage),
   };
+  if (raw.launch?.cloud) detail.cloud = raw.launch.cloud.model;
+  if (raw.launch?.grants) detail.grants = { files: raw.launch.grants.files, folders: raw.launch.grants.folders.map((f) => ({ path: f.path, write: f.write })) };
   if (raw.run.outputs !== undefined && raw.run.outputs !== null) detail.outputs = raw.run.outputs;
   const workdir = raw.run.workdir ?? raw.launch?.workdir;
   if (workdir) detail.workdir = workdir;
@@ -350,7 +399,7 @@ function irNodes(graph: unknown): RawIrNode[] {
 
 const MAX_DEPTH = 32;
 
-function graphNode(raw: RawIrNode, depth: number): GraphNode | null {
+function graphNode(raw: RawIrNode, depth: number, agents: Record<string, unknown>): GraphNode | null {
   if (typeof raw.id !== 'string' || typeof raw.kind !== 'string') return null;
   const node: GraphNode = {
     id: raw.id,
@@ -362,6 +411,11 @@ function graphNode(raw: RawIrNode, depth: number): GraphNode | null {
   if (isRecord(raw.call) && typeof raw.call.name === 'string') {
     node.call = { type: typeof raw.call.type === 'string' ? raw.call.type : 'capability', name: raw.call.name };
     if (typeof raw.call.version === 'string') node.call.version = raw.call.version;
+    const agent = node.call.type === 'agent' ? agents[node.call.name] : undefined;
+    if (isRecord(agent) && isRecord(agent.objective)) {
+      const objective = typeof agent.objective.lit === 'string' ? agent.objective.lit : printExpr(agent.objective);
+      if (objective) node.objective = objective.slice(0, 2000);
+    }
   }
   const e = effect(raw.effect);
   if (e) node.effect = e;
@@ -389,12 +443,12 @@ function graphNode(raw: RawIrNode, depth: number): GraphNode | null {
     if (raw.kind === 'match' && Array.isArray(raw.cases)) {
       for (const c of raw.cases.filter(isRecord)) {
         const values = Array.isArray(c.values) ? c.values.map((v) => JSON.stringify(v)).join(', ') : '';
-        branches.push({ label: values.slice(0, 80) || '?', nodes: irNodes(c.body).flatMap((child) => graphNode(child, depth + 1) ?? []) });
+        branches.push({ label: values.slice(0, 80) || '?', nodes: irNodes(c.body).flatMap((child) => graphNode(child, depth + 1, agents) ?? []) });
       }
     }
     for (const label of ['then', 'else', 'body']) {
       if (raw[label] === undefined) continue;
-      const children = irNodes(raw[label]).flatMap((child) => graphNode(child, depth + 1) ?? []);
+      const children = irNodes(raw[label]).flatMap((child) => graphNode(child, depth + 1, agents) ?? []);
       branches.push({ label, nodes: children });
     }
     if (branches.length) node.branches = branches;
@@ -423,7 +477,7 @@ export function toGraph(ir: unknown, workflow: string): WorkflowGraph | undefine
           return { name, type: printType(output.type), expr: printExpr(output.expr) };
         })
       : [],
-    nodes: irNodes(wf.graph).flatMap((node) => graphNode(node, 0) ?? []),
+    nodes: irNodes(wf.graph).flatMap((node) => graphNode(node, 0, isRecord(ir.agents) ? ir.agents : {}) ?? []),
   };
   if (typeof wf.description === 'string' && wf.description) graph.description = wf.description;
   const e = effect(wf.effect);
@@ -623,6 +677,7 @@ const RawStep = z.looseObject({
   kind: z.string().default('call'),
   effect: z.string().nullish(),
   description: z.string().nullish(),
+  objective: z.string().nullish(),
   needs: z.array(RawNeed).default([]),
   approval: z.boolean().nullish(),
 });
@@ -639,6 +694,7 @@ export function toPlanSteps(raw: unknown[]): PlanStep[] {
       kind: step.data.kind,
       effect: effect(step.data.effect ?? undefined) ?? null,
       description: step.data.description ?? null,
+      objective: step.data.objective ?? null,
       needs: step.data.needs.map((n) => ({ scope: n.scope, target: n.target ?? null, literal: n.literal ?? null, granted: n.granted ?? null })),
       approval: step.data.approval ?? null,
     });

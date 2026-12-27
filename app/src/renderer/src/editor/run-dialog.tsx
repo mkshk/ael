@@ -160,10 +160,12 @@ export interface InputFieldsProps {
   errors: Record<string, string>;
   /** A note under an input in place of its default (a pack's prompt, for example). */
   notes?: Record<string, string>;
+  /** In a dialog the first field takes the focus; on a plan card in a thread it does not. */
+  autoFocusFirst?: boolean;
 }
 
-/** The fields for a workflow's inputs: the run dialog's, the Assistant's and the Packs screen's. */
-export function InputFields({ inputs, mode, values, onValues, errors, notes }: InputFieldsProps): React.JSX.Element {
+/** The fields for a workflow's inputs: the run dialog's, the plan card's and the Packs screen's. */
+export function InputFields({ inputs, mode, values, onValues, errors, notes, autoFocusFirst = true }: InputFieldsProps): React.JSX.Element {
   const ids = useId();
   return (
     <fieldset className="mt-5">
@@ -173,7 +175,7 @@ export function InputFields({ inputs, mode, values, onValues, errors, notes }: I
         {inputs.map((input, index) => {
           const id = `${ids}-${input.name}`;
           // The form appears once the engine has compiled the text, in an open dialog.
-          const first = index === 0;
+          const first = index === 0 && autoFocusFirst;
           const error = errors[input.name];
           const note = notes?.[input.name] ?? (input.default !== undefined ? t('runForm.default', { value: input.default }) : input.required && mode === 'dry_run' ? t('runForm.sample') : '');
           const help = [note, input.kind === 'path' && mode === 'run' ? t('runForm.pathHelp') : ''].filter(Boolean).join(' · ');

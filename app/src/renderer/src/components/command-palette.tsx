@@ -2,7 +2,7 @@
 // approvals and recent runs (plan section 7.3).
 import { useNavigate } from '@tanstack/react-router';
 import { Command } from 'cmdk';
-import { Blocks, BotMessageSquare, BrainCircuit, CalendarClock, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, Package, Puzzle, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, Table2, type LucideIcon } from 'lucide-react';
+import { Blocks, MessagesSquare, BrainCircuit, CalendarClock, FileCode, FilePlus, FolderCode, FolderOpen, Hand, House, Inbox, ListTree, Monitor, Moon, Package, Puzzle, RefreshCw, Rows3, ScrollText, Settings, Sparkles, Sun, Table2, type LucideIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { t } from '../i18n';
@@ -75,7 +75,7 @@ export function CommandPalette(): React.JSX.Element {
           <Command.Empty className="px-4 py-6 text-center text-fg-muted">{t('palette.empty')}</Command.Empty>
           <Command.Group heading={t('palette.navigate')} className={group}>
             <Item value={`${t('nav.home')} nav`} icon={House} onSelect={run(() => navigate({ to: '/' }))}>{t('nav.home')}</Item>
-            <Item value={`${t('nav.assistant')} nav`} icon={BotMessageSquare} onSelect={run(() => navigate({ to: '/assistant' }))}>{t('nav.assistant')}</Item>
+            <Item value={`${t('nav.tasks')} nav`} icon={MessagesSquare} onSelect={run(() => navigate({ to: '/tasks' }))}>{t('nav.tasks')}</Item>
             <Item value={`${t('nav.editor')} nav`} icon={FileCode} onSelect={run(() => navigate({ to: '/editor' }))}>{t('nav.editor')}</Item>
             <Item value={`${t('nav.workspace')} nav`} icon={FolderCode} onSelect={run(() => navigate({ to: '/workspace' }))}>{t('nav.workspace')}</Item>
             <Item value={`${t('nav.runs')} nav`} icon={ListTree} onSelect={run(() => navigate({ to: '/runs' }))}>{t('nav.runs')}</Item>

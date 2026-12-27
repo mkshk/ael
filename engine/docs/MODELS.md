@@ -89,6 +89,12 @@ official Anthropic Python SDK (Apache-2.0).
 - **What is sent:** the model, the system prompt and messages, the token limit, `effort` and the schema, the key as a bearer token, and the SDK's name and version. The SDK's own credential search is not used (not `ANTHROPIC_API_KEY`, not an `ant` profile). Its platform headers (operating system, architecture, Python version), any `ANTHROPIC_CUSTOM_HEADERS`, and its OpenTelemetry spans and trace propagation are turned off.
 - Errors: a refused key (401, 403) is `ModelUnavailable`, an unknown model `ModelNotFound`, 429 and 5xx a retryable `ModelError` (after the SDK's own two retries).
 
+**For one task.** The desktop app's Tasks screen can offer to run one task on the person's Anthropic model
+(the plan card's cloud offer). The app then sends `cloud: {"model": ...}` with that task's draft, its run and its
+follow-up questions ([SERVE.md](SERVE.md)). For that task only, the engine puts the drafting role, the `orchestrator`
+and `agent` roles, and the follow-up's `fast` role on that model with `AEL_KEY_ANTHROPIC` and `allow_remote`. The
+policy file does not change, and every other role and run stays local.
+
 An OpenAI-compatible cloud service works the same way through `provider = "openai"`, `url`,
 `api_key_env` and `allow_remote`, but that client sends `temperature`, `seed`, `max_tokens` and, for
 `think`, `chat_template_kwargs`, which some services refuse. The desktop app's Settings offers

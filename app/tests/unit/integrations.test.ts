@@ -80,6 +80,9 @@ class FakeEngine {
   readonly calls: { method: string; url: string; body?: unknown; presence: boolean }[] = [];
   readonly tools = new Map<string, { synced: string; tools: { capability: string; tool: string; effect: string; description: string }[] }>();
   broken = false;
+  /** Keys handed to the running engine (PUT /v1/keys); false: an engine from before M13, which answers 404. */
+  takesKeys = true;
+  readonly live = new Map<string, string>();
 
   integrations() {
     const tables = parsePolicy(this.text);
@@ -138,6 +141,14 @@ class FakeEngine {
       return { name: 'docs', era: '2025-06-18', version: '2025-06-18', server: { name: 'Docs', version: '1.0', extra: 'x' }, synced: null, tools: [{ tool: 'search', status: 'new', schema: {} }], excluded: { bad_tool: 'its annotations break the rules' }, drift: true };
     }
     if (method === 'POST' && (url === '/v1/accounts/forget' || url.startsWith('/v1/accounts/jobs/'))) return { ok: true };
+    const key = /^\/v1\/keys\/([a-z0-9_]+)$/.exec(url);
+    if (key && (method === 'PUT' || method === 'DELETE')) {
+      if (!this.takesKeys) throw new EngineRequestError('not_found', 'no such route', 404);
+      needsPresence();
+      if (method === 'PUT') this.live.set(key[1]!, (options.body as { value: string }).value);
+      else this.live.delete(key[1]!);
+      return { name: key[1], set: method === 'PUT' };
+    }
     throw new Error(`unexpected ${method} ${url}`);
   }
 }
@@ -256,20 +267,45 @@ describe('the policy text', () => {
 });
 
 describe('API keys', () => {
-  it('keeps the value in the key store, passes it to the engine on a restart, and never shows it', async () => {
+  it('keeps the value in the key store, hands it to the running engine, and never shows it', async () => {
     const r = rig();
     await expect(r.manager.saveKey({ name: 'search', urls: ['https://api.example.com'] }, click())).rejects.toMatchObject({ code: 'no_key' });
     const info = await r.manager.saveKey({ name: 'search', urls: ['https://api.example.com'], secret: ` ${SECRET} ` }, click());
     expect(r.keys.get('apikey:search')).toBe(SECRET);
-    expect(r.restarts()).toBe(1);
+    expect(r.engine.live.get('search')).toBe(SECRET);
+    expect(r.restarts()).toBe(0);
+    const order = r.engine.calls.filter((c) => c.method === 'PUT').map((c) => c.url);
+    expect(order).toEqual(['/v1/policy', '/v1/keys/search']); // the policy names where it may go first
+    expect(r.engine.calls.filter((c) => c.method === 'PUT').every((c) => c.presence)).toBe(true);
     expect(r.manager.engineKeys()).toEqual({ AEL_APIKEY_SEARCH: SECRET });
     expect(info.keys).toEqual([{ name: 'search', urls: ['https://api.example.com'], header: 'Authorization', prefix: 'Bearer ', set: true, usedBy: [] }]);
     expect(r.engine.text).toContain('[keys.search]');
     for (const seen of [r.engine.text, JSON.stringify(info), JSON.stringify(r.emitted), r.logs.join('\n')]) expect(seen).not.toContain(SECRET);
-    // Changing where it may go keeps the value and needs no restart.
+    // Changing where it may go keeps the value and sends it nowhere again.
     await r.manager.saveKey({ name: 'search', urls: ['https://api2.example.com'] }, click());
-    expect(r.restarts()).toBe(1);
+    expect(r.engine.calls.filter((c) => c.url === '/v1/keys/search')).toHaveLength(1);
     expect(parsePolicy(r.engine.text)['keys.search']).toEqual({ urls: ['https://api2.example.com'] });
+  });
+
+  it('restarts an engine that cannot take a key while it runs', async () => {
+    const r = rig();
+    r.engine.takesKeys = false;
+    await r.manager.saveKey({ name: 'search', urls: ['https://api.example.com'], secret: SECRET }, click());
+    expect(r.restarts()).toBe(1);
+    await r.manager.removeKey('search', click());
+    expect(r.restarts()).toBe(2);
+  });
+
+  it('saves a credential card’s key with the card’s URLs added, and hands it over at once', async () => {
+    const r = rig();
+    await r.manager.saveKey({ name: 'github', urls: ['https://api.github.com/user'], header: 'X-Token', prefix: '', secret: 'old' }, click());
+    await r.manager.saveCardKey({ name: 'github', urls: ['https://api.github.com/user/repos', 'https://api.github.com/user'], secret: SECRET }, click());
+    expect(parsePolicy(r.engine.text)['keys.github']).toEqual({ urls: ['https://api.github.com/user', 'https://api.github.com/user/repos'], header: 'X-Token', prefix: '' });
+    expect(r.keys.get('apikey:github')).toBe(SECRET);
+    expect(r.engine.live.get('github')).toBe(SECRET);
+    await r.manager.saveCardKey({ name: 'fresh', urls: ['https://api.example.org/v1'], secret: SECRET }, click());
+    expect(parsePolicy(r.engine.text)['keys.fresh']).toEqual({ urls: ['https://api.example.org/v1'] });
+    expect(r.restarts()).toBe(0);
   });
 
   it('removes a key unless a server signs in with it', async () => {
@@ -281,7 +317,8 @@ describe('API keys', () => {
     expect(info.keys).toEqual([]);
     expect(r.keys.get('apikey:docs')).toBeNull();
     expect(r.engine.text).toBe(POLICY);
-    expect(r.restarts()).toBe(2);
+    expect(r.engine.live.has('docs')).toBe(false);
+    expect(r.restarts()).toBe(0);
   });
 });
 
@@ -289,13 +326,14 @@ describe('MCP servers', () => {
   it('adds a server that signs in with a new key: the key table, the server table and its grant in one change', async () => {
     const r = rig();
     const info = await r.manager.saveServer({ name: 'docs', transport: 'http', url: 'https://mcp.example.com/mcp', auth: 'key', key: 'docs', secret: SECRET, trustAnnotations: false }, click());
-    expect(r.engine.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    expect(r.engine.calls.filter((c) => c.method === 'PUT').map((c) => c.url)).toEqual(['/v1/policy', '/v1/keys/docs']); // one policy change
     const tables = parsePolicy(r.engine.text);
     expect(tables['keys.docs']).toEqual({ urls: ['https://mcp.example.com'] });
     expect(tables['mcp.servers.docs']).toEqual({ url: 'https://mcp.example.com/mcp', key: 'docs' });
     expect(tables.permissions?.['mcp.docs']).toEqual(['*']);
     expect(r.keys.get('apikey:docs')).toBe(SECRET);
-    expect(r.restarts()).toBe(1);
+    expect(r.engine.live.get('docs')).toBe(SECRET);
+    expect(r.restarts()).toBe(0);
     expect(info.servers[0]).toMatchObject({ name: 'docs', auth: 'key', key: 'docs', granted: true, remote: true, catalog: null });
     expect(info.keys[0]?.usedBy).toEqual(['docs']);
     expect(r.engine.text).not.toContain(SECRET);

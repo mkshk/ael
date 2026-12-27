@@ -3,8 +3,9 @@
 A task is a workflow whose work is done by **loop agents**: agents that work toward an objective in turns,
 keep a plan, find the tools they need, and ask the person when they must. A large task is split into
 **blocks**, one loop agent each, which run in the order of their data and may be **replanned** between them.
-This page describes what the engine does. The Tasks screen in the app is M13; what is not built yet is
-listed at the end.
+This page describes what the engine does; the app's Tasks screen, which shows a task from its request to
+its result, is in [docs/desktop-app.md](../../docs/desktop-app.md#the-tasks-screen-and-the-tool-builder).
+What is not built yet is listed at the end.
 
 ## Loop agents
 
@@ -105,6 +106,15 @@ uses those of the run it reproduces.
 a loop agent's next turn, or before the next step of a workflow starts. Running steps finish, and the run
 stops as **waiting** with nothing to answer (`run_paused` event). `POST /v1/runs/{id}/resume` or
 `ael resume RUN` continues it from its checkpoints.
+
+### After a task ends
+
+What the person writes in a finished task's thread is a follow-up. `POST /v1/runs/{id}/ask` (with the presence
+token) asks the `fast` role, under a JSON Schema, whether it is a question about the task or a request to do
+more. A question is answered from the run record (its inputs, outputs, error, steps, questions and messages,
+quoted as data and cut to 12,000 characters), and no tool is offered. A request comes back restated as one
+objective, and the desktop app drafts it as a new plan in the same thread, so nothing runs until the person
+presses Start. A task that ran on the person's cloud model asks that model ([SERVE.md](SERVE.md)).
 
 ### Restarts
 
@@ -213,7 +223,8 @@ most of the run (210–1,290 MHz of 2,100), so these times are slower than a coo
 
 ## Not built yet
 
-- The Tasks screen: the chat-like thread, the plan card, the question cards, queued messages (M13).
 - `human.handoff` (the person takes over the browser or the computer and hands back; M15), and keys as
   environment variables for terminal commands (M14).
 - Connectors, the code index and the browser tools that the example task needs (M14–M17).
+- Allowing an action for one task on its plan card, so that it does not wait for approval each time
+  (AGENT_PLAN 4.9), and revisions that add blocks or need more permissions.
