@@ -29,6 +29,37 @@
       "effect": "read",
       "timeout": "10s",
       "ui": {"display_name": "Hash text", "category": "data", "icon": "hash", "summary": "Fingerprint strings with SHA-256 or another hash"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "text"
+        ],
+        "tags": [
+          "sha256",
+          "md5",
+          "checksum",
+          "fingerprint",
+          "digest"
+        ],
+        "phrases": [
+          "hash these strings",
+          "get the sha256 of a text",
+          "fingerprint each value"
+        ],
+        "use_when": "To compute a hash of each string, for example to compare or de-duplicate texts.",
+        "avoid_when": "For the hash of a file on disk use filesystem.hash.",
+        "examples": [
+          {
+            "args": {
+              "values": [
+                "alpha",
+                "beta"
+              ]
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.data:hash"
     },
     {
@@ -42,6 +73,31 @@
       "effect": "read",
       "timeout": "10s",
       "ui": {"display_name": "Parse JSON", "category": "data", "icon": "braces", "summary": "Turn JSON text into a value"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "json"
+        ],
+        "tags": [
+          "parse",
+          "decode",
+          "convert"
+        ],
+        "phrases": [
+          "parse JSON text",
+          "turn a JSON string into data",
+          "decode the JSON response"
+        ],
+        "use_when": "To turn JSON text into a value the workflow can use.",
+        "examples": [
+          {
+            "args": {
+              "text": "{\"total\": 12}"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.data:parse_json"
     },
     {
@@ -59,6 +115,35 @@
       "effect": "read",
       "timeout": "10s",
       "ui": {"display_name": "Write JSON", "category": "data", "icon": "braces", "summary": "Turn a value into JSON text"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "json"
+        ],
+        "tags": [
+          "serialise",
+          "encode",
+          "stringify",
+          "format"
+        ],
+        "phrases": [
+          "convert data to JSON text",
+          "serialise the result as JSON",
+          "pretty-print as JSON"
+        ],
+        "use_when": "To turn a value into JSON text, for example to save it to a file.",
+        "examples": [
+          {
+            "args": {
+              "value": {
+                "total": 12
+              },
+              "indent": 2
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.data:to_json"
     },
     {
@@ -92,6 +177,40 @@
         "gpu"
       ],
       "ui": {"display_name": "Extract fields", "category": "data", "icon": "table", "summary": "Pull a structured record out of text with a local model"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "text",
+          "record",
+          "field"
+        ],
+        "tags": [
+          "structured",
+          "schema",
+          "parse",
+          "invoice",
+          "llm"
+        ],
+        "phrases": [
+          "extract the invoice number and total from this text",
+          "pull structured fields out of an email",
+          "get the name, date and amount from a receipt",
+          "turn free text into a record"
+        ],
+        "use_when": "To read fields that match a schema out of free text, with a local model.",
+        "examples": [
+          {
+            "args": {
+              "text": "Invoice 1042, total 99.50 EUR, due 3 March",
+              "schema": {
+                "number": "String",
+                "total": "Float"
+              }
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:extract"
     },
@@ -108,6 +227,34 @@
       "effect": "read",
       "timeout": "30s",
       "ui": {"display_name": "Parse CSV", "category": "data", "icon": "sheet", "summary": "Turn CSV text into rows keyed by the header"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "csv",
+          "row",
+          "table"
+        ],
+        "tags": [
+          "spreadsheet",
+          "comma",
+          "tsv",
+          "parse"
+        ],
+        "phrases": [
+          "parse a CSV file into rows",
+          "read comma-separated data",
+          "turn CSV text into a list of records"
+        ],
+        "use_when": "To turn CSV text (read with filesystem.read) into rows keyed by the header.",
+        "examples": [
+          {
+            "args": {
+              "text": "date,amount\n2026-12-01,12.50"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.data:parse_csv"
     },
     {
@@ -119,6 +266,33 @@
       "effect": "read",
       "timeout": "5s",
       "ui": {"display_name": "Date and time", "category": "data", "icon": "clock", "summary": "Today's date, the time and the weekday"},
+      "catalog": {
+        "domain": "time",
+        "verb": "read",
+        "objects": [
+          "date",
+          "time"
+        ],
+        "tags": [
+          "today",
+          "now",
+          "clock",
+          "timezone",
+          "weekday"
+        ],
+        "phrases": [
+          "what is today's date",
+          "get the current time",
+          "what day of the week is it",
+          "find yesterday's date"
+        ],
+        "use_when": "To get today's date, the time, yesterday, tomorrow or a week ago.",
+        "examples": [
+          {
+            "args": {}
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.data:now"
     }
   ]

@@ -2,6 +2,7 @@
 // IpcResult; unwrap() turns a failure into an ApiError that keeps the code, so views can
 // say what happened and what to do next.
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import type { IpcError, IpcResult } from '../../../shared/ipc';
 import type { Decision } from '../../../shared/views';
 import { useEngineReady } from './engine';
@@ -84,6 +85,25 @@ export function useCapabilities() {
     queryFn: () => unwrap(window.ael.capabilities.list()),
     enabled: ready,
     staleTime: 60_000,
+  });
+}
+
+/** How long the Tools screen waits after a key press before it asks the engine to rank the tools. */
+export const TOOL_SEARCH_DEBOUNCE_MS = 200;
+
+/** The tools that fit `query`, best first (GET /v1/capabilities/search), once the person stops typing. */
+export function useToolSearch(query: string) {
+  const ready = useEngineReady();
+  const [settled, setSettled] = useState(query.trim());
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(query.trim()), TOOL_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [query]);
+  return useQuery({
+    queryKey: [...keys.capabilities, 'search', settled] as const,
+    queryFn: () => unwrap(window.ael.capabilities.search({ query: settled, limit: 20 })),
+    enabled: ready && settled.length > 0,
+    staleTime: 30_000,
   });
 }
 

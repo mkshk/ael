@@ -42,6 +42,8 @@ import type {
   RunStatus,
   RunStreamMessage,
   RunSummary,
+  ToolSearch,
+  ToolSearchQuery,
 } from './views';
 
 export interface AelApi {
@@ -278,6 +280,8 @@ export interface AelApi {
   };
   capabilities: {
     list(): Promise<IpcResult<Capability[]>>;
+    /** The tools that fit a request, best first: by words, and by meaning when the profile has an embed model. */
+    search(query: ToolSearchQuery): Promise<IpcResult<ToolSearch>>;
   };
   models: {
     /** The profile's model roles, each checked against its model server. */

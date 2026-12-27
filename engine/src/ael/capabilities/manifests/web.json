@@ -63,6 +63,36 @@
       "permissions": [{"scope": "web.fetch", "target": "url"}],
       "timeout": "2m",
       "ui": {"display_name": "Fetch web page", "category": "web", "icon": "globe", "summary": "Download one web page as text, respecting robots.txt"},
+      "catalog": {
+        "domain": "web",
+        "verb": "read",
+        "objects": [
+          "web page",
+          "url"
+        ],
+        "tags": [
+          "download",
+          "http",
+          "get",
+          "html",
+          "site"
+        ],
+        "phrases": [
+          "download the page at this URL",
+          "read a web page",
+          "get the text of a website",
+          "fetch an article"
+        ],
+        "use_when": "To get the text of one web page by its address.",
+        "avoid_when": "For pages that need JavaScript use browser.fetch; to find pages use web.search.",
+        "examples": [
+          {
+            "args": {
+              "url": "https://example.org/pricing"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.web:fetch"
     },
     {
@@ -80,6 +110,36 @@
       "permissions": [{"scope": "web.search"}],
       "timeout": "1m",
       "ui": {"display_name": "Search the web", "category": "web", "icon": "search", "summary": "Find pages with the search provider you chose: titles, links and snippets"},
+      "catalog": {
+        "domain": "web",
+        "verb": "search",
+        "objects": [
+          "web",
+          "result"
+        ],
+        "tags": [
+          "google",
+          "internet",
+          "online",
+          "look up",
+          "research"
+        ],
+        "phrases": [
+          "search the web for reviews",
+          "look up the latest news about",
+          "find websites about a topic",
+          "research a company online"
+        ],
+        "use_when": "To find web pages about a topic with the configured search provider.",
+        "examples": [
+          {
+            "args": {
+              "query": "best accounting software for small shops",
+              "count": 5
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["search"]},
       "implementation": "ael.capabilities.impl.web:search"
     },
@@ -105,6 +165,40 @@
       "permissions": [{"scope": "web.request", "target": "url"}],
       "timeout": "2m",
       "ui": {"display_name": "Call an HTTP API", "category": "http", "icon": "arrow-right-left", "summary": "Send one request to an API you allowed, with your API key added by AEL"},
+      "catalog": {
+        "domain": "http",
+        "verb": "send",
+        "objects": [
+          "api",
+          "request",
+          "webhook"
+        ],
+        "tags": [
+          "rest",
+          "json",
+          "post",
+          "get",
+          "endpoint",
+          "api key"
+        ],
+        "phrases": [
+          "call a REST API",
+          "post JSON to a webhook",
+          "send a request to an API with my key",
+          "get data from an endpoint"
+        ],
+        "use_when": "To call an HTTP API (GET, POST, PUT, PATCH, DELETE), with a key the engine adds.",
+        "avoid_when": "To read a web page as text use web.fetch.",
+        "examples": [
+          {
+            "args": {
+              "url": "https://api.example.com/v1/orders",
+              "method": "GET",
+              "key": "example"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.web:request"
     },
     {
@@ -121,6 +215,35 @@
       "permissions": [{"scope": "web.fetch", "target": "url"}],
       "timeout": "2m",
       "ui": {"display_name": "Read a news feed", "category": "web", "icon": "rss", "summary": "The newest items of an RSS or Atom feed"},
+      "catalog": {
+        "domain": "web",
+        "verb": "read",
+        "objects": [
+          "feed",
+          "news"
+        ],
+        "tags": [
+          "rss",
+          "atom",
+          "blog",
+          "podcast",
+          "headlines"
+        ],
+        "phrases": [
+          "read an RSS feed",
+          "get the latest posts of a blog",
+          "check the news feed"
+        ],
+        "use_when": "To read the newest items of an RSS or Atom feed.",
+        "examples": [
+          {
+            "args": {
+              "url": "https://example.org/feed.xml",
+              "limit": 10
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.web:feed"
     }
   ]

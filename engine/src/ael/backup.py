@@ -51,6 +51,8 @@ PROFILE_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")  # as ael.serve.profile has it
 
 #: the profile's own SQLite files, which the archive holds as snapshots in store/
 STORE_FILES = {"runs.sqlite3", "memory.sqlite3", IMPORTED_MARKER}
+# Derived files, rebuilt from the rest when missing: the tool index (ael.toolindex)
+DERIVED_FILES = {".ael/tools-index.sqlite3"}
 #: never in an archive: the app's secret stores (they live in its settings folder; this is a second line)
 SECRET_NAME = re.compile(r"^(secrets|auth|.*-secrets)\.json$", re.IGNORECASE)
 SQLITE_SIDE_FILE = re.compile(r"\.sqlite3-(wal|shm|journal)$")
@@ -191,6 +193,8 @@ def _profile_files(root: Path, skipped: list[str]) -> list[tuple[str, Path]]:
             elif not stat.S_ISREG(mode):
                 skipped.append(f"{rel} (not a regular file)")
             elif rel_dir == Path(".") and (name in STORE_FILES or SQLITE_SIDE_FILE.search(name)):
+                continue
+            elif rel in DERIVED_FILES:
                 continue
             elif SECRET_NAME.match(name):
                 skipped.append(f"{rel} (named like a secret store)")

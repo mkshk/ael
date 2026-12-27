@@ -45,6 +45,52 @@ CATEGORIES = {
     "tools": "your saved tools",
 }
 UI_KEYS = {"display_name": 60, "category": 0, "icon": 40, "summary": 160}
+
+# Search metadata (the `catalog` of a capability), for the tool registry (ael.toolindex, docs/TOOLS.md).
+# A domain is finer than a roster category: the agent and the planner search by it. The later ones are for
+# connectors (plan: docs/plan/AGENT_PLAN.md, section 6).
+DOMAINS = {
+    "files": "files and folders on this computer",
+    "documents": "document text, formats and exports",
+    "data": "parsing, converting, hashing and extracting data",
+    "llm": "language models: generating, classifying, embedding text",
+    "memory": "the memory index: remembering and recalling by meaning",
+    "web": "web pages, web search and news feeds",
+    "browser": "a browser that renders and uses web pages",
+    "code": "source code in the workspace",
+    "git": "git repositories",
+    "terminal": "commands, dev servers and previews",
+    "computer": "using the desktop: screen, mouse and keyboard",
+    "mail": "email",
+    "calendar": "calendars and events",
+    "contacts": "address books",
+    "notes": "Markdown notes",
+    "notify": "notifications to the person",
+    "time": "the date and time",
+    "http": "HTTP APIs and webhooks",
+    "media": "images, audio and video",
+    "tables": "local tables, such as a CRM",
+    "social": "posting to the person's own social profiles",
+    "mcp": "tools of MCP servers",
+    "tools": "the person's saved tools",
+    "hosting": "web hosting and deployments",
+    "commerce": "online stores",
+    "payments": "payments and payouts",
+    "accounting": "bookkeeping and financial reports",
+    "storage": "cloud file storage",
+    "knowledge": "wikis and knowledge bases",
+    "projects": "projects, issues and tasks",
+    "chat": "team chat",
+    "crm": "customer relationships",
+    "marketing": "email marketing and sending",
+    "databases": "databases and back ends",
+    "analytics": "web analytics",
+    "design": "design files",
+}
+# What a tool does to its objects. `transform` computes new data from what it is given, with no effect.
+VERBS = ("create", "read", "update", "delete", "search", "run", "send", "transform")
+CATALOG_KEYS = {"domain", "verb", "objects", "tags", "phrases", "use_when", "avoid_when", "examples"}
+CATALOG_WORD = re.compile(r"^[a-z0-9][a-z0-9 +#.-]{0,29}$")  # an object or tag: lower-case, short
 HARDWARE_KEYS = {"gpu", "min_vram_gb", "min_ram_gb", "os", "display"}
 OPERATING_SYSTEMS = ("linux", "macos", "windows")
 
@@ -96,6 +142,7 @@ class CapabilitySpec:
     source: str = ""
     ui: dict | None = None  # roster metadata: display_name, category, icon, summary (not part of the IR)
     requirements: dict | None = None  # what must be installed or present: modules, hardware (not part of the IR)
+    catalog: dict | None = None  # search metadata: domain, verb, objects, tags, phrases, examples (not part of the IR)
 
     @property
     def is_tool(self) -> bool:
@@ -137,6 +184,7 @@ class CapabilitySpec:
         The IR pins `to_dict()` only: display metadata never changes what a workflow compiles to."""
         return {**self.to_dict(), **({"ui": self.ui} if self.ui else {}),
                 **({"requirements": self.requirements} if self.requirements else {}),
+                **({"catalog": self.catalog} if self.catalog else {}),
                 **({"tool": True} if self.is_tool else {})}
 
 
@@ -199,7 +247,8 @@ def parse_manifest(data: Any, source: str, records: dict[str, ty.Record],
 
 
 ALLOWED_CAP_KEYS = {"name", "version", "description", "input", "output", "effect", "idempotent", "keep_result",
-                    "permissions", "timeout", "resources", "implementation", "binding", "ui", "requirements"}
+                    "permissions", "timeout", "resources", "implementation", "binding", "ui", "requirements",
+                    "catalog"}
 
 
 def _ui(raw: Any, source: str, where: str) -> dict | None:
@@ -251,6 +300,100 @@ def _requirements(raw: Any, source: str, where: str) -> dict | None:
     _expect(isinstance(systems, list) and systems and all(s in OPERATING_SYSTEMS for s in systems), source,
             f"{where}: requirements.hardware.os must list some of {', '.join(OPERATING_SYSTEMS)}")
     return dict(raw)
+
+
+def _value_problem(value: Any, t: ty.Type, where: str) -> str | None:
+    """None if a JSON value fits type `t`, else what is wrong (for a catalog example's arguments)."""
+    if isinstance(t, ty.Opt):
+        return None if value is None else _value_problem(value, t.inner, where)
+    if value is None:
+        return f"{where} is null"
+    if isinstance(t, ty.ListT):
+        if not isinstance(value, list):
+            return f"{where} should be a list"
+        return next((p for i, v in enumerate(value) if (p := _value_problem(v, t.elem, f"{where}[{i}]"))), None)
+    if isinstance(t, ty.MapT):
+        if not isinstance(value, dict):
+            return f"{where} should be a map"
+        return next((p for k, v in value.items() if (p := _value_problem(v, t.value, f"{where}[{k!r}]"))), None)
+    if isinstance(t, ty.Record):
+        if not isinstance(value, dict):
+            return f"{where} should be a record"
+        names = dict(t.fields)
+        unknown = sorted(set(value) - set(names))
+        if unknown:
+            return f"{where} has no field {', '.join(unknown)}"
+        for fname, ftype in t.fields:
+            if fname not in value:
+                if not ftype.optional:
+                    return f"{where} is missing {fname}"
+                continue
+            problem = _value_problem(value[fname], ftype, f"{where}.{fname}")
+            if problem:
+                return problem
+        return None
+    fits = {
+        "String": lambda v: isinstance(v, str), "Path": lambda v: isinstance(v, str),
+        "Int": lambda v: isinstance(v, int) and not isinstance(v, bool),
+        "Duration": lambda v: isinstance(v, int) and not isinstance(v, bool),
+        "Float": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+        "Bool": lambda v: isinstance(v, bool), "Schema": lambda v: isinstance(v, dict),
+    }.get(str(t), lambda v: True)
+    return None if fits(value) else f"{where} should be {t}"
+
+
+def _words(raw: Any, source: str, where: str, key: str, most: int) -> list[str]:
+    _expect(isinstance(raw, list) and len(raw) <= most and all(isinstance(w, str) and CATALOG_WORD.match(w) for w in raw),
+            source, f"{where}: catalog.{key} must be a list of at most {most} lower-case words or short phrases "
+            "(letters, digits, spaces, dashes; up to 30 characters each)")
+    _expect(len(set(raw)) == len(raw), source, f"{where}: catalog.{key} lists a word twice")
+    return list(raw)
+
+
+def _catalog(raw: Any, source: str, where: str, inputs: dict[str, Param]) -> dict | None:
+    """Search metadata: never part of the IR, so it can be improved without changing what workflows compile to."""
+    if raw is None:
+        return None
+    _expect(isinstance(raw, dict), source, f"{where}: catalog must be an object")
+    unknown = set(raw) - CATALOG_KEYS
+    _expect(not unknown, source, f"{where}: unknown catalog keys {', '.join(sorted(unknown))}")
+    _expect(raw.get("domain") in DOMAINS, source, f"{where}: catalog.domain must be one of {', '.join(DOMAINS)}")
+    _expect(raw.get("verb") in VERBS, source, f"{where}: catalog.verb must be one of {', '.join(VERBS)}")
+    out: dict[str, Any] = {"domain": raw["domain"], "verb": raw["verb"]}
+    out["objects"] = _words(raw.get("objects", []), source, where, "objects", 6)
+    out["tags"] = _words(raw.get("tags", []), source, where, "tags", 12)
+    phrases = raw.get("phrases", [])
+    _expect(isinstance(phrases, list) and 1 <= len(phrases) <= 8
+            and all(isinstance(p, str) and 3 <= len(p.strip()) <= 120 for p in phrases), source,
+            f"{where}: catalog.phrases must list 1 to 8 ways a person might ask for this (3 to 120 characters each)")
+    out["phrases"] = [p.strip() for p in phrases]
+    for key in ("use_when", "avoid_when"):
+        if key in raw:
+            value = raw[key]
+            _expect(isinstance(value, str) and 3 <= len(value.strip()) <= 200, source,
+                    f"{where}: catalog.{key} must be a sentence of up to 200 characters")
+            out[key] = value.strip()
+    examples = raw.get("examples", [])
+    _expect(isinstance(examples, list) and len(examples) <= 3, source, f"{where}: catalog.examples holds at most 3 calls")
+    checked = []
+    for i, ex in enumerate(examples):
+        at = f"{where}: catalog.examples[{i}]"
+        _expect(isinstance(ex, dict) and isinstance(ex.get("args"), dict) and set(ex) <= {"args", "note"}, source,
+                f"{at} must be {{\"args\": {{...}}, \"note\": \"...\"}}")
+        args = ex["args"]
+        unknown_args = sorted(set(args) - set(inputs))
+        _expect(not unknown_args, source, f"{at}: no input named {', '.join(unknown_args)}")
+        missing = [p.name for p in inputs.values() if p.required and p.name not in args]
+        _expect(not missing, source, f"{at}: the required input {', '.join(missing)} is missing")
+        for pname, value in args.items():
+            problem = _value_problem(value, inputs[pname].type, pname)
+            _expect(problem is None, source, f"{at}: {problem}")
+        note = ex.get("note")
+        _expect(note is None or (isinstance(note, str) and 3 <= len(note) <= 120), source,
+                f"{at}: a note is up to 120 characters")
+        checked.append({"args": args, **({"note": note} if note else {})})
+    out["examples"] = checked
+    return out
 
 
 def _capability(raw: Any, source: str, records: dict[str, ty.Record], allow_tools: bool = False) -> CapabilitySpec:
@@ -322,6 +465,7 @@ def _capability(raw: Any, source: str, records: dict[str, ty.Record], allow_tool
         resources=resources, output_from_arg=output_from_arg, implementation=raw.get("implementation"),
         binding=binding, source=source, ui=_ui(raw.get("ui"), source, where),
         requirements=_requirements(raw.get("requirements"), source, where),
+        catalog=_catalog(raw.get("catalog"), source, where, inputs),
     )
 
 

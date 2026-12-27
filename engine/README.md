@@ -72,11 +72,16 @@ This is v0.7, an early release. What exists:
   derived from the workflow, and callers must grant every scope it needs.
   Capabilities carry roster metadata (`ui`, `requirements`). See
   [CAPABILITIES.md](docs/CAPABILITIES.md#saved-tools).
+- the tool index: every tool the engine can call (built-in, MCP, saved, extra
+  manifests) in one SQLite file, searched by words (FTS5) and, with an `embed`
+  model role, by meaning, the two merged by reciprocal rank fusion. `ael tools
+  search "rename a file"`, `GET /v1/capabilities/search`. See
+  [TOOLS.md](docs/TOOLS.md).
 
 The commands are `ael check`, `ael ast`, `ael capabilities list|describe`,
 `ael builtins`, `ael compile`, `ael ir`, `ael plan`, `ael visualize`, `ael run`,
 `ael policy`, `ael models`, `ael draft`, `ael eval`, `ael runs`, `ael inspect`, `ael approve`, `ael resume`,
-`ael replay`, `ael mcp`, `ael watch` and `ael serve`.
+`ael replay`, `ael mcp`, `ael watch`, `ael tools` and `ael serve`.
 
 Real filesystem and document capabilities run under a trusted policy file
 (`ael.toml`), which permissions can only narrow. Actual paths are checked before
@@ -185,3 +190,4 @@ workflow summarize_documents {
 - [PLANNER.md](docs/PLANNER.md): drafting workflows with a local model, the repair loop, the fallback, the eval set.
 - [SERVE.md](docs/SERVE.md): `ael serve`, the local HTTP API: tokens, request checks, endpoints, run modes, approvals.
 - [EVENTS.md](docs/EVENTS.md): the schema of run events, and how they stream over SSE.
+- [TOOLS.md](docs/TOOLS.md): the tool index, its search, the retrieval eval and the measurements.

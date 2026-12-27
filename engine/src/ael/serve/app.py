@@ -37,6 +37,7 @@ from .packs_api import packs_routes
 from .automations import Automations
 from .triggers_api import triggers_routes
 from .memory_api import memory_routes
+from .tools_api import tools_search_routes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
@@ -159,6 +160,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     signins = tokens_mod.AppAccounts(expected=os.environ.get(tokens_mod.APP_ENV) == "1")
     desk = desktop.AppDesktop(expected=os.environ.get(desktop.APP_ENV) == "1")
     automations = Automations(manager, profile)
+    search_routes, tool_search = tools_search_routes(manager, profile)
     ingest = None
     if memory is not None:
         from ..ingest import INTERVAL_S, Ingest
@@ -642,11 +644,13 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             if ingest is not None:
                 await asyncio.to_thread(ingest.stop)
             await manager.shutdown()
+            await asyncio.to_thread(tool_search.stop)
             await asyncio.to_thread(module_servers.POOL.stop_all)
 
     routes = [
         Route("/v1/health", health),
         Route("/v1/capabilities", capabilities),
+        *search_routes,  # before /v1/capabilities/{name}: a capability's name always has a dot, these none
         Route("/v1/capabilities/{name}", capability),
         Route("/v1/tools", list_tools, methods=["GET"]),
         Route("/v1/tools", save_tool, methods=["POST"]),
@@ -690,5 +694,6 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     guarded.accounts = signins  # for tests
     guarded.automations = automations  # for tests
     guarded.desktop = desk  # for tests
+    guarded.tool_search = tool_search  # for tests
     guarded.on_stop = (renderer.close, hands.close, signins.close, desk.close)  # serve.server.Server calls these first when it stops
     return guarded

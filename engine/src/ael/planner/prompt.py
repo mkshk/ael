@@ -164,6 +164,25 @@ CAPABILITY_WORDS = {
     "mail.move": ("move", "archive", "folder", "file ", "triage", "organi", "spam", "trash"),
     "notify.send": ("notif", "alert", "remind", "tell me", "ping", "let me know"),
     "feed.read": ("rss", "feed", "atom", "news", "blog", "podcast", "headline"),
+    # the file tools beyond scan, read, write, copy and delete (M11)
+    "filesystem.list": ("list the folder", "list folder", "contents of", "what is in", "what's in", "ls "),
+    "filesystem.tree": ("tree", "structure", "layout", "outline of"),
+    "filesystem.find": ("larger than", "bigger than", "smaller than", "modified", "changed since", "older than",
+                        "newer than", "recent", "large files", "biggest", "largest"),
+    "filesystem.search_text": ("grep", "contain", "mention", "occurrence", "regex", "regular expression", "todo"),
+    "filesystem.read_lines": ("lines", "line number", "log file", "logs", "head of", "tail of"),
+    "filesystem.append": ("append", "add to the end", "add a line", "journal", "log entry"),
+    "filesystem.move": ("move", "rename", "organi", "relocat", "sort into"),
+    "filesystem.mkdir": ("create a folder", "new folder", "make a folder", "mkdir", "subfolder"),
+    "filesystem.delete_dir": ("delete the folder", "delete a folder", "remove the folder", "remove a folder",
+                              "delete folder", "rmdir", "clean up"),
+    "filesystem.zip": ("zip", "compress", "archive", "bundle"),
+    "filesystem.unzip": ("unzip", "unpack", "decompress", "zip file", ".zip", "archive"),
+    "filesystem.hash": ("hash", "checksum", "sha256", "sha-256", "sha1", "md5", "integrity"),
+    "filesystem.diff": ("diff", "compare", "difference", "what changed", "changes between"),
+    "filesystem.replace_text": ("replace", "substitut", "find and replace", "typo"),
+    "filesystem.disk_usage": ("disk", "space", "how big", "storage", "how much room"),
+    "filesystem.duplicates": ("duplicate", "dedup", "same content", "copies of"),
 }
 
 

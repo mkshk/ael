@@ -55,6 +55,40 @@
         "gpu"
       ],
       "ui": {"display_name": "Generate text", "category": "models", "icon": "sparkles", "summary": "Write text from a prompt with a local model"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "create",
+        "objects": [
+          "text"
+        ],
+        "tags": [
+          "write",
+          "summarise",
+          "draft",
+          "prompt",
+          "answer",
+          "translate",
+          "rewrite"
+        ],
+        "phrases": [
+          "summarise this text",
+          "write a short paragraph about",
+          "draft a reply",
+          "translate the text to French",
+          "answer a question about a document",
+          "rewrite this more clearly"
+        ],
+        "use_when": "To write, summarise, translate or rewrite text with a local model.",
+        "avoid_when": "To pick one label use llm.classify; to fill a schema use data.extract.",
+        "examples": [
+          {
+            "args": {
+              "prompt": "Summarise in three bullet points:\n...",
+              "max_tokens": 400
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:generate"
     },
@@ -82,6 +116,40 @@
         "gpu"
       ],
       "ui": {"display_name": "Classify text", "category": "models", "icon": "tags", "summary": "Pick one label for a text with a local model"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "text",
+          "label"
+        ],
+        "tags": [
+          "categorise",
+          "sort",
+          "triage",
+          "sentiment",
+          "category"
+        ],
+        "phrases": [
+          "classify each ticket as bug or question",
+          "label the sentiment of a review",
+          "sort emails into categories",
+          "decide which category an expense belongs to"
+        ],
+        "use_when": "To give a text one label from a fixed list.",
+        "examples": [
+          {
+            "args": {
+              "text": "The app crashes when I save",
+              "labels": [
+                "bug",
+                "question",
+                "feature"
+              ]
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:classify"
     },
@@ -104,6 +172,36 @@
         "gpu"
       ],
       "ui": {"display_name": "Embed text", "category": "models", "icon": "binary", "summary": "Turn texts into vectors for search, with a local model"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "text",
+          "vector"
+        ],
+        "tags": [
+          "embedding",
+          "semantic",
+          "similarity"
+        ],
+        "phrases": [
+          "embed these texts",
+          "get embedding vectors",
+          "turn text into vectors"
+        ],
+        "use_when": "To get embedding vectors, for example to compare texts with vector.rank.",
+        "avoid_when": "To keep texts searchable for later use vector.index.",
+        "examples": [
+          {
+            "args": {
+              "texts": [
+                "first text",
+                "second text"
+              ]
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:embed"
     }

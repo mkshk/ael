@@ -40,6 +40,32 @@
       "timeout": "2m",
       "resources": ["computer"],
       "ui": {"display_name": "Look at the screen", "category": "computer", "icon": "scan-eye", "summary": "List what is on screen in the app in front"},
+      "catalog": {
+        "domain": "computer",
+        "verb": "read",
+        "objects": [
+          "screen",
+          "window",
+          "element"
+        ],
+        "tags": [
+          "desktop",
+          "ui",
+          "accessibility",
+          "app"
+        ],
+        "phrases": [
+          "look at what is on the screen",
+          "see the open window",
+          "find the buttons in the app"
+        ],
+        "use_when": "To see the app in front and the elements AEL can click or read in it.",
+        "examples": [
+          {
+            "args": {}
+          }
+        ]
+      },
       "requirements": {"modules": ["computer"]},
       "implementation": "ael.capabilities.impl.computer:observe"
     },
@@ -56,6 +82,31 @@
       "timeout": "3m",
       "resources": ["computer", "gpu"],
       "ui": {"display_name": "Ask about the screen", "category": "computer", "icon": "eye", "summary": "Ask the local vision model what the screen shows"},
+      "catalog": {
+        "domain": "computer",
+        "verb": "read",
+        "objects": [
+          "screen"
+        ],
+        "tags": [
+          "vision",
+          "screenshot",
+          "question"
+        ],
+        "phrases": [
+          "what does the screen show",
+          "is the error message visible",
+          "read what the app says"
+        ],
+        "use_when": "To ask the vision model a question about what the screen shows now.",
+        "examples": [
+          {
+            "args": {
+              "question": "Is the invoice saved?"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["computer", "vision"]},
       "implementation": "ael.capabilities.impl.computer:look"
     },
@@ -74,6 +125,32 @@
       "timeout": "3m",
       "resources": ["computer"],
       "ui": {"display_name": "Click on screen", "category": "computer", "icon": "mouse-pointer-click", "summary": "Click an element in an app on your screen"},
+      "catalog": {
+        "domain": "computer",
+        "verb": "run",
+        "objects": [
+          "button",
+          "element"
+        ],
+        "tags": [
+          "press",
+          "mouse",
+          "tap"
+        ],
+        "phrases": [
+          "click the save button",
+          "press OK in the dialog",
+          "click on the menu"
+        ],
+        "use_when": "To click an element of the screen by its id, its name or a description.",
+        "examples": [
+          {
+            "args": {
+              "target": "Save invoice"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["computer"]},
       "implementation": "ael.capabilities.impl.computer:click"
     },
@@ -90,6 +167,33 @@
       "timeout": "2m",
       "resources": ["computer"],
       "ui": {"display_name": "Type on screen", "category": "computer", "icon": "keyboard", "summary": "Type text into the focused field of an app"},
+      "catalog": {
+        "domain": "computer",
+        "verb": "run",
+        "objects": [
+          "text",
+          "field"
+        ],
+        "tags": [
+          "keyboard",
+          "enter text",
+          "fill in"
+        ],
+        "phrases": [
+          "type text into the field",
+          "fill in the form",
+          "enter the address"
+        ],
+        "use_when": "To type text where the keyboard focus is.",
+        "avoid_when": "Never for passwords.",
+        "examples": [
+          {
+            "args": {
+              "text": "Order 1042"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["computer"]},
       "implementation": "ael.capabilities.impl.computer:type"
     },
@@ -106,6 +210,36 @@
       "timeout": "2m",
       "resources": ["computer"],
       "ui": {"display_name": "Press keys", "category": "computer", "icon": "command", "summary": "Press a key or a shortcut in an app"},
+      "catalog": {
+        "domain": "computer",
+        "verb": "run",
+        "objects": [
+          "key",
+          "shortcut"
+        ],
+        "tags": [
+          "keyboard",
+          "hotkey",
+          "enter",
+          "tab"
+        ],
+        "phrases": [
+          "press enter",
+          "use the keyboard shortcut ctrl s",
+          "press tab to move on"
+        ],
+        "use_when": "To press a key or a key combination.",
+        "examples": [
+          {
+            "args": {
+              "keys": [
+                "ctrl",
+                "s"
+              ]
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["computer"]},
       "implementation": "ael.capabilities.impl.computer:key"
     },
@@ -124,6 +258,31 @@
       "timeout": "3m",
       "resources": ["computer"],
       "ui": {"display_name": "Scroll on screen", "category": "computer", "icon": "mouse", "summary": "Scroll in an app on your screen"},
+      "catalog": {
+        "domain": "computer",
+        "verb": "run",
+        "objects": [
+          "screen"
+        ],
+        "tags": [
+          "mouse wheel",
+          "page down",
+          "scroll"
+        ],
+        "phrases": [
+          "scroll down the page",
+          "scroll the list",
+          "scroll up"
+        ],
+        "use_when": "To scroll with the mouse wheel over an element or the middle of the screen.",
+        "examples": [
+          {
+            "args": {
+              "dy": 5
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["computer"]},
       "implementation": "ael.capabilities.impl.computer:scroll"
     }

@@ -1,0 +1,90 @@
+{
+  "query": "rename a file",
+  "mode": "keyword",
+  "results": [
+    {
+      "name": "filesystem.move",
+      "version": "1.0.0",
+      "title": "Move or rename",
+      "summary": "Move or rename a file or folder",
+      "category": "files",
+      "icon": "folder-input",
+      "domain": "files",
+      "verb": "update",
+      "effect": "write",
+      "source": "builtin",
+      "score": 0.016393,
+      "matched": [
+        "keyword"
+      ],
+      "status": {
+        "state": "ready",
+        "reasons": []
+      }
+    },
+    {
+      "name": "mail.move",
+      "version": "1.0.0",
+      "title": "Move a message",
+      "summary": "File one email into a folder, or archive it",
+      "category": "personal",
+      "icon": "folder-input",
+      "domain": "mail",
+      "verb": "update",
+      "effect": "write",
+      "source": "builtin",
+      "score": 0.016129,
+      "matched": [
+        "keyword"
+      ],
+      "status": {
+        "state": "needs_setup",
+        "reasons": [
+          "no account with mail: add one in Settings \u2192 Accounts, or in the policy's [accounts]"
+        ]
+      }
+    },
+    {
+      "name": "computer.key",
+      "version": "1.0.0",
+      "title": "Press keys",
+      "summary": "Press a key or a shortcut in an app",
+      "category": "computer",
+      "icon": "command",
+      "domain": "computer",
+      "verb": "run",
+      "effect": "external",
+      "source": "builtin",
+      "score": 0.015873,
+      "matched": [
+        "keyword"
+      ],
+      "status": {
+        "state": "needs_setup",
+        "reasons": [
+          "runs only in the desktop app, which holds the overlay, the stop key and your consent"
+        ]
+      }
+    },
+    {
+      "name": "filesystem.read",
+      "version": "1.0.0",
+      "title": "Read file",
+      "summary": "Read a text file",
+      "category": "files",
+      "icon": "file",
+      "domain": "files",
+      "verb": "read",
+      "effect": "read",
+      "source": "builtin",
+      "score": 0.015625,
+      "matched": [
+        "keyword"
+      ],
+      "status": {
+        "state": "ready",
+        "reasons": []
+      }
+    }
+  ]
+}

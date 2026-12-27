@@ -81,6 +81,35 @@
       "permissions": [{"scope": "workspace.read", "target": "path"}],
       "timeout": "60s",
       "ui": {"display_name": "List workspace files", "category": "code", "icon": "folder-tree", "summary": "List the files in a folder of the open workspace"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "file",
+          "folder",
+          "project"
+        ],
+        "tags": [
+          "tree",
+          "browse",
+          "explore",
+          "repository"
+        ],
+        "phrases": [
+          "list the files of the project",
+          "show the folders in the repository",
+          "browse the workspace"
+        ],
+        "use_when": "To see the files and folders of the workspace, skipping .git and node_modules.",
+        "examples": [
+          {
+            "args": {
+              "path": "src",
+              "recursive": true
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.workspace:list_"
     },
     {
@@ -97,6 +126,34 @@
       "permissions": [{"scope": "workspace.read", "target": "path"}],
       "timeout": "60s",
       "ui": {"display_name": "Read a workspace file", "category": "code", "icon": "file-text", "summary": "Read part of a text file in the open workspace"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "source file",
+          "code"
+        ],
+        "tags": [
+          "open",
+          "lines",
+          "view"
+        ],
+        "phrases": [
+          "read a source file",
+          "open the component's code",
+          "show lines of a file in the project"
+        ],
+        "use_when": "To read part of a text file of the workspace, line by line.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/app.tsx",
+              "start_line": 1,
+              "max_lines": 120
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.workspace:read"
     },
     {
@@ -115,6 +172,35 @@
       "permissions": [{"scope": "workspace.read", "target": "path"}],
       "timeout": "60s",
       "ui": {"display_name": "Search the workspace", "category": "code", "icon": "search", "summary": "Find text in the files of the open workspace"},
+      "catalog": {
+        "domain": "code",
+        "verb": "search",
+        "objects": [
+          "code",
+          "text"
+        ],
+        "tags": [
+          "grep",
+          "find",
+          "regex",
+          "usages",
+          "ripgrep"
+        ],
+        "phrases": [
+          "search the code for a function name",
+          "find where a variable is used",
+          "grep the project for TODO"
+        ],
+        "use_when": "To find lines in the workspace's files that contain a string or match a regular expression.",
+        "examples": [
+          {
+            "args": {
+              "query": "useCapabilities",
+              "glob": "*.tsx"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.workspace:search"
     },
     {
@@ -131,6 +217,42 @@
       "permissions": [{"scope": "workspace.write", "target": "path"}],
       "timeout": "60s",
       "ui": {"display_name": "Edit a workspace file", "category": "code", "icon": "file-pen", "summary": "Change a file in the open workspace, after you approve the diff"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "source file",
+          "code"
+        ],
+        "tags": [
+          "edit",
+          "change",
+          "replace",
+          "patch",
+          "fix",
+          "refactor"
+        ],
+        "phrases": [
+          "change a line in the code",
+          "fix the bug in this file",
+          "replace a function",
+          "create a new source file"
+        ],
+        "use_when": "To change a workspace file by exact replacements, or to write a new one.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/app.tsx",
+              "edits": [
+                {
+                  "old": "const title = 'Old';",
+                  "new": "const title = 'New';"
+                }
+              ]
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.workspace:edit"
     },
     {
@@ -147,6 +269,38 @@
       "permissions": [{"scope": "terminal.run", "target": "cwd"}],
       "timeout": "61m",
       "ui": {"display_name": "Run a command", "category": "code", "icon": "square-terminal", "summary": "Run a command in the open workspace, after you approve it"},
+      "catalog": {
+        "domain": "terminal",
+        "verb": "run",
+        "objects": [
+          "command"
+        ],
+        "tags": [
+          "shell",
+          "npm",
+          "build",
+          "install",
+          "test",
+          "script",
+          "cli"
+        ],
+        "phrases": [
+          "run npm install",
+          "build the project",
+          "run the tests",
+          "execute a shell command",
+          "start the dev server"
+        ],
+        "use_when": "To run one command in the workspace and get its output; the person approves it.",
+        "examples": [
+          {
+            "args": {
+              "command": "npm test",
+              "timeout_s": 300
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.terminal:run"
     },
     {
@@ -161,6 +315,30 @@
       "permissions": [{"scope": "workspace.read", "target": "path"}],
       "timeout": "120s",
       "ui": {"display_name": "Git status", "category": "code", "icon": "git-branch", "summary": "Show the changed files of the workspace's repository"},
+      "catalog": {
+        "domain": "git",
+        "verb": "read",
+        "objects": [
+          "repository",
+          "change"
+        ],
+        "tags": [
+          "branch",
+          "modified",
+          "untracked"
+        ],
+        "phrases": [
+          "what changed in the repository",
+          "show the git status",
+          "which files are modified"
+        ],
+        "use_when": "To see the branch and the changed and untracked files.",
+        "examples": [
+          {
+            "args": {}
+          }
+        ]
+      },
       "requirements": {"modules": ["git"]},
       "implementation": "ael.capabilities.impl.git:status"
     },
@@ -177,6 +355,32 @@
       "permissions": [{"scope": "workspace.read", "target": "path"}],
       "timeout": "120s",
       "ui": {"display_name": "Git diff", "category": "code", "icon": "file-diff", "summary": "Show the uncommitted changes in the workspace"},
+      "catalog": {
+        "domain": "git",
+        "verb": "read",
+        "objects": [
+          "change",
+          "diff"
+        ],
+        "tags": [
+          "patch",
+          "changes",
+          "uncommitted"
+        ],
+        "phrases": [
+          "show the uncommitted changes",
+          "get the git diff",
+          "what did I change"
+        ],
+        "use_when": "To see the uncommitted (or staged) changes as a unified diff.",
+        "examples": [
+          {
+            "args": {
+              "staged": false
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["git"]},
       "implementation": "ael.capabilities.impl.git:diff"
     },
@@ -193,6 +397,31 @@
       "permissions": [{"scope": "git.commit", "target": "path"}],
       "timeout": "120s",
       "ui": {"display_name": "Git commit", "category": "code", "icon": "git-commit-horizontal", "summary": "Commit the workspace's changes, after you approve it"},
+      "catalog": {
+        "domain": "git",
+        "verb": "create",
+        "objects": [
+          "commit"
+        ],
+        "tags": [
+          "save",
+          "version",
+          "message"
+        ],
+        "phrases": [
+          "commit the changes",
+          "make a git commit with a message",
+          "save this version in git"
+        ],
+        "use_when": "To commit every change under a path, after the person approves it.",
+        "examples": [
+          {
+            "args": {
+              "message": "Add the pricing page"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["git"]},
       "implementation": "ael.capabilities.impl.git:commit"
     },
@@ -208,6 +437,33 @@
       "permissions": [],
       "timeout": "10s",
       "ui": {"display_name": "Open a preview", "category": "code", "icon": "app-window", "summary": "Show a local dev server's page in a Workspace preview tab"},
+      "catalog": {
+        "domain": "terminal",
+        "verb": "run",
+        "objects": [
+          "preview",
+          "web page"
+        ],
+        "tags": [
+          "dev server",
+          "localhost",
+          "port",
+          "show"
+        ],
+        "phrases": [
+          "show the website preview",
+          "open localhost:3000",
+          "preview the dev server"
+        ],
+        "use_when": "To show the person a page of a local dev server in a preview tab.",
+        "examples": [
+          {
+            "args": {
+              "url": "http://localhost:3000"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.workspace:preview_open"
     }
   ]

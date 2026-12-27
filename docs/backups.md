@@ -39,6 +39,8 @@ What a backup leaves out:
   downloaded again.
 - **The profile's own `backups/` folder**, links (symbolic links and, on Windows, junctions: they are
   not followed), and anything that is not a regular file.
+- **The tool index** (`.ael/tools-index.sqlite3`, engine/docs/TOOLS.md). It is made from the tools
+  themselves, and the engine builds it again when it is missing.
 
 The manifest lists every file left out, and the restore dialog says how many there were.
 

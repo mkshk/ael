@@ -3,7 +3,7 @@
 import { Events } from '../../shared/channels';
 import type { IpcResult } from '../../shared/ipc';
 import type { StartRun } from '../../shared/editor';
-import { RunStreamMessageSchema, type Decision, type RunStreamMessage } from '../../shared/views';
+import { RunStreamMessageSchema, type Decision, type RunStreamMessage, type ToolSearchQuery } from '../../shared/views';
 import type { InvokeContext, SenderLike } from '../ipc';
 import type { RotatingLog } from '../log';
 import type { PresenceGate } from '../presence';
@@ -94,6 +94,12 @@ export function engineHandlers(
         return result;
       }),
     capabilitiesList: () => result(async () => views.toCapabilities(await client.request('GET', '/v1/capabilities'))),
+    capabilitiesSearch: (_: InvokeContext, search: ToolSearchQuery) =>
+      result(async () =>
+        views.toToolSearch(
+          await client.request('GET', '/v1/capabilities/search', { query: { q: search.query, limit: String(search.limit ?? 50) } }),
+        ),
+      ),
     modelsList: () =>
       // check=1 asks each model server for its list, which can take a while.
       result(async () => views.toModels(await client.request('GET', '/v1/models', { query: { check: '1' }, timeoutMs: 30_000 }))),

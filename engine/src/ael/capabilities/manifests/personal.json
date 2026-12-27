@@ -174,6 +174,36 @@
         "icon": "mail-search",
         "summary": "Find messages in your mailbox"
       },
+      "catalog": {
+        "domain": "mail",
+        "verb": "search",
+        "objects": [
+          "email",
+          "message"
+        ],
+        "tags": [
+          "inbox",
+          "unread",
+          "sender",
+          "subject"
+        ],
+        "phrases": [
+          "find emails from my accountant",
+          "search my inbox for invoices",
+          "list unread messages",
+          "find the email about the meeting"
+        ],
+        "use_when": "To find messages by sender, subject, text or date.",
+        "examples": [
+          {
+            "args": {
+              "from": "billing@example.com",
+              "since": "2026-12-01",
+              "limit": 20
+            }
+          }
+        ]
+      },
       "requirements": {
         "modules": [
           "mail"
@@ -214,6 +244,32 @@
         "category": "personal",
         "icon": "mail-open",
         "summary": "Open one message and read its text"
+      },
+      "catalog": {
+        "domain": "mail",
+        "verb": "read",
+        "objects": [
+          "email",
+          "message"
+        ],
+        "tags": [
+          "open",
+          "body",
+          "attachments"
+        ],
+        "phrases": [
+          "read this email",
+          "open the message",
+          "get the text of the email"
+        ],
+        "use_when": "To read one message found by mail.search.",
+        "examples": [
+          {
+            "args": {
+              "id": "INBOX:4211"
+            }
+          }
+        ]
       },
       "requirements": {
         "modules": [
@@ -275,6 +331,36 @@
         "icon": "mail-plus",
         "summary": "Write a message into your drafts folder"
       },
+      "catalog": {
+        "domain": "mail",
+        "verb": "create",
+        "objects": [
+          "email",
+          "draft"
+        ],
+        "tags": [
+          "compose",
+          "write",
+          "reply"
+        ],
+        "phrases": [
+          "draft an email to my auditor",
+          "write a reply and leave it in drafts",
+          "prepare a message"
+        ],
+        "use_when": "To save a message in the drafts folder without sending it.",
+        "examples": [
+          {
+            "args": {
+              "to": [
+                "auditor@example.com"
+              ],
+              "subject": "Spend report 2026",
+              "text": "Please find the report attached."
+            }
+          }
+        ]
+      },
       "requirements": {
         "modules": [
           "mail"
@@ -335,6 +421,36 @@
         "icon": "send",
         "summary": "Send a message, after you approve it"
       },
+      "catalog": {
+        "domain": "mail",
+        "verb": "send",
+        "objects": [
+          "email"
+        ],
+        "tags": [
+          "send",
+          "reply",
+          "message"
+        ],
+        "phrases": [
+          "send an email to",
+          "email the report to the team",
+          "reply to the message"
+        ],
+        "use_when": "To send a message; it always asks the person first.",
+        "avoid_when": "To leave it for the person to send use mail.draft.",
+        "examples": [
+          {
+            "args": {
+              "to": [
+                "ada@example.org"
+              ],
+              "subject": "Lunch",
+              "text": "Friday at noon?"
+            }
+          }
+        ]
+      },
       "requirements": {
         "modules": [
           "mail"
@@ -358,6 +474,36 @@
       "permissions": [{"scope": "mail.organize", "target": "account"}],
       "timeout": "2m",
       "ui": {"display_name": "Label a message", "category": "personal", "icon": "tag", "summary": "Add or remove labels on one email"},
+      "catalog": {
+        "domain": "mail",
+        "verb": "update",
+        "objects": [
+          "email",
+          "label"
+        ],
+        "tags": [
+          "tag",
+          "categorise",
+          "flag",
+          "triage"
+        ],
+        "phrases": [
+          "label the email as needs reply",
+          "tag messages from clients",
+          "remove a label"
+        ],
+        "use_when": "To add or remove labels (or Outlook categories) on one message.",
+        "examples": [
+          {
+            "args": {
+              "id": "INBOX:4211",
+              "add": [
+                "Needs reply"
+              ]
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["mail"]},
       "implementation": "ael.capabilities.impl.personal:label"
     },
@@ -375,6 +521,34 @@
       "permissions": [{"scope": "mail.organize", "target": "account"}],
       "timeout": "2m",
       "ui": {"display_name": "Move a message", "category": "personal", "icon": "folder-input", "summary": "File one email into a folder, or archive it"},
+      "catalog": {
+        "domain": "mail",
+        "verb": "update",
+        "objects": [
+          "email",
+          "folder"
+        ],
+        "tags": [
+          "archive",
+          "spam",
+          "trash",
+          "file"
+        ],
+        "phrases": [
+          "archive the email",
+          "move the message to a folder",
+          "move newsletters to trash"
+        ],
+        "use_when": "To move one message to another folder, archive, spam or trash.",
+        "examples": [
+          {
+            "args": {
+              "id": "INBOX:4211",
+              "folder": "archive"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["mail"]},
       "implementation": "ael.capabilities.impl.personal:move"
     },
@@ -402,6 +576,35 @@
         "category": "personal",
         "icon": "mail-x",
         "summary": "Put addresses on the do-not-mail list"
+      },
+      "catalog": {
+        "domain": "mail",
+        "verb": "update",
+        "objects": [
+          "email address"
+        ],
+        "tags": [
+          "unsubscribe",
+          "do not mail",
+          "opt out",
+          "block"
+        ],
+        "phrases": [
+          "stop emailing this address",
+          "add them to the do-not-mail list",
+          "handle an unsubscribe"
+        ],
+        "use_when": "To put addresses on the suppression list, so nothing is sent to them again.",
+        "examples": [
+          {
+            "args": {
+              "addresses": [
+                "ada@example.org"
+              ],
+              "reason": "unsubscribed"
+            }
+          }
+        ]
       },
       "implementation": "ael.capabilities.impl.personal:suppress"
     },
@@ -446,6 +649,34 @@
         "category": "personal",
         "icon": "calendar",
         "summary": "See what is on your calendar"
+      },
+      "catalog": {
+        "domain": "calendar",
+        "verb": "read",
+        "objects": [
+          "event",
+          "meeting"
+        ],
+        "tags": [
+          "agenda",
+          "schedule",
+          "appointment",
+          "week"
+        ],
+        "phrases": [
+          "what meetings do I have this week",
+          "list my calendar events",
+          "show tomorrow's schedule"
+        ],
+        "use_when": "To list calendar events between two dates.",
+        "examples": [
+          {
+            "args": {
+              "start": "2026-12-28",
+              "end": "2027-01-03"
+            }
+          }
+        ]
       },
       "requirements": {
         "modules": [
@@ -501,6 +732,34 @@
         "icon": "calendar-plus",
         "summary": "Put an event on your calendar"
       },
+      "catalog": {
+        "domain": "calendar",
+        "verb": "create",
+        "objects": [
+          "event",
+          "meeting"
+        ],
+        "tags": [
+          "schedule",
+          "book",
+          "appointment",
+          "invite"
+        ],
+        "phrases": [
+          "add a meeting to my calendar",
+          "schedule a call on Friday",
+          "create an all-day event"
+        ],
+        "use_when": "To add an event to a calendar.",
+        "examples": [
+          {
+            "args": {
+              "title": "Call with the auditor",
+              "start": "2027-01-05T10:00"
+            }
+          }
+        ]
+      },
       "requirements": {
         "modules": [
           "calendar"
@@ -538,6 +797,33 @@
         "category": "personal",
         "icon": "contact",
         "summary": "Look up people in your address book"
+      },
+      "catalog": {
+        "domain": "contacts",
+        "verb": "search",
+        "objects": [
+          "contact",
+          "person"
+        ],
+        "tags": [
+          "address book",
+          "phone",
+          "email address",
+          "people"
+        ],
+        "phrases": [
+          "find a contact's email address",
+          "look up someone in my address book",
+          "get the phone number of"
+        ],
+        "use_when": "To find people by name, email address or organisation.",
+        "examples": [
+          {
+            "args": {
+              "query": "Ada Lovelace"
+            }
+          }
+        ]
       },
       "requirements": {
         "modules": [
@@ -577,6 +863,32 @@
         "icon": "notebook",
         "summary": "Find notes in your notes folder"
       },
+      "catalog": {
+        "domain": "notes",
+        "verb": "search",
+        "objects": [
+          "note"
+        ],
+        "tags": [
+          "obsidian",
+          "markdown",
+          "vault",
+          "words"
+        ],
+        "phrases": [
+          "search my notes for a word",
+          "find the note about the project",
+          "look in my Obsidian vault"
+        ],
+        "use_when": "To find Markdown notes that contain every word of a query.",
+        "examples": [
+          {
+            "args": {
+              "query": "quarterly budget"
+            }
+          }
+        ]
+      },
       "requirements": {
         "modules": [
           "notes"
@@ -614,6 +926,30 @@
         "category": "personal",
         "icon": "notebook-text",
         "summary": "Open one note"
+      },
+      "catalog": {
+        "domain": "notes",
+        "verb": "read",
+        "objects": [
+          "note"
+        ],
+        "tags": [
+          "obsidian",
+          "markdown",
+          "open"
+        ],
+        "phrases": [
+          "read a note",
+          "open the meeting note"
+        ],
+        "use_when": "To read a note found by notes.search.",
+        "examples": [
+          {
+            "args": {
+              "path": "Projects/Budget.md"
+            }
+          }
+        ]
       },
       "requirements": {
         "modules": [
@@ -656,6 +992,34 @@
         "category": "personal",
         "icon": "notebook-pen",
         "summary": "Save text as a note"
+      },
+      "catalog": {
+        "domain": "notes",
+        "verb": "create",
+        "objects": [
+          "note"
+        ],
+        "tags": [
+          "obsidian",
+          "markdown",
+          "append",
+          "journal"
+        ],
+        "phrases": [
+          "write a new note",
+          "append to my daily note",
+          "save the summary as a note"
+        ],
+        "use_when": "To create a note, append to one, or replace its text.",
+        "examples": [
+          {
+            "args": {
+              "path": "Inbox/Summary.md",
+              "text": "...",
+              "mode": "create"
+            }
+          }
+        ]
       },
       "requirements": {
         "modules": [

@@ -99,6 +99,22 @@ describe('engine views (from real engine answers)', () => {
     expect(invokeContract['capabilities:list'].result.parse(ok(caps))).toBeTruthy();
   });
 
+  it('maps a tool search: names best first, and how they were ranked', () => {
+    const found = views.toToolSearch(fixture('tool-search.json'));
+    expect(found.mode).toBe('keyword');
+    expect(found.results[0]).toEqual({ name: 'filesystem.move', score: expect.any(Number), matched: ['keyword'] });
+    expect(found.results).toHaveLength(4);
+    expect(invokeContract['capabilities:search'].result.parse(ok(found))).toBeTruthy();
+    expect(() => views.toToolSearch({ mode: 'psychic', results: [] })).toThrow();
+    expect(() => views.toToolSearch({ mode: 'hybrid', results: [{ name: 'x', score: 'high', matched: [] }] })).toThrow();
+    const args = invokeContract['capabilities:search'].args;
+    expect(args.safeParse([{ query: 'rename a file', limit: 20 }]).success).toBe(true);
+    expect(args.safeParse([{ query: 'x'.repeat(501) }]).success).toBe(false);
+    expect(args.safeParse([{ query: 'x', limit: 0 }]).success).toBe(false);
+    expect(args.safeParse([{ query: 'x', limit: 101 }]).success).toBe(false);
+    expect(args.safeParse([{ query: 'x', extra: true }]).success).toBe(false);
+  });
+
   it('maps model roles and their problems', () => {
     const models = views.toModels({
       roles: [

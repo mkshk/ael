@@ -33,6 +33,18 @@ toolchains in `.tools/`, caches in `.cache/`, data in `.data/`.
 - Cite sources (versions, licences, download URLs, checksums) in the PR body when
   a PR adds or updates a dependency or a downloaded component.
 
+## New capabilities
+
+A built-in capability needs, besides its contract and its tests:
+
+- a `catalog` block in its manifest (domain, verb, objects, tags, the phrases people use for it, when to
+  use it and when not to, example calls), which the tool index searches
+  ([engine/docs/CAPABILITIES.md](engine/docs/CAPABILITIES.md), "Search metadata"); a manifest with a
+  bad block does not load;
+- a line or two in `engine/src/ael/tool_search_eval.json` with requests that should find it, in words
+  other than its phrases. `ael tools eval` measures them, and CI fails if search by words falls below
+  its gate ([engine/docs/TOOLS.md](engine/docs/TOOLS.md)).
+
 ## Engine tests
 
 ```bash

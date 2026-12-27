@@ -19,6 +19,7 @@ import {
   type RunError,
   type RunStatus,
   type RunSummary,
+  type ToolSearch,
   type WorkflowGraph,
   runStatuses,
 } from '../../shared/views';
@@ -455,6 +456,17 @@ function readiness(raw: z.infer<typeof RawCapability>['status']): Capability['st
   const state = raw?.state;
   if (typeof state !== 'string' || !READINESS.has(state)) return { state: 'unknown', reasons: [] };
   return { state: state as Capability['status']['state'], reasons: (raw?.reasons ?? []).slice(0, 10) };
+}
+
+const RawToolSearch = z.looseObject({
+  mode: z.enum(['hybrid', 'keyword', 'list']),
+  results: z.array(z.looseObject({ name: z.string(), score: z.number(), matched: z.array(z.enum(['keyword', 'meaning'])) })),
+});
+
+/** GET /v1/capabilities/search: the names, best first, and how they were ranked. */
+export function toToolSearch(body: unknown): ToolSearch {
+  const parsed = parse(RawToolSearch, body, 'a tool search');
+  return { mode: parsed.mode, results: parsed.results.map((r) => ({ name: r.name, score: r.score, matched: r.matched })) };
 }
 
 export function toCapabilities(body: unknown): Capability[] {
