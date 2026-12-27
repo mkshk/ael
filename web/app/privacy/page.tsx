@@ -5,7 +5,7 @@ import { COPYRIGHT, PRIVACY_EMAIL, REPO_URL } from '../../lib/site';
 export const metadata: Metadata = { title: 'Privacy policy' };
 
 // The day this version takes effect: the day it is merged and published (decision 0018).
-const EFFECTIVE = '26 December 2026';
+const EFFECTIVE = '27 December 2026';
 
 export default function PrivacyPage() {
   return (
