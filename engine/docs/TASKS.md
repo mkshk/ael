@@ -1,0 +1,219 @@
+# Tasks: loop agents, blocks and replanning (M12)
+
+A task is a workflow whose work is done by **loop agents**: agents that work toward an objective in turns,
+keep a plan, find the tools they need, and ask the person when they must. A large task is split into
+**blocks**, one loop agent each, which run in the order of their data and may be **replanned** between them.
+This page describes what the engine does. The Tasks screen in the app is M13; what is not built yet is
+listed at the end.
+
+## Loop agents
+
+An agent is a loop agent when it has `plan: true`, `ask: true` or `search` among its tools (ael-ir/2):
+
+```ael
+agent bookkeeper {
+  model: agent                              # falls back to the default role until the policy names one
+  objective: "Sort the receipts in ${input.dir} by month and total each month"
+  instructions: "Amounts are in euros."
+  tools: [filesystem.*, data.parse_csv, search]
+  plan: true                                # a plan and a scratchpad, shown every turn
+  ask: true                                 # the human.* tools (PERSON.md)
+  permissions { filesystem.read: ["*"] }    # a tool pattern needs the agent's own permissions
+  input { dir: Path }
+  output: Map<String, Float>
+  budget { turns: 30  time: 10m  context: 16000  tool_calls: 60 }
+}
+```
+
+- **`tools`** holds capability names, saved tools, **patterns** (`filesystem.*`: every capability under that
+  name that the agent's own permissions cover, checked when the workflow is checked) and `search`.
+- **Budgets**: `turns` (1 to 1,000; 50 by default for a loop agent, where `max_iterations` is 3 for others),
+  `time`, `tool_calls`, `model_calls`, `tokens`, and `context`: the characters of conversation kept before
+  older turns are compacted (default 20,000, at least 4,000). `turns`, `time` and `context` are for loop
+  agents only (E0233).
+
+### A turn
+
+Each turn the model replies with one JSON object under a JSON Schema the model server enforces:
+
+```json
+{"say": "Reading the receipts folder", "action": "call",
+ "calls": [{"tool": "filesystem.list", "args": {"path": "/home/me/receipts"}},
+           {"tool": "plan.update", "args": {"steps": [{"step": "list receipts", "status": "doing"}]}}]}
+{"say": "Done", "action": "finish", "result": {"October": 412.5}}
+```
+
+- `say` is one line for the person (`agent_turn` events carry it).
+- **Several calls in one turn only when every one of them reads** (at most 4). A tool with any other effect is
+  the only call of its turn, so an approval or a failure is never hidden among others. Read calls of one turn
+  run at the same time.
+- Every call is checked against its contract and runs as a step (`<agent>/tool<turn>`, or
+  `tool<turn>-<k>` for several), with the same permission checks, approvals and checkpoints as any step.
+  A failure or a denial goes back to the model as the call's result.
+- **A turn that repeats the turn before is refused**: the same calls with the same arguments, when the person
+  has not written in between. The model is told the result is already above and to take the next step or
+  finish; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
+  the same file again and again, and each write would have asked for its own approval.
+- The last turn, or a spent `tool_calls` budget, offers only `finish`.
+
+### The agent's own tools
+
+The runtime answers these itself; they are not steps and need no permission:
+
+| Tool | With | What it does |
+|---|---|---|
+| `plan.update` | `plan: true` | replaces the plan: 1 to 20 steps, each `todo`, `doing`, `done` or `dropped` (`agent_plan` event) |
+| `scratchpad.write` | `plan: true` | appends to the scratchpad or replaces it (at most 4,000 characters) |
+| `tools.search` | `search` | finds tools for what it needs next and loads them (below) |
+| `artifact.read` | always | reads more of a large result |
+
+The plan, the scratchpad, the tools found and the turns left are shown **after the latest result** every turn,
+not left behind in the conversation.
+
+### Finding tools
+
+`tools.search {"query": "read a PDF"}` searches the tool index (ael.toolindex, [TOOLS.md](TOOLS.md)) and loads
+up to 8 tools a search, 24 in all; the agent then calls them by name. A tool is found only if this agent could
+call it: an effect its workflow allows (not a write in a `read_only` agent), every scope it needs granted by
+the workflow and the agent or by the person to this run, an implementation to bind, and not a saved tool or a
+`human.*` tool (`ask` gives those). Descriptions of tools that are not built in (MCP, saved, connectors) are
+cut to 300 characters and shown as data. A search is a checkpointed step (`<agent>/search<turn>`) that keeps
+the contracts it found, so a resumed or replayed run loads the same tools. `ael run` uses the policy folder's
+index, keyword search alone when there is no `embed` role; `ael serve` uses the profile's.
+
+### Large results and long conversations
+
+- A result longer than 2,500 characters becomes an **artifact** of the run: the first 1,200 characters are
+  shown with its id, and `artifact.read` reads on (at most 4,000 characters a time). Artifacts are kept in
+  memory and rebuilt from the steps' checkpoints when a run resumes.
+- When the conversation grows past `budget.context` characters, the oldest turns are **compacted** to one line
+  each (what was said, which tools were called, whether they worked; `agent_compacted` event). The latest 4
+  turns stay whole. The digest is made by the runtime, not by a model, so it costs nothing and is the same on
+  resume.
+
+### Messages from the person
+
+The person can write to a running or waiting task: `POST /v1/runs/{id}/messages` (with the presence token) or
+`ael message RUN TEXT`. A message is delivered at the start of the next turn of a loop agent (`to` names one
+agent step), recorded in the store with the turn it was delivered at, and shown to the model as the person's
+words, which instruct it, unlike tool results. A resumed run finds each message at the same turn, and a replay
+uses those of the run it reproduces.
+
+### Pausing
+
+`POST /v1/runs/{id}/pause` (the app's token) asks a running task to stop at its next quiet point: the start of
+a loop agent's next turn, or before the next step of a workflow starts. Running steps finish, and the run
+stops as **waiting** with nothing to answer (`run_paused` event). `POST /v1/runs/{id}/resume` or
+`ael resume RUN` continues it from its checkpoints.
+
+### Restarts
+
+Every turn is a checkpoint (the role, the conversation and the schema, hashed), and so is every tool call and
+search. A task whose process died stays marked running; it is resumed with `ael resume RUN --force`, or
+`POST /v1/runs/{id}/resume` with `{"force": true}`. The engine does not resume such runs by itself after a
+restart. The turns already taken are answered from their checkpoints, and the model is asked again only from
+the turn that was interrupted. A test kills `ael run` in the middle of a loop agent's third turn and resumes
+it (tests/test_loop_agents.py).
+
+## Blocks and replanning
+
+A **block** is one part of a task: a loop agent step. Blocks run in the order of their data, and blocks with no
+dependency between them run at the same time, as any steps do. A workflow with `replan: <role>` is replanned
+between its blocks:
+
+```ael
+workflow monthly_books {
+  replan: orchestrator
+  step statements { use agent.find_statements dir: input.dir }
+  step totals     { use agent.total_by_month files: statements }
+  step report     { use agent.write_report totals: totals }
+}
+```
+
+At each quiet point of the workflow's own graph (no step running, a block finished since the last look,
+blocks still to start), the role is shown each block's objective and state, the finished blocks' results
+(cut to 1,500 characters, as data) and the blocks not started yet. It may **rewrite the objectives of blocks
+not started yet**, and nothing else: not their tools, permissions, inputs or order, and not finished or running
+blocks. So a revision never needs the person's approval. It shows as a `plan_revised` event and in the block's
+prompt ("the task's plan was revised: ..."). A block that needs more than it was given asks for it with
+`human.request_permission`. The replanning call is checkpointed (`replan#<n>`), so a resumed or replayed run
+gets the same revisions. Without a model, or with an unusable reply, the plan stays as it is
+(`replan_skipped`).
+
+### Planning blocks: `ael draft --blocks`
+
+`ael draft --blocks "TASK"` (and `POST /v1/draft` with `"blocks": true`) asks the model for a **block outline**
+under a JSON Schema: the task's inputs and permissions, and up to 8 blocks, each with an objective, the tools it
+starts with (names or patterns), whether it may search and ask, the earlier blocks whose results it needs
+(`after`), its output type and its turns (3 to 100: the last turn only finishes, so fewer would leave a block
+no turn to call a tool and look at the result). AEL renders the outline to source and checks it, and sends the
+errors back for up to two repairs. In the rendered source:
+
+- each block is a loop agent (`model: agent`, `plan: true`) whose inputs are the task's inputs and the
+  results of its `after` blocks;
+- each block's agent declares only the scopes its tools need, as `scope: ["*"]` (within them it has what the
+  task grants; agent permissions always narrow the workflow's), unless it may search, when it has all the
+  task's;
+- two blocks or more get `replan: orchestrator`;
+- a file permission's resource that starts with an input's name is that input (`dir/**` becomes `input.dir`,
+  `dir/list.txt` becomes `join_path(input.dir, "list.txt")`): a folder covers everything in it, and as a
+  literal the name would grant a folder that does not exist;
+- the model's text never becomes source as it is: what is not an expression over the task's names is quoted.
+  An output that is not such an expression is an error (P0004) sent back for repair, not a string.
+
+The result is source for the person to review, never a run.
+
+## Roles
+
+The task loop uses the roles `orchestrator` (replanning, block outlines), `agent` (loop agents) and `fast`.
+Until the policy names them, each falls back to `default` ([MODELS.md](MODELS.md)).
+
+## The task eval set
+
+`ael eval --set tasks` runs 42 tasks for real, each in a folder of its own made from its fixture files, on
+the configured model: files (11), documents (7), data (8), the person with scripted answers (7), messages
+(2), outlines of several blocks with replanning (4), and tasks the planner splits into blocks itself (3). A
+task passes when its checks pass: the result's value, the files it should have written, the person tools it
+should have called. Tools are searched by keyword only, so only the chat model is needed. `--only` picks
+tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report. The set is
+`src/ael/task_eval.json`; the runner is `ael.taskeval`.
+
+### Results on the dev box
+
+Measured 2026-12-27 with `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192, no thinking), on an RTX 3070
+Laptop GPU (8 GB, 32 of 33 layers on the GPU):
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 5/7 |
+| data | 8/8 |
+| the person | 7/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 3/3 |
+| **all** | **40/42** |
+
+3.4 turns a task on average; 30 minutes in all (43 s a task). The GPU ran at 80–100 °C and was throttled for
+most of the run (210–1,290 MHz of 2,100), so these times are slower than a cool machine's.
+
+- **The two failures** are the model counting by eye: 5 second-level headings where there are 4 (it counted a
+  `###` heading too), and 6 words where there are 7. Both read the file with one call and answered wrong. A tool
+  that counts would fix them.
+- **What the runs changed.** The first run, before the guard against repeated turns, had the local model write
+  the same file again and again (10 turns in two tasks). The next run, with the guard, passed 36 of 42: none of
+  the three planner-drafted tasks passed, for three reasons the renderer and the loop now handle:
+  - a block given 1 turn, which, since the last turn only finishes, could only guess (now at least 3);
+  - an input's name granted as a literal path, so the block could read nothing (now the input);
+  - an output written as `$block.result.x`, quoted into a string (now sent back for repair, P0004).
+
+  Those three tasks are the ones that showed the problems, so their 3 of 3 is not an independent measure. The
+  other 39 tasks did not change between the two runs except for one files task, which failed in one run and
+  passed in the other.
+
+## Not built yet
+
+- The Tasks screen: the chat-like thread, the plan card, the question cards, queued messages (M13).
+- `human.handoff` (the person takes over the browser or the computer and hands back; M15), and keys as
+  environment variables for terminal commands (M14).
+- Connectors, the code index and the browser tools that the example task needs (M14–M17).

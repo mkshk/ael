@@ -4,7 +4,8 @@ Implemented now:  ael check FILE                 names, types, capabilities, per
                   ael ast FILE                   the parsed AST as JSON
                   ael capabilities list|describe the capability contracts
                   ael builtins                   the pure expression functions
-                  ael compile FILE [-o OUT]      check and lower to IR JSON (ael-ir/1)
+                  ael compile FILE [-o OUT]      check and lower to IR JSON (ael-ir/1; ael-ir/2 for loops,
+                                                 match and loop agents)
                   ael ir FILE                    the IR on stdout
                   ael plan FILE|IR.json          the execution plan: stages, effects, permissions
                   ael visualize FILE|IR.json     a Mermaid flowchart
@@ -14,10 +15,14 @@ Implemented now:  ael check FILE                 names, types, capabilities, per
                   ael watch DIR FILE --file-input NAME   run a workflow for each new or changed file
                   ael models [--check]           the model roles in the policy (and whether servers have them)
                   ael draft "TASK" [-o FILE]     a local model writes the workflow; checked and repaired
+                                                 (--blocks: as loop agents, for open-ended tasks)
                   ael eval                       the planner eval set: how often drafts compile, fit and run
+                                                 (--set tasks: how often loop agents finish real tasks)
                   ael runs                       stored runs, newest first
                   ael inspect RUN                one stored run: nodes, approvals, events
                   ael approve RUN [NODE]         approve (or --deny) a pending approval
+                  ael answer RUN [NODE] ...      answer (or --decline) a question the run asks the person
+                  ael message RUN TEXT           write to a running task; its agent reads it next turn
                   ael resume RUN                 continue a failed, cancelled or waiting run
                   ael replay RUN                 re-run from checkpoints only, calling nothing
                   ael serve --data-dir DIR       the local HTTP API for the desktop app (needs ael[serve])
@@ -294,6 +299,32 @@ def _approver(args: argparse.Namespace):
     return ask
 
 
+def _asker(args: argparse.Namespace, policy):
+    """The terminal answers human.* questions when there is one (ael.asker); otherwise a stored run waits for
+    `ael answer`, and a run without a store fails at the question."""
+    if not sys.stdin.isatty():
+        return None
+    from .asker import terminal_asker
+
+    return terminal_asker(policy)
+
+
+def _tool_finder(doc: dict, args: argparse.Namespace, policy):
+    """What loop agents with `search` find tools with: the policy folder's tool index, as `ael tools search`
+    uses it. None when no agent searches, so a run leaves no index behind."""
+    agents = list(doc.get("agents", {}).values()) + [a for w in doc["workflows"].values()
+                                                     for a in (w.get("agents") or {}).values()]
+    if not any(a.get("search") for a in agents):
+        return None
+    from .runtime.loop import ToolFinder
+    from .toolindex import index_path
+
+    registry = _registry(args)
+    if registry is None:
+        return None
+    return ToolFinder.local(registry, policy, index_path(policy.base) if policy.source and policy.base else None)
+
+
 def _memory(args: argparse.Namespace):
     """The memory index that goes with the run store (ael.memory), or None with a warning: a run without it
     still runs, and only vector.index, vector.search and agent memory fail."""
@@ -345,11 +376,18 @@ def _report_result(result, policy, as_json: bool, stored: bool) -> int:
     elif result.ok:
         print(json.dumps(result.outputs, indent=2, ensure_ascii=False, default=str))
     if result.status == "waiting":
-        if not as_json:
+        if not as_json and result.pending_approvals:
             print(f"ael: run {result.run_id} is waiting for approval of {', '.join(result.pending_approvals)}",
                   file=sys.stderr)
             print(f"  review: ael inspect {result.run_id}\n  decide: ael approve {result.run_id} NODE  (or --deny)"
                   f"\n  then:   ael resume {result.run_id}", file=sys.stderr)
+        if not as_json and getattr(result, "pending_questions", None):
+            print(f"ael: run {result.run_id} is waiting for an answer at {', '.join(result.pending_questions)}",
+                  file=sys.stderr)
+            print(f"  see:    ael answer {result.run_id}\n  answer: ael answer {result.run_id} NODE --text ... "
+                  f"(or --decline)\n  then:   ael resume {result.run_id}", file=sys.stderr)
+        if not as_json and not result.pending_approvals and not getattr(result, "pending_questions", None):
+            print(f"ael: run {result.run_id} is paused; continue with: ael resume {result.run_id}", file=sys.stderr)
         return EXIT_WAITING
     if not result.ok and not as_json:
         err = result.error or {}
@@ -629,6 +667,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     options = RunOptions(max_workers=args.max_workers or policy.max_workers,
                          timeout_ms=args.timeout_ms or policy.timeout_ms, max_iterations=policy.max_iterations,
                          resources=policy.resources, policy=policy, approver=_approver(args),
+                         asker=_asker(args, policy), tools=_tool_finder(doc, args, policy),
                          on_event=None if quiet else _progress, store=store, memory=memory)
     try:
         result = asyncio.run(Runtime(doc, bindings, options).run(name, inputs))
@@ -672,7 +711,7 @@ def _draft_role(policy, wanted: str | None) -> str | None:
 
 
 def cmd_draft(args: argparse.Namespace) -> int:
-    from .planner import draft
+    from .planner import draft, draft_blocks
     from .runtime.errors import CapabilityError
 
     task = sys.stdin.read() if args.task == "-" else args.task
@@ -700,9 +739,13 @@ def cmd_draft(args: argparse.Namespace) -> int:
     if not args.json:
         print(f"drafting with {policy.models.roles[role].model} (role {role})", file=sys.stderr)
     try:
-        result = draft(task, registry, policy.models, role=role, max_repairs=args.repairs,
-                       use_fallback=not args.no_fallback, policy_hint=hint, think=True if args.think else None,
-                       on_attempt=progress)
+        if args.blocks:
+            result = draft_blocks(task, registry, policy.models, role=role, max_repairs=args.repairs,
+                                  policy_hint=hint, think=True if args.think else None, on_attempt=progress)
+        else:
+            result = draft(task, registry, policy.models, role=role, max_repairs=args.repairs,
+                           use_fallback=not args.no_fallback, policy_hint=hint, think=True if args.think else None,
+                           on_attempt=progress)
     except CapabilityError as exc:
         print(f"ael: {exc.type}: {exc.message}", file=sys.stderr)
         return EXIT_INVALID
@@ -727,12 +770,54 @@ def cmd_draft(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_task_eval(args: argparse.Namespace, registry, policy) -> int:
+    from . import taskeval
+
+    try:
+        tasks = taskeval.load_tasks(args.tasks)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"ael: cannot load the task eval set: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.only:
+        wanted = set(args.only.split(","))
+        tasks = [t for t in tasks if t["id"] in wanted or t.get("category") in wanted]
+        if not tasks:
+            print(f"ael: no task or category {args.only}", file=sys.stderr)
+            return EXIT_USAGE
+
+    def show(r) -> None:
+        if args.json:
+            return
+        why = "" if r.passed else (r.error or "; ".join(r.failed_checks))
+        print(f"{'PASS' if r.passed else 'FAIL'}  {r.id:<24} turns {r.turns:<3} calls {r.tool_calls:<3} "
+              f"{r.seconds:>7}s  {why[:160]}", file=sys.stderr, flush=True)
+
+    if not args.json:
+        print(f"task eval: {len(tasks)} tasks, model {policy.models.role('agent').model} (role agent)",
+              file=sys.stderr)
+    report = taskeval.run_eval(tasks, registry, policy, keep=args.keep, on_result=show)
+    if args.output:
+        Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+    else:
+        cats = "  ".join(f"{k} {v}" for k, v in report["by_category"].items())
+        print(f"\npassed {report['passed']}/{report['tasks']}  ({cats})  mean turns {report['mean_turns']}  "
+              f"{report['seconds']}s", file=sys.stderr)
+    return EXIT_OK
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
     from .planner.evals import load_tasks, run_eval
 
     registry, policy = _registry(args), _policy(args)
     if registry is None or policy is None:
         return EXIT_USAGE
+    if args.set == "tasks":
+        if policy.models is None:
+            print("ael: the task eval needs a model: the policy has no [models] section", file=sys.stderr)
+            return EXIT_USAGE
+        return cmd_task_eval(args, registry, policy)
     role = _draft_role(policy, args.role)
     if role is None:
         return EXIT_USAGE
@@ -916,6 +1001,108 @@ def cmd_approve(args: argparse.Namespace) -> int:
         store.close()
 
 
+def cmd_answer(args: argparse.Namespace) -> int:
+    import getpass
+
+    from . import person
+    from .asker import answer_from_flags
+    from .policy import Policy, PolicyError
+
+    store = _store(args, create=False)
+    if store is None:
+        return EXIT_USAGE
+    try:
+        run = _find_run(store, args.run)
+        if run is None:
+            return EXIT_USAGE
+        rid = run["run_id"]
+        pending = store.questions(rid)
+        if not pending:
+            print(f"run {rid} has no questions waiting for an answer")
+            return EXIT_OK
+        answering = any(v not in (None, False) for v in (args.text, args.choice, args.files, args.folder, args.grant,
+                                                         args.deny, args.key, args.json, args.decline))
+        flagged = {"ask": args.text, "choose": args.choice, "request_files": args.files,
+                   "request_folder": args.folder, "request_permission": args.grant or args.deny,
+                   "request_credential": args.key}
+        fits = [q for q in pending if flagged.get(q["capability"].split(".", 1)[1])]
+        if not args.node and len(pending) > 1 and len(fits) == 1:
+            pending = fits  # the one question these options answer
+        if not answering or (not args.node and len(pending) > 1):  # list them
+            print(f"questions waiting in run {rid}:")
+            for q in pending:
+                req = q["request"]
+                print(f"  {q['path']}  {q['capability']}: {req.get('question') or req.get('purpose') or ''}")
+                for k, v in req.items():
+                    if k not in ("capability", "kind", "question", "purpose") and v not in (None, False):
+                        print(f"      {k}: {json.dumps(v, ensure_ascii=False)}")
+            print(f"answer with: ael answer {rid} NODE --text ... (see ael answer --help), or --decline")
+            return EXIT_OK
+        node = args.node or pending[0]["path"]
+        q = next((q for q in pending if q["path"] == node), None)
+        if q is None:
+            have = ", ".join(q["path"] for q in pending)
+            print(f"ael: no question waiting at {node!r} in run {rid} (waiting: {have})", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            answer, declined, note = answer_from_flags(q, args)
+        except ValueError as exc:
+            print(f"ael: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            policy = Policy.load(args.policy) if args.policy else Policy.find(run["workdir"])
+        except PolicyError as exc:
+            print(f"ael: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        value = None
+        if not declined:
+            registry = _registry(args)
+            try:
+                value, _ = person.check_answer(q["capability"], q["request"], answer, base=run["workdir"],
+                                               policy=policy, scopes=registry.scopes() if registry else None)
+            except person.AnswerError as exc:
+                print(f"ael: the answer was not accepted: {exc}", file=sys.stderr)
+                return EXIT_INVALID
+        try:
+            who = getpass.getuser()
+        except Exception:
+            who = "cli"
+        if not store.answer(rid, node, "declined" if declined else "answered", value, who, q["args_hash"], note):
+            print(f"ael: {node} was answered meanwhile", file=sys.stderr)
+            return EXIT_INVALID
+        print(f"{'declined' if declined else 'answered'} {node} ({q['capability']})")
+        if run["status"] == "waiting":
+            print(f"continue with: ael resume {rid}")
+        return EXIT_OK
+    finally:
+        store.close()
+
+
+def cmd_message(args: argparse.Namespace) -> int:
+    store = _store(args, create=False)
+    if store is None:
+        return EXIT_USAGE
+    try:
+        run = _find_run(store, args.run)
+        if run is None:
+            return EXIT_USAGE
+        text = sys.stdin.read() if args.text == "-" else args.text
+        if not text.strip():
+            print("ael: the message is empty", file=sys.stderr)
+            return EXIT_USAGE
+        if len(text) > 4000:
+            print("ael: a message is at most 4000 characters", file=sys.stderr)
+            return EXIT_USAGE
+        if run["status"] in ("succeeded", "failed", "cancelled"):
+            print(f"ael: run {run['run_id']} has {run['status']}: start a follow-up run instead", file=sys.stderr)
+            return EXIT_INVALID
+        seq = store.add_message(run["run_id"], text.strip(), "cli", args.to)
+        print(f"queued message {seq} for run {run['run_id']}: a loop agent reads it at its next turn")
+        return EXIT_OK
+    finally:
+        store.close()
+
+
 def cmd_resume(args: argparse.Namespace) -> int:
     import asyncio
 
@@ -941,7 +1128,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
         quiet = args.quiet or args.json
         options = RunOptions(max_workers=policy.max_workers, timeout_ms=policy.timeout_ms,
                              max_iterations=policy.max_iterations, resources=policy.resources, policy=policy,
-                             approver=_approver(args), on_event=None if quiet else _progress)
+                             approver=_approver(args), asker=_asker(args, policy),
+                             tools=_tool_finder(run["ir"], args, policy), on_event=None if quiet else _progress)
         try:
             result = asyncio.run(resume(store, run["run_id"], bindings, options, force=args.force))
         except StoreError as exc:
@@ -1460,6 +1648,35 @@ def build_parser() -> argparse.ArgumentParser:
     approve_p.add_argument("--store", metavar="URL", help=store_help)
     approve_p.set_defaults(func=cmd_approve)
 
+    answer_p = sub.add_parser("answer", help="answer a question a stored run asks the person (human.* steps)")
+    answer_p.add_argument("run")
+    answer_p.add_argument("node", nargs="?", help="the question's node path; omit to list what is waiting")
+    answer_p.add_argument("--text", help="the answer to human.ask")
+    answer_p.add_argument("--choice", help="the option picked for human.choose")
+    answer_p.add_argument("--files", nargs="+", metavar="FILE", help="the files for human.request_files")
+    answer_p.add_argument("--folder", metavar="DIR", help="the folder for human.request_folder")
+    answer_p.add_argument("--write", action="store_true", help="with --folder: the task may write in it")
+    answer_p.add_argument("--grant", action="store_true", help="grant a human.request_permission")
+    answer_p.add_argument("--deny", action="store_true", help="refuse a human.request_permission")
+    answer_p.add_argument("--key", metavar="NAME", help="the key for human.request_credential, set in the "
+                          "environment as AEL_APIKEY_<NAME>")
+    answer_p.add_argument("--json", metavar="VALUE", help="the answer as JSON (human.form: an object of fields)")
+    answer_p.add_argument("--decline", action="store_true", help="decline to answer: the step fails")
+    answer_p.add_argument("--note", help="with --decline: why, shown to the task")
+    answer_p.add_argument("--policy", metavar="FILE", help="default: ael.toml in the run's working directory")
+    answer_p.add_argument("--manifest", action="append", metavar="PATH")
+    answer_p.add_argument("--store", metavar="URL", help=store_help)
+    answer_p.set_defaults(func=cmd_answer)
+
+    message_p = sub.add_parser("message", help="write to a running or waiting task: its loop agent reads it "
+                               "at its next turn")
+    message_p.add_argument("run")
+    message_p.add_argument("text", help="the message, or - to read it from stdin")
+    message_p.add_argument("--to", metavar="NODE", help="only the agent at this node path (default: the next "
+                           "agent turn to start)")
+    message_p.add_argument("--store", metavar="URL", help=store_help)
+    message_p.set_defaults(func=cmd_message)
+
     resume_p = sub.add_parser("resume", help="continue a failed, cancelled or waiting run from its checkpoints")
     resume_p.add_argument("run")
     resume_p.add_argument("--policy", metavar="FILE", help="default: ael.toml in the run's working directory")
@@ -1484,6 +1701,8 @@ def build_parser() -> argparse.ArgumentParser:
     draft_p.add_argument("--role", help="model role (default: planner if configured, else default)")
     draft_p.add_argument("--repairs", type=int, default=2, help="repair rounds per mode (default 2)")
     draft_p.add_argument("--no-fallback", action="store_true", help="no JSON-outline fallback")
+    draft_p.add_argument("--blocks", action="store_true",
+                         help="plan the task as blocks: loop agents that work in turns, with replanning between them")
     draft_p.add_argument("--think", action="store_true", help="let a reasoning model think first (slower)")
     draft_p.add_argument("--policy-hint", action="store_true",
                          help="tell the model what the policy grants (it sees the granted paths)")
@@ -1492,9 +1711,13 @@ def build_parser() -> argparse.ArgumentParser:
     draft_p.add_argument("--json", action="store_true", help="every attempt, with sources and errors")
     draft_p.set_defaults(func=cmd_draft)
 
-    eval_p = sub.add_parser("eval", help="run the planner eval set against the configured model")
+    eval_p = sub.add_parser("eval", help="run the planner eval set (or --set tasks: the task eval set) against the "
+                            "configured model")
+    eval_p.add_argument("--set", choices=["planner", "tasks"], default="planner",
+                        help="planner: drafts compile and fit (default); tasks: loop agents finish real tasks")
     eval_p.add_argument("--tasks", metavar="FILE", help="an eval set (default: the built-in one)")
-    eval_p.add_argument("--only", metavar="IDS", help="comma-separated task ids")
+    eval_p.add_argument("--only", metavar="IDS", help="comma-separated task ids (with --set tasks: or categories)")
+    eval_p.add_argument("--keep", metavar="DIR", help="with --set tasks: keep each task's folder and run store here")
     eval_p.add_argument("--role")
     eval_p.add_argument("--repairs", type=int, default=2)
     eval_p.add_argument("--no-fallback", action="store_true")

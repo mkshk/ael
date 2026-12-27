@@ -48,7 +48,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "ael.capabilities" = ["manifests/*.json"]
 "ael.planner" = ["eval_tasks.json"]
-"ael" = ["tool_search_eval.json"]
+"ael" = ["tool_search_eval.json", "task_eval.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

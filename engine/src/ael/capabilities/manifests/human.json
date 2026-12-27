@@ -1,0 +1,198 @@
+{
+  "manifest_version": 1,
+  "description": "The person in the loop: questions, choices, files, folders, permissions and keys that only the person can give. A run that calls one waits for the person (\"waiting for you\") and continues from its checkpoint once they answer. What they pick or grant is their act, made with the presence token (see docs/PERSON.md).",
+  "types": {
+    "FormField": {
+      "name": "String",
+      "label": "String",
+      "kind": "String?",
+      "choices": "List<String>?",
+      "required": "Bool?",
+      "help": "String?"
+    },
+    "PickedFile": {
+      "path": "Path",
+      "name": "String",
+      "size": "Int"
+    },
+    "PickedFolder": {
+      "path": "Path",
+      "write": "Bool"
+    },
+    "KeyAnswer": {
+      "key": "String",
+      "set": "Bool"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "human.ask",
+      "version": "1.0.0",
+      "description": "Ask the person a question and wait for their answer, in free text.",
+      "input": {
+        "question": {"type": "String", "description": "what to ask, in a sentence or two"},
+        "details": {"type": "String?", "description": "why you ask, or what a good answer looks like"},
+        "multiline": {"type": "Bool", "default": false, "description": "the answer may be several lines long"}
+      },
+      "output": "String",
+      "effect": "read",
+      "ui": {"display_name": "Ask you", "category": "person", "icon": "message-circle-question",
+             "summary": "Ask you a question and wait for the answer"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["question", "answer"],
+        "tags": ["ask", "clarify", "requirements", "brief"],
+        "phrases": ["ask the person what they want", "ask me a question", "find out the requirements",
+                    "check with the user before going on"],
+        "use_when": "When the task cannot go on without something only the person knows.",
+        "avoid_when": "When the answer is in the request, the inputs or a file you can read; for a fixed set of options use human.choose.",
+        "examples": [{"args": {"question": "Which month should the report cover?"}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.form",
+      "version": "1.0.0",
+      "description": "Ask the person to fill in a small form; the answer maps each field's name to its value. Field kinds: text, long_text, number, yes_no, date, choice (with choices).",
+      "input": {
+        "question": {"type": "String", "description": "what the form is for"},
+        "fields": {"type": "List<FormField>", "description": "at most 12 fields; kind is text unless given"}
+      },
+      "output": "Map<String, Any>",
+      "effect": "read",
+      "ui": {"display_name": "Ask you to fill in a form", "category": "person", "icon": "clipboard-list",
+             "summary": "Ask you for several answers at once"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["form", "answer"],
+        "tags": ["brief", "requirements", "details", "fields"],
+        "phrases": ["ask the person for the details of the brief", "collect the requirements in a form",
+                    "ask for name, budget and deadline"],
+        "use_when": "When you need several answers from the person at once, such as a brief.",
+        "examples": [{"args": {"question": "The brief for your store", "fields": [
+          {"name": "products", "label": "What do you sell?"},
+          {"name": "budget", "label": "Budget in dollars", "kind": "number"}]}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.choose",
+      "version": "1.0.0",
+      "description": "Ask the person to pick one of the options given; the answer is the option picked.",
+      "input": {
+        "question": {"type": "String"},
+        "options": {"type": "List<String>", "description": "2 to 12 options"},
+        "details": {"type": "String?"}
+      },
+      "output": "String",
+      "effect": "read",
+      "ui": {"display_name": "Ask you to choose", "category": "person", "icon": "list-checks",
+             "summary": "Ask you to pick one of a few options"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["choice", "option"],
+        "tags": ["pick", "select", "decide", "option"],
+        "phrases": ["let the person choose between the options", "ask which one they prefer",
+                    "ask the user to pick a design"],
+        "use_when": "When the person must decide between a few known options.",
+        "avoid_when": "For an open question use human.ask.",
+        "examples": [{"args": {"question": "Which theme?", "options": ["Light", "Dark"]}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.request_files",
+      "version": "1.0.0",
+      "description": "Ask the person for files: they drop them in or pick them on disk. Each file they give can be read by this task (filesystem.read on that file), and by nothing else.",
+      "input": {
+        "purpose": {"type": "String", "description": "what the files are for, shown to the person"},
+        "extensions": {"type": "List<String>?", "description": "file types to accept, such as [\"pdf\", \"csv\"]"},
+        "max_files": {"type": "Int", "default": 20}
+      },
+      "output": "List<PickedFile>",
+      "effect": "read",
+      "ui": {"display_name": "Ask you for files", "category": "person", "icon": "file-up",
+             "summary": "Ask you to drop in or pick files"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["file", "upload"],
+        "tags": ["upload", "attach", "drop", "pick"],
+        "phrases": ["ask the person for the invoices", "ask me to upload a file", "get the statements from the user",
+                    "ask for the design references"],
+        "use_when": "When the task needs files the person has and has not given access to.",
+        "avoid_when": "When the files are already in a folder this task may read: list it instead.",
+        "examples": [{"args": {"purpose": "Your bank statements for March", "extensions": ["pdf", "csv"]}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.request_folder",
+      "version": "1.0.0",
+      "description": "Ask the person to pick a folder. This task may then read it (and write in it, if write was asked for and the person agreed).",
+      "input": {
+        "purpose": {"type": "String", "description": "what the folder is for, shown to the person"},
+        "write": {"type": "Bool", "default": false, "description": "ask to write in it too"}
+      },
+      "output": "PickedFolder",
+      "effect": "read",
+      "ui": {"display_name": "Ask you for a folder", "category": "person", "icon": "folder-open",
+             "summary": "Ask you to pick a folder this task may use"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["folder", "directory"],
+        "tags": ["pick", "choose", "location", "where"],
+        "phrases": ["ask where to save the project", "ask the person which folder holds the photos",
+                    "ask for a folder to work in"],
+        "use_when": "When the task needs a folder the person has not given access to.",
+        "examples": [{"args": {"purpose": "Where should the website project go?", "write": true}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.request_permission",
+      "version": "1.0.0",
+      "description": "Ask the person for one more permission for this task: a scope (such as web.fetch) on one resource (a path, URL pattern or name). If they grant it, this task has it until it ends.",
+      "input": {
+        "scope": {"type": "String", "description": "a permission scope, such as filesystem.write or http.request"},
+        "resource": {"type": "String", "description": "the path, URL pattern or name it is for"},
+        "purpose": {"type": "String", "description": "why the task needs it, shown to the person"}
+      },
+      "output": "Bool",
+      "effect": "read",
+      "ui": {"display_name": "Ask you for a permission", "category": "person", "icon": "shield-question",
+             "summary": "Ask you to let this task do one more thing"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["permission", "access"],
+        "tags": ["grant", "allow", "access", "scope"],
+        "phrases": ["ask for permission to write the file", "ask the person to allow access to the site",
+                    "request access to a folder"],
+        "use_when": "When a step was refused because this task lacks a permission it really needs.",
+        "avoid_when": "For a folder or files, use human.request_folder or human.request_files.",
+        "examples": [{"args": {"scope": "web.fetch", "resource": "https://example.com/*",
+                               "purpose": "to read the price list"}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.request_credential",
+      "version": "1.0.0",
+      "description": "Ask the person for an API key or token, in a secure card: the value goes to AEL's key store, never to you, the run record or a log. You get the key's name; http.request adds the key itself to requests to the URLs named.",
+      "input": {
+        "service": {"type": "String", "description": "the service, such as Vercel"},
+        "purpose": {"type": "String", "description": "what the key is for, shown to the person"},
+        "key": {"type": "String", "description": "a short name for the key: lower case, digits, - and _"},
+        "urls": {"type": "List<String>", "description": "URL patterns the key may be sent to, such as https://api.vercel.com/*"},
+        "help_url": {"type": "String?", "description": "where the person can create the key"}
+      },
+      "output": "KeyAnswer",
+      "effect": "read",
+      "ui": {"display_name": "Ask you for a key", "category": "person", "icon": "key-round",
+             "summary": "Ask you for an API key, kept out of the task's reach"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["credential", "token", "api key"],
+        "tags": ["token", "secret", "sign in", "api key"],
+        "phrases": ["ask for the Vercel token", "get an API key from the person", "ask me for the deployment token"],
+        "use_when": "When an API needs a key or token the person has not set up.",
+        "avoid_when": "Never ask for a password in human.ask: use this card.",
+        "examples": [{"args": {"service": "Vercel", "purpose": "to deploy the site", "key": "vercel",
+                               "urls": ["https://api.vercel.com/*"]}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    }
+  ]
+}

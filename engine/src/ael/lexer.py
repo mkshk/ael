@@ -31,6 +31,7 @@ class T(str, Enum):
     DOT = "."
     EQ = "="
     ARROW = "->"
+    FATARROW = "=>"
     QUESTION = "?"
     AT = "@"
     SEMI = ";"
@@ -150,6 +151,9 @@ class Lexer:
         if two == "->":
             self._advance(), self._advance()
             return Token(T.ARROW, "->", Span(line, col, line, col + 2))
+        if two == "=>":  # match cases (ael-ir/2)
+            self._advance(), self._advance()
+            return Token(T.FATARROW, "=>", Span(line, col, line, col + 2))
         if two in TWO_CHAR_OPS:
             self._advance(), self._advance()
             return Token(T.OP, two, Span(line, col, line, col + 2))

@@ -61,6 +61,7 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | `run_started` | `run_id`, `workflow`, `ir` (the IR version), `mode` (`run`, `resume` or `replay`), `execution`, `parent_run_id`? (replays: the run being reproduced) |
 | `permissions` | `workflow`, `prefix` (`""` for the top workflow, else the calling step's path and `/`), `granted`: `{scope: [values]}` after narrowing |
 | `run_finished` | `status` (`succeeded`, `failed`, `cancelled` or `waiting`), `error`? |
+| `run_paused` | `node` (where the pause was taken: an agent step, or the graph prefix, `""` for the top). The person asked for a pause; the run ends `waiting` with nothing to answer |
 
 ### Nodes
 
@@ -72,6 +73,7 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | `node_retry` | `node`, `attempt` (the attempt that failed), `error`, `delay_ms` (the wait before the next attempt) |
 | `node_skipped` | `node` (a branch that was not taken) |
 | `node_cancelled` | `node`, `duration_ms`? |
+| `loop_again` | `node` (a `loop#N`), `iteration` (the pass that just ended; its condition did not hold) |
 
 ### Approvals
 
@@ -82,13 +84,30 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | `approval_granted` | `node`, `by`? (who decided), `stored`? (`true`: the decision came from the store) |
 | `approval_denied` | `node`, `by`?, `stored`? |
 
+### The person
+
+| Event | Fields |
+|---|---|
+| `question_asked` | `node`, `capability` (a `human.*` name), `request` (what the person is shown: the arguments, long strings cut to 2,000 characters, and `kind`) |
+| `question_pending` | `node`. Nobody can answer now: the question is stored and the run ends `waiting` ([PERSON.md](PERSON.md)) |
+| `question_answered` | `node`, `by`? (`asker`, or who answered), `stored`? (`true`: the answer came from the store), `granted`? (`{scope: [values]}` the answer grants this run) |
+| `question_declined` | `node`, `by`?, `stored`? |
+| `message_delivered` | `node` (the loop agent), `turn`, `seq` (the message's number in the run) |
+
 ### Agents
 
 | Event | Fields |
 |---|---|
-| `agent_started` | `node`, `agent`, `role` (model role), `tools` (names), `max_turns` |
-| `agent_turn` | `node`, `turn`, `action` (`call` or `finish`), `tokens` (total so far), `tool`? (the tool called), `args`? (its arguments, with strings over 300 characters and lists over 10 items shortened), `problem`? (why the reply was rejected) |
+| `agent_started` | `node`, `agent`, `role` (model role), `tools` (names), `max_turns`, `loop`? (`true`: a loop agent, [TASKS.md](TASKS.md)) |
+| `agent_turn` | `node`, `turn`, `action` (`call`, `finish` or `invalid`), `tokens` (total so far), `tool`? (the tool called), `args`? (its arguments, with strings over 300 characters and lists over 10 items shortened), `problem`? (why the reply was rejected). A loop agent's turn has `say` (its line for the person) and `calls`? (`[{tool, args}]`) instead of `tool` and `args` |
 | `agent_finished` | `node`, `turns`, `tool_calls`, `tokens` |
+| `agent_plan` | `node`, `turn`, `steps` (`[{step, status}]`, status `todo`, `doing`, `done` or `dropped`) |
+| `agent_notes` | `node`, `turn`, `chars` (the scratchpad's length; its text is not sent) |
+| `tools_loaded` | `node`, `turn`, `tools` (the names a search loaded) |
+| `agent_artifact` | `node`, `artifact` (its id, such as `a1`), `chars` (a result too long to show whole) |
+| `agent_compacted` | `node`, `turns` (how many of the oldest turns are now one line each) |
+| `plan_revised` | `node` (the block, a step not started yet), `objective` (the new one), `why`, `by` (the `replan#N` that revised it) |
+| `replan_skipped` | `node`, `error` (replanning failed or gave nothing usable; the plan stays as it was) |
 
 ### Logs
 

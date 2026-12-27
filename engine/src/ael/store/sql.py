@@ -73,6 +73,32 @@ SCHEMA = [
         preview TEXT,
         PRIMARY KEY (run_id, path)
     )""",
+    # engine 0.9 (M12): what a run asked the person (human.*), and the messages they wrote into a running task
+    """CREATE TABLE IF NOT EXISTS {p}questions (
+        run_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        capability TEXT NOT NULL,
+        request TEXT NOT NULL,
+        args_hash TEXT NOT NULL,
+        status TEXT NOT NULL,
+        answer TEXT,
+        note TEXT,
+        asked_at TEXT NOT NULL,
+        answered_at TEXT,
+        answered_by TEXT,
+        PRIMARY KEY (run_id, path)
+    )""",
+    """CREATE TABLE IF NOT EXISTS {p}messages (
+        run_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        sent_to TEXT,
+        sent_at TEXT NOT NULL,
+        sent_by TEXT,
+        delivered_to TEXT,
+        delivered_at TEXT,
+        PRIMARY KEY (run_id, seq)
+    )""",
     "CREATE INDEX IF NOT EXISTS {i}runs_created ON {p}runs (created_at)",
 ]
 
@@ -284,6 +310,87 @@ class _SQLStore(Store):
             row["preview"] = _load(row.get("preview"))
         return rows
 
+    # questions (human.*) ---------------------------------------------
+    def ask(self, run_id: str, path: str, capability: str, request: dict, args_hash: str) -> None:
+        with self.lock:
+            self._execute(self._sql(
+                "INSERT INTO {p}questions AS q (run_id, path, capability, request, args_hash, status, asked_at) "
+                "VALUES (?, ?, ?, ?, ?, 'pending', ?) ON CONFLICT (run_id, path) DO UPDATE SET "
+                "capability = excluded.capability, request = excluded.request, args_hash = excluded.args_hash, "
+                "status = 'pending', answer = NULL, note = NULL, asked_at = excluded.asked_at, answered_at = NULL, "
+                "answered_by = NULL WHERE q.args_hash <> excluded.args_hash"),
+                (run_id, path, capability, _kept(request), args_hash, _now()))
+
+    def answer(self, run_id: str, path: str, status: str, answer: Any, by: str, args_hash: str | None = None,
+               note: str | None = None) -> bool:
+        if status not in ("answered", "declined"):
+            raise StoreError(f"an answer's status is answered or declined, not {status!r}")
+        sql = ("UPDATE {p}questions SET status = ?, answer = ?, note = ?, answered_at = ?, answered_by = ? "
+               "WHERE run_id = ? AND path = ? AND status = 'pending'")
+        params: tuple = (status, _kept(answer) if answer is not None else None, note, _now(), by, run_id, path)
+        if args_hash is not None:
+            sql += " AND args_hash = ?"
+            params += (args_hash,)
+        with self.lock:
+            return self._update(self._sql(sql), params) > 0
+
+    def question(self, run_id: str, path: str) -> dict | None:
+        with self.lock:
+            rows = self._columns(self._sql("SELECT * FROM {p}questions WHERE run_id = ? AND path = ?"),
+                                 (run_id, path))
+        return self._question(rows[0]) if rows else None
+
+    def questions(self, run_id: str | None = None, status: str | None = "pending") -> list[dict]:
+        sql, params = "SELECT * FROM {p}questions WHERE 1 = 1", []
+        if run_id is not None:
+            sql += " AND run_id = ?"
+            params.append(run_id)
+        if status is not None:
+            sql += " AND status = ?"
+            params.append(status)
+        with self.lock:
+            rows = self._columns(self._sql(sql + " ORDER BY asked_at, path"), tuple(params))
+        return [self._question(r) for r in rows]
+
+    @staticmethod
+    def _question(row: dict) -> dict:
+        row["request"] = _load(row["request"])
+        row["answer"] = _load(row.get("answer"))
+        return row
+
+    # messages to a running task --------------------------------------
+    def add_message(self, run_id: str, text: str, by: str, to: str | None = None) -> int:
+        with self.lock:
+            rows = self._execute(self._sql("SELECT COALESCE(MAX(seq), 0) FROM {p}messages WHERE run_id = ?"),
+                                 (run_id,))
+            seq = int(rows[0][0]) + 1
+            self._execute(self._sql("INSERT INTO {p}messages (run_id, seq, text, sent_to, sent_at, sent_by) "
+                                    "VALUES (?, ?, ?, ?, ?, ?)"), (run_id, seq, redact.value(text), to, _now(), by))
+        return seq
+
+    def deliver(self, run_id: str, path: str, claim: bool = True, prefix: str | None = None) -> list[dict]:
+        """The messages delivered at `path`. If there are none yet and `claim` is set, the messages not yet
+        delivered (sent to no one in particular, or to an agent at `prefix`) are delivered there now: a resumed
+        or replayed run finds the same messages at the same turn."""
+        with self.lock:
+            rows = self._columns(self._sql("SELECT * FROM {p}messages WHERE run_id = ? AND delivered_to = ? "
+                                           "ORDER BY seq"), (run_id, path))
+            if rows or not claim:
+                return rows
+            pending = self._columns(self._sql("SELECT * FROM {p}messages WHERE run_id = ? AND delivered_to IS NULL "
+                                              "ORDER BY seq"), (run_id,))
+            mine = [r for r in pending if not r.get("sent_to") or (prefix is not None and r["sent_to"] == prefix)]
+            now = _now()
+            for r in mine:
+                self._update(self._sql("UPDATE {p}messages SET delivered_to = ?, delivered_at = ? WHERE run_id = ? "
+                                       "AND seq = ? AND delivered_to IS NULL"), (path, now, run_id, r["seq"]))
+                r["delivered_to"], r["delivered_at"] = path, now
+            return mine
+
+    def messages(self, run_id: str) -> list[dict]:
+        with self.lock:
+            return self._columns(self._sql("SELECT * FROM {p}messages WHERE run_id = ? ORDER BY seq"), (run_id,))
+
 
 class SQLiteStore(_SQLStore):
     def __init__(self, path: str):
@@ -369,11 +476,11 @@ class PostgresStore(_SQLStore):
         self.conn.close()
 
 
-STORE_TABLES = ("runs", "nodes", "events", "approvals")
+STORE_TABLES = ("runs", "nodes", "events", "approvals", "questions", "messages")
 
 
 def clear_runs(store: Store) -> None:
-    """Delete every run, node, event and approval of a SQL store (a restore, before the backup's runs are
+    """Delete every run, node, event, approval, question and message of a SQL store (a restore, before the backup's runs are
     copied in)."""
     if not isinstance(store, _SQLStore):
         raise StoreError("only SQL stores can be cleared")

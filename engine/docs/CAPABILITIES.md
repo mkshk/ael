@@ -114,8 +114,8 @@ them out.
   fails to load.
 
 **Categories** (`ui.category`): `files`, `documents`, `data`, `models`, `memory`,
-`web`, `browser`, `code`, `computer`, `personal`, `http`, `mcp`, `media` and
-`tools` (saved tools). Some are empty until later milestones add capabilities for
+`web`, `browser`, `code`, `computer`, `personal`, `http`, `mcp`, `media`, `person`
+(the `human.*` questions, [PERSON.md](PERSON.md)) and `tools` (saved tools). Some are empty until later milestones add capabilities for
 them.
 
 The built-in requirement module names are `docker` (for `code.python`),
@@ -582,6 +582,14 @@ Long calls send `capability_progress` events ([EVENTS.md](EVENTS.md)). The calls
 the `gpu` resource. On a GPU variant, a media call waits for the GPU and has Ollama unload its models first.
 Cancelling the run, or a timeout, stops the module's work at once. A module's own failure is
 `ModuleFailed` with its message, such as ComfyUI's "CUDA out of memory".
+
+### The person (`human.*`)
+
+`human.ask`, `human.choose`, `human.form`, `human.request_files`, `human.request_folder`,
+`human.request_permission` and `human.request_credential` ask the person and wait for the answer. They
+need no scope, their effect is `read`, and the runtime answers them itself (their implementation only
+refuses to run outside it). What the person picks or grants may widen what the run can do, for that run
+only. See [PERSON.md](PERSON.md).
 
 ### Memory
 

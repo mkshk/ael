@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..models import client
 from ..models.schema import fit, json_schema
@@ -411,56 +411,8 @@ class AgentLoop:
     async def turn(self, n: int, messages: list[dict], schema: dict) -> dict:
         """One model call, checkpointed. The checkpoint key is the role and the whole conversation, so the same
         conversation is answered from the checkpoint and a different one is asked again (or diverges on replay)."""
-        from .engine import SUCCEEDED, NodeRecord
-
-        run = self.run
-        rec = NodeRecord(f"{self.path}/turn{n}", "step", call=f"model.{self.role_name}", effect="read",
-                         idempotent=True, execution=run.execution)
-        run.records[rec.path] = rec
-        run.start(rec, announce=False)
-        rec.args_hash = h = args_hash({"role": self.role_name, "messages": messages, "schema": schema})
-        cp = run.checkpoints.get(rec.path)
-        if cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h:
-            run.restore(rec, cp, {})
-            return cp["result"]
-        if run.mode == "replay":
-            await run.replay_miss({"id": f"turn{n}"}, rec, cp, h)  # raises
-        run.announce(rec)
-        try:
-            config, role = self.model()
-            size = sum(len(m["content"]) for m in messages)
-            if size > role.max_input_chars:
-                raise LimitExceeded(f"agent {self.name}: the conversation reached {size} characters, more than role "
-                                    f"{role.name} accepts ({role.max_input_chars}, models.max_input_chars)")
-        except AELRuntimeError as exc:
-            raise run.fail(rec, exc) from None
-        rec.attempts = 1
-        run.checkpoint(rec)
-        think = False if role.think is None else role.think
-        sems = [run.resources.setdefault("gpu", asyncio.Semaphore(run.opts.resources.get("gpu", 1)))]
-        try:
-            async with run.workers:
-                for sem in sems:
-                    await sem.acquire()
-                try:
-                    async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
-                        reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
-                                                        schema=schema, max_tokens=TURN_TOKENS, seed=config.seed,
-                                                        think=think, cache=True)
-                finally:
-                    for sem in sems:
-                        sem.release()
-        except AELRuntimeError as exc:
-            raise run.fail(rec, exc, 1) from None
-        except Exception as exc:  # pragma: no cover - a bug in the client
-            raise run.fail(rec, CapabilityError(f"{type(exc).__name__}: {exc}", type="ModelError"), 1) from None
-        run.emit("capability_log", {"node": rec.path, "message": "model call", "role": role.name,
-                                    "model": reply.model, "input_tokens": reply.input_tokens,
-                                    "output_tokens": reply.output_tokens})
-        rec.result = {"text": reply.text, "model": reply.model, "input_tokens": reply.input_tokens,
-                      "output_tokens": reply.output_tokens, "finished": reply.finished}
-        run.finish(rec, SUCCEEDED, attempts=1)
-        return rec.result
+        return await model_turn(self.run, f"{self.path}/turn{n}", self.role_name, messages, schema,
+                                f"agent {self.name}", self.model)
 
     def recall_query(self) -> str:
         parts = [self.text("objective") or "", self.text("context") or ""]
@@ -508,10 +460,74 @@ class AgentLoop:
         return f"{tool.name} failed ({error['type']}): {error['message']}"
 
 
+def is_loop_agent(agent: dict) -> bool:
+    """ael-ir/2: an agent that keeps a plan, asks the person or searches for tools (ael.runtime.loop)."""
+    return bool(agent.get("plan") or agent.get("ask") or agent.get("search"))
+
+
+async def model_turn(run: "_Run", path: str, role_name: str, messages: list[dict], schema: dict, who: str,
+                     model: Callable[[], tuple[Any, Any]], max_tokens: int = TURN_TOKENS) -> dict:
+    """One checkpointed model call at `path` (an agent's turn, a replanning): answered from its checkpoint when
+    the role, the conversation and the schema are the same, asked again otherwise (on replay: it diverges)."""
+    from .engine import SUCCEEDED, NodeRecord
+
+    rec = NodeRecord(path, "step", call=f"model.{role_name}", effect="read", idempotent=True, execution=run.execution)
+    run.records[rec.path] = rec
+    run.start(rec, announce=False)
+    rec.args_hash = h = args_hash({"role": role_name, "messages": messages, "schema": schema})
+    cp = run.checkpoints.get(rec.path)
+    if cp is not None and cp["state"] == SUCCEEDED and cp.get("args_hash") == h:
+        run.restore(rec, cp, {})
+        return cp["result"]
+    if run.mode == "replay":
+        await run.replay_miss({"id": path.rsplit("/", 1)[-1]}, rec, cp, h)  # raises
+    run.announce(rec)
+    try:
+        config, role = model()
+        size = sum(len(m["content"]) for m in messages)
+        if size > role.max_input_chars:
+            raise LimitExceeded(f"{who}: the conversation reached {size} characters, more than role "
+                                f"{role.name} accepts ({role.max_input_chars}, models.max_input_chars)")
+    except AELRuntimeError as exc:
+        raise run.fail(rec, exc) from None
+    rec.attempts = 1
+    run.checkpoint(rec)
+    think = False if role.think is None else role.think
+    sems = [run.resources.setdefault("gpu", asyncio.Semaphore(run.opts.resources.get("gpu", 1)))]
+    try:
+        async with run.workers:
+            for sem in sems:
+                await sem.acquire()
+            try:
+                async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
+                    reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
+                                                    schema=schema, max_tokens=max_tokens, seed=config.seed,
+                                                    think=think, cache=True)
+            finally:
+                for sem in sems:
+                    sem.release()
+    except AELRuntimeError as exc:
+        raise run.fail(rec, exc, 1) from None
+    except Exception as exc:  # pragma: no cover - a bug in the client
+        raise run.fail(rec, CapabilityError(f"{type(exc).__name__}: {exc}", type="ModelError"), 1) from None
+    run.emit("capability_log", {"node": rec.path, "message": "model call", "role": role.name,
+                                "model": reply.model, "input_tokens": reply.input_tokens,
+                                "output_tokens": reply.output_tokens})
+    rec.result = {"text": reply.text, "model": reply.model, "input_tokens": reply.input_tokens,
+                  "output_tokens": reply.output_tokens, "finished": reply.finished}
+    run.finish(rec, SUCCEEDED, attempts=1)
+    return rec.result
+
+
 async def run_agent(run: "_Run", agent: dict, args: dict, path: str, timeout_ms: int | None,
                     perms: "PermissionSet", read_only: bool) -> Any:
-    loop = AgentLoop(run, agent, args, path, perms, read_only)
-    limits = [t for t in (timeout_ms, agent.get("timeout_ms")) if t]
+    if is_loop_agent(agent):
+        from .loop import LoopAgent
+
+        loop: AgentLoop = LoopAgent(run, agent, args, path, perms, read_only)
+    else:
+        loop = AgentLoop(run, agent, args, path, perms, read_only)
+    limits = [t for t in (timeout_ms, agent.get("timeout_ms"), (agent.get("budget") or {}).get("time")) if t]
     timeout = min(limits) if limits else None
     try:
         return await asyncio.wait_for(loop.execute(), timeout / 1000 if timeout else None)

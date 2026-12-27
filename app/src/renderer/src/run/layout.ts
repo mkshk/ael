@@ -159,11 +159,14 @@ export function layoutGraph(nodes: GraphNode[]): GraphLayout {
 
 // ---------------------------------------------------------------- node rows onto the graph
 
+/** Nodes whose body runs once per item or pass: `for each`, and `loop until` (ael-ir/2). */
+const repeats = (n: GraphNode): boolean => n.kind === 'foreach' || n.kind === 'loop';
+
 /**
  * The graph key of the IR node a row belongs to, or null. A row's path is the node's id,
- * prefixed by `loop[i]/` for each `for each` it runs inside (engine/src/ael/runtime/engine.py).
- * `if` and `parallel` add no prefix. Rows of sub-workflows (a prefix that is not a loop of
- * this graph) belong to no node here.
+ * prefixed by `loop[i]/` for each `for each` or `loop until` pass it runs inside
+ * (engine/src/ael/runtime/engine.py). `if`, `match` and `parallel` add no prefix. Rows of
+ * sub-workflows (a prefix that is not a loop of this graph) belong to no node here.
  */
 export function keyForPath(nodes: GraphNode[], path: string): string | null {
   const segments = path.split('/');
@@ -173,7 +176,7 @@ export function keyForPath(nodes: GraphNode[], path: string): string | null {
   for (const segment of segments) {
     const match = /^(.+)\[(\d+)\]$/.exec(segment);
     if (!match) return null;
-    const found = findNode(level, match[1]!, prefix, (n) => n.kind === 'foreach');
+    const found = findNode(level, match[1]!, prefix, repeats);
     if (!found) return null;
     const body = found.node.branches?.find((b) => b.label === 'body');
     if (!body) return null;
@@ -183,12 +186,12 @@ export function keyForPath(nodes: GraphNode[], path: string): string | null {
   return findNode(level, last, prefix, () => true)?.key ?? null;
 }
 
-/** Searches one level, descending into if and parallel branches but not into loops. */
+/** Searches one level, descending into if, match and parallel branches but not into loops. */
 function findNode(nodes: GraphNode[], id: string, prefix: string, accept: (n: GraphNode) => boolean): { node: GraphNode; key: string } | null {
   for (const node of nodes) {
     const key = `${prefix}${node.id}`;
     if (node.id === id && accept(node)) return { node, key };
-    if (node.kind === 'foreach') continue;
+    if (repeats(node)) continue;
     for (const branch of node.branches ?? []) {
       const found = findNode(branch.nodes, id, `${key}/${branch.label}/`, accept);
       if (found) return found;

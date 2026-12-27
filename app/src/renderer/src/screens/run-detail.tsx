@@ -41,8 +41,15 @@ function Actions({ detail }: { detail: RunDetail }): React.JSX.Element {
   const cancel = useCancelRun();
   const resume = useResumeRun();
   const replay = useReplayRun();
-  const canCancel = run.active;
-  const canResume = !run.active && (run.status === 'failed' || run.status === 'cancelled' || (run.status === 'waiting' && run.pendingApprovals === 0));
+  // A run that waits is not executing, but the engine can still end it.
+  const canCancel = run.active || run.status === 'waiting';
+  // A waiting run resumes by itself once its approvals are decided; one that waits for an answer would only
+  // ask again, and the app cannot show questions yet. What is left is a pause, which Resume continues.
+  const canResume =
+    !run.active &&
+    (run.status === 'failed' ||
+      run.status === 'cancelled' ||
+      (run.status === 'waiting' && run.pendingApprovals === 0 && run.error?.type !== 'WaitingForAnswer'));
   const canReplay = !run.active && (run.status === 'succeeded' || run.status === 'failed');
   const report = replay.data;
   const error = cancel.error ?? resume.error ?? replay.error;
@@ -175,6 +182,12 @@ function Detail({ detail, runId }: { detail: RunDetail; runId: string }): React.
       scroll={false}
     >
       <div className="flex h-full min-h-0 flex-col">
+        {run.status === 'waiting' && run.pendingApprovals === 0 && run.error?.type === 'WaitingForAnswer' && (
+          <div className="flex shrink-0 items-center gap-3 border-b border-line bg-warning-subtle px-6 py-2.5" data-testid="run-asking">
+            <Hand aria-hidden="true" className="size-4 shrink-0 text-warning" />
+            <p className="flex-1">{t('run.asking', { node: run.error.step ?? '?' })}</p>
+          </div>
+        )}
         {run.pendingApprovals > 0 && (
           <div className="flex shrink-0 items-center gap-3 border-b border-line bg-warning-subtle px-6 py-2.5" data-testid="run-waiting">
             <Hand aria-hidden="true" className="size-4 shrink-0 text-warning" />

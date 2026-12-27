@@ -248,6 +248,34 @@ class ParallelStmt:
 
 
 @dataclass
+class LoopStmt:
+    """`loop until COND max N { ... }`: the body runs, then COND is checked with the body's values; again
+    until COND holds, at most N times. Inside, `previous` holds the last iteration's values (null at first)."""
+
+    condition: Expr
+    max: int
+    body: list["Stmt"]
+    span: Span = NO_SPAN
+
+
+@dataclass
+class MatchCase:
+    values: list[Literal]  # empty: the `else` case
+    body: list["Stmt"]
+    span: Span = NO_SPAN
+
+
+@dataclass
+class MatchStmt:
+    """`match VALUE { "a", "b" => { ... } else => { ... } }`: runs the first case whose values include VALUE."""
+
+    value: Expr
+    cases: list[MatchCase]
+    otherwise: list["Stmt"] | None = None
+    span: Span = NO_SPAN
+
+
+@dataclass
 class VerifyStmt:
     """Standalone verification node: `verify name { ... }`."""
 
@@ -256,7 +284,7 @@ class VerifyStmt:
     span: Span = NO_SPAN
 
 
-Stmt = Union[StepStmt, LetStmt, IfStmt, ForEachStmt, ParallelStmt, VerifyStmt]
+Stmt = Union[StepStmt, LetStmt, IfStmt, ForEachStmt, ParallelStmt, VerifyStmt, LoopStmt, MatchStmt]
 
 
 @dataclass
@@ -271,10 +299,15 @@ class AgentDecl:
     workflow: str | None = None  # deterministic agent: delegate to this workflow
     inputs: list[InputDecl] = field(default_factory=list)
     output: TypeExpr | None = None
-    max_iterations: int = 3
+    max_iterations: int | None = None  # None: 3, or 50 for a loop agent
     timeout_ms: int | None = None
     budget: dict[str, int] = field(default_factory=dict)
     memory: str = "none"  # none | read | read_write
+    # ael-ir/2: a loop agent keeps a plan and a scratchpad, may ask the person, and may find tools by search
+    plan: bool = False
+    ask: bool = False
+    search: bool = False  # `search` in tools
+    patterns: list[CapRef] = field(default_factory=list)  # `filesystem.*` in tools
     span: Span = NO_SPAN
 
 
@@ -288,6 +321,7 @@ class WorkflowDecl:
     permissions: PermissionDecl | None = None
     body: list[Stmt] = field(default_factory=list)
     agents: list[AgentDecl] = field(default_factory=list)
+    replan: str | None = None  # ael-ir/2: the model role that may revise blocks not yet started
     span: Span = NO_SPAN
 
 
@@ -306,5 +340,9 @@ def walk_stmts(stmts: list[Stmt]):
         if isinstance(s, IfStmt):
             yield from walk_stmts(s.then)
             yield from walk_stmts(s.otherwise)
-        elif isinstance(s, (ForEachStmt, ParallelStmt)):
+        elif isinstance(s, (ForEachStmt, ParallelStmt, LoopStmt)):
             yield from walk_stmts(s.body)
+        elif isinstance(s, MatchStmt):
+            for case in s.cases:
+                yield from walk_stmts(case.body)
+            yield from walk_stmts(s.otherwise or [])

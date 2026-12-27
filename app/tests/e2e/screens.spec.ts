@@ -30,7 +30,7 @@ test('a run waits for approval, and Approve in the app lets it finish', async ()
   // Runs: the list, filtered by status.
   await nav(page).getByRole('link', { name: 'Runs' }).click();
   await expect(page.getByTestId('runs-table')).toContainText('triage_invoices');
-  await page.getByRole('radio', { name: 'Waiting for approval' }).click();
+  await page.getByRole('radio', { name: 'Waiting for you' }).click();
   await expect(page.getByTestId('runs-table').locator('tbody tr')).toHaveCount(1);
   await page.getByRole('radio', { name: 'All' }).click();
   await screenshots(app, page, 'runs');
@@ -40,6 +40,9 @@ test('a run waits for approval, and Approve in the app lets it finish', async ()
   await expect(page.getByTestId('graph-node-flagged')).toHaveAttribute('data-state', 'waiting', { timeout: 15_000 });
   await expect(page.getByTestId('graph-node-text')).toHaveAttribute('data-state', 'succeeded');
   await expect(page.getByTestId('graph-node-filed')).toHaveAttribute('data-state', 'skipped');
+  // it is not executing, but it can be ended; it resumes by itself once the approval is decided
+  await expect(page.getByRole('button', { name: 'Cancel run' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
   await page.getByTestId('graph-node-flagged').click();
   await expect(page.getByTestId('inspector')).toHaveAttribute('data-node', 'flagged');
   await expect(page.getByTestId('inspector')).toContainText('filesystem.copy@1.0.0');
@@ -140,6 +143,31 @@ test('Deny from the keyboard stops the run at that step', async () => {
   expect(fs.existsSync(path.join(workDir, 'out', 'reviewed'))).toBe(false);
 });
 
+test('a run that asks the person a question waits, says so, and can be cancelled', async () => {
+  const { app, page } = await launchDemo();
+  await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const source = 'workflow ask_month {\n  step month { use human.ask question: "Which month?" }\n  output { month = month }\n}\n';
+  const started = (await page.evaluate((s) => window.ael.runs.start({ source: s, workflow: 'ask_month', inputs: {}, mode: 'run' }), source)) as {
+    ok: boolean;
+    value?: { runId: string };
+    error?: unknown;
+  };
+  if (!started.ok || !started.value) throw new Error(`the run did not start: ${JSON.stringify(started.error)}`);
+  await page.goto(`app://ael/index.html#/runs/${started.value.runId}`);
+  // the app cannot show questions yet (M13): it says what the run waits for, and offers no Resume
+  await expect(page.getByTestId('run-asking')).toContainText('waiting for your answer to a question (month)', { timeout: 15_000 });
+  await expect(page.getByTestId('graph-node-month')).toHaveAttribute('data-state', 'waiting');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Waiting for you');
+  await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
+  await screenshots(app, page, 'run-asking');
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await expect(page.getByTestId('timeline')).toContainText('month asks you a question');
+  await expect(page.getByTestId('timeline')).toContainText('Waiting for your answer to month');
+  await page.getByRole('button', { name: 'Cancel run' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Cancelled', { timeout: 15_000 });
+  await expect(page.getByTestId('run-asking')).toHaveCount(0);
+});
+
 test('Tools lists the capabilities by category, with a ranked search and what is ready here', async () => {
   const { app, page } = await launchDemo();
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
@@ -151,6 +179,9 @@ test('Tools lists the capabilities by category, with a ranked search and what is
   await expect(generate.getByTestId('tool-status')).toHaveAttribute('data-state', 'needs_setup');
   await expect(generate.getByTestId('tool-status-reasons')).toContainText('Setup installs them');
   await expect(page.locator('[data-tool="filesystem.copy"] [data-testid="tool-status"]')).toHaveText('Ready');
+  // the human.* tools (M12) are a group of their own, first in the list
+  await expect(page.getByRole('heading', { name: 'Asking you', exact: true })).toBeVisible();
+  await expect(page.locator('[data-tool="human.ask"]')).toContainText('Ask you');
   await screenshots(app, page, 'tools');
   // Search matches names and descriptions: "filesystem.co" only filesystem.copy.
   await page.getByRole('searchbox', { name: 'Search tools' }).fill('filesystem.co');

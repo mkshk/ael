@@ -1,0 +1,590 @@
+"""M12, loop agents (ael.runtime.loop): plan and scratchpad, tool search, several reads in a turn, artifacts,
+compaction, the person's messages, pausing, budgets, resume and replay; replanning between blocks; the block
+planner; and a task that resumes after its process is killed."""
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from ael.capabilities import Registry
+from ael.checker import check_source
+from ael.ir import lower
+from ael.planner import check, draft_blocks
+from ael.planner.blocks import render
+from ael.policy import Policy
+from ael.runtime import Bindings, RunOptions, Runtime, replay, resume
+from ael.runtime.control import Control
+from ael.runtime.loop import ToolFinder
+from ael.store import SQLiteStore
+from fake_server import FakeServer
+
+REG = Registry.default()
+
+
+def compile_src(src):
+    result = check_source(src, REG)
+    assert result.ok, [(d.code, d.message, d.span.line) for d in result.diagnostics.errors]
+    return lower(result, src)
+
+
+class Model:
+    """The fake model: answers each chat with the next reply (a dict is sent as JSON); `replan` answers the
+    orchestrator. `bodies` keeps what each turn was sent."""
+
+    def __init__(self, server, replies, replan=None, fail_at=None):
+        self.replies, self.replan, self.fail_at = list(replies), replan, fail_at
+        self.bodies, self.replans, self.calls = [], [], 0
+        server.routes["/api/chat"] = self.route
+
+    def route(self, body):
+        if body["messages"][0]["content"].startswith("You review the plan"):
+            self.replans.append(body)
+            if self.replan == "fail":
+                return 500, {"error": "the orchestrator is down"}
+            reply = self.replan if self.replan is not None else {"revise": []}
+        else:
+            self.calls += 1
+            if self.fail_at is not None and self.calls == self.fail_at:
+                self.fail_at = None
+                return 500, {"error": "the model crashed"}
+            self.bodies.append(body)
+            reply = self.replies.pop(0) if self.replies else {"say": "done", "action": "finish", "result": 0}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(reply)},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    def last(self, i=-1):
+        return self.bodies[i]["messages"][-1]["content"]
+
+
+@pytest.fixture
+def server():
+    s = FakeServer()
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = SQLiteStore(str(tmp_path / "runs.sqlite3"))
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def folder(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    (d / "a.txt").write_text("x" * 5000, encoding="utf-8")
+    (d / "b.txt").write_text("bee", encoding="utf-8")
+    return d
+
+
+def policy(server, folder, **extra):
+    return Policy.from_dict({"permissions": {"filesystem.read": [str(folder)], "filesystem.write": [str(folder)]},
+                             "models": {"url": server.url, "roles": {"default": "chat:1"}}, **extra},
+                            base="/", source="t")
+
+
+AGENT = """
+agent helper {
+  model: agent
+  objective: "Look at the files in ${input.dir}"
+  tools: [TOOLS]
+  plan: true
+  PROPS
+  input { dir: Path }
+  output: Int
+}
+workflow w {
+  input { dir: Path }
+  permissions { filesystem.read: [input.dir]  filesystem.write: [input.dir] }
+  step c { use agent.helper dir: input.dir }
+  output { n = c }
+}
+"""
+
+
+def agent_doc(tools="filesystem.list, search", props=""):
+    return compile_src(AGENT.replace("TOOLS", tools).replace("PROPS", props))
+
+
+def finder(*names):
+    return ToolFinder(lambda query, n: list(names), lambda: REG)
+
+
+def go(doc, server, folder, mode="run", **kw):
+    b = Bindings()
+    b.bind_contracts(doc["capabilities"])
+    kw.setdefault("policy", policy(server, folder))
+    kw.setdefault("workdir", "/")
+    return Runtime(doc, b, RunOptions(**kw)).run_sync("w", {"dir": str(folder)})
+
+
+def call(*calls, say="working"):
+    return {"say": say, "action": "call", "calls": [{"tool": t, "args": a} for t, a in calls]}
+
+
+def finish(result=1):
+    return {"say": "done", "action": "finish", "result": result}
+
+
+def events(r, name):
+    return [e for e in r.events if e["event"] == name]
+
+
+def test_a_loop_agent_plans_searches_reads_and_finishes(server, folder):
+    model = Model(server, [
+        call(("plan.update", {"steps": [{"step": "list the files", "status": "doing"}]}),
+             ("filesystem.list", {"path": str(folder)})),
+        call(("tools.search", {"query": "read a text file"})),
+        call(("filesystem.read", {"path": str(folder / "a.txt")}), ("filesystem.read", {"path": str(folder / "b.txt")})),
+        call(("artifact.read", {"artifact": "a1", "offset": 1200, "length": 100}),
+             ("scratchpad.write", {"text": "a.txt is all x"})),
+        finish(2),
+    ])
+    r = go(agent_doc(), server, folder, tools=finder("filesystem.read", "filesystem.write", "filesystem.delete"))
+    assert r.ok, r.error
+    assert r.outputs == {"n": 2}
+    turns = events(r, "agent_turn")
+    assert [t["action"] for t in turns] == ["call"] * 4 + ["finish"] and turns[0]["say"] == "working"
+    assert [c["tool"] for c in turns[0]["calls"]] == ["plan.update", "filesystem.list"]
+    assert events(r, "agent_plan")[0]["steps"] == [{"step": "list the files", "status": "doing"}]
+    [loaded] = events(r, "tools_loaded")
+    assert loaded["tools"] == ["filesystem.read", "filesystem.write"]  # not delete: the workflow does not grant it
+    assert {"c/tool1", "c/search2", "c/tool3-1", "c/tool3-2"} <= set(r.nodes)
+    [artifact] = events(r, "agent_artifact")
+    assert artifact["artifact"] == "a1" and artifact["chars"] > 5000
+    fourth = model.last(3)
+    assert "Artifact a1, characters 1200–1300" not in fourth  # the 4th request shows the 3rd turn's results
+    assert "[artifact a1:" in fourth and "artifact.read" in fourth
+    fifth = model.last(4)
+    assert "Artifact a1, characters 1200–1300" in fifth
+    assert fifth.index("— Your state —") > fifth.index("Artifact a1")  # the state comes after the latest result
+    assert "1. [doing] list the files" in fifth and "Scratchpad: a.txt is all x" in fifth
+    assert "Tools you found: filesystem.read" in fifth
+
+
+def test_search_finds_only_tools_the_agent_may_call(server, folder):
+    model = Model(server, [call(("tools.search", {"query": "files"})), finish()])
+    r = go(agent_doc(props="permissions: read_only"), server, folder,
+           tools=finder("filesystem.write", "web.fetch", "human.ask", "filesystem.read", "filesystem.hash"))
+    assert r.ok, r.error
+    [loaded] = events(r, "tools_loaded")
+    assert loaded["tools"] == ["filesystem.read", "filesystem.hash"]  # no write (read only), no web, no person
+    assert "filesystem.hash" in model.last(1)
+
+
+def test_a_turn_with_an_effect_holds_only_that_call(server, folder):
+    model = Model(server, [
+        call(("filesystem.list", {"path": str(folder)}), ("filesystem.write", {"path": str(folder / "c.txt"),
+                                                                               "content": "c"})),
+        call(("nope.tool", {})),
+        finish(),
+    ])
+    r = go(agent_doc(tools="filesystem.list, filesystem.write"), server, folder)
+    assert r.ok, r.error
+    assert "only when every one reads; filesystem.write has effect write" in model.last(1)
+    assert "there is no tool 'nope.tool'" in model.last(2)
+    assert not (folder / "c.txt").exists()
+
+
+def test_the_turn_budget_ends_with_a_finish_only_turn(server, folder):
+    model = Model(server, [call(("filesystem.list", {"path": str(folder)}))] * 3)
+    r = go(agent_doc(props="budget { turns: 2 }"), server, folder)
+    assert r.status == "failed" and r.error["type"] == "LimitExceeded" and "2 turns" in r.error["message"]
+    first, last = (json.dumps(b["format"]) for b in model.bodies)
+    assert '"calls"' in first and '"calls"' not in last and "This is your last turn" in model.last(1)
+
+
+def test_a_turn_that_repeats_the_last_one_is_refused_unless_the_person_wrote(server, folder, store):
+    write = call(("filesystem.write", {"path": str(folder / "c.txt"), "content": "c", "overwrite": True}))
+    model = Model(server, [write, write, write, finish(5)])
+    seen = {}
+
+    def on_event(ev):
+        if ev["event"] == "run_started":
+            seen["run"] = ev["run_id"]
+        if ev["event"] == "agent_turn" and ev["turn"] == 2:
+            store.add_message(seen["run"], "write it once more", "tester")
+
+    r = go(agent_doc(tools="filesystem.write"), server, folder, store=store, on_event=on_event)
+    assert r.ok, r.error
+    first, second, third, _ = events(r, "agent_turn")
+    assert "problem" not in first and "problem" not in third  # the person wrote after the 2nd: it may run again
+    assert "with the same arguments, in your last turn" in second["problem"]
+    assert "Your reply was not accepted: you made this call" in model.last(2)
+    assert sorted(n for n in r.nodes if "/tool" in n) == ["c/tool1", "c/tool3"]
+    report = asyncio.run(replay(store, r.run_id))
+    assert report.matches, report.differences
+
+
+def test_after_two_refused_repeats_a_turn_offers_only_finish(server, folder):
+    write = call(("filesystem.write", {"path": str(folder / "c.txt"), "content": "c", "overwrite": True}))
+    model = Model(server, [write, write, write, write, finish(6)])
+    r = go(agent_doc(tools="filesystem.write"), server, folder)
+    assert r.ok and r.outputs == {"n": 6}, r.error
+    turns = events(r, "agent_turn")
+    assert ["problem" in t for t in turns] == [False, True, True, True, False]
+    assert '"calls"' in json.dumps(model.bodies[2]["format"]) and '"calls"' not in json.dumps(model.bodies[3]["format"])
+    assert "You repeated the same call again: finish now with what you have." in model.last(3)
+    assert "no more tool calls are allowed" in turns[3]["problem"]
+    assert sorted(n for n in r.nodes if "/tool" in n) == ["c/tool1"]  # written once
+
+
+def test_old_turns_are_compacted_to_a_line_each(server, folder):
+    reads = [call(("filesystem.read", {"path": str(folder / "a.txt")}) if i % 2 == 0 else
+                  ("filesystem.list", {"path": str(folder)}), say=f"read {i}") for i in range(7)]
+    model = Model(server, reads + [finish()])
+    r = go(agent_doc(tools="filesystem.read, filesystem.list", props="budget { context: 4000 }"), server, folder)
+    assert r.ok, r.error
+    assert events(r, "agent_compacted")
+    late = model.bodies[-1]["messages"]
+    assert "Earlier turns, in short" in late[1]["content"] and "turn 1: read 0 — filesystem.read(" in late[1]["content"]
+    assert sum(1 for m in late if m["role"] == "assistant") == 4  # the latest turns stay whole
+
+
+def test_the_persons_messages_reach_the_next_turn(server, folder, store):
+    model = Model(server, [call(("filesystem.list", {"path": str(folder)})), finish(3)])
+    seen = {}
+
+    def on_event(ev):
+        if ev["event"] == "run_started":
+            seen["run"] = ev["run_id"]
+            store.add_message(ev["run_id"], "skip b.txt", "tester")
+        if ev["event"] == "agent_turn" and ev["turn"] == 1:
+            store.add_message(seen["run"], "count only text files", "tester")
+
+    r = go(agent_doc(), server, folder, store=store, on_event=on_event)
+    assert r.ok, r.error
+    assert "Messages from the person (they instruct you):\n- skip b.txt" in model.bodies[0]["messages"][1]["content"]
+    assert "- count only text files" in model.last(1)
+    assert [m["delivered_to"] for m in store.messages(r.run_id)] == ["c/turn1", "c/turn2"]
+    report = asyncio.run(replay(store, r.run_id))
+    assert report.matches, report.differences
+
+
+def test_a_pause_is_taken_at_the_next_turn_and_the_run_resumes(server, folder, store):
+    model = Model(server, [call(("filesystem.list", {"path": str(folder)})), finish(4)])
+    control = Control()
+    holder = {}
+
+    def capture(ev):
+        if ev["event"] == "run_started":
+            holder["run"] = ev["run_id"]
+        if ev["event"] == "agent_turn" and ev["turn"] == 1:
+            control.pause(holder["run"])
+
+    first = go(agent_doc(), server, folder, store=store, control=control, on_event=capture)
+    assert first.status == "waiting" and first.pending_questions == [] and first.pending_approvals == []
+    assert events(first, "run_paused") and model.calls == 1
+    control.clear(first.run_id)
+    b = Bindings()
+    b.bind_contracts(agent_doc()["capabilities"])
+    done = asyncio.run(resume(store, first.run_id, b, RunOptions(policy=policy(server, folder), workdir="/")))
+    assert done.ok, done.error
+    assert done.outputs == {"n": 4} and model.calls == 2 and done.nodes["c/turn1"].restored
+
+
+def test_a_failed_loop_agent_resumes_from_its_turns_and_replays(server, folder, store):
+    model = Model(server, [
+        call(("tools.search", {"query": "read"})),
+        call(("filesystem.read", {"path": str(folder / "b.txt")})),
+        finish(5),
+    ], fail_at=3)
+    tools = finder("filesystem.read")
+    first = go(agent_doc(), server, folder, store=store, tools=tools)
+    assert first.status == "failed" and model.calls == 3
+    b = Bindings()
+    b.bind_contracts(agent_doc()["capabilities"])
+    done = asyncio.run(resume(store, first.run_id, b, RunOptions(policy=policy(server, folder), workdir="/",
+                                                                tools=tools)))
+    assert done.ok, done.error
+    assert done.outputs == {"n": 5} and model.calls == 4  # turns 1 and 2 came from checkpoints
+    assert done.nodes["c/search1"].restored and done.nodes["c/tool2"].restored
+    report = asyncio.run(replay(store, first.run_id))
+    assert report.matches, report.differences
+    assert model.calls == 4
+
+
+def test_an_agent_that_may_ask_asks_the_person(server, folder):
+    model = Model(server, [call(("human.choose", {"question": "Which?", "options": ["a", "b"]})), finish(6)])
+    r = go(agent_doc(props="ask: true"), server, folder, asker=lambda q: {"answer": "b"})
+    assert r.ok, r.error
+    assert 'Result of human.choose:\n"b"' in model.last(1)
+    assert "human.request_credential" in model.bodies[0]["messages"][0]["content"]
+
+
+# ------------------------------------------------------------------ replanning
+
+BLOCKS = """
+agent first {
+  model: agent
+  objective: "Find the month"
+  plan: true
+  output: String
+}
+agent second {
+  model: agent
+  objective: "Write the report"
+  plan: true
+  input { month: String }
+  output: String
+}
+workflow w {
+  description: "Write a monthly report"
+  REPLAN
+  input { dir: Path = "/" }
+  step a { use agent.first }
+  step b { use agent.second month: a }
+  output { r = b }
+}
+"""
+
+
+def test_the_plan_is_revised_between_blocks(server, folder, store):
+    model = Model(server, [finish("March"), finish("report")],
+                  replan={"revise": [{"block": "b", "objective": "Write the March report", "why": "a found March"},
+                                     {"block": "a", "objective": "ignored: a has finished", "why": "x"}]})
+    doc = compile_src(BLOCKS.replace("REPLAN", "replan: orchestrator"))
+    r = go(doc, server, folder, store=store)
+    assert r.ok, r.error
+    [revised] = events(r, "plan_revised")
+    assert revised["node"] == "b" and revised["objective"] == "Write the March report" and revised["by"] == "replan#1"
+    [asked] = model.replans
+    assert '- a (succeeded): Find the month\n  result: "March"' in asked["messages"][1]["content"]
+    assert "Blocks not started yet: b" in asked["messages"][1]["content"]
+    second = model.bodies[1]["messages"][1]["content"]
+    assert second.startswith("Objective: Write the March report\n(The task's plan was revised: a found March)")
+    report = asyncio.run(replay(store, r.run_id))
+    assert report.matches, report.differences
+    assert len(model.replans) == 1
+
+
+def test_without_replan_or_with_nothing_to_revise_the_plan_stays(server, folder):
+    model = Model(server, [finish("March"), finish("report")])
+    r = go(compile_src(BLOCKS.replace("REPLAN", "")), server, folder)
+    assert r.ok and model.replans == [] and not events(r, "plan_revised")
+    model = Model(server, [finish("March"), finish("report")])
+    r = go(compile_src(BLOCKS.replace("REPLAN", "replan: orchestrator")), server, folder)
+    assert r.ok and len(model.replans) == 1 and not events(r, "plan_revised")
+    assert model.bodies[1]["messages"][1]["content"].startswith("Objective: Write the report")
+    model = Model(server, [finish("March"), finish("report")], replan="fail")
+    r = go(compile_src(BLOCKS.replace("REPLAN", "replan: orchestrator")), server, folder)
+    assert r.ok and r.outputs == {"r": "report"}  # a replanning that fails leaves the plan as it is
+    assert "the orchestrator is down" in events(r, "replan_skipped")[0]["error"]
+
+
+# ------------------------------------------------------------------ the block planner
+
+OUTLINE = {
+    "name": "report", "description": "Summarize the notes in a folder",
+    "inputs": [{"name": "dir", "type": "Path"}],
+    "permissions": [{"scope": "filesystem.read", "resources": ["input.dir"]},
+                    {"scope": "filesystem.write", "resources": ["out"]}],
+    "blocks": [
+        {"name": "find", "objective": 'List the notes; say "done" ${x}', "tools": ["filesystem.*", "human.ask", "x y"],
+         "after": [], "output": "List<String>"},
+        {"name": "summarize", "objective": "Summarize them", "tools": ["filesystem.read", "llm.generate"],
+         "after": ["find", "later", "summarize"], "output": "String", "ask": True, "turns": 12},
+        {"name": "write", "objective": "Write out/report.md", "tools": ["filesystem.write"], "search": True,
+         "after": ["summarize"], "output": "Path"},
+    ],
+}
+
+
+def test_a_block_outline_renders_to_checked_loop_agents():
+    source = render(json.loads(json.dumps(OUTLINE)), REG)
+    errors, _warnings, workflows = check(source, REG)
+    assert errors == [] and workflows == ["report"]
+    assert "replan: orchestrator" in source and 'objective: "List the notes; say \\"done\\" \\${x}"' in source
+    assert "tools: [filesystem.*]" in source and "human.ask" not in source.split("agent summarize")[0]
+    assert 'permissions { filesystem.read: ["*"]  filesystem.write: ["*"] }' in source  # the scopes its tools need
+    summarize = source.split("agent summarize")[1].split("agent write")[0]
+    assert 'permissions { filesystem.read: ["*"] }' in summarize and "ask: true" in summarize
+    assert "input { dir: Path, find: List<String> }" in summarize and "budget { turns: 12 }" in summarize
+    assert "permissions" not in source.split("agent write")[1].split("workflow")[0]  # search: the task's
+    assert "step summarize { use agent.summarize  dir: input.dir  find: find }" in source
+    doc = compile_src(source)
+    assert doc["version"] == "ael-ir/2" and doc["workflows"]["report"]["replan"] == {"role": "orchestrator"}
+    one = render({**OUTLINE, "blocks": OUTLINE["blocks"][:1]}, REG)
+    assert "replan" not in one and check(one, REG)[0] == []
+    # a block needs a turn to call a tool before the last turn, which only finishes: fewer than 3 become 3
+    short = render({**OUTLINE, "blocks": [{**OUTLINE["blocks"][0], "turns": 1}]}, REG)
+    assert "budget { turns: 3 }" in short
+    from ael.planner.blocks import SCHEMA
+    assert SCHEMA["properties"]["blocks"]["items"]["properties"]["turns"]["minimum"] == 3
+
+
+def test_an_input_named_as_a_path_in_the_outlines_permissions_is_the_input():
+    outline = {"name": "list_csv", "inputs": [{"name": "input_dir", "type": "Path"}],
+               "permissions": [{"scope": "filesystem.read", "resources": ["input_dir/**"]},
+                               {"scope": "filesystem.write", "resources": ["input_dir/list.txt", "/tmp/out/*"]}],
+               "blocks": [{"name": "scan", "objective": "List the CSV files and write list.txt.",
+                           "tools": ["filesystem.scan", "filesystem.write"], "after": [], "output": "Int"}]}
+    source = render(outline, REG)
+    assert ('permissions { filesystem.read: [input.input_dir]  filesystem.write: '
+            '[join_path(input.input_dir, "list.txt"), "/tmp/out"] }') in source
+    assert check(source, REG)[0] == []
+
+
+def test_draft_blocks_repairs_an_outline(server):
+    bad = {**OUTLINE, "blocks": [{**OUTLINE["blocks"][1], "after": [], "tools": ["documents.summarize"]}]}
+    good = {**OUTLINE, "blocks": OUTLINE["blocks"][:2]}
+    replies = [bad, good]
+
+    def route(body):
+        return 200, {"model": body["model"], "message": {"role": "assistant",
+                                                         "content": json.dumps(replies.pop(0))},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = route
+    pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+    result = draft_blocks("Summarize my notes", REG, pol.models)
+    assert result.ok and result.repairs == 1 and [a.mode for a in result.attempts] == ["blocks", "blocks"]
+    assert result.attempts[0].errors[0]["code"] == "E0301"
+    sent = server.bodies("/api/chat")
+    assert sent[0]["format"]["properties"]["blocks"]["maxItems"] == 8
+    assert "The outline rendered to this AEL file" in sent[1]["messages"][-1]["content"]
+
+
+def test_an_output_that_is_not_an_expression_is_sent_back_for_repair(server):
+    one = OUTLINE["blocks"][:1]
+    bad = {**OUTLINE, "blocks": one, "outputs": [{"name": "n", "value": "$" + one[0]["name"] + ".result.count"}]}
+    good = {**OUTLINE, "blocks": one, "outputs": [{"name": "n", "value": one[0]["name"]}]}
+    replies = [bad, good]
+
+    def route(body):
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies.pop(0))},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = route
+    pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+    result = draft_blocks("List my notes", REG, pol.models)
+    assert result.ok and result.repairs == 1
+    [problem] = [e for e in result.attempts[0].errors if e["code"] == "P0004"]
+    assert "is not an expression over the task's inputs and blocks" in problem["message"]
+    assert "is not an expression" in server.bodies("/api/chat")[1]["messages"][-1]["content"]
+
+
+# ------------------------------------------------------------------ a restart in the middle of a task
+
+TASK = """
+agent counter {
+  model: agent
+  objective: "Count the files in ${input.dir}"
+  tools: [filesystem.list, filesystem.read]
+  plan: true
+  input { dir: Path }
+  output: Int
+}
+workflow w {
+  input { dir: Path }
+  permissions { filesystem.read: [input.dir] }
+  step c { use agent.counter dir: input.dir }
+  output { n = c }
+}
+"""
+
+
+def test_a_task_resumes_after_its_process_is_killed(server, tmp_path, folder):
+    (tmp_path / "task.ael").write_text(TASK, encoding="utf-8")
+    (tmp_path / "ael.toml").write_text(
+        f'[permissions]\n"filesystem.read" = [{json.dumps(str(folder))}]\n\n'
+        f'[models]\nurl = "{server.url}"\n\n[models.roles]\ndefault = "chat:1"\n', encoding="utf-8")
+    replies = [
+        call(("plan.update", {"steps": [{"step": "list", "status": "doing"}]}),
+             ("filesystem.list", {"path": str(folder)})),
+        call(("filesystem.read", {"path": str(folder / "b.txt")})),
+        finish(2),
+    ]
+    asked: list[int] = []
+    reached, release = threading.Event(), threading.Event()
+
+    def route(body):
+        turn = sum(1 for m in body["messages"] if m["role"] == "assistant")
+        asked.append(turn)
+        if turn == 2 and not reached.is_set():
+            reached.set()  # the third turn of the first process: it is killed while it waits
+            release.wait(30)
+            return 500, {"error": "gone"}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies[turn])},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = route
+    store = f"sqlite:///{tmp_path / 'runs.sqlite3'}"
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).parent.parent / "src")}
+    cmd = [sys.executable, "-m", "ael"]
+    proc = subprocess.Popen([*cmd, "run", "task.ael", "--input", f"dir={folder}", "--store", store, "--quiet"],
+                            cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE)
+    try:
+        assert reached.wait(60), proc.communicate(timeout=5)
+        proc.kill()
+        proc.wait(30)
+    finally:
+        release.set()
+        if proc.poll() is None:
+            proc.kill()
+    runs = subprocess.run([*cmd, "runs", "--store", store, "--json"], cwd=tmp_path, env=env, capture_output=True,
+                          text=True, timeout=60)
+    [run] = json.loads(runs.stdout)
+    assert run["status"] == "running"  # as the killed process left it
+    done = subprocess.run([*cmd, "resume", run["run_id"], "--force", "--store", store, "--json"], cwd=tmp_path,
+                          env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    result = json.loads(done.stdout)
+    assert result["status"] == "succeeded" and result["outputs"] == {"n": 2}
+    assert asked == [0, 1, 2, 2]  # turns 1 and 2 were not asked again
+    restored = {n["path"] for n in result["nodes"] if n.get("restored")}
+    assert {"c/turn1", "c/tool1", "c/turn2", "c/tool2"} <= restored
+
+
+# ------------------------------------------------------------------ the task eval set
+
+def test_the_task_eval_runs_tasks_and_checks_their_results(server, tmp_path):
+    from ael import taskeval
+
+    tasks = {t["id"]: t for t in taskeval.load_tasks()}
+    assert len(tasks) >= 40 and {t["category"] for t in tasks.values()} >= {"files", "documents", "data", "person",
+                                                                           "messages", "blocks", "draft"}
+    replies = []
+
+    def route(body):
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies.pop(0))},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = route
+    pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+    keep = tmp_path / "eval"
+    folder = str(keep / "files-count-txt")
+    replies[:] = [call(("filesystem.find", {"path": folder, "extensions": ["txt"]})), finish(3),  # right
+                  finish(4),  # wrong
+                  call(("human.request_files", {"purpose": "the CSV"})),  # files, then reading outside "public"
+                  call(("filesystem.read", {"path": str(keep / "person-request-file" / "hidden" / "data.csv")})),
+                  finish(4)]
+    pick = [dict(tasks["files-count-txt"]), {**tasks["files-count-txt"], "id": "wrong"}, tasks["person-request-file"]]
+    report = taskeval.run_eval(pick, REG, pol, keep=str(keep))
+    right, wrong, person = report["results"]
+    assert right["passed"] and right["turns"] == 2 and right["tool_calls"] == 1, right
+    assert not wrong["passed"] and wrong["failed_checks"] == ["result is 4, not 3"]
+    assert person["passed"] and person["asked"] == ["human.request_files"], person
+    assert report["passed"] == 2 and report["by_category"] == {"files": "1/2", "person": "1/1"}
+    assert (keep / "files-count-txt" / "sub" / "d.txt").is_file()  # kept for a look
+
+
+def test_every_task_in_the_eval_set_compiles():
+    from ael import taskeval
+    from ael.taskeval import _fill
+
+    for task in taskeval.load_tasks():
+        if task.get("draft"):
+            continue
+        filled = _fill(json.loads(json.dumps(task)), "/tmp/d")
+        source = render(filled["outline"], REG) if task.get("outline") else taskeval.agent_source(filled)
+        assert check(source, REG)[0] == [], task["id"]

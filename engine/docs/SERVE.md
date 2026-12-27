@@ -164,7 +164,7 @@ All paths start with `/v1`. "app" means the app token; "app + presence" adds `X-
 | `GET /capabilities/{name}` | both | | one contract, with `ui`, `requirements`, `catalog` and `status`; `name` may carry a pin, e.g. `filesystem.scan@1` |
 | `POST /check` | both | `{source, syntax_only?}` | `{ok, diagnostics}`, the same JSON as `ael check --json` (below) |
 | `POST /compile` | both | `{source}` | `{ok, ir, plan: {workflow: text}, steps: {workflow: [step, …]}, diagnostics}`; `422 invalid_source` with `diagnostics` |
-| `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?}` | an SSE stream, below |
+| `POST /draft` | both | `{objective, context?, role?, repairs?, think?, policy_hint?, blocks?}` | an SSE stream, below |
 | `GET /doctor?ollama=URL` | app | | the machine report of `ael doctor --json` ([DOCTOR.md](DOCTOR.md)) for the data folder. `ollama` (up to 4, repeatable) adds Ollama servers to look for, as `--ollama` does. Takes a second or two |
 
 The search syncs the tool index with the registry (built-in contracts, `--manifest` files, synced MCP
@@ -193,6 +193,9 @@ these frames:
 - `event: started` with `{model, role}`;
 - one `event: attempt` per draft or repair, as in `ael draft --json`;
 - then `event: result` with the full draft result, or `event: error` with `{type, message}`.
+
+With `blocks: true` the task is planned as blocks, loop agents with replanning between them, as
+`ael draft --blocks` does ([TASKS.md](TASKS.md)); its attempts have `mode: "blocks"`.
 
 The model call runs in a worker thread. If the client disconnects, that call still finishes, and
 its result is discarded. Nothing the planner writes is run: running is a separate request.
@@ -243,14 +246,18 @@ changes a stored run, its resume or its replay.
 | Method and path | Token | Body | Answer |
 |---|---|---|---|
 | `POST /runs` | app; editor for `mock`, `dry_run` | `{source`, `ir`, `tool_ref` or `pack, workflow?, inputs?, mode?, mocks?, workdir?}` | `202 {run_id, mode, workflow}` once the run has started |
-| `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals`, and `pack` (the pack's id, or `null`) |
-| `GET /runs/{id}?ir=1` | app; editor its own | | `{run, launch, active, nodes, approvals}`; the IR only with `ir=1` |
+| `GET /runs?limit=50` | app; editor sees its own | | `{runs: […]}`, newest first, with `launch_mode`, `creator`, `active`, `pending_approvals`, `pending_questions`, and `pack` (the pack's id, or `null`) |
+| `GET /runs/{id}?ir=1` | app; editor its own | | `{run, launch, active, nodes, approvals, questions, messages}`; the IR only with `ir=1` |
 | `GET /runs/{id}/events` | app; editor its own | | SSE: every stored event, then live ones ([EVENTS.md](EVENTS.md)) |
 | `POST /runs/{id}/approvals/{node}` | app + presence | `{decision: approve or deny, args_hash, resume?}` | `{run_id, node, decision, resumed}` |
+| `POST /runs/{id}/questions/{node}` | app + presence | `{answer, args_hash, resume?}` or `{decline: true, note?, args_hash}` | `{run_id, node, status: answered or declined, resumed}` |
+| `POST /runs/{id}/messages` | app + presence | `{text, to?}` (1 to 4,000 characters; `to`: one agent step) | `202 {run_id, seq, status: "queued"}` |
+| `POST /runs/{id}/pause` | app | | `202 {run_id, status: "pausing"}` |
 | `POST /runs/{id}/resume` | app | `{force?}` | `202 {run_id}` |
 | `POST /runs/{id}/cancel` | app; editor its own | | `{run_id, status}` |
 | `POST /runs/{id}/replay` | app | | the replay report, as `ael replay --json` |
 | `GET /approvals` | app | | `{approvals: […]}`: every pending request, for an inbox |
+| `GET /questions` | app | | `{questions: […]}`: every question waiting for the person, except those of cancelled runs |
 
 **Modes** (`mode`, default `run`):
 
@@ -298,6 +305,27 @@ request that was shown:
 
 The decision is recorded as `decided_by: "app-user"`. The check and the write happen in one SQL
 statement, so a decision can never apply to arguments the person did not see.
+
+**Questions** ([PERSON.md](PERSON.md)). A `human.*` step with nobody to ask stores its question and
+the run ends `waiting`. `GET /questions` and `GET /runs/{id}` show it with `capability`, `request`
+(what to show the person) and `args_hash`. Answering needs the presence token and that `args_hash`.
+The answer is checked as in PERSON.md, "Answering":
+
+| Answer | When |
+|---|---|
+| `200` | answered or declined. With `resume` (the default) and nothing else to answer or approve, the run resumes at once |
+| `400 bad_field` | neither `answer` nor `decline: true`, or a `note` that is not a string or is over 2,000 characters |
+| `404 no_question` | the run has no question at that node |
+| `409 already_answered` | the question is no longer pending, or was answered meanwhile |
+| `409 args_changed` | the question is now for other arguments: show it again |
+| `422 bad_answer` | the answer does not fit the question: the message says why, for the person |
+
+**Messages** go to a run that has not finished (`409 finished` otherwise). They are stored as written
+(with secrets masked) and delivered at the next turn of a loop agent ([TASKS.md](TASKS.md)). A message
+instructs the agent, so it needs the presence token, as an approval does.
+
+**Pause** asks an executing run to stop at its next quiet point (`409 not_active` if this server is not
+executing it); it ends `waiting`, and `POST /runs/{id}/resume` continues it.
 
 **Resume.** `POST /runs/{id}/resume` continues a `failed`, `cancelled` or `waiting` run from its
 checkpoints, with the implementations and mocks it was launched with. It answers `409 active` when

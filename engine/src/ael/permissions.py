@@ -209,6 +209,14 @@ class PermissionSet:
                 out[scope] = sorted(set(mine) & set(theirs))
         return PermissionSet(out)
 
+    def union(self, other: "PermissionSet") -> "PermissionSet":
+        """Both sets' grants: only for what the person grants a task while it runs (ael.person), never to widen
+        what a workflow declares."""
+        out = {k: list(v) for k, v in self.grants.items()}
+        for scope, values in other.grants.items():
+            out[scope] = sorted(set(out.get(scope, [])) | set(values))
+        return PermissionSet(out)
+
     def describe(self, scope: str) -> str:
         granted = self.grants.get(scope)
         return ", ".join(granted) if granted else "nothing"

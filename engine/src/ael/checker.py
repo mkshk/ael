@@ -15,6 +15,8 @@ Scoping rules:
 """
 from __future__ import annotations
 
+import json
+
 import difflib
 import itertools
 from dataclasses import dataclass, field
@@ -32,7 +34,12 @@ PRESETS = {
     "read_only": "only capabilities with effect 'read'; resources are limited by the runtime policy",
     "none": "no capability that needs a permission scope",
 }
-BUDGET_KEYS = {"tokens", "tool_calls", "model_calls"}
+BUDGET_KEYS = {"tokens", "tool_calls", "model_calls", "turns", "time", "context"}
+LOOP_BUDGET_KEYS = {"turns", "time", "context"}  # ael-ir/2: only loop agents (plan, ask or search) take these
+MAX_LOOP_ITERATIONS = 1000  # `loop until ... max N`
+MAX_AGENT_TURNS = 1000  # budget.turns of a loop agent
+MIN_CONTEXT_CHARS = 4000  # budget.context: characters of conversation kept before older turns are compacted
+PERSON_PREFIX = "human."  # the person-in-the-loop tools that `ask: true` gives an agent
 MEMORY_MODES = ("none", "read", "read_write")
 # the capabilities an agent's memory uses, on the collection agent.<name> (ael.memory)
 MEMORY_CAPABILITIES = {"read": ("vector.search",), "read_write": ("vector.search", "vector.index")}
@@ -97,6 +104,12 @@ class AgentInfo:
     # what `memory: read` (vector.search) and `memory: read_write` (also vector.index) use
     memory: list[CapabilitySpec] = field(default_factory=list)
 
+    @property
+    def loop(self) -> bool:
+        """A loop agent (ael-ir/2): it keeps a plan, may ask the person, or finds tools by search."""
+        d = self.decl
+        return d.plan or d.ask or d.search
+
 
 @dataclass
 class CheckResult:
@@ -118,6 +131,21 @@ class CheckResult:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def fmt_literal(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return json.dumps(value) if isinstance(value, str) else str(value)
+
+
+def _covered(spec: CapabilitySpec, granted: set[str], preset: str | None) -> bool:
+    """Whether permissions declared as `granted` (or a preset) let an agent call `spec`."""
+    if preset == "read_only":
+        return spec.effect == "read"
+    if preset is not None:  # none
+        return not spec.permissions
+    return all(p.scope in granted for p in spec.permissions)
 
 
 class Scope:
@@ -326,6 +354,10 @@ class Checker:
                          "capabilities", ref.span, hint="give the agent the capabilities the tool uses instead")
             elif spec is not None:
                 tools.append(spec)
+        tools.extend(self.pattern_tools(decl, tools))
+        if decl.ask:  # every human.* tool: each needs the person to act, and grants only what they choose
+            have = {t.name for t in tools}
+            tools.extend(s for s in self.latest() if s.name.startswith(PERSON_PREFIX) and s.name not in have)
         memory = []
         for name in MEMORY_CAPABILITIES.get(decl.memory, ()):
             spec = self.registry.resolve(name, "1")
@@ -335,6 +367,41 @@ class Checker:
             else:
                 memory.append(spec)
         return AgentInfo(decl.name, decl, inputs, output, tools, memory)
+
+    def latest(self) -> list[CapabilitySpec]:
+        """The newest version of every capability, saved tools excluded."""
+        return [s for s in (self.registry.resolve(n) for n in self.registry.names()) if s is not None and not s.is_tool]
+
+    def pattern_tools(self, decl: A.AgentDecl, have: list[CapabilitySpec]) -> list[CapabilitySpec]:
+        """`filesystem.*` in an agent's tools: every capability under that name that the agent's own permissions
+        cover. A pattern needs those permissions, since they decide what it gives."""
+        if not decl.patterns:
+            return []
+        if decl.permissions is None:
+            self.err("E0244", f"agent '{decl.name}' uses the tool pattern {decl.patterns[0].name}, so it must declare "
+                     "its permissions: a pattern gives the tools they cover", decl.patterns[0].span,
+                     hint="add `permissions { filesystem.read: [...] }` to the agent")
+            return []
+        preset = decl.permissions.preset
+        granted = set() if preset else {e.key for e in decl.permissions.entries}
+        names = {t.name for t in have}
+        out: list[CapabilitySpec] = []
+        for pat in decl.patterns:
+            prefix = ".".join(pat.path[:-1]) + "."
+            matched = [s for s in self.latest() if s.name.startswith(prefix)]
+            covered = [s for s in matched if _covered(s, granted, preset)]
+            if not matched:
+                self.err("E0245", f"no capability matches {pat.name}", pat.span,
+                         hint=did_you_mean(pat.path[0], sorted({n.split('.')[0] for n in self.registry.names()})))
+            elif not covered:
+                need = sorted({p.scope for s in matched for p in s.permissions})
+                self.err("E0245", f"agent '{decl.name}'s permissions cover none of the tools {pat.name} matches",
+                         pat.span, hint=f"they need {', '.join(need[:4])}" if need else None)
+            for spec in covered:
+                if spec.name not in names:
+                    names.add(spec.name)
+                    out.append(spec)
+        return out
 
     def agent_requirements(self, info: AgentInfo) -> tuple[str, list[Requirement]]:
         effect, reqs = "read", []
@@ -358,8 +425,21 @@ class Checker:
         if decl.objective is not None and decl.model is None:
             self.err("E0239", f"agent '{decl.name}' has an objective but no model", decl.span,
                      hint="set `model: local.reasoning` (a model role) or a model name")
-        if not 1 <= decl.max_iterations <= MAX_AGENT_ITERATIONS:
+        if decl.max_iterations is not None and not 1 <= decl.max_iterations <= MAX_AGENT_ITERATIONS:
             self.err("E0232", f"max_iterations must be between 1 and {MAX_AGENT_ITERATIONS}", decl.span)
+        if (decl.plan or decl.ask or decl.search) and decl.objective is None:
+            self.err("E0246", f"agent '{decl.name}' keeps a plan, asks or searches, which needs a model: give it an "
+                     "objective", decl.span)
+        for key in sorted(LOOP_BUDGET_KEYS & set(decl.budget)):
+            if not info.loop:
+                self.err("E0233", f"budget '{key}' is for loop agents (plan, ask or search in tools)", decl.span,
+                         hint="add `plan: true`, or use max_iterations and timeout")
+        turns = decl.budget.get("turns")
+        if turns is not None and not 1 <= turns <= MAX_AGENT_TURNS:
+            self.err("E0232", f"budget.turns must be between 1 and {MAX_AGENT_TURNS}", decl.span)
+        context = decl.budget.get("context")
+        if context is not None and context < MIN_CONTEXT_CHARS:
+            self.err("E0232", f"budget.context is in characters and must be at least {MIN_CONTEXT_CHARS}", decl.span)
         if decl.memory not in MEMORY_MODES:
             self.err("E0241", f"agent memory must be one of {', '.join(MEMORY_MODES)}, not '{decl.memory}'", decl.span)
         elif decl.memory != "none" and decl.objective is None and decl.workflow:
@@ -584,6 +664,52 @@ class Checker:
         elif isinstance(st, A.VerifyStmt):
             self.verify_clauses(st.clauses, scope, st.name)
             self.define(scope, Symbol(st.name, BOOL, "verify", st.span, tuple(self.branches)))
+        elif isinstance(st, A.LoopStmt):
+            self.loop_stmt(st, scope)
+        elif isinstance(st, A.MatchStmt):
+            self.match_stmt(st, scope)
+
+    def loop_stmt(self, st: A.LoopStmt, scope: Scope) -> None:
+        """`loop until COND max N`: the body is checked once; COND sees the body's names. Inside, `previous` is the
+        last iteration's values, null on the first: its fields are the body's names, typed Any."""
+        if not 1 <= st.max <= MAX_LOOP_ITERATIONS:
+            self.err("E0238", f"a loop's max must be between 1 and {MAX_LOOP_ITERATIONS}", st.span)
+        names = [x.name for x in A.walk_stmts(st.body) if isinstance(x, (A.StepStmt, A.LetStmt, A.VerifyStmt))]
+        if "previous" in names or scope.lookup("previous") is not None or "previous" in self.later:
+            self.err("E0204", "inside a loop, `previous` is the last iteration's values; rename the other "
+                     "'previous'", st.span)
+        inner = Scope(scope)
+        prev = Record("previous", tuple((n, ANY) for n in dict.fromkeys(names)))
+        inner.symbols["previous"] = Symbol("previous", ty.optional(prev), "loopvar", st.span, tuple(self.branches))
+        self.region.append(f"loop{next(self._gid)}")
+        self.stmts(st.body, inner)
+        self.condition(st.condition, inner, "a loop's until condition")
+        self.region.pop()
+        self.export(inner, scope, lambda t: t)  # after the loop: the values of its last iteration
+
+    def match_stmt(self, st: A.MatchStmt, scope: Scope) -> None:
+        t = self.expr(st.value, scope)
+        if t.optional:
+            self.err("E0209", "the value of match may be null", st.value.span, hint="use default(x, \"\")")
+        elif not (ty.is_error(t) or t == ANY or ty.assignable(t, STRING) or ty.assignable(t, INT)
+                  or ty.assignable(t, BOOL)):
+            self.err("E0247", f"match needs a String, Int or Bool, got {t}", st.value.span,
+                     hint="match a field of it, e.g. match ticket.kind { ... }")
+        seen: dict[object, A.Literal] = {}
+        for case in st.cases:
+            for lit in case.values:
+                lt = self.expr(lit, scope)
+                if not (ty.is_error(t) or t.optional or ty.assignable(lt, t.strip())):
+                    self.err("E0247", f"case {fmt_literal(lit.value)} is {lt}, but the value matched is {t}", lit.span)
+                key = (type(lit.value).__name__, lit.value)
+                if key in seen:
+                    self.err("E0248", f"case {fmt_literal(lit.value)} appears twice in this match", lit.span)
+                seen[key] = lit
+        for i, case in enumerate(st.cases):
+            if case.body:
+                self.region_block(f"case{i}", case.body, scope, ty.optional)
+        if st.otherwise:
+            self.region_block("else", st.otherwise, scope, ty.optional)
 
     def region_block(self, label: str, body: list[A.Stmt], scope: Scope, wrap, inner: Scope | None = None) -> None:
         inner = inner or Scope(scope)

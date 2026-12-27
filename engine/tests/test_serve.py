@@ -205,7 +205,7 @@ def test_token_file_is_created_owner_only_and_reused(tmp_path):
 
 def test_health_needs_a_valid_token(client):
     status, headers, data = client.get("/v1/health")
-    assert status == 200 and data["version"] and data["ir_version"] == "ael-ir/1" and data["role"] == "app"
+    assert status == 200 and data["version"] and data["ir_version"] == "ael-ir/2" and data["role"] == "app"
     assert client.get("/v1/health", token="editor")[2]["role"] == "editor"
     for token in (None, "x" * 43, client.tokens.presence):
         status, headers, data = client.get("/v1/health", token=token)

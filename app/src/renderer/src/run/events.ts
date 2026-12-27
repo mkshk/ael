@@ -26,6 +26,11 @@ const TONES: Record<string, EventTone> = {
   approval_pending: 'warning',
   approval_granted: 'success',
   approval_denied: 'danger',
+  question_pending: 'warning',
+  question_answered: 'success',
+  question_declined: 'warning',
+  run_paused: 'warning',
+  message_delivered: 'info',
 };
 
 export function describeEvent(event: RunEvent): DescribedEvent {
