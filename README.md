@@ -19,7 +19,10 @@ workflows:
 
 The plan and its milestone status table are in
 [docs/plan/DESKTOP_PLAN.md](docs/plan/DESKTOP_PLAN.md). That table is the source of
-truth for what is built; anything it does not mark done does not exist yet.
+truth for what is built; anything it does not mark done does not exist yet. The next phase
+(M11–M18: a searchable roster of about 1,000 tools, tasks run as loops, the person in the
+loop, a chat-style Tasks screen) is planned in [docs/plan/AGENT_PLAN.md](docs/plan/AGENT_PLAN.md);
+none of it is built yet.
 
 ## Repository layout
 
