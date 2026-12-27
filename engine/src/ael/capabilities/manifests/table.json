@@ -33,6 +33,41 @@
       "permissions": [{"scope": "table.write", "target": "table"}],
       "timeout": "30s",
       "ui": {"display_name": "Save a table row", "category": "tables", "icon": "table", "summary": "Add or update a row in one of your local tables"},
+      "catalog": {
+        "domain": "tables",
+        "verb": "update",
+        "objects": [
+          "row",
+          "record",
+          "lead"
+        ],
+        "tags": [
+          "crm",
+          "save",
+          "track",
+          "pipeline",
+          "database"
+        ],
+        "phrases": [
+          "save a lead to my CRM table",
+          "update the status of a row",
+          "track an item in a table",
+          "add a record"
+        ],
+        "use_when": "To add a row to a local table, or update the row with that key.",
+        "examples": [
+          {
+            "args": {
+              "table": "leads",
+              "key": "ada@example.org",
+              "row": {
+                "name": "Ada",
+                "status": "new"
+              }
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.table:upsert"
     },
     {
@@ -49,6 +84,32 @@
       "permissions": [{"scope": "table.read", "target": "table"}],
       "timeout": "30s",
       "ui": {"display_name": "Read a table row", "category": "tables", "icon": "table", "summary": "Look up one row of a local table"},
+      "catalog": {
+        "domain": "tables",
+        "verb": "read",
+        "objects": [
+          "row",
+          "record"
+        ],
+        "tags": [
+          "crm",
+          "lookup",
+          "key"
+        ],
+        "phrases": [
+          "get the row for this key",
+          "look up a lead in the table"
+        ],
+        "use_when": "To read one row of a local table by its key.",
+        "examples": [
+          {
+            "args": {
+              "table": "leads",
+              "key": "ada@example.org"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.table:get"
     },
     {
@@ -70,6 +131,37 @@
       "permissions": [{"scope": "table.read", "target": "table"}],
       "timeout": "30s",
       "ui": {"display_name": "Find table rows", "category": "tables", "icon": "table", "summary": "List the rows of a local table that match"},
+      "catalog": {
+        "domain": "tables",
+        "verb": "search",
+        "objects": [
+          "row",
+          "record"
+        ],
+        "tags": [
+          "crm",
+          "filter",
+          "list",
+          "sort"
+        ],
+        "phrases": [
+          "list all leads with status new",
+          "find rows that match",
+          "show the table sorted by date"
+        ],
+        "use_when": "To list the rows of a local table that match simple filters.",
+        "examples": [
+          {
+            "args": {
+              "table": "leads",
+              "where": {
+                "status": "new"
+              },
+              "limit": 50
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.table:query"
     },
     {
@@ -85,6 +177,31 @@
       "permissions": [{"scope": "table.write", "target": "table"}],
       "timeout": "30s",
       "ui": {"display_name": "Delete a table row", "category": "tables", "icon": "table", "summary": "Remove one row from a local table"},
+      "catalog": {
+        "domain": "tables",
+        "verb": "delete",
+        "objects": [
+          "row",
+          "record"
+        ],
+        "tags": [
+          "crm",
+          "remove"
+        ],
+        "phrases": [
+          "delete a row from the table",
+          "remove a lead"
+        ],
+        "use_when": "To delete one row of a local table.",
+        "examples": [
+          {
+            "args": {
+              "table": "leads",
+              "key": "ada@example.org"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.table:delete"
     }
   ]

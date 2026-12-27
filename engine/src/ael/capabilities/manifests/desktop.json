@@ -20,6 +20,34 @@
       "permissions": [{"scope": "notify.send"}],
       "timeout": "10s",
       "ui": {"display_name": "Notify me", "category": "personal", "icon": "bell", "summary": "Show a desktop notification"},
+      "catalog": {
+        "domain": "notify",
+        "verb": "send",
+        "objects": [
+          "notification"
+        ],
+        "tags": [
+          "alert",
+          "remind",
+          "desktop",
+          "ping"
+        ],
+        "phrases": [
+          "notify me when it is done",
+          "show a desktop notification",
+          "alert me about the result"
+        ],
+        "use_when": "To tell the person something with a desktop notification.",
+        "avoid_when": "To write to someone else use mail.draft or mail.send.",
+        "examples": [
+          {
+            "args": {
+              "title": "Report ready",
+              "body": "The spend report is saved."
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["desktop"]},
       "implementation": "ael.capabilities.impl.desktop:notify"
     }

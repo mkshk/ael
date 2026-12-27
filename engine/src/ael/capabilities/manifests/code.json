@@ -27,6 +27,41 @@
       "timeout": "10m",
       "resources": ["sandbox"],
       "ui": {"display_name": "Run Python", "category": "code", "icon": "terminal", "summary": "Run Python code in an isolated container with no network"},
+      "catalog": {
+        "domain": "code",
+        "verb": "run",
+        "objects": [
+          "python",
+          "script"
+        ],
+        "tags": [
+          "calculate",
+          "compute",
+          "sandbox",
+          "program",
+          "math"
+        ],
+        "phrases": [
+          "run a Python script",
+          "calculate the totals with code",
+          "compute statistics in Python",
+          "transform data with a script"
+        ],
+        "use_when": "To compute something with Python in the sandbox, from INPUT to RESULT.",
+        "avoid_when": "To run commands in a project use terminal.run.",
+        "examples": [
+          {
+            "args": {
+              "code": "RESULT = sum(INPUT)",
+              "input": [
+                1,
+                2,
+                3
+              ]
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["docker"]},
       "implementation": "ael.capabilities.impl.code:python"
     }

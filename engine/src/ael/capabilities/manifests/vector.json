@@ -49,6 +49,46 @@
       "effect": "read",
       "timeout": "30s",
       "ui": {"display_name": "Rank by similarity", "category": "memory", "icon": "list-ordered", "summary": "Order vectors by how close they are to a query"},
+      "catalog": {
+        "domain": "memory",
+        "verb": "search",
+        "objects": [
+          "vector"
+        ],
+        "tags": [
+          "similarity",
+          "cosine",
+          "nearest",
+          "rank"
+        ],
+        "phrases": [
+          "rank texts by similarity to a query",
+          "find the closest vectors",
+          "order results by cosine similarity"
+        ],
+        "use_when": "To order embedding vectors by similarity to a query vector.",
+        "examples": [
+          {
+            "args": {
+              "query": [
+                0.1,
+                0.2
+              ],
+              "vectors": [
+                [
+                  0.1,
+                  0.2
+                ],
+                [
+                  0.3,
+                  0.1
+                ]
+              ],
+              "top_k": 1
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.vector:rank"
     },
     {
@@ -85,6 +125,42 @@
         "gpu"
       ],
       "ui": {"display_name": "Add to memory", "category": "memory", "icon": "database", "summary": "Keep texts in a memory collection, searchable by meaning"},
+      "catalog": {
+        "domain": "memory",
+        "verb": "create",
+        "objects": [
+          "memory",
+          "text"
+        ],
+        "tags": [
+          "remember",
+          "index",
+          "embed",
+          "knowledge",
+          "rag",
+          "store"
+        ],
+        "phrases": [
+          "remember these notes for later",
+          "add the documents to memory",
+          "index my files so I can search them",
+          "build a knowledge base from the handbook"
+        ],
+        "use_when": "To keep texts in a memory collection, searchable by meaning later.",
+        "examples": [
+          {
+            "args": {
+              "collection": "handbook",
+              "items": [
+                {
+                  "text": "Expenses over 500 need approval.",
+                  "source": "handbook.pdf"
+                }
+              ]
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.vector:index"
     },
@@ -127,6 +203,39 @@
         "gpu"
       ],
       "ui": {"display_name": "Search memory", "category": "memory", "icon": "search", "summary": "Find what a memory collection holds about a question"},
+      "catalog": {
+        "domain": "memory",
+        "verb": "search",
+        "objects": [
+          "memory",
+          "text"
+        ],
+        "tags": [
+          "recall",
+          "semantic",
+          "meaning",
+          "knowledge",
+          "rag",
+          "similar"
+        ],
+        "phrases": [
+          "search my notes by meaning",
+          "find what I saved about the expense policy",
+          "recall related passages",
+          "look up the knowledge base"
+        ],
+        "use_when": "To find the texts in a memory collection closest in meaning to a question.",
+        "avoid_when": "For exact words in files use filesystem.search_text or notes.search.",
+        "examples": [
+          {
+            "args": {
+              "collection": "handbook",
+              "query": "Who approves large expenses?",
+              "top_k": 5
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.vector:search"
     }

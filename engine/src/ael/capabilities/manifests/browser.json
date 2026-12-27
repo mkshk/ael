@@ -28,6 +28,33 @@
       "timeout": "2m",
       "resources": ["browser"],
       "ui": {"display_name": "Open page in browser", "category": "browser", "icon": "app-window", "summary": "Render a page that needs JavaScript and return its visible text"},
+      "catalog": {
+        "domain": "browser",
+        "verb": "read",
+        "objects": [
+          "web page"
+        ],
+        "tags": [
+          "render",
+          "javascript",
+          "dynamic",
+          "spa"
+        ],
+        "phrases": [
+          "open a page that needs JavaScript",
+          "render a web app and read it",
+          "read a dynamic page"
+        ],
+        "use_when": "To read a page that only shows its content after JavaScript runs.",
+        "avoid_when": "For ordinary pages web.fetch is faster.",
+        "examples": [
+          {
+            "args": {
+              "url": "https://example.org/app"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["browser"]},
       "implementation": "ael.capabilities.impl.browser:fetch"
     }

@@ -22,6 +22,32 @@
       "permissions": [{"scope": "linkedin.post"}],
       "timeout": "2m",
       "ui": {"display_name": "Post to LinkedIn", "category": "social", "icon": "send", "summary": "Publish a post on your own LinkedIn profile, after you approve it"},
+      "catalog": {
+        "domain": "social",
+        "verb": "send",
+        "objects": [
+          "post"
+        ],
+        "tags": [
+          "linkedin",
+          "publish",
+          "share",
+          "social media"
+        ],
+        "phrases": [
+          "post this on LinkedIn",
+          "share an update on my LinkedIn profile",
+          "publish a LinkedIn post"
+        ],
+        "use_when": "To publish a text post on the person's own LinkedIn profile, after their approval.",
+        "examples": [
+          {
+            "args": {
+              "text": "We just opened our new online store."
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["linkedin"]},
       "implementation": "ael.capabilities.impl.social:post"
     }

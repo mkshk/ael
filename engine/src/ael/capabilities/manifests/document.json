@@ -44,6 +44,43 @@
       ],
       "timeout": "10m",
       "ui": {"display_name": "Extract document text", "category": "documents", "icon": "file-text", "summary": "Get the text of a PDF, Word, PowerPoint, Excel, HTML or plain-text file"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "read",
+        "objects": [
+          "document",
+          "pdf",
+          "word",
+          "slides",
+          "spreadsheet"
+        ],
+        "tags": [
+          "pdf",
+          "docx",
+          "pptx",
+          "xlsx",
+          "html",
+          "ocr",
+          "text"
+        ],
+        "phrases": [
+          "get the text of a PDF",
+          "read a Word document",
+          "extract text from a PowerPoint deck",
+          "read an Excel sheet as text",
+          "OCR a scanned image"
+        ],
+        "use_when": "To get the text out of PDF, Word, PowerPoint, Excel, HTML, Markdown or image files.",
+        "avoid_when": "For plain text files filesystem.read is simpler.",
+        "examples": [
+          {
+            "args": {
+              "path": "contracts/lease.pdf",
+              "max_pages": 20
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.document:extract_text"
     },
     {
@@ -71,6 +108,36 @@
       "idempotent": true,
       "timeout": "30s",
       "ui": {"display_name": "Split into chunks", "category": "documents", "icon": "scissors", "summary": "Cut long text into pieces sized for memory and search"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "transform",
+        "objects": [
+          "text",
+          "chunk"
+        ],
+        "tags": [
+          "split",
+          "paragraph",
+          "rag",
+          "overlap"
+        ],
+        "phrases": [
+          "split a long text into chunks",
+          "break the document into pieces for indexing",
+          "chunk text for memory"
+        ],
+        "use_when": "To split long text into overlapping pieces before adding it to memory with vector.index.",
+        "examples": [
+          {
+            "args": {
+              "text": "...",
+              "source": "handbook.pdf",
+              "max_chars": 1500,
+              "overlap": 150
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.document:chunk"
     },
     {
@@ -91,6 +158,40 @@
       "permissions": [{"scope": "filesystem.write", "target": "path"}],
       "timeout": "3m",
       "ui": {"display_name": "Export a document", "category": "documents", "icon": "file-output", "summary": "Save Markdown text as a Word, PDF or HTML document"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "create",
+        "objects": [
+          "document",
+          "report",
+          "pdf",
+          "word"
+        ],
+        "tags": [
+          "docx",
+          "pdf",
+          "html",
+          "markdown",
+          "print"
+        ],
+        "phrases": [
+          "export the report as a Word document",
+          "save the summary as a PDF",
+          "turn markdown into a docx file",
+          "make a printable HTML page"
+        ],
+        "use_when": "To write Markdown text as a formatted DOCX, PDF, HTML or Markdown file.",
+        "avoid_when": "For a plain text file use filesystem.write.",
+        "examples": [
+          {
+            "args": {
+              "text": "# Spend report\n...",
+              "path": "out/spend-report.docx",
+              "title": "Spend report"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.document:export"
     }
   ]

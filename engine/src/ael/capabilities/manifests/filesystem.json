@@ -18,6 +18,93 @@
       "path": "Path",
       "bytes": "Int",
       "created": "Bool"
+    },
+    "Entry": {
+      "path": "Path",
+      "name": "String",
+      "kind": "String",
+      "size": "Int",
+      "modified": "String"
+    },
+    "Tree": {
+      "path": "Path",
+      "text": "String",
+      "files": "Int",
+      "folders": "Int",
+      "truncated": "Bool"
+    },
+    "TextMatch": {
+      "path": "Path",
+      "line": "Int",
+      "text": "String"
+    },
+    "TextSearch": {
+      "matches": "List<TextMatch>",
+      "files_searched": "Int",
+      "skipped": "Int",
+      "truncated": "Bool"
+    },
+    "Lines": {
+      "path": "Path",
+      "start": "Int",
+      "end": "Int",
+      "lines": "List<String>",
+      "next": "Int?"
+    },
+    "MoveResult": {
+      "from": "Path",
+      "to": "Path"
+    },
+    "FolderResult": {
+      "path": "Path",
+      "created": "Bool"
+    },
+    "DeleteDirResult": {
+      "path": "Path",
+      "deleted": "Bool",
+      "files": "Int",
+      "folders": "Int",
+      "links": "Int"
+    },
+    "ArchiveResult": {
+      "path": "Path",
+      "files": "Int",
+      "bytes": "Int"
+    },
+    "UnzipResult": {
+      "to": "Path",
+      "files": "Int",
+      "bytes": "Int",
+      "skipped": "List<String>"
+    },
+    "FileHash": {
+      "path": "Path",
+      "algorithm": "String",
+      "hash": "String",
+      "size": "Int"
+    },
+    "Diff": {
+      "diff": "String",
+      "changed": "Bool",
+      "added": "Int",
+      "removed": "Int",
+      "truncated": "Bool"
+    },
+    "ReplaceResult": {
+      "path": "Path",
+      "replacements": "Int"
+    },
+    "DiskUsage": {
+      "path": "Path",
+      "bytes": "Int",
+      "files": "Int",
+      "folders": "Int",
+      "truncated": "Bool"
+    },
+    "DuplicateGroup": {
+      "hash": "String",
+      "size": "Int",
+      "paths": "List<Path>"
     }
   },
   "capabilities": [
@@ -55,6 +142,39 @@
       ],
       "timeout": "30s",
       "ui": {"display_name": "Find files", "category": "files", "icon": "folder-search", "summary": "List the files in a folder that match a pattern"},
+      "catalog": {
+        "domain": "files",
+        "verb": "search",
+        "objects": [
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "glob",
+          "pattern",
+          "list",
+          "extension",
+          "directory"
+        ],
+        "phrases": [
+          "find all PDF files in a folder",
+          "list the text files in a directory",
+          "get every file that matches *.csv",
+          "which files are in my downloads folder"
+        ],
+        "use_when": "To list the files in one folder that match a glob pattern, optionally in its subfolders.",
+        "avoid_when": "For filters by size or date, or for folders too, use filesystem.find.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Documents/invoices",
+              "pattern": "*.pdf",
+              "recursive": true
+            },
+            "note": "every PDF below the folder"
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:scan"
     },
     {
@@ -82,6 +202,35 @@
       ],
       "timeout": "30s",
       "ui": {"display_name": "Read file", "category": "files", "icon": "file", "summary": "Read a text file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "file",
+          "text"
+        ],
+        "tags": [
+          "open",
+          "contents",
+          "utf-8",
+          "load"
+        ],
+        "phrases": [
+          "read a text file",
+          "open the notes file and get its contents",
+          "load the config file",
+          "what does this file say"
+        ],
+        "use_when": "To get the whole text of one file (up to 10 MB).",
+        "avoid_when": "For PDF, Word, PowerPoint or Excel files use document.extract_text; for part of a long file use filesystem.read_lines.",
+        "examples": [
+          {
+            "args": {
+              "path": "notes/todo.md"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:read"
     },
     {
@@ -101,6 +250,32 @@
       ],
       "timeout": "5s",
       "ui": {"display_name": "Check file exists", "category": "files", "icon": "file-question", "summary": "Whether a file or folder exists"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "check",
+          "present",
+          "missing"
+        ],
+        "phrases": [
+          "check whether a file exists",
+          "is there already a report.md",
+          "does this folder exist"
+        ],
+        "use_when": "To check that a file or folder is there before reading or writing it.",
+        "examples": [
+          {
+            "args": {
+              "path": "out/report.md"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:exists"
     },
     {
@@ -120,6 +295,33 @@
       ],
       "timeout": "5s",
       "ui": {"display_name": "File details", "category": "files", "icon": "info", "summary": "Name, size and modification time of one file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "file"
+        ],
+        "tags": [
+          "size",
+          "modified",
+          "metadata",
+          "date",
+          "details"
+        ],
+        "phrases": [
+          "how big is this file",
+          "when was the file last modified",
+          "get a file's size and date"
+        ],
+        "use_when": "To get one file's size, extension and modification time.",
+        "examples": [
+          {
+            "args": {
+              "path": "data/export.csv"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:stat"
     },
     {
@@ -145,6 +347,36 @@
       ],
       "timeout": "30s",
       "ui": {"display_name": "Write file", "category": "files", "icon": "file-pen", "summary": "Write text to a file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "create",
+        "objects": [
+          "file",
+          "text"
+        ],
+        "tags": [
+          "save",
+          "create",
+          "overwrite",
+          "output"
+        ],
+        "phrases": [
+          "save the summary to a markdown file",
+          "write the result to a text file",
+          "create a new file with this content",
+          "store the report on disk"
+        ],
+        "use_when": "To save text as a new file, or replace a file with overwrite: true.",
+        "avoid_when": "To add to the end of a file use filesystem.append; for a formatted document use document.export.",
+        "examples": [
+          {
+            "args": {
+              "path": "out/summary.md",
+              "content": "# Summary\n..."
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:write"
     },
     {
@@ -174,6 +406,33 @@
       ],
       "timeout": "60s",
       "ui": {"display_name": "Copy file", "category": "files", "icon": "copy", "summary": "Copy a file to a new place"},
+      "catalog": {
+        "domain": "files",
+        "verb": "create",
+        "objects": [
+          "file"
+        ],
+        "tags": [
+          "duplicate",
+          "backup",
+          "copy"
+        ],
+        "phrases": [
+          "copy a file to a backup folder",
+          "duplicate this file",
+          "make a copy of the spreadsheet"
+        ],
+        "use_when": "To copy one file to a new place, keeping the original.",
+        "avoid_when": "To move or rename a file use filesystem.move.",
+        "examples": [
+          {
+            "args": {
+              "from": "report.docx",
+              "to": "backup/report.docx"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:copy"
     },
     {
@@ -194,7 +453,1105 @@
       ],
       "timeout": "10s",
       "ui": {"display_name": "Delete file", "category": "files", "icon": "trash-2", "summary": "Delete a file; this cannot be undone"},
+      "catalog": {
+        "domain": "files",
+        "verb": "delete",
+        "objects": [
+          "file"
+        ],
+        "tags": [
+          "remove",
+          "erase",
+          "trash"
+        ],
+        "phrases": [
+          "delete a file",
+          "remove the temporary file",
+          "erase the old export"
+        ],
+        "use_when": "To delete one file for good. It cannot be undone.",
+        "avoid_when": "To remove a folder use filesystem.delete_dir.",
+        "examples": [
+          {
+            "args": {
+              "path": "tmp/old-export.csv"
+            }
+          }
+        ]
+      },
       "implementation": "ael.capabilities.impl.filesystem:delete"
+    },
+    {
+      "name": "filesystem.list",
+      "version": "1.0.0",
+      "description": "List what a folder holds: files, folders and links, with their size and time. Links are listed, not followed.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the folder"
+        },
+        "hidden": {
+          "type": "Bool",
+          "default": false,
+          "description": "include names that start with a dot"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 500,
+          "description": "stop after this many entries"
+        }
+      },
+      "output": "List<Entry>",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "15s",
+      "ui": {"display_name": "List folder", "category": "files", "icon": "folder", "summary": "List what a folder holds"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "folder",
+          "file"
+        ],
+        "tags": [
+          "ls",
+          "dir",
+          "contents",
+          "directory",
+          "entries"
+        ],
+        "phrases": [
+          "what is in this folder",
+          "list the contents of a directory",
+          "show the files and folders here",
+          "ls my downloads"
+        ],
+        "use_when": "To see what one folder holds, folders included, without going into subfolders.",
+        "avoid_when": "To see the whole layout use filesystem.tree; to filter files use filesystem.find.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Downloads"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:list_dir"
+    },
+    {
+      "name": "filesystem.tree",
+      "version": "1.0.0",
+      "description": "An indented outline of a folder and its subfolders, a few levels deep, for an overview of a project or a folder of documents.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the folder"
+        },
+        "depth": {
+          "type": "Int",
+          "default": 3,
+          "description": "how many levels of folders to show"
+        },
+        "hidden": {
+          "type": "Bool",
+          "default": false,
+          "description": "include names that start with a dot"
+        },
+        "skip": {
+          "type": "List<String>",
+          "default": [
+            "node_modules",
+            "__pycache__",
+            "venv"
+          ],
+          "description": "folder names not entered"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 500,
+          "description": "stop after this many lines"
+        }
+      },
+      "output": "Tree",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"display_name": "Folder outline", "category": "files", "icon": "folder-tree", "summary": "An outline of a folder and its subfolders"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "folder",
+          "project"
+        ],
+        "tags": [
+          "outline",
+          "structure",
+          "layout",
+          "hierarchy"
+        ],
+        "phrases": [
+          "show the folder structure",
+          "give me an overview of this project's files",
+          "print a tree of the directory",
+          "how is this folder organised"
+        ],
+        "use_when": "To get an overview of how a folder or a project is laid out.",
+        "avoid_when": "To get the files as a list to work on, use filesystem.find.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/projects/site",
+              "depth": 2
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:tree"
+    },
+    {
+      "name": "filesystem.find",
+      "version": "1.0.0",
+      "description": "Find files or folders below a folder by name pattern, extension, size and modification time.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the folder to search below"
+        },
+        "name": {
+          "type": "String",
+          "default": "*",
+          "description": "a glob matched against names, ignoring case"
+        },
+        "kind": {
+          "type": "String",
+          "default": "file",
+          "description": "file, folder or any"
+        },
+        "extensions": {
+          "type": "List<String>",
+          "default": [],
+          "description": "such as [\"pdf\", \"docx\"]"
+        },
+        "min_size": {
+          "type": "Int?",
+          "description": "in bytes"
+        },
+        "max_size": {
+          "type": "Int?",
+          "description": "in bytes"
+        },
+        "modified_after": {
+          "type": "String?",
+          "description": "a date or time such as 2026-12-01"
+        },
+        "modified_before": {
+          "type": "String?",
+          "description": "a date or time such as 2026-12-31T18:00"
+        },
+        "hidden": {
+          "type": "Bool",
+          "default": false,
+          "description": "include names that start with a dot"
+        },
+        "skip": {
+          "type": "List<String>",
+          "default": [
+            "node_modules",
+            "__pycache__",
+            "venv"
+          ],
+          "description": "folder names not entered"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 1000,
+          "description": "stop after this many matches"
+        }
+      },
+      "output": "List<Entry>",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "60s",
+      "ui": {"display_name": "Find files", "category": "files", "icon": "file-search", "summary": "Find files by name, type, size or date"},
+      "catalog": {
+        "domain": "files",
+        "verb": "search",
+        "objects": [
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "filter",
+          "size",
+          "date",
+          "extension",
+          "recent",
+          "large files"
+        ],
+        "phrases": [
+          "find files changed this week",
+          "find every file larger than 100 MB",
+          "locate all the spreadsheets in my documents",
+          "which invoices did I save in December",
+          "find folders called build"
+        ],
+        "use_when": "To find files or folders below a folder by name, extension, size or date.",
+        "avoid_when": "To search inside files for text use filesystem.search_text.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Documents",
+              "extensions": [
+                "pdf"
+              ],
+              "modified_after": "2026-12-01"
+            },
+            "note": "PDFs changed since 1 December"
+          },
+          {
+            "args": {
+              "path": "~",
+              "min_size": 1000000000
+            },
+            "note": "files over 1 GB"
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:find"
+    },
+    {
+      "name": "filesystem.search_text",
+      "version": "1.0.0",
+      "description": "Search text files for a word, a phrase or a regular expression, and return the matching lines with their line numbers. Binary files and files over the size limit are skipped.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "a file, or a folder to search below"
+        },
+        "query": {
+          "type": "String",
+          "description": "the text to find (1 to 500 characters)"
+        },
+        "regex": {
+          "type": "Bool",
+          "default": false,
+          "description": "treat the query as a regular expression"
+        },
+        "case_sensitive": {
+          "type": "Bool",
+          "default": false
+        },
+        "glob": {
+          "type": "String",
+          "default": "*",
+          "description": "only files whose names match, such as *.md"
+        },
+        "hidden": {
+          "type": "Bool",
+          "default": false,
+          "description": "include names that start with a dot"
+        },
+        "skip": {
+          "type": "List<String>",
+          "default": [
+            "node_modules",
+            "__pycache__",
+            "venv"
+          ],
+          "description": "folder names not entered"
+        },
+        "max_file_bytes": {
+          "type": "Int",
+          "default": 2097152,
+          "description": "skip larger files"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 200,
+          "description": "stop after this many matching lines"
+        }
+      },
+      "output": "TextSearch",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "60s",
+      "ui": {"display_name": "Search text in files", "category": "files", "icon": "text-search", "summary": "Find the lines in files that contain some text"},
+      "catalog": {
+        "domain": "files",
+        "verb": "search",
+        "objects": [
+          "file",
+          "text",
+          "line"
+        ],
+        "tags": [
+          "grep",
+          "regex",
+          "full text",
+          "contains"
+        ],
+        "phrases": [
+          "which files mention the client's name",
+          "grep for TODO in my notes",
+          "search all text files for an invoice number",
+          "find the line that sets the price"
+        ],
+        "use_when": "To find which files, and which lines in them, contain a word, a phrase or a pattern.",
+        "avoid_when": "To find files by name use filesystem.find; for meaning rather than words use memory.search.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/notes",
+              "query": "quarterly review",
+              "glob": "*.md"
+            }
+          },
+          {
+            "args": {
+              "path": "src",
+              "query": "TODO|FIXME",
+              "regex": true
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:search_text"
+    },
+    {
+      "name": "filesystem.read_lines",
+      "version": "1.0.0",
+      "description": "Read some lines of a text file: from a line number, a number of lines. For large files, or to look at the lines a search found.",
+      "input": {
+        "path": "Path",
+        "start": {
+          "type": "Int",
+          "default": 1,
+          "description": "the first line, counted from 1"
+        },
+        "count": {
+          "type": "Int",
+          "default": 200,
+          "description": "how many lines (at most 2000)"
+        },
+        "encoding": {
+          "type": "String",
+          "default": "utf-8"
+        }
+      },
+      "output": "Lines",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "15s",
+      "ui": {"display_name": "Read lines", "category": "files", "icon": "list-ordered", "summary": "Read some lines of a text file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "file",
+          "line",
+          "text"
+        ],
+        "tags": [
+          "head",
+          "tail",
+          "excerpt",
+          "page",
+          "log"
+        ],
+        "phrases": [
+          "read lines 100 to 150 of the log",
+          "show the first 20 lines of a file",
+          "read the next part of a large file",
+          "look at the lines around a match"
+        ],
+        "use_when": "To read part of a text file, such as a large log, page by page.",
+        "avoid_when": "To read a whole small file use filesystem.read.",
+        "examples": [
+          {
+            "args": {
+              "path": "server.log",
+              "start": 100,
+              "count": 50
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:read_lines"
+    },
+    {
+      "name": "filesystem.append",
+      "version": "1.0.0",
+      "description": "Add text to the end of a file, creating it if it is missing.",
+      "input": {
+        "path": "Path",
+        "content": "String",
+        "create": {
+          "type": "Bool",
+          "default": true,
+          "description": "create the file if it is missing"
+        }
+      },
+      "output": "WriteResult",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "filesystem.write",
+          "target": "path"
+        }
+      ],
+      "timeout": "15s",
+      "ui": {"display_name": "Append to file", "category": "files", "icon": "file-plus", "summary": "Add text to the end of a file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "update",
+        "objects": [
+          "file",
+          "text",
+          "log"
+        ],
+        "tags": [
+          "add",
+          "log",
+          "journal",
+          "end"
+        ],
+        "phrases": [
+          "add a line to my log file",
+          "append today's entry to the journal",
+          "write more text at the end of a file"
+        ],
+        "use_when": "To add text to the end of a file, such as a log or a running list.",
+        "avoid_when": "To write a whole file use filesystem.write; to change text inside one use filesystem.replace_text.",
+        "examples": [
+          {
+            "args": {
+              "path": "journal.md",
+              "content": "\n- shipped the site\n"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:append"
+    },
+    {
+      "name": "filesystem.move",
+      "version": "1.0.0",
+      "description": "Move or rename a file or a folder. It never replaces anything: the target must not exist.",
+      "input": {
+        "from": "Path",
+        "to": "Path"
+      },
+      "output": "MoveResult",
+      "effect": "write",
+      "permissions": [
+        {
+          "scope": "filesystem.delete",
+          "target": "from"
+        },
+        {
+          "scope": "filesystem.write",
+          "target": "to"
+        }
+      ],
+      "timeout": "60s",
+      "ui": {"display_name": "Move or rename", "category": "files", "icon": "folder-input", "summary": "Move or rename a file or folder"},
+      "catalog": {
+        "domain": "files",
+        "verb": "update",
+        "objects": [
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "rename",
+          "relocate",
+          "organise",
+          "mv"
+        ],
+        "phrases": [
+          "rename a file",
+          "move the invoices into the 2026 folder",
+          "organise downloads into folders",
+          "rename the folder"
+        ],
+        "use_when": "To rename a file or folder, or move it somewhere else, without keeping the original.",
+        "avoid_when": "To keep the original use filesystem.copy.",
+        "examples": [
+          {
+            "args": {
+              "from": "~/Downloads/inv-0042.pdf",
+              "to": "~/Documents/invoices/2026/inv-0042.pdf"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:move"
+    },
+    {
+      "name": "filesystem.mkdir",
+      "version": "1.0.0",
+      "description": "Create a folder and any missing folders above it. Creating one that exists does nothing.",
+      "input": {
+        "path": "Path"
+      },
+      "output": "FolderResult",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "filesystem.write",
+          "target": "path"
+        }
+      ],
+      "timeout": "10s",
+      "ui": {"display_name": "Create folder", "category": "files", "icon": "folder-plus", "summary": "Create a folder"},
+      "catalog": {
+        "domain": "files",
+        "verb": "create",
+        "objects": [
+          "folder"
+        ],
+        "tags": [
+          "new folder",
+          "directory",
+          "make"
+        ],
+        "phrases": [
+          "create a folder for the project",
+          "make a new directory",
+          "set up an output folder"
+        ],
+        "use_when": "To create a folder before putting files in it.",
+        "avoid_when": "filesystem.write already creates the folders a new file needs.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Documents/reports/2026"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:mkdir"
+    },
+    {
+      "name": "filesystem.delete_dir",
+      "version": "1.0.0",
+      "description": "Delete a folder. Without recursive it deletes only an empty folder; with it, everything inside too. Links inside are removed, never followed. Cannot be undone.",
+      "input": {
+        "path": "Path",
+        "recursive": {
+          "type": "Bool",
+          "default": false,
+          "description": "delete everything inside too"
+        }
+      },
+      "output": "DeleteDirResult",
+      "effect": "irreversible",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "filesystem.delete",
+          "target": "path"
+        }
+      ],
+      "timeout": "120s",
+      "ui": {"display_name": "Delete folder", "category": "files", "icon": "folder-x", "summary": "Delete a folder; this cannot be undone"},
+      "catalog": {
+        "domain": "files",
+        "verb": "delete",
+        "objects": [
+          "folder"
+        ],
+        "tags": [
+          "remove",
+          "rmdir",
+          "clean up",
+          "erase"
+        ],
+        "phrases": [
+          "delete the build folder",
+          "remove an empty directory",
+          "clean up the temporary folder"
+        ],
+        "use_when": "To delete a folder for good, with what it holds if recursive is true.",
+        "avoid_when": "To delete one file use filesystem.delete.",
+        "examples": [
+          {
+            "args": {
+              "path": "site/dist",
+              "recursive": true
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:delete_dir"
+    },
+    {
+      "name": "filesystem.zip",
+      "version": "1.0.0",
+      "description": "Pack files and folders into a zip archive. Links are left out.",
+      "input": {
+        "paths": {
+          "type": "List<Path>",
+          "description": "the files and folders to pack"
+        },
+        "to": {
+          "type": "Path",
+          "description": "the archive to write, such as export.zip"
+        },
+        "overwrite": {
+          "type": "Bool",
+          "default": false
+        }
+      },
+      "output": "ArchiveResult",
+      "effect": "write",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "paths"
+        },
+        {
+          "scope": "filesystem.write",
+          "target": "to"
+        }
+      ],
+      "timeout": "300s",
+      "ui": {"display_name": "Zip files", "category": "files", "icon": "file-archive", "summary": "Pack files into a zip archive"},
+      "catalog": {
+        "domain": "files",
+        "verb": "create",
+        "objects": [
+          "archive",
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "compress",
+          "zip",
+          "bundle",
+          "package"
+        ],
+        "phrases": [
+          "zip up the report folder",
+          "compress these files into one archive",
+          "make a zip to send to the auditor"
+        ],
+        "use_when": "To pack files or folders into one .zip file, for sending or keeping.",
+        "avoid_when": "To unpack an archive use filesystem.unzip.",
+        "examples": [
+          {
+            "args": {
+              "paths": [
+                "reports/2026"
+              ],
+              "to": "reports-2026.zip"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:zip_files"
+    },
+    {
+      "name": "filesystem.unzip",
+      "version": "1.0.0",
+      "description": "Unpack a zip archive into a folder. Entries that would land outside the folder and links are skipped; an archive of more than 50,000 entries or 1 GiB is refused.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the .zip file"
+        },
+        "to": {
+          "type": "Path",
+          "description": "the folder to unpack into"
+        },
+        "overwrite": {
+          "type": "Bool",
+          "default": false,
+          "description": "replace files that exist"
+        }
+      },
+      "output": "UnzipResult",
+      "effect": "write",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        },
+        {
+          "scope": "filesystem.write",
+          "target": "to"
+        }
+      ],
+      "timeout": "300s",
+      "ui": {"display_name": "Unzip archive", "category": "files", "icon": "package-open", "summary": "Unpack a zip archive into a folder"},
+      "catalog": {
+        "domain": "files",
+        "verb": "transform",
+        "objects": [
+          "archive",
+          "folder"
+        ],
+        "tags": [
+          "extract",
+          "decompress",
+          "unpack"
+        ],
+        "phrases": [
+          "unzip the download",
+          "extract the files from an archive",
+          "open the zip the client sent"
+        ],
+        "use_when": "To unpack a .zip file into a folder.",
+        "avoid_when": "To make an archive use filesystem.zip.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Downloads/statements.zip",
+              "to": "~/Documents/statements"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:unzip"
+    },
+    {
+      "name": "filesystem.hash",
+      "version": "1.0.0",
+      "description": "The checksum of a file (SHA-256 by default), to check a download or to tell files apart.",
+      "input": {
+        "path": "Path",
+        "algorithm": {
+          "type": "String",
+          "default": "sha256",
+          "description": "sha256, sha1, md5 or sha512"
+        }
+      },
+      "output": "FileHash",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "120s",
+      "ui": {"display_name": "File checksum", "category": "files", "icon": "fingerprint-pattern", "summary": "The checksum of a file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "file",
+          "checksum"
+        ],
+        "tags": [
+          "sha256",
+          "md5",
+          "verify",
+          "integrity",
+          "digest"
+        ],
+        "phrases": [
+          "check the download's SHA-256",
+          "compute a checksum of a file",
+          "verify the file was not changed"
+        ],
+        "use_when": "To get a file's checksum, for example to compare it with a published one.",
+        "avoid_when": "To find all the duplicate files in a folder use filesystem.duplicates.",
+        "examples": [
+          {
+            "args": {
+              "path": "installer.dmg"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:file_hash"
+    },
+    {
+      "name": "filesystem.diff",
+      "version": "1.0.0",
+      "description": "Compare two text files line by line and return a unified diff.",
+      "input": {
+        "from": {
+          "type": "Path",
+          "description": "the older file"
+        },
+        "to": {
+          "type": "Path",
+          "description": "the newer file"
+        },
+        "context": {
+          "type": "Int",
+          "default": 3,
+          "description": "unchanged lines shown around each change"
+        }
+      },
+      "output": "Diff",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "from"
+        },
+        {
+          "scope": "filesystem.read",
+          "target": "to"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"display_name": "Compare files", "category": "files", "icon": "file-diff", "summary": "Show what changed between two text files"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "file",
+          "text",
+          "change"
+        ],
+        "tags": [
+          "compare",
+          "difference",
+          "changes",
+          "patch"
+        ],
+        "phrases": [
+          "what changed between the two versions",
+          "compare two text files",
+          "show the differences between the drafts"
+        ],
+        "use_when": "To see what changed between two versions of a text file.",
+        "avoid_when": "To compare two spreadsheets row by row use data.join or data.query.",
+        "examples": [
+          {
+            "args": {
+              "from": "contract-v1.md",
+              "to": "contract-v2.md"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:diff"
+    },
+    {
+      "name": "filesystem.replace_text",
+      "version": "1.0.0",
+      "description": "Replace text in a file. With count, the file must hold the text exactly that many times, or nothing changes. Line endings and file permissions are kept.",
+      "input": {
+        "path": "Path",
+        "old": {
+          "type": "String",
+          "description": "the exact text to replace"
+        },
+        "new": {
+          "type": "String",
+          "description": "the text to put in its place"
+        },
+        "count": {
+          "type": "Int?",
+          "description": "how many times the text must occur, such as 1"
+        }
+      },
+      "output": "ReplaceResult",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        },
+        {
+          "scope": "filesystem.write",
+          "target": "path"
+        }
+      ],
+      "timeout": "15s",
+      "ui": {"display_name": "Replace text in file", "category": "files", "icon": "replace", "summary": "Replace some text inside a file"},
+      "catalog": {
+        "domain": "files",
+        "verb": "update",
+        "objects": [
+          "file",
+          "text"
+        ],
+        "tags": [
+          "edit",
+          "find and replace",
+          "substitute",
+          "change"
+        ],
+        "phrases": [
+          "change the year in the footer",
+          "replace a word in a document",
+          "fix a typo in the config file",
+          "find and replace in a file"
+        ],
+        "use_when": "To change some exact text inside a text file and leave the rest alone.",
+        "avoid_when": "To write a new file use filesystem.write; for Word files use document.write.",
+        "examples": [
+          {
+            "args": {
+              "path": "site/footer.html",
+              "old": "2025",
+              "new": "2026",
+              "count": 1
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:replace_text"
+    },
+    {
+      "name": "filesystem.disk_usage",
+      "version": "1.0.0",
+      "description": "How much space a folder takes: its total size and how many files and folders it holds. Links are not followed.",
+      "input": {
+        "path": "Path",
+        "limit": {
+          "type": "Int",
+          "default": 100000,
+          "description": "stop counting after this many files"
+        }
+      },
+      "output": "DiskUsage",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "120s",
+      "ui": {"display_name": "Folder size", "category": "files", "icon": "hard-drive", "summary": "How much space a folder takes"},
+      "catalog": {
+        "domain": "files",
+        "verb": "read",
+        "objects": [
+          "folder",
+          "space"
+        ],
+        "tags": [
+          "du",
+          "size",
+          "storage",
+          "space",
+          "how big"
+        ],
+        "phrases": [
+          "how big is this folder",
+          "how much space do my photos take",
+          "what is filling my disk"
+        ],
+        "use_when": "To learn how much space a folder takes.",
+        "avoid_when": "To list the largest files use filesystem.find with min_size.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Pictures"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:disk_usage"
+    },
+    {
+      "name": "filesystem.duplicates",
+      "version": "1.0.0",
+      "description": "Find files with the same content below a folder: groups of paths, largest waste first. Nothing is deleted.",
+      "input": {
+        "path": "Path",
+        "min_size": {
+          "type": "Int",
+          "default": 1,
+          "description": "ignore files smaller than this, in bytes"
+        },
+        "hidden": {
+          "type": "Bool",
+          "default": false,
+          "description": "include names that start with a dot"
+        },
+        "skip": {
+          "type": "List<String>",
+          "default": [
+            "node_modules",
+            "__pycache__",
+            "venv"
+          ],
+          "description": "folder names not entered"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 10000,
+          "description": "look at this many files at most"
+        }
+      },
+      "output": "List<DuplicateGroup>",
+      "effect": "read",
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "300s",
+      "ui": {"display_name": "Find duplicates", "category": "files", "icon": "files", "summary": "Find files with the same content"},
+      "catalog": {
+        "domain": "files",
+        "verb": "search",
+        "objects": [
+          "file",
+          "duplicate"
+        ],
+        "tags": [
+          "dedupe",
+          "same",
+          "copies",
+          "clean up"
+        ],
+        "phrases": [
+          "find duplicate photos",
+          "which files are copies of each other",
+          "free space by finding duplicate downloads"
+        ],
+        "use_when": "To find files whose content is the same, for example before cleaning up.",
+        "avoid_when": "To compare two given files use filesystem.hash or filesystem.diff.",
+        "examples": [
+          {
+            "args": {
+              "path": "~/Pictures",
+              "min_size": 100000
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.filesystem:duplicates"
     }
   ]
 }

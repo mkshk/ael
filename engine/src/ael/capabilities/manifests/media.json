@@ -55,6 +55,34 @@
       "timeout": "60m",
       "resources": ["gpu"],
       "ui": {"display_name": "Transcribe a recording", "category": "media", "icon": "mic", "summary": "Turn speech in a recording into text, on this computer"},
+      "catalog": {
+        "domain": "media",
+        "verb": "transform",
+        "objects": [
+          "audio",
+          "recording",
+          "video"
+        ],
+        "tags": [
+          "speech to text",
+          "whisper",
+          "transcript",
+          "subtitles"
+        ],
+        "phrases": [
+          "transcribe a recording",
+          "turn a voice memo into text",
+          "write down what is said in the meeting audio"
+        ],
+        "use_when": "To turn speech in an audio or video file into text with timestamps.",
+        "examples": [
+          {
+            "args": {
+              "audio": "meetings/standup.m4a"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["media.transcribe"]},
       "implementation": "ael.capabilities.impl.media:transcribe"
     },
@@ -75,6 +103,34 @@
       "permissions": [{"scope": "filesystem.write", "target": "path"}],
       "timeout": "30m",
       "ui": {"display_name": "Read text aloud", "category": "media", "icon": "audio-lines", "summary": "Turn text into speech in a WAV file, on this computer"},
+      "catalog": {
+        "domain": "media",
+        "verb": "create",
+        "objects": [
+          "audio",
+          "speech"
+        ],
+        "tags": [
+          "text to speech",
+          "voice",
+          "narrate",
+          "tts"
+        ],
+        "phrases": [
+          "read this text aloud into an audio file",
+          "make a voice-over",
+          "turn the summary into speech"
+        ],
+        "use_when": "To save text as spoken audio (WAV) with a local voice.",
+        "examples": [
+          {
+            "args": {
+              "text": "Your report is ready.",
+              "path": "out/report.wav"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["media.speak"]},
       "implementation": "ael.capabilities.impl.media:speak"
     },
@@ -98,6 +154,34 @@
       "timeout": "60m",
       "resources": ["gpu"],
       "ui": {"display_name": "Generate an image", "category": "media", "icon": "image", "summary": "Make a picture from a description, on this computer"},
+      "catalog": {
+        "domain": "media",
+        "verb": "create",
+        "objects": [
+          "image",
+          "picture"
+        ],
+        "tags": [
+          "generate",
+          "illustration",
+          "photo",
+          "art"
+        ],
+        "phrases": [
+          "generate an image of",
+          "make a picture for the website",
+          "create an illustration"
+        ],
+        "use_when": "To make a picture from a description, on this computer.",
+        "examples": [
+          {
+            "args": {
+              "prompt": "a calm product photo of a ceramic mug",
+              "path": "out/mug.png"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["image.generate"]},
       "implementation": "ael.capabilities.impl.media:image_generate"
     },
@@ -122,6 +206,34 @@
       "timeout": "120m",
       "resources": ["gpu"],
       "ui": {"display_name": "Video from an image", "category": "media", "icon": "clapperboard", "summary": "Animate a picture into a short clip, on this computer"},
+      "catalog": {
+        "domain": "media",
+        "verb": "create",
+        "objects": [
+          "video",
+          "image"
+        ],
+        "tags": [
+          "animate",
+          "clip",
+          "mp4"
+        ],
+        "phrases": [
+          "animate this picture",
+          "turn an image into a short video",
+          "make a clip from a photo"
+        ],
+        "use_when": "To animate a picture into a short video clip.",
+        "examples": [
+          {
+            "args": {
+              "image": "out/mug.png",
+              "prompt": "steam rises slowly",
+              "path": "out/mug.mp4"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["video.from_image"]},
       "implementation": "ael.capabilities.impl.media:video_from_image"
     },
@@ -145,6 +257,31 @@
       "timeout": "120m",
       "resources": ["gpu"],
       "ui": {"display_name": "Video from text", "category": "media", "icon": "film", "summary": "Make a short clip from a description, on this computer"},
+      "catalog": {
+        "domain": "media",
+        "verb": "create",
+        "objects": [
+          "video"
+        ],
+        "tags": [
+          "generate",
+          "clip",
+          "mp4"
+        ],
+        "phrases": [
+          "make a short video of",
+          "generate a video clip from a description"
+        ],
+        "use_when": "To make a short video clip from a description.",
+        "examples": [
+          {
+            "args": {
+              "prompt": "waves on a quiet beach at dawn",
+              "path": "out/beach.mp4"
+            }
+          }
+        ]
+      },
       "requirements": {"modules": ["video.from_text"]},
       "implementation": "ael.capabilities.impl.media:video_from_text"
     }
