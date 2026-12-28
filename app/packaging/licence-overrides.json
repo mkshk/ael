@@ -29,6 +29,22 @@
     "spdx-MIT.txt": {
       "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
       "source": "https://github.com/spdx/license-list-data/blob/8ef412df51e71cd92dafdf837676973375627222/text/MIT.txt"
+    },
+    "slate-LICENSE.txt": {
+      "sha256": "519c180a1c7b62ae33d2beb749abd57dda92eddada65eb81daca7686fa1fef40",
+      "source": "https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/License.md"
+    },
+    "plate-LICENSE.txt": {
+      "sha256": "8b649e3569682298f50ed2048210e8f528034feb56f5d43a9977a7d60b0f7065",
+      "source": "https://github.com/udecode/plate/blob/ca9d4eeefe071ee4c359715310880f7099a78d98/LICENSE"
+    },
+    "jotai-x-LICENSE.txt": {
+      "sha256": "5df218cd6bf499692e632d09c75078466f4e05f7c2ca2bf83febfc98c43a91a1",
+      "source": "https://github.com/udecode/jotai-x/blob/11cf4bb2e565c7d1734537bea3bf947e474d9a59/LICENSE"
+    },
+    "zustand-x-LICENSE.txt": {
+      "sha256": "5df218cd6bf499692e632d09c75078466f4e05f7c2ca2bf83febfc98c43a91a1",
+      "source": "https://github.com/udecode/zustand-x/blob/78abd51d8e3414ed3ae8c9b577ec273e91bdab4b/LICENSE"
     }
   },
   "packages": [
@@ -87,6 +103,34 @@
         "spdx-MIT.txt"
       ],
       "note": "Font Awesome 4.7.0 by Dave Gandy: the font is under the SIL OFL 1.1 and the CSS under MIT (its README); the standard texts from SPDX are given"
+    },
+    {
+      "match": "^slate(-dom|-react|-hyperscript)?$",
+      "texts": [
+        "slate-LICENSE.txt"
+      ],
+      "note": "Slate's packages (Plate's editor core) carry no licence file; the text is the repository's License.md at the tag slate@0.148.0"
+    },
+    {
+      "match": "^@udecode/react-hotkeys$",
+      "texts": [
+        "plate-LICENSE.txt"
+      ],
+      "note": "a package of the Plate repository (packages/udecode/react-hotkeys); the text is the repository's LICENSE at the tag platejs@53.6.4"
+    },
+    {
+      "match": "^jotai-x$",
+      "texts": [
+        "jotai-x-LICENSE.txt"
+      ],
+      "note": "the repository's LICENSE at the tag jotai-x@2.3.4"
+    },
+    {
+      "match": "^zustand-x$",
+      "texts": [
+        "zustand-x-LICENSE.txt"
+      ],
+      "note": "the repository's LICENSE at the tag zustand-x@6.2.1"
     }
   ]
 }
