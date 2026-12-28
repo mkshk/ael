@@ -210,9 +210,16 @@ not known until then. See SECURITY.md.
 | `feed.read` | read, idempotent | web.fetch (`url`) |
 | `http.request` | external, never retried | web.request (`url`) |
 | `browser.fetch` | read, resource `browser` | web.browse (`url`) |
+| `browser.open`, `browser.navigate` | read, resource `browsing` | web.act (`url`) |
+| `browser.back`, `forward`, `reload`, `snapshot`, `read`, `find`, `wait`, `look`, `tabs`, `switch_tab`, `close_tab`, `close` | read, resource `browsing` | web.act |
+| `browser.click`, `type`, `fill`, `select`, `check`, `press`, `hover`, `scroll` | external, resource `browsing`; asks when it may not be undone | web.act |
+| `browser.upload` | external, resource `browsing`, asks each time | web.act, filesystem.read (`paths`) |
+| `browser.download` | write, resource `browsing` | web.act (`url`), filesystem.write (`path`) |
+| `browser.screenshot` | write, idempotent, resource `browsing` | web.act, filesystem.write (`path`) |
 | `computer.observe` | read, resource `computer` | computer.control (the app in front) |
 | `computer.look` | read, resources `computer`, `gpu` | computer.control |
-| `computer.click`, `computer.type`, `computer.key`, `computer.scroll` | external, resource `computer`, a session approval | computer.control |
+| `computer.click`, `computer.type`, `computer.key`, `computer.scroll`, `computer.open_app` | external, resource `computer`, a session approval | computer.control |
+| `computer.clipboard_read`, `computer.clipboard_write` | read, write; resource `computer`; always approved, no session | computer.control |
 | `mail.search`, `mail.read` | read | mail.read (`account`) |
 | `mail.draft` | external | mail.draft (`account`) |
 | `mail.send` | external, always approved | mail.send (`account`) |
@@ -600,7 +607,8 @@ Cancelling the run, or a timeout, stops the module's work at once. A module's ow
 ### The person (`human.*`)
 
 `human.ask`, `human.choose`, `human.form`, `human.request_files`, `human.request_folder`,
-`human.request_permission` and `human.request_credential` ask the person and wait for the answer. They
+`human.request_permission`, `human.request_credential` and `human.handoff` (the run's browser window is the
+person's until they hand it back) ask the person and wait for the answer. They
 need no scope, their effect is `read`, and the runtime answers them itself (their implementation only
 refuses to run outside it). What the person picks or grants may widen what the run can do, for that run
 only. See [PERSON.md](PERSON.md).
@@ -657,21 +665,88 @@ chromium`); without it the error is `BrowserUnavailable`. Its grants are the `we
 uses the same URL patterns as `web.fetch`, and every request the page makes
 must match them. See SECURITY.md, "The browser".
 
+### AEL's browser for tasks (`browser.*`)
+
+The other `browser.*` tools use a real browser window for the run (decision 0024): open a site, read the page
+as an outline whose elements carry references (`e12`), click, type, choose, scroll, wait, upload and download,
+and hand the window to the person. They run only when the desktop app starts `ael serve`. The app opens the
+window, labelled with the task, in AEL's own browser profile, or in Chrome or Edge with a profile of AEL's
+(Settings → Browser), and acts through the Chrome DevTools Protocol. Elsewhere they fail with
+`BrowserUnavailable`, and the Tools roster says they need the desktop app.
+
+- `browser.open` (`url`, `new_tab`) and `browser.navigate` (`url`, `tab`) return `BrowserTab {tab, url,
+  title, status, dialogs}`. `browser.back`, `forward`, `reload`, `tabs`, `switch_tab` and `close_tab` move between pages and tabs
+  (at most 8 tabs; a page's popup opens as a tab of the same window).
+- `browser.snapshot` (`tab`, `max_chars`) returns `BrowserSnapshot {tab, url, title, text, elements,
+  truncated, dialogs, note}`: the page as an outline, one line per element, with `[e12]` before each that can
+  be acted on. `browser.read`
+  gives the page's text or one element's, `browser.find` the elements whose text matches, and `browser.look`
+  asks the vision role about a screenshot of the page.
+- `browser.click`, `type` (`ref`, `text`, `clear`, `submit`), `fill` (`fields`: refs and values), `select`,
+  `check`, `press` (`keys`), `hover` and `scroll` act on an element of the run's last snapshot by its
+  reference, and return `BrowserStep {tab, url, title, navigated, dialogs, note}`. An element that no longer
+  matches what the snapshot showed fails with `TargetChanged`.
+- `browser.wait` waits for a text, an element or an address to appear or go (`gone`), up to `timeout`.
+- `browser.screenshot` writes a PNG to `path`; `browser.download` saves what a link or a button downloads to
+  `path`; `browser.upload` puts files into a file field.
+- `browser.close` closes the run's window. A run's window also closes when the run ends; a paused run keeps it.
+
+A run acts only on its sites, the `web.act` scope, a URL pattern with a host (`shop.example.com`,
+`https://shop.example.com/orders/*`, `*.example.com`). A workflow lists them in its permissions; the Tasks
+screen's plan card shows them, and Start grants them to that run (PERSON.md, "Files, folders and sites
+attached at the start"). Within its sites a run navigates, reads, types, chooses and scrolls without asking.
+A step that may not be undone asks each time, judged on the element in the page: a button that submits a form
+that is not a search, a click on something named like send, submit, buy, pay, order, delete, remove, post or
+publish, Enter where it may send, keys that may be a site's shortcuts, and every upload. With
+
+```toml
+[browser]
+approve = "every"   # or "irreversible", the default
+```
+
+every action asks. The agent never types into a password, card number, card code or one-time code field:
+`human.handoff` (`reason`, `url`) gives the window to the person, who signs in or pays themselves and presses
+Hand back; the answer is `HandoffAnswer {done, note}`, and nothing of what they did. A loop agent with the
+window's tools is told to sign in this way, never with `human.request_credential` (for API keys), and to take
+a new snapshot when the call returns. LinkedIn is never opened. The errors are `PermissionDenied` (a site outside the run's, LinkedIn, a password field),
+`TargetChanged` (the page changed: take a new snapshot), `TakenOver` (the person has the window: the run
+waits for Hand back), `BrowserClosed` (the person closed the window), `Timeout`, `BrowserFailed`,
+`BrowserUnavailable` and `InputError`. See SECURITY.md, "Browser windows for tasks".
+
+### Computer use (`computer.*`)
+
 The `computer.*` capabilities see the screen and act on it with the mouse and
 keyboard (decision 0012). They run only when the desktop app starts `ael
 serve`: the app acts, through its helper process, and holds the overlay, the
 Stop key and the person's consent. Elsewhere they fail with
 `ComputerUnavailable`, and the Tools roster says they need the desktop app.
-On Linux they need an X11 session; Wayland is not supported yet.
+On Linux they work in X11 sessions, and in Wayland sessions through the
+desktop's RemoteDesktop portal, in one window the person shares (decision 0024,
+not yet run on a real Wayland desktop).
 
-- `computer.observe` returns `ComputerScreen {app, title, width, height,
-  elements, note}`: the app in front, its window's title, the screen size, and
-  up to 400 elements of its accessibility tree, `ComputerElement {id, role,
-  name, box, focused}`, with boxes in screen pixels. `note` says why there are
-  none (no accessibility tree in this app, accessibility off in the desktop
-  session, a denied app in front).
-- `computer.look` asks the `computer` model role, else `vision`, one question
-  about a fresh screenshot and returns `ComputerAnswer {answer}`.
+- `computer.observe` (`display`) returns `ComputerScreen {app, title, width,
+  height, display, displays, elements, note}`: the app in front, its window's
+  title, the display's size, the displays (`ComputerDisplay {display, x, y,
+  width, height, primary}`), and up to 400 elements of its accessibility tree,
+  `ComputerElement {id, role, name, box, focused}`, with boxes in screen
+  pixels. `display` (1 to 16; the primary one is 1) picks a display; without
+  it, the display with the focused element. When the app shows no
+  accessibility tree, the elements are the screen's lines of text, found by
+  OCR. `note` says why there are none (no accessibility tree in this app,
+  accessibility off in the desktop session, a denied app in front).
+- `computer.look` (`question`, `display`) asks the `computer` model role, else
+  `vision`, one question about a fresh screenshot and returns `ComputerAnswer
+  {answer}`.
+- `computer.open_app` (`app`, its name) starts an installed app, or brings it
+  to the front when it runs, and returns `ComputerOpened {app, how, front,
+  title, note}`. The helper finds the app itself: desktop entries on Linux,
+  `.app` bundles on macOS, the Start menu's apps on Windows. The app must be
+  among the session's apps, and AEL itself is refused. Not on Wayland.
+- `computer.clipboard_read` returns `ComputerClipboard {text, truncated}`, and
+  `computer.clipboard_write` (`text`, at most 100,000 characters) returns
+  `ComputerCopied {characters}`. Both ask the person each time, whatever the
+  policy says, and need no session. A read is refused when a password manager
+  marked what was copied as secret.
 - `computer.click` (`target`, `button`, `count`), `computer.type` (`text`, at
   most 2000 characters), `computer.key` (`keys`, one to five names pressed
   together) and `computer.scroll` (`dy`, `dx`, `target`) return
@@ -679,8 +754,10 @@ On Linux they need an X11 session; Wayland is not supported yet.
   from the run's last `computer.observe` (`e12`), an element's exact name
   there (case and spacing aside; when several share it, only those that can
   be acted on count, and if that leaves several, the call fails and names
-  their ids), or a short description that the vision role finds on a fresh
-  screenshot.
+  their ids), or a short description. A description is found by its text on
+  the screen first (OCR: "the Save button" looks for "Save", and a quoted
+  text wins), when that text is in one place only; otherwise the vision role
+  finds it on a fresh screenshot.
 
 The `computer.control` grant names apps by their bundle id, executable or
 window class, or `"*"`. A run's first computer call asks for a session (these

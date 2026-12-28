@@ -117,10 +117,6 @@ def _search(policy: Any, machine: Machine) -> str | None:
 
 
 def _computer(policy: Any, machine: Machine) -> str | None:
-    if this_system(machine.platform) == "linux" and (
-            machine.environ.get("XDG_SESSION_TYPE") == "wayland"
-            or (machine.environ.get("WAYLAND_DISPLAY") and not machine.environ.get("DISPLAY"))):
-        return "not supported yet on Wayland: computer use works in X11 sessions (log in to an \"on Xorg\" session)"
     hub = machine.computer()
     if hub is None:
         return "runs only in the desktop app, which holds the overlay, the stop key and your consent"

@@ -485,11 +485,20 @@ token.
 | `POST /computer/status` | app | `{backend, accessibility, accessibility_note, permissions, note, error, platform, size}` | `{ok: true}` |
 
 The jobs:
-- `observe` (`scope`, `tree`, `image`): the app in front, its accessibility tree and a screenshot
-  the app keeps, and with `image` the screenshot scaled to that size too, for the vision role;
+- `observe` (`scope`, `tree`, `image`, `display`): the app in front, its accessibility tree and a
+  screenshot of one display that the app keeps, and with `image` the screenshot scaled to that size
+  too, for the vision role. The answer's `screen` has the display's `x`, `y` and number, and
+  `displays` lists them all (decision 0024);
 - `target` (`x`, `y`, `scope`): who is at a point, or with no point who has the keyboard;
-- `act` (`action`, `expect`, `scope`): one click, typing, key combination or scroll;
+- `act` (`action`, `expect`, `scope`): one click, typing, key combination or scroll, or `open` with
+  an `app` id from `apps`;
+- `apps` (`query`): the installed apps that a name picks, best first;
+- `clipboard` (`action` `read` or `write`, `text`): needs no session, as the engine asks the person
+  for each one; a read answers `{text, truncated}`, or `password` when a password manager marked it;
 - `end`: the run is over, and so is its session (no answer).
+
+On Wayland (`backend: "wayland"`), the app's first job of a session makes the desktop ask the person
+to share a window, and every screenshot is of that window alone.
 
 `scope` holds the run's `computer.control` grant and the policy's deny lists, which the app's
 helper checks again when it acts. The engine checks every field of an answer before it uses it.
@@ -502,6 +511,31 @@ The app posts its helper's status when the engine starts; the Tools roster reads
 whether accessibility is on, and on macOS whether Accessibility and Screen Recording are granted).
 A run's session is an approval of its own, capability `computer.session`, path
 `<node>@session<n>`, with the preview `{session: {apps, minutes, first}}`.
+
+### Browser windows in the desktop app
+
+When the desktop app starts `ael serve`, it does the `browser.*` tools' work in a window per run
+(decision 0024, SECURITY.md, "Browser windows for tasks"). The app follows a job stream like the
+computer-use one, with the same rules. Every endpoint needs the app token.
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /v1/browsing/jobs` | app | | a server-sent event stream of `job` events `{id, op, run_id, rules, ...}`, and the notices `handoff` and `end` |
+| `POST /v1/browsing/jobs/{id}` | app | the step's result, or `{error: {code, message}}` | `{ok: true}` |
+| `POST /v1/browsing/gate` | app | `{gate, url, method}` | `{allow, reason}`: the run's rules on one navigation |
+
+Every job carries the run's `rules`: `gate` (the id to ask with, which exists only while the run has a
+window), `cookie_hosts` (where cookies may go), `private_hosts` and `denied_hosts`. The ops are
+`navigate`, `history`, `snapshot`, `read`, `inspect` (an element's facts, for the risk check), `act` (click,
+type, fill, select, check, press, hover, scroll or upload, refused when the element no longer matches
+`expect`), `wait`, `tabs`, `switch_tab`, `close_tab`, `close`, `screenshot` and `download` (into a folder the
+engine made, which the engine then moves to the step's path). The notices: `handoff` (`node`, `args_hash`,
+`reason`, `url`), when the run asks the person to take the window, and `end`, when the run is over and its
+window closes. The person's Hand back answers the handoff question with the presence token
+(`POST /v1/runs/{id}/questions/{node}`). `error.code` is `not_found`, `no_window`, `no_tab` or
+`not_editable` (`InputError`), `changed` (`TargetChanged`), `blocked` or `refused` (`PermissionDenied`),
+`taken_over` (`TakenOver`), `timeout` (`Timeout`), `closed` (`BrowserClosed`), `failed` (`BrowserFailed`),
+or `gone` or `unsupported` (`BrowserUnavailable`).
 
 ### Accounts and mail in the desktop app
 

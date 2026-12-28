@@ -11,7 +11,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { HandsHelper, HelperError, helperCommand, resolveHelperCommand, type HelperAnswer } from '../../src/main/computer/helper';
 import { ComputerManager } from '../../src/main/computer/manager';
 import { frameRects } from '../../src/main/computer/overlay';
-import { checkScope, ComputerJobSchema, imageSize, type ComputerJob, type Scope } from '../../src/main/computer/protocol';
+import { checkScope, ComputerJobSchema, displayAt, displaysOf, imageSize, type ComputerJob, type HelperDisplay, type Scope } from '../../src/main/computer/protocol';
 import { ComputerService, narrow } from '../../src/main/computer/service';
 import { SessionStore } from '../../src/main/computer/sessions';
 import { cropRect, ShotStore, type Frame, type StoredImage } from '../../src/main/computer/shots';
@@ -96,6 +96,10 @@ describe('ComputerJobSchema', () => {
       { id: 'job_0123456789', op: 'target', run_id: 'r1', scope: SCOPE, x: null, y: null },
       { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'click', x: 1, y: 2, button: 'left', count: 1 }, expect: { pid: 7 } },
       { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'type', text: 'hi' }, expect: null },
+      { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'open', app: 'org.gnome.Calculator.desktop' }, expect: null },
+      { id: 'job_0123456789', op: 'apps', run_id: 'r1', scope: SCOPE, query: 'Calculator' },
+      { id: 'job_0123456789', op: 'clipboard', run_id: 'r1', scope: SCOPE, action: 'read' },
+      { id: 'job_0123456789', op: 'clipboard', run_id: 'r1', action: 'write', text: 'hello' },
       { id: 'job_0123456789', op: 'end', run_id: 'r1' },
     ];
     for (const job of ok) expect(ComputerJobSchema.safeParse(job).success, JSON.stringify(job)).toBe(true);
@@ -106,8 +110,24 @@ describe('ComputerJobSchema', () => {
       { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'type', text: 'x'.repeat(2001) } },
       { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'click', x: -1, y: 2, button: 'left', count: 1 } },
       { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'drag', x: 1, y: 2 } },
+      { id: 'job_0123456789', op: 'act', run_id: 'r1', scope: SCOPE, action: { action: 'open', command: 'rm -rf /' } },
+      { id: 'job_0123456789', op: 'apps', run_id: 'r1', scope: SCOPE, query: '' },
+      { id: 'job_0123456789', op: 'clipboard', run_id: 'r1', action: 'write', text: 'x'.repeat(100_001) },
+      { id: 'job_0123456789', op: 'clipboard', run_id: 'r1', action: 'clear' },
     ];
     for (const job of bad) expect(ComputerJobSchema.safeParse(job).success, JSON.stringify(job)).toBe(false);
+  });
+});
+
+describe('displays', () => {
+  it('come from the helper, else one of its size, and a point picks one', () => {
+    const two = displaysOf({ width: 1280, height: 800, displays: [{ id: 1, x: 0, y: 0, width: 1280, height: 800, primary: true }, { id: 2, x: 1280, y: 0, width: 800, height: 600, primary: false }] });
+    expect(two.map((d) => d.id)).toEqual([1, 2]);
+    expect(displaysOf({ width: 1024, height: 768 })).toEqual([{ id: 1, x: 0, y: 0, width: 1024, height: 768, primary: true }]);
+    expect(displaysOf({ width: 0, height: 0, displays: 'x' })).toEqual([]);
+    expect(displayAt(two, { x: 1300, y: 10 })?.id).toBe(2);
+    expect(displayAt(two, { x: 5000, y: 10 })?.id).toBe(1);
+    expect(displayAt(two, null)?.id).toBe(1);
   });
 });
 
@@ -182,27 +202,37 @@ const EDITOR = { pid: 4242, app: 'gedit', name: 'Text Editor', title: 'notes.txt
 class FakeHelper {
   calls: { op: string; fields: Record<string, unknown> }[] = [];
   focus: Record<string, unknown> = EDITOR;
-  size = { width: 1280, height: 800 };
+  size: Record<string, unknown> = { width: 1280, height: 800 };
   refuse: { code: string; error: string } | null = null;
-  hello = null;
+  hello: Record<string, unknown> | null = null;
   startError = null;
   stopped: string[] = [];
+  /** What the helper answers to `begin` and `frame` (Wayland). */
+  began: HelperAnswer = { ok: true, stream: 42, width: 800, height: 600 };
+  picture: HelperAnswer = { ok: true, png: Buffer.from('\x89PNG fake').toString('base64') };
 
   async start() {
-    throw new Error('not used');
+    return this.hello ?? { backend: 'x11', accessibility: true, platform: 'linux', size: { width: 1280, height: 800 } };
   }
 
   stop(code = 'stopped') {
     this.stopped.push(code);
   }
 
-  async request(op: string, fields: Record<string, unknown> = {}): Promise<HelperAnswer> {
+  timeouts: (number | undefined)[] = [];
+
+  async request(op: string, fields: Record<string, unknown> = {}, timeoutMs?: number): Promise<HelperAnswer> {
     this.calls.push({ op, fields });
+    this.timeouts.push(timeoutMs);
     if (this.refuse && op === 'act') return { ok: false, ...this.refuse };
+    if (op === 'apps') return { ok: true, apps: [{ id: 'org.gnome.Calculator.desktop', name: 'Calculator', aliases: ['gnome-calculator'], exact: true }] };
+    if (op === 'act' && fields.action === 'open') return { ok: true, how: 'launched', app: { id: fields.app, name: 'Calculator' }, target: { ...EDITOR, name: 'Calculator' } };
     if (op === 'size') return { ok: true, ...this.size };
     if (op === 'target') return { ok: true, id: 3, ms: 1, ...this.focus };
     if (op === 'tree') return { ok: true, pid: 4242, elements: [{ role: 'button', name: 'Save', box: [10, 10, 80, 30], focused: false }] };
     if (op === 'act') return { ok: true, target: EDITOR };
+    if (op === 'begin') return this.began;
+    if (op === 'frame') return this.picture;
     return { ok: false, code: 'bad_request', error: 'unknown op' };
   }
 }
@@ -220,7 +250,25 @@ function frame(width = 2560, height = 1600): Frame & { sizes: [number, number][]
   };
 }
 
-function service(options: { grab?: () => Promise<Frame> } = {}) {
+class FakeClipboard {
+  text = '';
+  formats: string[] = [];
+
+  async readText() {
+    return this.text;
+  }
+
+  async writeText(text: string) {
+    this.text = text;
+    this.formats = [];
+  }
+
+  async has(mimetype: string) {
+    return this.formats.some((f) => mimetype === `electron application/osclipboard;format="${f}"`);
+  }
+}
+
+function service(options: { grab?: (display: HelperDisplay, all: readonly HelperDisplay[]) => Promise<Frame>; decode?: (png: Buffer) => Frame | null } = {}) {
   const helper = new FakeHelper();
   const sessions = new SessionStore();
   const posted: { url: string; body: unknown }[] = [];
@@ -244,12 +292,69 @@ function service(options: { grab?: () => Promise<Frame> } = {}) {
   const lines: string[] = [];
   const log = { info: () => {}, warn: () => {} };
   const actions = { info: (_area: string, line: string) => void lines.push(line) };
-  const svc = new ComputerService({ client, helper: helper as unknown as HandsHelper, sessions, grab, shots, presence, log, actions });
-  return { svc, helper, sessions, posted, grabbed, saved, holds, lines };
+  const clipboard = new FakeClipboard();
+  const desktopStops: string[] = [];
+  const svc = new ComputerService({
+    client,
+    helper: helper as unknown as HandsHelper,
+    sessions,
+    grab,
+    decode: options.decode,
+    onDesktopStop: () => void desktopStops.push('stop'),
+    shots,
+    presence,
+    log,
+    actions,
+    clipboard,
+  });
+  return { svc, helper, sessions, posted, grabbed, saved, holds, lines, clipboard, desktopStops };
 }
 
 const job = (op: ComputerJob['op'], extra: Record<string, unknown> = {}): ComputerJob =>
   ComputerJobSchema.parse({ id: 'job_0123456789', op, run_id: 'r1', ...(op === 'end' ? {} : { scope: SCOPE }), ...extra });
+
+describe('ComputerService on Wayland (the desktop shares one window, decision 0024)', () => {
+  const WAYLAND = { backend: 'wayland', accessibility: true, platform: 'linux', portal: true };
+
+  it('asks the helper to begin before a session job, then takes the shared window\'s picture from it', async () => {
+    const decoded: Buffer[] = [];
+    const { svc, sessions, helper, grabbed } = service({ decode: (png) => (decoded.push(png), frame(1600, 1200)) });
+    helper.hello = WAYLAND;
+    helper.size = { width: 800, height: 600, displays: [{ id: 1, x: 0, y: 0, width: 800, height: 600, primary: true }] };
+    sessions.begin('r1', 'a@session1', ['gedit'], 30);
+    const seen = await svc.run(job('observe', { tree: true, image: { longest: 1288, grid: 1 } }));
+    expect(seen).toMatchObject({ screen: { width: 800, height: 600, display: 1 }, shot: { id: 'a'.repeat(24) }, image: { width: 1288, height: 966 } });
+    expect(helper.calls.map((c) => c.op)).toEqual(['begin', 'size', 'target', 'tree', 'frame']);
+    expect(helper.timeouts[0]).toBeGreaterThanOrEqual(300_000); // the person answers the desktop's dialog
+    expect(grabbed).toEqual([]); // never a capture of the whole screen
+    expect(decoded[0]!.toString()).toBe('\x89PNG fake');
+  });
+
+  it('a share the person declined, or stopped from the desktop, is Stop; another failure is not', async () => {
+    const { svc, sessions, helper, desktopStops } = service({ decode: () => frame(800, 600) });
+    helper.hello = WAYLAND;
+    sessions.begin('r1', 'a@session1', ['gedit'], 30);
+    helper.began = { ok: false, code: 'stopped', error: 'you did not share a window with AEL' };
+    expect(await svc.run(job('observe', { tree: false }))).toMatchObject({ error: { code: 'stopped', message: 'you did not share a window with AEL' } });
+    expect(desktopStops).toEqual(['stop']);
+    expect(helper.calls.map((c) => c.op)).toEqual(['begin']);
+    helper.began = { ok: false, code: 'permission', error: 'share one window, not a whole screen' };
+    expect(await svc.run(job('observe', { tree: false }))).toMatchObject({ error: { code: 'permission' } });
+    expect(desktopStops).toEqual(['stop']);
+  });
+
+  it('fails an observation whose picture cannot be read, and does nothing of this elsewhere', async () => {
+    const { svc, sessions, helper } = service({ decode: () => null });
+    helper.hello = WAYLAND;
+    sessions.begin('r1', 'a@session1', ['gedit'], 30);
+    expect(await svc.run(job('observe', { tree: false }))).toMatchObject({ error: { code: 'failed', message: expect.stringContaining('shared window') } });
+    const x11 = service();
+    x11.sessions.begin('r1', 'a@session1', ['gedit'], 30);
+    await x11.svc.run(job('observe', { tree: false }));
+    expect(x11.helper.calls.map((c) => c.op)).not.toContain('begin');
+    expect(x11.grabbed).toHaveLength(1);
+  });
+});
 
 describe('ComputerService', () => {
   it('refuses every job of a run without a session, and says why', async () => {
@@ -316,13 +421,82 @@ describe('ComputerService', () => {
     expect(holds).toEqual(['hold', 'release', 'hold', 'release']);
   });
 
-  it('refuses a screenshot for the vision model when the desktop spans more displays than it shows', async () => {
+  it('reads and writes the clipboard without a session, but not after Stop, and logs no text', async () => {
+    const { svc, sessions, clipboard, lines, helper } = service();
+    expect(await svc.run(job('clipboard', { action: 'write', text: 'Order 1042' }))).toEqual({ ok: true });
+    expect(clipboard.text).toBe('Order 1042');
+    expect(await svc.run(job('clipboard', { action: 'read' }))).toEqual({ text: 'Order 1042', truncated: false });
+    clipboard.text = 'x'.repeat(100_005);
+    expect(await svc.run(job('clipboard', { action: 'read' }))).toMatchObject({ truncated: true, text: expect.stringMatching(/^x{100000}$/) });
+    expect(lines.join('\n')).not.toContain('Order 1042');
+    expect(lines[0]).toContain('clipboard written (10 characters)');
+    expect(helper.calls).toEqual([]);
+    expect(await svc.run(job('clipboard', { action: 'write' }))).toMatchObject({ error: { code: 'bad_request' } });
+    sessions.begin('r1', 'a@session1', ['gedit'], 30);
+    sessions.stopAll();
+    expect(await svc.run(job('clipboard', { action: 'read' }))).toMatchObject({ error: { code: 'stopped' } });
+  });
+
+  it('refuses to read a clipboard a password manager marked as secret', async () => {
+    const { svc, clipboard, lines } = service();
+    for (const format of ['org.nspasteboard.ConcealedType', 'x-kde-passwordManagerHint', 'ExcludeClipboardContentFromMonitorProcessing']) {
+      clipboard.text = 'hunter2';
+      clipboard.formats = [format];
+      expect(await svc.run(job('clipboard', { action: 'read' }))).toMatchObject({ error: { code: 'password' } });
+    }
+    expect(lines.join('\n')).not.toContain('hunter2');
+  });
+
+  it('lists apps and opens one within the session, with time for its window', async () => {
+    const { svc, sessions, helper, lines } = service();
+    expect(await svc.run(job('apps', { query: 'Calculator' }))).toMatchObject({ error: { code: 'no_session' } });
+    sessions.begin('r1', 'a@session1', ['Calculator'], 30);
+    expect(await svc.run(job('apps', { query: 'Calculator' }))).toMatchObject({ apps: [{ id: 'org.gnome.Calculator.desktop', exact: true }] });
+    const opened = await svc.run(job('act', { scope: { ...SCOPE, apps: ['Calculator'] }, action: { action: 'open', app: 'org.gnome.Calculator.desktop' }, expect: null }));
+    expect(opened).toMatchObject({ how: 'launched', app: { name: 'Calculator' }, target: { name: 'Calculator' } });
+    const act = helper.calls.find((c) => c.op === 'act')!;
+    expect(act.fields).toMatchObject({ action: 'open', app: 'org.gnome.Calculator.desktop', scope: { apps: ['Calculator'] } });
+    expect(helper.timeouts.at(-1)).toBeGreaterThanOrEqual(30_000);
+    expect(lines.at(-1)).toContain('open Calculator: launched');
+  });
+
+  it('refuses a screenshot for the vision model when it does not show the display alone', async () => {
     const { svc, sessions } = service({ grab: async () => frame(1280, 800) });
     sessions.begin('r1', 'a@session1', ['gedit'], 30);
     const { helper } = { helper: (svc as unknown as { deps: { helper: FakeHelper } }).deps.helper };
     helper.size = { width: 2560, height: 800 };
     expect(await svc.run(job('observe', { image: { longest: 1288, grid: 1 } }))).toMatchObject({ error: { code: 'unsupported' } });
-    expect(await svc.run(job('observe', { tree: true }))).toMatchObject({ note: expect.stringContaining('one display') });
+    expect(await svc.run(job('observe', { tree: true }))).toMatchObject({ note: expect.stringContaining('display 1 alone') });
+  });
+
+  it('shows one display of several: the one asked for, else the one with the focused element', async () => {
+    const grabbed: number[] = [];
+    const { svc, sessions, helper, saved } = service({
+      grab: async (display, all) => {
+        grabbed.push(display.id);
+        expect(all).toHaveLength(2);
+        return frame(display.width * 2, display.height * 2);
+      },
+    });
+    sessions.begin('r1', 'a@session1', ['gedit'], 30);
+    helper.size = {
+      width: 1280,
+      height: 800,
+      displays: [
+        { id: 1, x: 0, y: 0, width: 1280, height: 800, primary: true },
+        { id: 2, x: -1920, y: 0, width: 1920, height: 1080, primary: false },
+      ],
+    };
+    let out = await svc.run(job('observe', { tree: true }));
+    expect(out).toMatchObject({ screen: { width: 1280, height: 800, x: 0, y: 0, display: 1 }, displays: [{ id: 1 }, { id: 2 }] });
+    helper.focus = { ...EDITOR, focus: { pid: 4242, element: { role: 'textbox', name: 'To', box: [-1000, 300, 200, 30] } } };
+    out = await svc.run(job('observe', { tree: true }));
+    expect(out).toMatchObject({ screen: { width: 1920, height: 1080, x: -1920, display: 2 } });
+    out = await svc.run(job('observe', { tree: true, display: 1 }));
+    expect(out).toMatchObject({ screen: { display: 1 } });
+    expect(await svc.run(job('observe', { tree: true, display: 3 }))).toMatchObject({ error: { code: 'bad_request', message: expect.stringContaining('has 2') } });
+    expect(grabbed).toEqual([1, 2, 1]);
+    expect(saved).toHaveLength(3);
   });
 
   it('ends the session with the run and answers nothing; answers other jobs by POST, in order', async () => {
@@ -455,6 +629,8 @@ describe('ShotStore', () => {
     const edge = cropRect(meta, [1270, 790, 10, 10]);
     expect(edge.x + edge.width).toBeLessThanOrEqual(2560);
     expect(edge.y + edge.height).toBeLessThanOrEqual(1600);
+    // a display left of the primary one: boxes are in the helper's coordinates, from its top left
+    expect(cropRect({ ...meta, screen: { width: 1280, height: 800, x: -1280, y: 0 } }, [-680, 400, 80, 30])).toEqual({ x: 960, y: 640, width: 640, height: 380 });
   });
 
   it('saves, crops with a mark, refuses bad ids, and deletes old shots', () => {
@@ -562,9 +738,26 @@ describe('computer previews in approvals', () => {
       count: 1,
       scroll: null,
       question: null,
+      characters: null,
       shot: { id: 'b'.repeat(24), box: [10, 10, 80, 30] },
     });
     expect(ApprovalSchema.safeParse(a).success).toBe(true);
+  });
+
+  it('shows an app to open, and a clipboard write with its size', () => {
+    const list = toApprovals({
+      approvals: [
+        { ...RAW, path: 'open', capability: 'computer.open_app@1', args: { app: 'Calculator' }, preview: { action: 'open', app: { pid: null, app: 'org.gnome.Calculator.desktop', name: 'Calculator', title: null }, element: null, via: 'apps', irreversible: null, shot: null, open: 'org.gnome.Calculator.desktop', running: false } },
+        { ...RAW, path: 'copy', capability: 'computer.clipboard_write@1', args: { text: 'y' }, preview: { action: 'clipboard_write', text: 'y'.repeat(2000), characters: 5000 } },
+        { ...RAW, path: 'paste', capability: 'computer.clipboard_read@1', args: {}, preview: { action: 'clipboard_read' } },
+      ],
+    });
+    expect(list.map((a) => a.preview)).toMatchObject([
+      { kind: 'computer', action: 'open', app: 'Calculator', element: null, characters: null },
+      { kind: 'computer', action: 'clipboard_write', app: null, text: 'y'.repeat(2000), characters: 5000 },
+      { kind: 'computer', action: 'clipboard_read', app: null, text: null, characters: null },
+    ]);
+    for (const a of list) expect(ApprovalSchema.safeParse(a).success).toBe(true);
   });
 
   it('shows a session: the apps and the time; and ignores a computer-shaped preview of another capability', () => {
@@ -584,7 +777,7 @@ describe('computer previews in approvals', () => {
 
 // ---------------------------------------------------------------- the manager and the approval hook
 
-function manager(approvals: unknown[] = []) {
+function manager(approvals: unknown[] = [], hello: Record<string, unknown> | null = null) {
   const sessions = new SessionStore();
   const calls: string[] = [];
   const client = {
@@ -600,7 +793,7 @@ function manager(approvals: unknown[] = []) {
   const stops: string[] = [];
   const m = new ComputerManager({
     client: client as unknown as Pick<EngineClient, 'request'>,
-    helper: { start: async () => ({ ...HELLO }), stop: (code?: string) => void stops.push(code ?? 'stopped'), protect: async () => {}, hello: null, startError: null, running: false } as never,
+    helper: { start: async () => ({ ...HELLO }), stop: (code?: string) => void stops.push(code ?? 'stopped'), protect: async () => {}, hello, startError: null, running: false } as never,
     sessions,
     service: { start: () => {}, stop: () => {} },
     shots: { crop: () => null, cleanup: () => 0 },
@@ -628,6 +821,14 @@ describe('ComputerManager', () => {
     expect(keys).toEqual(['+Control+Alt+Shift+Escape']);
     settle(true);
     expect(sessions.state('r1').state).toBe('active');
+  });
+
+  it('puts up no overlay on Wayland, where the desktop shows its own sharing indicator', async () => {
+    const { m, shown, keys } = manager([SESSION_RECORD], { backend: 'wayland', accessibility: true, platform: 'linux', portal: true });
+    await m.beginFromApproval('r1', 'type@session1', 'approve');
+    await m.stop('the desktop');
+    expect(shown).toEqual(['hide']);
+    expect(keys).toEqual(['+Control+Alt+Shift+Escape', '-Control+Alt+Shift+Escape']);
   });
 
   it('begins nothing for a denial, another node, or a session already decided', async () => {

@@ -11,11 +11,19 @@ Requests, one JSON object per line, each with an `id` that the answer repeats:
     {"op": "act", "action": "click" | "type" | "key" | "scroll", "x", "y", "button", "count", "text", "keys",
      "dy", "dx", "expect": {"pid", "element": {"role", "name"}},
      "scope": {"apps": [...], "deny_apps": [...], "deny_titles": [...]}}
+    {"op": "apps", "query": "Calculator"}      the installed apps that name picks (ael.hands.apps), best first
+    {"op": "act", "action": "open", "app": "<id from apps>", "scope": {...}}
+                                               starts the app, or brings it to the front when it runs
+    {"op": "begin"}                            on Wayland: the desktop asks the person to share a window (the
+                                               answer can take minutes); elsewhere nothing to do
+    {"op": "frame"}                            on Wayland: a PNG of the shared window, base64 ("png")
 Answers: {"id", "ok": true, ...} or {"id", "ok": false, "code", "error"}.
 """
 from __future__ import annotations
 
+import base64
 import json
+import os
 import sys
 import time
 import traceback
@@ -34,6 +42,12 @@ def backend():
         from .mac import Mac
 
         return Mac()
+    from .wayland import is_wayland
+
+    if is_wayland(os.environ):
+        from .wayland import Wayland
+
+        return Wayland()
     from .x11 import X11
 
     return X11()
@@ -53,7 +67,19 @@ class Helper:
         op = req.get("op")
         if op == "hello":
             self.protected = self._pids(req.get("protect", []))
-            return {**self.hands.hello(), "size": self.hands.size(), "platform": sys.platform}
+            out = {**self.hands.hello(), "platform": sys.platform}
+            try:
+                out["size"] = self.hands.size()
+            except Refused:  # Wayland, before a window is shared
+                pass
+            return out
+        if op == "begin":
+            begin = getattr(self.hands, "begin", None)
+            return begin(self.protected) if begin else {}
+        if op == "frame":
+            if not hasattr(self.hands, "frame"):
+                raise Refused("unsupported", "the app takes the screenshots here")
+            return {"png": base64.b64encode(self.hands.frame()).decode("ascii")}
         if op == "protect":
             self.protected = self._pids(req.get("pids"))
             return {}
@@ -89,9 +115,36 @@ class Helper:
                     return {"pid": tree["pid"], "elements": [], "window": window, "refused": exc.code,
                             "note": str(exc)}
             return tree
+        if op == "apps":
+            query = req.get("query")
+            if not isinstance(query, str) or not query.strip() or len(query) > 200:
+                raise Refused("bad_request", "query must be an app's name, 1 to 200 characters")
+            if not hasattr(self.hands, "apps"):
+                raise Refused("unsupported", "opening apps is not supported in this session")
+            return {"apps": self.hands.apps(query.strip(), self.protected)}
         if op == "act":
+            if req.get("action") == "open":
+                return self.open_app(req)
             return self.act(req)
         raise Refused("bad_request", f"unknown op {op!r}")
+
+    def open_app(self, req: dict) -> dict:
+        """Start an installed app, or bring it to the front: only one the helper found itself, never AEL, and
+        only within the scope."""
+        app_id, scope = req.get("app"), req.get("scope")
+        if not isinstance(app_id, str) or not app_id or len(app_id) > 500:
+            raise Refused("bad_request", "app must be an id from the apps op")
+        if scope is not None and not isinstance(scope, dict):
+            raise Refused("bad_request", "scope must be an object")
+        if not hasattr(self.hands, "open_app"):
+            raise Refused("unsupported", "opening apps is not supported in this session")
+        app = self.hands.find_app(app_id)
+        if app is None:
+            raise Refused("changed", "that app is not installed any more")
+        check_scope(Target(app=app.id, name=app.name, extra={"aliases": app.aliases}), scope)
+        opened = self.hands.open_app(app, self.protected)
+        target = self.hands.target(None, None)
+        return {**opened, "app": app.as_dict(), "target": target.as_dict()}
 
     def act(self, req: dict) -> dict:
         """Check the request, then who is at the point and who has the keyboard, then act."""
@@ -127,6 +180,9 @@ class Helper:
             raise Refused("bad_request", "scope must be an object")
         target = self.hands.target(x, y)
         check_target(target, self.protected, expect, action, scope)
+        before = getattr(self.hands, "before_act", None)
+        if before:
+            before(target)
         run()
         return {"target": target.as_dict()}
 

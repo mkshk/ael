@@ -177,6 +177,11 @@ export function keyLabel(accelerator: string, platform: string): string {
 function computerStatus(info: ComputerInfo): { text: string; ok: boolean } {
   if (info.problem) return { text: info.problem, ok: false };
   if (!info.backend) return { text: t('settings.computer.unknown'), ok: false };
+  if (info.backend === 'wayland') {
+    // Wayland: the tree is how AEL knows the shared window is in front (ael.hands.wayland)
+    if (!info.accessibility) return { text: t('settings.computer.waylandNoTree', { note: info.accessibilityNote ?? '' }), ok: false };
+    return { text: `${t('settings.computer.ready', { backend: 'Wayland' })} ${t('settings.computer.wayland')}`, ok: true };
+  }
   if (info.accessibility) return { text: t('settings.computer.ready', { backend: info.backend }), ok: true };
   return { text: t('settings.computer.readyNoTree', { backend: info.backend, note: info.accessibilityNote ?? '' }), ok: true };
 }

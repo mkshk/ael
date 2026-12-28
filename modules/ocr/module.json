@@ -1,10 +1,10 @@
 {
   "schema": "ael-module/1",
   "id": "ocr",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Text in images (Linux)",
   "summary": "Reads the text in pictures and scanned PDF pages on Linux, where the system has no OCR of its own.",
-  "description": "Lets document.extract_text read images and scanned PDFs on Linux, with RapidOCR on ONNX Runtime. macOS and Windows use their own OCR and do not need it.",
+  "description": "Lets document.extract_text read images and scanned PDFs on Linux, and computer use find text on the screen, with RapidOCR on ONNX Runtime. macOS and Windows use their own OCR and do not need it.",
   "capabilities": [
     "document.extract_text"
   ],

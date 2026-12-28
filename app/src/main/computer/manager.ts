@@ -6,7 +6,8 @@
 // - A session begins when the person approves a run's `computer.session` request in the app
 //   (beginFromApproval, called by the approvals handler before it sends the decision).
 // - While a session is active: the overlay is up and the stop key is held. Stop (banner, key or Settings)
-//   ends every session, kills the helper and cancels the runs.
+//   ends every session, kills the helper and cancels the runs. On Wayland the desktop's own sharing indicator
+//   stands in for the overlay, and its Stop does the same (decision 0024).
 import fs from 'node:fs';
 import { z } from 'zod';
 import { COMPUTER_MODEL, STOP_HOTKEY, StopKeySchema, type ComputerInfo, type PermissionPane, type Retention, type ShotRequest, type ShotView, type StopKey } from '../../shared/computer';
@@ -68,7 +69,9 @@ export class ComputerManager {
     this.stopKey = settings.stopKey;
     deps.sessions.onChange((sessions, why) => {
       if (sessions.length > 0) {
-        deps.overlay.show();
+        // Wayland: the desktop shows its own sharing indicator, with its own Stop. AEL's overlay windows could
+        // not stay on top there, and one coming to the front would take it from the window the person shared.
+        if (deps.helper.hello?.backend !== 'wayland') deps.overlay.show();
         this.holdKey();
       } else {
         deps.overlay.hide();

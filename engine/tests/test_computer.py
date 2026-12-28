@@ -49,6 +49,14 @@ class FakeDesktop:
         self.protected = False
         self.there: dict | None = None  # who `target` finds at a point, when another window is there now
         self.error: str | None = None  # answer every job with this error code
+        self.clipboard = "copied earlier"
+        self.displays: list[dict] = []  # several displays, as the app lists them
+        self.installed = [
+            {"id": "org.gnome.Calculator.desktop", "name": "Calculator", "aliases": ["gnome-calculator"]},
+            {"id": "libreoffice-calc.desktop", "name": "LibreOffice Calc", "aliases": ["libreoffice"]},
+            {"id": "org.keepassxc.KeePassXC.desktop", "name": "KeePassXC", "aliases": ["keepassxc"]},
+            {"id": "ael.desktop", "name": "AEL", "aliases": ["ael"], "protected": True},
+        ]
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         before = hub.queue
@@ -83,16 +91,34 @@ class FakeDesktop:
         if self.error:
             return {"error": {"code": self.error, "message": f"the app says {self.error}"}}
         if job["op"] == "observe":
-            out = {"screen": {"width": 1280, "height": 800}, "focus": self.who(None), "shot": {"id": "shot-1"},
-                   "elements": self.elements if job.get("tree") else []}
+            screen = {"width": 1280, "height": 800}
+            if self.displays:
+                screen = {**self.displays[(job.get("display") or 1) - 1], "display": job.get("display") or 1}
+                screen.pop("id")
+            out = {"screen": screen, "focus": self.who(None), "shot": {"id": "shot-1"},
+                   "elements": self.elements if job.get("tree") else [], "displays": self.displays}
             if job.get("image"):
                 out["image"] = {"data": JPEG, "width": 1288, "height": 805}
             return out
         if job["op"] == "target":
             out = self.who(None if job["x"] is None else self.at(job["x"], job["y"]))
             return {**out, **self.there} if self.there else out
+        if job["op"] == "apps":
+            q = job["query"].lower()
+            return {"apps": [{**a, "exact": q in (a["name"].lower(), a["id"].lower())} for a in self.installed
+                             if q in a["name"].lower() or q in a["id"].lower()]}
+        if job["op"] == "clipboard":
+            self.acts.append(job)
+            if job["action"] == "write":
+                self.clipboard = job["text"]
+                return {"ok": True}
+            return {"text": self.clipboard, "truncated": False}
         if job["op"] == "act":
             self.acts.append(job)
+            if job["action"]["action"] == "open":
+                return {"how": "launched", "app": {"id": job["action"]["app"]},
+                        "target": {**self.who(None), "name": "Calculator", "app": "gnome-calculator",
+                                   "title": "Calculator"}}
             return {"target": self.who(None)}
         return {"error": {"code": "bad_request", "message": "unknown op"}}
 
@@ -106,7 +132,11 @@ class FakeDesktop:
 
 
 @pytest.fixture
-def desktop():
+def desktop(monkeypatch):
+    from ael import ocr
+
+    monkeypatch.setenv("AEL_OCR", "none")  # the OCR tests below give their own engine
+    ocr._choose.cache_clear()
     hub = cu.AppComputer()
     cu.install(hub)
     app = FakeDesktop(hub)
@@ -350,6 +380,212 @@ output { o = gone }
     assert r.status == "failed" and r.error["type"] == "InputError" and "e3, e7" in r.error["message"]
 
 
+# ---------------------------------------------------------------- opening apps (decision 0024)
+
+def test_an_app_opens_within_the_session_by_its_name(desktop, store):
+    doc = compile_src('step o { use computer.open_app app: "calculator" }\noutput { r = o }', apps=("Calculator",))
+    pol = policy(apps=("Calculator",))
+    first = run(doc, store, pol)
+    assert first.pending_approvals == ["o@session1"] and desktop.jobs == []
+    store.decide(first.run_id, "o@session1", True, "tester")
+    r = run(doc, store, pol, first.run_id)
+    assert r.ok, r.error
+    assert r.outputs["r"] == {"app": "Calculator", "how": "launched", "front": "Calculator", "title": "Calculator",
+                              "note": None}
+    [apps] = [j for j in desktop.jobs if j["op"] == "apps"]
+    assert apps["query"] == "calculator"
+    [act] = desktop.acts
+    assert act["action"] == {"action": "open", "app": "org.gnome.Calculator.desktop"} and act["expect"] is None
+    assert act["scope"]["apps"] == ["calculator"]
+
+
+@pytest.mark.parametrize("name,grant,kind,word", [
+    ("photoshop", "*", "TargetNotFound", "no installed app"),
+    ("calc", "*", "InputError", "'Calculator', 'LibreOffice Calc'"),
+    ("KeePassXC", "*", "PermissionDenied", "deny list"),
+    ("AEL", "*", "PermissionDenied", "AEL's own window"),
+    ("LibreOffice Calc", "Calculator", "PermissionDenied", "outside this run's computer.control grant"),
+])
+def test_an_app_that_cannot_be_opened_never_reaches_the_app(desktop, store, name, grant, kind, word):
+    doc = compile_src(f'step o {{ use computer.open_app app: "{name}" }}', apps=(grant,))
+    pol = policy(apps=(grant,))
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.status == "failed" and r.error["type"] == kind and word in r.error["message"], r.error
+    assert desktop.acts == []
+
+
+def test_apps_are_picked_by_exact_name_and_checked_like_any_answer():
+    apps = [cu.clean_app(a) for a in ({"id": "a.desktop", "name": "Calc", "exact": True},
+                                      {"id": "b.desktop", "name": "Calc Pro"}, {"id": 3, "name": "x"}, "junk")]
+    assert apps[2] is None and apps[3] is None
+    assert cu.pick_app(apps[:2], "calc")["id"] == "a.desktop"
+    assert cu.pick_app(apps[1:2], "pro")["id"] == "b.desktop"
+    with pytest.raises(CapabilityError) as exc:
+        cu.pick_app([{**apps[0], "exact": False}, apps[1]], "c")
+    assert exc.value.type == "InputError"
+    assert cu.identities({"app": "x.desktop", "name": "X", "aliases": ["xapp"]}) == ["x.desktop", "x", "xapp"]
+    assert cu.granted({"app": "org.gnome.Calculator.desktop", "name": "Calculator",
+                       "aliases": ["gnome-calculator"]}, ["gnome-calculator"])
+
+
+# ---------------------------------------------------------------- the clipboard (decision 0024)
+
+def test_the_clipboard_asks_for_each_read_and_write_and_needs_no_session(desktop, store):
+    doc = compile_src('step w { use computer.clipboard_write text: "Order 1042" }\n'
+                      'step r { use computer.clipboard_read after: [w] }\noutput { o = r }')
+    pol = policy()
+    first = run(doc, store, pol)
+    assert first.pending_approvals == ["w"]  # no session asked
+    [ask] = store.approvals(first.run_id)
+    assert ask["capability"].startswith("computer.clipboard_write") and "replaces what you copied" in ask["reason"]
+    assert ask["preview"] == {"action": "clipboard_write", "text": "Order 1042", "characters": 10}
+    store.decide(first.run_id, "w", True, "tester")
+    second = run(doc, store, pol, first.run_id)
+    assert second.pending_approvals == ["r"] and desktop.clipboard == "Order 1042"
+    read = [a for a in store.approvals(first.run_id) if a["path"] == "r"][0]
+    assert "another app" in read["reason"] and read["preview"] == {"action": "clipboard_read"}
+    store.decide(first.run_id, "r", True, "tester")
+    done = run(doc, store, pol, first.run_id)
+    assert done.ok and done.outputs["o"] == {"text": "Order 1042", "truncated": False}
+    assert [j["op"] for j in desktop.jobs] == ["clipboard", "clipboard"]
+
+
+def test_the_clipboard_asks_whatever_the_approvals_policy_says(desktop, store):
+    pol = Policy.from_dict({"permissions": {"computer.control": ["editor"]}, "approvals": {"effects": []}}, base="/")
+    assert pol.needs_approval("computer.clipboard_read", "read") and pol.needs_approval("computer.clipboard_write",
+                                                                                        "write")
+    doc = compile_src('step big { use computer.clipboard_write text: "' + "x" * 100_001 + '" }')
+    r = run(doc, store, pol)
+    assert r.status == "failed" and r.error["type"] == "InputError" and desktop.jobs == []
+
+
+# ---------------------------------------------------------------- several displays (decision 0024)
+
+def test_observe_names_the_displays_and_a_described_target_lands_on_the_one_observed(desktop, store, monkeypatch):
+    from ael.models import client
+
+    monkeypatch.setattr(client, "chat", lambda *a, **k: type("R", (), {"text": '{"point_2d": [500, 500]}'})())
+    desktop.displays = [{"id": 1, "x": 0, "y": 0, "width": 1280, "height": 800, "primary": True},
+                        {"id": 2, "x": 1280, "y": -200, "width": 1920, "height": 1080, "primary": False}]
+    doc = compile_src('step seen { use computer.observe display: 2 }\n'
+                      'step c { use computer.click target: "the logo" after: [seen] }\noutput { o = seen }')
+    pol = policy()
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.ok, r.error
+    seen = r.outputs["o"]
+    assert seen["display"] == 2 and seen["width"] == 1920 and [d["display"] for d in seen["displays"]] == [1, 2]
+    assert [j.get("display") for j in desktop.jobs if j["op"] == "observe"] == [2, 2]  # the click looked at it too
+    assert (desktop.acts[0]["action"]["x"], desktop.acts[0]["action"]["y"]) == (1280 + 960, -200 + 540)
+    bad = compile_src('step seen { use computer.observe display: 0 }')
+    r = run(bad, store, pol, approve_session(bad, store, pol))
+    assert r.status == "failed" and r.error["type"] == "InputError" and "display" in r.error["message"]
+
+
+def test_points_and_boxes_take_the_display_origin():
+    assert cu.parse_point("[500, 500]", "norm1000", (1000, 562), (1920, 1080), (-1920, 0)) == (-960, 540)
+    assert cu.ocr_box([0.5, 0.5, 0.1, 0.1], (1920, 1080), (1280, 0)) == [2240, 540, 192, 108]
+    assert cu.displays_of({"screen": {"display": 2}, "displays": [
+        {"id": 1, "x": 0, "y": 0, "width": 10, "height": 10, "primary": True}, {"id": 2, "x": "a"}, "junk"]}) == (
+        2, [{"display": 1, "x": 0, "y": 0, "width": 10, "height": 10, "primary": True}])
+
+
+# ---------------------------------------------------------------- OCR: text on the screen (decision 0024)
+
+class FakeOcr:
+    name = "fake"
+
+    def __init__(self, lines):
+        self.lines, self.read = lines, []
+
+    def boxes(self, path):
+        with open(path, "rb") as fh:
+            self.read.append(fh.read()[:3])
+        return self.lines
+
+
+@pytest.fixture
+def screen_text(monkeypatch):
+    from ael import ocr
+
+    fake = FakeOcr([
+        {"text": "File Edit View", "box": [0.0, 0.0, 0.2, 0.03]},
+        {"text": "Delete invoice", "box": [0.1875, 0.25, 0.09375, 0.0375]},  # 240,200 120x30 on 1280x800
+        {"text": "Total: 120.00", "box": [0.5, 0.5, 0.2, 0.03],
+         "words": [{"text": "Total:", "box": [0.5, 0.5, 0.08, 0.03]}, {"text": "120.00", "box": [0.6, 0.5, 0.1, 0.03]}]},
+        {"text": "Save", "box": [0.7, 0.9, 0.05, 0.03]},
+        {"text": "Save", "box": [0.8, 0.9, 0.05, 0.03]},
+    ])
+    monkeypatch.setattr(ocr, "engine", lambda: fake)
+    return fake
+
+
+def test_a_description_is_found_by_its_text_on_the_screen_before_the_vision_model(desktop, store, screen_text,
+                                                                                    monkeypatch):
+    from ael.models import client
+
+    monkeypatch.setattr(client, "chat", lambda *a, **k: pytest.fail("the vision model was asked"))
+    desktop.elements = []  # an app without an accessibility tree
+    doc = compile_src('step c { use computer.click target: "the Delete invoice button" }')
+    pol = policy(models={"roles": {"default": "qwen3.5:9b"}})  # no vision model at all
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.pending_approvals == ["c"], r.error  # Delete may not be undone: it asks
+    [ask] = [a for a in store.approvals(r.run_id) if a["path"] == "c"]
+    p = ask["preview"]
+    assert p["via"] == "ocr" and p["point"] == [300, 215] and p["element"]["name"] == "Delete invoice"
+    assert "Delete invoice" in p["irreversible"] and p["shot"]["box"] == [240, 200, 120, 30]
+    [shot] = [j for j in desktop.jobs if j["op"] == "observe"]
+    assert shot["image"] == {"longest": 4096, "grid": 1} and shot["tree"] is False
+    assert screen_text.read == [b"\xff\xd8\xff"]  # the screenshot, from a file deleted after
+
+
+def test_ocr_finds_runs_of_words_and_leaves_twice_found_text_to_the_vision_model(desktop, store, screen_text,
+                                                                               monkeypatch):
+    from ael.models import client
+
+    asked = []
+
+    def chat(role, messages, **kw):
+        asked.append(messages[0]["content"])
+        return type("R", (), {"text": '{"point_2d": [500, 500]}'})()
+
+    monkeypatch.setattr(client, "chat", chat)
+    desktop.elements = []
+    doc = compile_src('step a { use computer.click target: "120.00" }\nstep b { use computer.click target: "Save" }')
+    pol = policy()
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.ok, r.error
+    first, second = desktop.acts
+    assert (first["action"]["x"], first["action"]["y"]) == (832, 412)  # the word's box, not the line's
+    assert len(asked) == 1 and "Save" in asked[0]  # two Save buttons: the vision model chose
+
+
+def test_observe_shows_the_text_ocr_reads_when_an_app_has_no_tree(desktop, store, screen_text):
+    desktop.elements = []
+    doc = compile_src('step seen { use computer.observe }\nstep c { use computer.click target: "e3" }\n'
+                      'output { o = seen }')
+    pol = policy()
+    r = run(doc, store, pol, approve_session(doc, store, pol))
+    assert r.ok, r.error
+    seen = r.outputs["o"]
+    assert [e["name"] for e in seen["elements"]][:3] == ["File Edit View", "Delete invoice", "Total: 120.00"]
+    assert seen["elements"][1]["box"] == [240, 200, 120, 30] and "OCR" in seen["note"]
+    assert desktop.acts[0]["action"]["x"] == 768  # e3, Total: 120.00, from its OCR box
+
+
+def test_ocr_queries_and_matches():
+    assert cu.ocr_query("the Save button") == "save"
+    assert cu.ocr_query('the button labelled "Send now"') == "send now"
+    assert cu.ocr_query("Menu") == "menu" and cu.ocr_query("the button") == "button" and cu.ocr_query("!!") is None
+    lines = [{"text": "Send now", "box": [0.1, 0.1, 0.1, 0.1]}, {"text": "Click Send now to finish", "box": [0, 0.5, 0.6, 0.1]}]
+    assert cu.ocr_matches(lines, "send now") == [("Send now", [0.1, 0.1, 0.1, 0.1])]
+    [(text, box)] = cu.ocr_matches(lines, "finish")
+    assert text == "finish" and box[0] == pytest.approx(0.6 * 18 / 24) and box[2] == pytest.approx(0.6 * 6 / 24)
+    [(text, box)] = cu.ocr_matches([{"text": "Due: 312.50 EUR", "box": [0, 0, 0.15, 0.1]}], cu.ocr_query("312.50"))
+    assert text == "312 50" and box[0] == pytest.approx(0.15 * 4 / 14)
+    assert cu.ocr_matches(lines, "fin") == []
+    assert cu.ocr_box([0.5, 0.25, 0.1, 0.1], (1280, 800)) == [640, 200, 128, 80]
+
+
 def test_without_the_desktop_app_computer_use_is_unavailable(store):
     doc = compile_src('step seen { use computer.observe }')
     pol = policy()
@@ -493,7 +729,9 @@ def test_readiness():
     out = status({"modules": ["computer"]}, pol, Machine(computer=lambda: None, **linux))
     assert out["state"] == "needs_setup" and "desktop app" in out["reasons"][0]
     wayland = Machine(platform="linux", environ={"XDG_SESSION_TYPE": "wayland"}, computer=lambda: hub)
-    assert "Wayland" in status({"modules": ["computer"]}, pol, wayland)["reasons"][0]
+    assert status({"modules": ["computer"]}, pol, wayland)["state"] == "ready"  # decision 0024: the portal
+    hub.status = {"backend": "wayland", "error": "this desktop has no RemoteDesktop portal (xdg-desktop-portal)"}
+    assert "RemoteDesktop portal" in status({"modules": ["computer"]}, pol, wayland)["reasons"][0]
     hub.status = {"permissions": {"accessibility": True, "screen_recording": False}}
     mac = Machine(platform="darwin", environ={}, computer=lambda: hub)
     assert "Screen Recording" in status({"modules": ["computer"]}, pol, mac)["reasons"][0]
@@ -508,3 +746,12 @@ def test_the_planner_sees_computer_use_only_when_the_task_says_so():
     assert "computer.click" not in system_prompt(REG, "Summarise every PDF in a folder")
     text = system_prompt(REG, "Click Save in the invoice app on my screen")
     assert "- computer.click(" in text and "computer.control" in text
+
+
+def test_the_session_ask_says_how_wayland_shares_a_window():
+    config = policy().computer
+    x11 = cu.session_request("r1", "a", 1, ["ledger"], config, "computer.click")
+    wayland = cu.session_request("r1", "a", 1, ["ledger"], config, "computer.click", "wayland")
+    assert "overlay" in x11["reason"] and "share one window" not in x11["reason"]
+    assert "share one window" in wayland["reason"] and "sharing indicator" in wayland["reason"]
+    assert wayland["args_hash"] == x11["args_hash"]  # the same session: only the words differ

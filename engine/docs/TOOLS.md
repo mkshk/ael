@@ -124,6 +124,11 @@ With M14's 38 code, git and process tools (128 in all), by words alone on 28 Dec
 the code tools that answer them (`code.edit` beside `workspace.edit`, for example). The margins over the gate
 are small (MRR 0.009, coverage@20 0.016). The fused ranking was not measured again.
 
+With M15's browser, handoff, app and clipboard tools (157 in all) and four more requests (120: opening an
+app, switching windows, reading and writing the clipboard), by words alone on 28 December 2026: recall@1
+0.625, @5 0.875, @10 0.917, MRR 0.731, tasks coverage@10 0.663 and @20 0.774. The margins over the gate stay
+small (recall@5 0.005, MRR 0.011, coverage@20 0.024). The fused ranking was not measured again.
+
 What it shows: on single requests, meaning finds more than words, and the fused ranking with a lower weight
 for words keeps most of that. For whole tasks, about a quarter of the tools a task needs are not in its top 10:
 "keep it in the leads table" names a table but not `table.upsert`, and "your day in one note" does not say

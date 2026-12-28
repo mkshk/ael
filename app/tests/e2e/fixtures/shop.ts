@@ -1,5 +1,6 @@
 // The test shop and the scripted model of the browser specs (browsing.spec.ts for AEL's browser,
-// browsing-chrome.spec.ts for Chrome): /account needs a sign-in at /login, and its form saves a name and an address;
+// browsing-chrome.spec.ts for Chrome; scripts/test-shop.py is the same site): / links to /account, which needs a
+// sign-in at /login, and its form saves a name and an address;
 // the planner plans one browser block, and the agent opens the account page, hands the window over to sign in, reads
 // the page, fills in the form, saves it and reads the result.
 import http from 'node:http';
@@ -39,6 +40,8 @@ export async function site(): Promise<Site> {
       switch (`${request.method} ${url.pathname}`) {
         case 'GET /robots.txt':
           return response.writeHead(200, { 'Content-Type': 'text/plain' }).end('User-agent: *\nAllow: /\n');
+        case 'GET /':
+          return html(page('Test shop', `<h1>Test shop</h1><nav aria-label="Shop"><a href="/account">Your account</a> <a href="/login">Sign in</a></nav>`));
         case 'GET /login':
           return html(
             page(

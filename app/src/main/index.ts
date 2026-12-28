@@ -71,6 +71,7 @@ import { HandsHelper, HelperError, resolveHelperCommand } from './computer/helpe
 import { ComputerManager, computerHandlers } from './computer/manager';
 import { guardedOpenExternal } from './external';
 import { Overlay } from './computer/overlay';
+import type { HelperDisplay } from './computer/protocol';
 import { ComputerService } from './computer/service';
 import { BrowsingManager } from './browsing/manager';
 import { browsingHandlers } from './browsing/handlers';
@@ -412,17 +413,44 @@ async function main(): Promise<void> {
     const image = nativeImage.createFromPath(file);
     return image.isEmpty() ? null : wrapImage(image);
   });
-  /** The primary display, at its full resolution. */
-  const grab = async (): Promise<Frame> => {
-    const display = screen.getPrimaryDisplay();
+  /** A display's rectangle in the helper's coordinates: points on macOS, physical pixels on Windows and X11. */
+  const helperRect = (d: Electron.Display): Electron.Rectangle => {
+    if (process.platform === 'darwin') return d.bounds;
+    if (process.platform === 'win32') return screen.dipToScreenRect(null, d.bounds);
+    const s = d.scaleFactor;
+    return { x: Math.round(d.bounds.x * s), y: Math.round(d.bounds.y * s), width: Math.round(d.bounds.width * s), height: Math.round(d.bounds.height * s) };
+  };
+  const overlap = (a: Electron.Rectangle, b: Electron.Rectangle): number =>
+    Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  /** One display, at its full resolution: the Electron display that covers most of the helper's (decision 0024). */
+  const grab = async (want: HelperDisplay, all: readonly HelperDisplay[]): Promise<Frame> => {
+    const display = screen.getAllDisplays().reduce((best, d) => (overlap(helperRect(d), want) > overlap(helperRect(best), want) ? d : best), screen.getPrimaryDisplay());
     const width = Math.round(display.size.width * display.scaleFactor);
     const height = Math.round(display.size.height * display.scaleFactor);
-    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
-    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    let sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
+    let source = sources.find((s) => s.display_id === String(display.id));
+    let part: Electron.Rectangle | null = null;
+    if (!source && sources.length === 1 && all.length > 1) {
+      // One capture of the whole desktop (X11 can give no display ids): this display's part of it.
+      const x0 = Math.min(...all.map((d) => d.x));
+      const y0 = Math.min(...all.map((d) => d.y));
+      const union = { width: Math.max(...all.map((d) => d.x + d.width)) - x0, height: Math.max(...all.map((d) => d.y + d.height)) - y0 };
+      sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: union });
+      source = sources[0];
+      const got = source?.thumbnail.getSize();
+      if (got && got.width > 0 && got.height > 0) {
+        const sx = got.width / union.width;
+        const sy = got.height / union.height;
+        part = { x: Math.round((want.x - x0) * sx), y: Math.round((want.y - y0) * sy), width: Math.round(want.width * sx), height: Math.round(want.height * sy) };
+      }
+    }
+    source ??= sources.length === 1 || all.length <= 1 ? sources[0] : undefined;
     if (!source || source.thumbnail.isEmpty()) {
       throw new HelperError('permission', process.platform === 'darwin' ? 'AEL may not record the screen: allow it in System Settings → Privacy & Security → Screen Recording' : 'the screen could not be captured');
     }
-    const image = source.thumbnail;
+    return frameOf(part ? source.thumbnail.crop(part) : source.thumbnail);
+  };
+  const frameOf = (image: NativeImage): Frame => {
     const size = image.getSize();
     return {
       width: size.width,
@@ -430,10 +458,29 @@ async function main(): Promise<void> {
       jpeg: (w, h, quality) => (w === size.width && h === size.height ? image : image.resize({ width: w, height: h, quality: 'good' })).toJPEG(quality),
     };
   };
-  const computerService = new ComputerService({ client, helper: hands, sessions, grab, shots, presence, log, actions: computerLog });
+  /** Wayland: the shared window's picture, which the helper reads from the desktop's stream. */
+  const decode = (png: Buffer): Frame | null => {
+    const image = nativeImage.createFromBuffer(png);
+    return image.isEmpty() ? null : frameOf(image);
+  };
+  let stopFromDesktop = (): void => {};
+  const computerService = new ComputerService({
+    client,
+    helper: hands,
+    sessions,
+    grab,
+    decode,
+    onDesktopStop: () => stopFromDesktop(),
+    shots,
+    presence,
+    log,
+    actions: computerLog,
+    clipboard,
+  });
   const overlay = new Overlay({
     create: (options) => new BrowserWindow(options),
     display: () => screen.getPrimaryDisplay(),
+    displays: () => screen.getAllDisplays(),
     bannerUrl: dev ? new URL('overlay.html', dev.url).href : `${APP_ORIGIN}/overlay.html`,
     preload: path.join(__dirname, '../preload/index.js'),
   });
@@ -456,6 +503,7 @@ async function main(): Promise<void> {
     },
     modelSize: (ref) => modelCatalog.models[ref]?.size_bytes ?? null,
   });
+  stopFromDesktop = () => void computer.stop('the desktop');
   const computerIpc = computerHandlers(computer);
   const engine = engineHandlers(client, presence, watches, log, workdirOf, computer);
   const editor = editorHandlers(documents, dialogsFor);

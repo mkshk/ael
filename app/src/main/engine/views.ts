@@ -138,7 +138,7 @@ const RawBox = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 
 /** A computer-use action's preview (engine ael.computer.Resolved.preview); unknown fields are dropped. */
 const RawComputerPreview = z.looseObject({
-  action: z.enum(['click', 'type', 'key', 'scroll', 'observe', 'look']),
+  action: z.enum(['click', 'type', 'key', 'scroll', 'observe', 'look', 'open', 'clipboard_read', 'clipboard_write']),
   app: z.looseObject({ app: short(300), name: short(300), title: short(300) }).nullish(),
   element: z.looseObject({ role: short(40), name: short(300) }).nullish(),
   irreversible: short(500),
@@ -152,6 +152,7 @@ const RawComputerPreview = z.looseObject({
   dy: z.number().int().nullish(),
   dx: z.number().int().nullish(),
   question: short(2000),
+  characters: z.number().int().nonnegative().nullish(),
   shot: z.looseObject({ id: z.string().regex(/^[0-9a-f]{24}$/), box: RawBox }).nullish(),
 });
 
@@ -384,6 +385,7 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
     count: p.action === 'click' ? (p.count ?? 1) : null,
     scroll: p.action === 'scroll' ? { dy: p.dy ?? 0, dx: p.dx ?? 0 } : null,
     question: p.question,
+    characters: p.action === 'clipboard_write' ? (p.characters ?? p.text?.length ?? 0) : null,
     shot: p.shot ? { id: p.shot.id, box: p.shot.box } : null,
   };
 }

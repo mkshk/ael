@@ -57,11 +57,25 @@ def check_keys(keys) -> list[str]:
 
 
 def check_point(x, y, size: dict) -> tuple[int, int]:
+    """A point on one of the displays (`size["displays"]`, in the helper's coordinates), else on the screen."""
     if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (x, y)):
         raise Refused("bad_request", "x and y must be numbers")
-    if not (0 <= x < size["width"] and 0 <= y < size["height"]):
-        raise Refused("off_screen", f"({x}, {y}) is outside the screen ({size['width']}×{size['height']})")
+    displays = size.get("displays") or [{"x": 0, "y": 0, "width": size["width"], "height": size["height"]}]
+    if not any(d["x"] <= x < d["x"] + d["width"] and d["y"] <= y < d["y"] + d["height"] for d in displays):
+        raise Refused("off_screen", f"({x}, {y}) is on no display ({describe_displays(displays)})")
     return int(x), int(y)
+
+
+def describe_displays(displays: list[dict]) -> str:
+    return ", ".join(f"{d['width']}×{d['height']} at {d['x']},{d['y']}" for d in displays)
+
+
+def display_list(rects: list[tuple[int, int, int, int, bool]]) -> list[dict]:
+    """Displays, primary first, then left to right and top to bottom: each {id, x, y, width, height, primary}
+    with id from 1 in that order."""
+    rects = sorted((r for r in rects if r[2] > 0 and r[3] > 0), key=lambda r: (not r[4], r[0], r[1]))
+    return [{"id": i, "x": int(x), "y": int(y), "width": int(w), "height": int(h), "primary": bool(p)}
+            for i, (x, y, w, h, p) in enumerate(rects, 1)]
 
 
 def check_scope(target: Target, scope: dict | None) -> None:
@@ -69,7 +83,7 @@ def check_scope(target: Target, scope: dict | None) -> None:
     the check at the moment of acting). `scope`: {"apps": [...], "deny_apps": [...], "deny_titles": [...]}."""
     if scope is None:
         return
-    names = [str(v).lower() for v in (target.app, target.name) if v]
+    names = [str(v).lower() for v in (target.app, target.name, *target.extra.get("aliases", [])) if v]
     label = target.name or target.app or "that window"
     for pattern in scope.get("deny_apps") or []:
         if any(str(pattern).lower() in n for n in names):

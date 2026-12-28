@@ -107,7 +107,9 @@ uses those of the run it reproduces.
 `POST /v1/runs/{id}/pause` (the app's token) asks a running task to stop at its next quiet point: the start of
 a loop agent's next turn, or before the next step of a workflow starts. Running steps finish, and the run
 stops as **waiting** with nothing to answer (`run_paused` event). `POST /v1/runs/{id}/resume` or
-`ael resume RUN` continues it from its checkpoints.
+`ael resume RUN` continues it from its checkpoints. Take over in a run's browser window pauses it this way,
+and Hand back resumes it (decision 0024). A paused run keeps its browser window and its computer-use
+session; a run that ends closes them.
 
 ### After a task ends
 
@@ -229,9 +231,8 @@ most of the run (210–1,290 MHz of 2,100), so these times are slower than a coo
 
 ## Not built yet
 
-- `human.handoff` (the person takes over the browser or the computer and hands back; M15), and keys as
-  environment variables for terminal commands (not in M14; proposed for M17 in decision 0023).
-- Connectors and the browser tools that the example task needs (M15–M17). The code tools are M14's
-  ([CODE.md](CODE.md)).
+- Keys as environment variables for terminal commands (not in M14; proposed for M17 in decision 0023).
+- Connectors that the example task needs (M16–M17). The code tools are M14's ([CODE.md](CODE.md)); the
+  browser tools and `human.handoff` are M15's (CAPABILITIES.md, "AEL's browser for tasks").
 - Allowing an action for one task on its plan card, so that it does not wait for approval each time
   (AGENT_PLAN 4.9), and revisions that add blocks or need more permissions.

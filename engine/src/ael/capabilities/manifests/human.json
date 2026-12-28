@@ -177,7 +177,7 @@
     {
       "name": "human.request_credential",
       "version": "1.0.0",
-      "description": "Ask the person for an API key or token, in a secure card: the value goes to AEL's key store, never to you, the run record or a log. You get the key's name; http.request adds the key itself to requests to the URLs named.",
+      "description": "Ask the person for an API key or token, in a secure card: the value goes to AEL's key store, never to you, the run record or a log. You get the key's name; http.request adds the key itself to requests to the URLs named. Not for a sign-in page in the browser: use human.handoff.",
       "input": {
         "service": {"type": "String", "description": "the service, such as Vercel"},
         "purpose": {"type": "String", "description": "what the key is for, shown to the person"},
@@ -191,10 +191,10 @@
              "summary": "Ask you for an API key, kept out of the task's reach"},
       "catalog": {
         "domain": "person", "verb": "read", "objects": ["credential", "token", "api key"],
-        "tags": ["token", "secret", "sign in", "api key"],
+        "tags": ["token", "secret", "api key"],
         "phrases": ["ask for the Vercel token", "get an API key from the person", "ask me for the deployment token"],
         "use_when": "When an API needs a key or token the person has not set up.",
-        "avoid_when": "Never ask for a password in human.ask: use this card.",
+        "avoid_when": "A site to sign in to in the browser: use human.handoff. Never ask for a password in human.ask.",
         "examples": [{"args": {"service": "Vercel", "purpose": "to deploy the site", "key": "vercel",
                                "urls": ["https://api.vercel.com/*"]}}]
       },
@@ -203,7 +203,7 @@
     {
       "name": "human.handoff",
       "version": "1.0.0",
-      "description": "Hand the task's browser window to the person, who does what only they should: sign in, pay, solve a check. Say what in reason. The run waits until they press Hand back; you learn only that they are done, and their note. Never ask for a password any other way.",
+      "description": "Hand the task's browser window to the person, who does what only they should: sign in, pay, solve a check. Say what in reason. The call returns when they press Hand back: done true means they finished and the window is yours again (take a new snapshot and go on); you learn nothing of what they typed, only their note. Never ask for a password any other way.",
       "input": {
         "reason": {"type": "String", "description": "what the person should do, such as \"Sign in to the shop\""},
         "url": {"type": "String?", "description": "a page of one of the task's sites to open first, such as its sign-in page"}

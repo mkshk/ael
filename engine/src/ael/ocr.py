@@ -1,4 +1,6 @@
-"""Local OCR: text from images and from PDF pages that have no text layer (scans), for document.extract_text.
+"""Local OCR: text from images and from PDF pages that have no text layer (scans), for document.extract_text; and
+the lines of text on a screenshot with their boxes, for computer use (decision 0024: OCR finds a target between the
+accessibility tree and the vision model).
 
 Engines, in order of preference (decision 0009):
 
@@ -51,6 +53,64 @@ class Engine:
         """The text of these pages of a PDF (0-based), one string per page."""
         raise NotImplementedError
 
+    def boxes(self, path: str) -> list[dict]:
+        """The lines of text in an image, each {"text", "box": [x, y, width, height]} as fractions of the image's
+        width and height from its top left, and, where the engine gives them, its "words" the same way."""
+        raise NotImplementedError
+
+
+MAX_LINES = 600
+
+
+def clean_lines(raw) -> list[dict]:
+    """An engine's lines, checked: text, and a box of four fractions inside the image."""
+    def box(value):
+        if not isinstance(value, list) or len(value) != 4:
+            return None
+        try:
+            x, y, w, h = (float(v) for v in value)
+        except (TypeError, ValueError):
+            return None
+        if not (w > 0 and h > 0 and -0.01 <= x <= 1 and -0.01 <= y <= 1 and x + w <= 1.01 and y + h <= 1.01):
+            return None
+        return [max(0.0, x), max(0.0, y), min(w, 1.0), min(h, 1.0)]
+
+    if isinstance(raw, dict):  # PowerShell can unwrap an array of one
+        raw = [raw]
+    out = []
+    for line in raw if isinstance(raw, list) else []:
+        if not isinstance(line, dict) or not isinstance(line.get("text"), str) or not line["text"].strip():
+            continue
+        b = box(line.get("box"))
+        if b is None:
+            continue
+        item = {"text": line["text"].strip()[:500], "box": b}
+        words = line.get("words")
+        if isinstance(words, dict):
+            words = [words]
+        if isinstance(words, list):
+            kept = [{"text": w["text"].strip()[:200], "box": wb} for w in words
+                    if isinstance(w, dict) and isinstance(w.get("text"), str) and w["text"].strip()
+                    and (wb := box(w.get("box"))) is not None]
+            if kept:
+                item["words"] = kept[:100]
+        out.append(item)
+        if len(out) >= MAX_LINES:
+            break
+    return out
+
+
+def boxes_from_points(points_list, texts, width: int, height: int) -> list[dict]:
+    """RapidOCR's detections (four corner points each, in pixels) as lines with fractional boxes."""
+    out = []
+    for points, text in zip(points_list, texts):
+        xs = [float(p[0]) for p in points]
+        ys = [float(p[1]) for p in points]
+        x0, y0, x1, y1 = max(0.0, min(xs)), max(0.0, min(ys)), min(float(width), max(xs)), min(float(height), max(ys))
+        if text and x1 > x0 and y1 > y0:
+            out.append({"text": str(text), "box": [x0 / width, y0 / height, (x1 - x0) / width, (y1 - y0) / height]})
+    return out
+
 
 # ------------------------------------------------------------ macOS: Vision through osascript
 VISION_JS = r"""
@@ -82,9 +142,30 @@ function recognize(handler) {
   return found.map((f) => f.text).join('\n');
 }
 
+function lines(handler) {
+  const request = $.VNRecognizeTextRequest.alloc.init;
+  request.recognitionLevel = 0;
+  request.usesLanguageCorrection = false;  // labels on a screen are not sentences
+  const error = Ref();
+  if (!handler.performRequestsError($.NSArray.arrayWithObject(request), error)) throw new Error('Vision could not read the image');
+  const found = [];
+  const results = request.results;
+  for (let i = 0; i < results.count; i++) {
+    const observation = results.objectAtIndex(i);
+    const top = observation.topCandidates(1);
+    if (top.count === 0) continue;
+    const b = observation.boundingBox;  // normalised, origin at the bottom left: turned to the top left
+    found.push({ text: top.objectAtIndex(0).string.js, box: [b.origin.x, 1 - b.origin.y - b.size.height, b.size.width, b.size.height] });
+  }
+  return found;
+}
+
 function run(argv) {
   const mode = argv[0], path = argv[1];
   const url = $.NSURL.fileURLWithPath(path);
+  if (mode === 'boxes') {
+    return JSON.stringify(lines($.VNImageRequestHandler.alloc.initWithURLOptions(url, $.NSDictionary.dictionary)));
+  }
   if (mode === 'image') {
     return JSON.stringify([recognize($.VNImageRequestHandler.alloc.initWithURLOptions(url, $.NSDictionary.dictionary))]);
   }
@@ -133,6 +214,16 @@ class Vision(Engine):
     def pdf_pages(self, path, pages):
         return self._run(["pdf", os.path.abspath(path), ",".join(str(p) for p in pages)], len(pages))
 
+    def boxes(self, path):
+        try:
+            done = subprocess.run([self.osascript, "-l", "JavaScript", "-e", VISION_JS, "boxes", os.path.abspath(path)],
+                                  capture_output=True, text=True, encoding="utf-8", timeout=SCRIPT_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            raise OcrError("macOS Vision took too long to read the screen", "Timeout") from None
+        if done.returncode != 0:
+            raise OcrError("macOS Vision could not read the screen: " + (done.stderr.strip() or "no reason given")[-300:])
+        return clean_lines(_json(done.stdout))
+
 
 # ------------------------------------------------------------ Windows: Windows.Media.Ocr through PowerShell 5.1
 WINDOWS_PS = r"""
@@ -164,7 +255,39 @@ function Recognize($stream) {
   $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
   ($result.Lines | ForEach-Object { $_.Text }) -join "`n"
 }
+function Lines($stream) {
+  $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+  $scale = [Math]::Min(1.0, $max / [Math]::Max($decoder.PixelWidth, $decoder.PixelHeight))
+  $transform = New-Object Windows.Graphics.Imaging.BitmapTransform
+  $w = [uint32][Math]::Max(1, [Math]::Floor($decoder.PixelWidth * $scale))
+  $h = [uint32][Math]::Max(1, [Math]::Floor($decoder.PixelHeight * $scale))
+  $transform.ScaledWidth = $w
+  $transform.ScaledHeight = $h
+  $bitmap = Await ($decoder.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $transform, [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+  $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+  $out = New-Object System.Collections.ArrayList
+  foreach ($line in $result.Lines) {
+    $words = New-Object System.Collections.ArrayList
+    $x0 = [double]::MaxValue; $y0 = [double]::MaxValue; $x1 = 0.0; $y1 = 0.0
+    foreach ($word in $line.Words) {
+      $r = $word.BoundingRect
+      $x0 = [Math]::Min($x0, $r.X); $y0 = [Math]::Min($y0, $r.Y)
+      $x1 = [Math]::Max($x1, $r.X + $r.Width); $y1 = [Math]::Max($y1, $r.Y + $r.Height)
+      [void]$words.Add(@{ text = $word.Text; box = @(($r.X / $w), ($r.Y / $h), ($r.Width / $w), ($r.Height / $h)) })
+    }
+    if ($words.Count -gt 0) {
+      [void]$out.Add(@{ text = $line.Text; box = @(($x0 / $w), ($y0 / $h), (($x1 - $x0) / $w), (($y1 - $y0) / $h)); words = $words })
+    }
+  }
+  ,$out
+}
 $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Path)) ([Windows.Storage.StorageFile])
+if ($Mode -eq 'boxes') {
+  $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+  [Console]::Out.Write((ConvertTo-Json -InputObject (Lines $stream) -Depth 6 -Compress))
+  [Console]::Out.Flush()
+  [Environment]::Exit(0)
+}
 $texts = New-Object 'System.Collections.Generic.List[string]'
 if ($Mode -eq 'image') {
   $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
@@ -213,6 +336,9 @@ class WindowsOcr(Engine):
         self.powershell = powershell
 
     def _run(self, mode: str, path: str, pages: list[int]) -> list[str]:
+        return _texts(self._call(mode, path, pages))
+
+    def _call(self, mode: str, path: str, pages: list[int]) -> str:
         command = windows_command(self.powershell, mode, os.path.abspath(path), pages)
         try:
             done = subprocess.run(command, capture_output=True, timeout=SCRIPT_TIMEOUT_S + PAGE_TIMEOUT_S * max(1, len(pages)),
@@ -224,13 +350,16 @@ class WindowsOcr(Engine):
             raise OcrError(err or "Windows has no OCR language installed", "OcrUnavailable")
         if done.returncode != 0:
             raise OcrError("Windows OCR could not read the file: " + (err or "no reason given")[-500:])
-        return _texts(done.stdout.decode("utf-8", "replace"))
+        return done.stdout.decode("utf-8", "replace")
 
     def image(self, path):
         return self._run("image", path, [])[0]
 
     def pdf_pages(self, path, pages):
         return self._run("pdf", path, pages)
+
+    def boxes(self, path):
+        return clean_lines(_json(self._call("boxes", path, [])))
 
 
 # ------------------------------------------------------------ RapidOCR (any OS where it is installed)
@@ -287,6 +416,23 @@ class Rapid(Engine):
             raise OcrError(f"no such image: {path}")
         return self._text(path)
 
+    def boxes(self, path):
+        if not os.path.isfile(path):
+            raise OcrError(f"no such image: {path}")
+        try:
+            from PIL import Image
+
+            with Image.open(path) as picture:
+                width, height = picture.size
+            out = self._engine()(path)
+        except OcrError:
+            raise
+        except Exception as exc:
+            raise OcrError(f"RapidOCR could not read the screen: {exc}") from None
+        found = getattr(out, "boxes", None)
+        return clean_lines(boxes_from_points(found if found is not None else [], getattr(out, "txts", None) or (),
+                                             width, height))
+
     def pdf_pages(self, path, pages):
         try:
             import pypdfium2
@@ -336,6 +482,17 @@ class ModuleRapid(Engine):
         return self._ask({"op": "pdf", "path": path, "pages": list(pages), "dpi": DPI},
                          SCRIPT_TIMEOUT_S + PAGE_TIMEOUT_S * len(pages))
 
+    def boxes(self, path):
+        from .modules.jobs import ModuleFailed, run_job_sync
+
+        if not os.path.isfile(path):
+            raise OcrError(f"no such image: {path}")
+        try:  # a module installed before boxes existed answers InputError: then OCR does not find targets
+            return clean_lines(run_job_sync(self.module, {"op": "boxes", "path": path}, SCRIPT_TIMEOUT_S))
+        except ModuleFailed as exc:
+            raise OcrError(exc.message, "OcrUnavailable" if exc.type in ("ModuleUnavailable", "InputError")
+                           else "OcrFailed") from None
+
 
 def _module_engine() -> Engine | None:
     from . import modules
@@ -345,6 +502,13 @@ def _module_engine() -> Engine | None:
 
 
 # ------------------------------------------------------------ choosing an engine
+def _json(stdout: str):
+    try:
+        return json.loads(stdout.strip() or "[]")
+    except ValueError:
+        raise OcrError("the OCR engine gave an answer that is not JSON") from None
+
+
 def _texts(stdout: str) -> list[str]:
     try:
         value = json.loads(stdout.strip() or "[]")
@@ -441,6 +605,15 @@ def recognize_image(path: str) -> str:
         raise OcrError(f"cannot read text from images here: {status()['reason']}", "OcrUnavailable")
     with _lock:
         return found.image(path)
+
+
+def screen_lines(path: str) -> list[dict]:
+    """The lines of text on a screenshot, with boxes (Engine.boxes), for computer use."""
+    found = engine()
+    if found is None:
+        raise OcrError(f"cannot read text on the screen here: {status()['reason']}", "OcrUnavailable")
+    with _lock:
+        return found.boxes(path)
 
 
 def recognize_pdf_pages(path: str, pages: list[int]) -> list[str]:

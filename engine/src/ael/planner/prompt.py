@@ -192,6 +192,9 @@ CAPABILITY_WORDS = {
     "filesystem.replace_text": ("replace", "substitut", "find and replace", "typo"),
     "filesystem.disk_usage": ("disk", "space", "how big", "storage", "how much room"),
     "filesystem.duplicates": ("duplicate", "dedup", "same content", "copies of"),
+    # the clipboard (decision 0024): every read and write asks, so only when the task names it
+    "computer.clipboard_read": ("clipboard", "paste", "i copied", "what i copy", "copied text"),
+    "computer.clipboard_write": ("clipboard", "paste", "copy it to", "copy the text", "copy the result"),
 }
 
 # AEL's browser (decision 0024): its core tools when the task works on a site (signs in, fills in, clicks); the rest

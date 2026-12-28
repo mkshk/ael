@@ -1057,7 +1057,8 @@ class _Run:
             raise Paused([record["path"]])
         n = 1 + sum(1 for r in records if str(r.get("path", "")).startswith(rec.path + "@session"))
         apps = list(perms.grants.get(computer.SCOPE, []))
-        request = computer.session_request(self.run_id, rec.path, n, apps, self.policy.computer, call["ref"])
+        request = computer.session_request(self.run_id, rec.path, n, apps, self.policy.computer, call["ref"],
+                                           (hub.status or {}).get("backend") if hub is not None else None)
         path = request["node"]
         rec.state = WAITING
         self.checkpoint(rec)

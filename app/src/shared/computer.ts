@@ -31,7 +31,7 @@ export type ComputerSessionView = z.infer<typeof ComputerSessionViewSchema>;
 
 export const ComputerInfoSchema = z
   .object({
-    /** x11, windows or macos once the helper has said hello; null before, or when it cannot start. */
+    /** x11, wayland, windows or macos once the helper has said hello; null before, or when it cannot start. */
     backend: z.string().nullable(),
     accessibility: z.boolean(),
     /** Why the accessibility tree is off, when it is (Linux: the accessibility bus is not enabled). */

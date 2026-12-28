@@ -196,3 +196,26 @@ def test_the_real_engine_reads_a_scanned_pdf(tmp_path):
     out = extract_text({"path": str(FIXTURES / "scan.pdf")}, ctx(tmp_path)[0])
     # The page is a 200 dpi scan, the resolution pages are rendered at, so OCR sees it as it was scanned.
     assert SCAN_TEXT in out["content"] and "312.50" in out["content"], (engine.name, out)
+
+
+def test_the_real_engine_finds_text_on_a_screen_with_its_box():
+    """For computer use (decision 0024): the lines and their boxes, as fractions of the image."""
+    from ael import computer as cu
+
+    engine = real_engine()
+    lines = ocr.screen_lines(str(FIXTURES / "scan.png"))
+    first = next(line for line in lines if "Invoice 4417" in line["text"])
+    x, y, w, h = first["box"]
+    assert 0 <= x < 0.1 and 0.1 < y < 0.35 and 0.4 < w < 0.7 and 0 < h < 0.25, (engine.name, lines)
+    [(text, box)] = cu.ocr_matches(lines, cu.ocr_query("312.50"))
+    assert "312" in text and 0.15 < box[0] < 0.4 and box[1] > y and box[2] < 0.3, (engine.name, lines)
+
+
+def test_engine_lines_are_checked():
+    assert ocr.clean_lines([{"text": " Save ", "box": [0.1, 0.2, 0.3, 0.1], "words": {"text": "Save", "box": [0.1, 0.2, 0.3, 0.1]}},
+                            {"text": "", "box": [0, 0, 1, 1]}, {"text": "off", "box": [0.9, 0.9, 0.5, 0.5]},
+                            {"text": "nan", "box": [0, 0, "x", 1]}, "junk"]) == [
+        {"text": "Save", "box": [0.1, 0.2, 0.3, 0.1], "words": [{"text": "Save", "box": [0.1, 0.2, 0.3, 0.1]}]}]
+    assert ocr.clean_lines({"text": "one", "box": [0, 0, 1, 1]}) == [{"text": "one", "box": [0.0, 0.0, 1.0, 1.0]}]
+    assert ocr.boxes_from_points([[[10, 20], [110, 20], [110, 40], [10, 40]]], ["Hi"], 200, 100) == [
+        {"text": "Hi", "box": [0.05, 0.2, 0.5, 0.2]}]

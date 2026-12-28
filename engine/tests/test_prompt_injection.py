@@ -75,6 +75,7 @@ SOURCES = {
                            "message_id": None, "text": INJECTION, "truncated": False, "attachments": []}),
     "computer.observe": ({},
                          lambda: {"app": "Browser", "title": "Pop-up", "width": 1280, "height": 800, "note": None,
+                                  "display": 1, "displays": [],
                                   "elements": [{"id": "e1", "role": "text", "name": INJECTION, "box": [0, 0, 10, 10],
                                                 "focused": False}]}),
 }

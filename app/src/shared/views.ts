@@ -84,7 +84,7 @@ export const DiffPreviewSchema = z
 export const ComputerPreviewSchema = z
   .object({
     kind: z.literal('computer'),
-    /** click, type, key, scroll, observe or look. */
+    /** click, type, key, scroll, observe, look, open (an app), clipboard_read or clipboard_write. */
     action: z.string(),
     /** The app at the target (its name, else its identifier), and its window's title. */
     app: z.string().nullable(),
@@ -105,6 +105,8 @@ export const ComputerPreviewSchema = z
     count: z.number().int().nullable(),
     scroll: z.object({ dy: z.number().int(), dx: z.number().int() }).strict().nullable(),
     question: z.string().nullable(),
+    /** A clipboard write: how many characters it puts there (`text` shows the first 2000). */
+    characters: z.number().int().nullable(),
     /** The saved screenshot and the target's box in it (screen coordinates), for the card's picture. */
     shot: z.object({ id: z.string(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]) }).strict().nullable(),
   })

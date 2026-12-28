@@ -1,7 +1,7 @@
 # The person in the loop (`human.*`)
 
 A task often needs something only the person can give: a choice, a file, a folder, a permission it lacks,
-an API key. The seven `human.*` capabilities ask for it. They are ordinary steps in AEL, and loop agents with
+an API key, or their own hands in a browser window. The eight `human.*` capabilities ask for it. They are ordinary steps in AEL, and loop agents with
 `ask: true` may call them as tools.
 
 ```ael
@@ -27,9 +27,16 @@ workflow monthly_report {
 | `human.request_folder` | `purpose`, `write = false`, `code = false` | `PickedFolder` (`path`, `write`, `code`?) |
 | `human.request_permission` | `scope`, `resource`, `purpose` | `Bool`: granted or not |
 | `human.request_credential` | `service`, `purpose`, `key`, `urls`, `help_url?` | `KeyAnswer` (`key`, `set`): never the key itself |
+| `human.handoff` | `reason`, `url?` (http or https) | `HandoffAnswer` (`done`, `note`): only that the person is done |
 
 A `FormField` has a `name` (letters, digits and `_`), a `kind` (`text`, `long_text`, `number`, `yes_no`,
 `date`, `choice` with 2 to 12 `choices`), an optional `label` and `required` (default true).
+
+`human.handoff` gives the run's browser window to the person (decision 0024). The window shows the reason,
+and opens `url` first when given. The person signs in, pays or solves a check themselves, and presses Hand
+back, which answers the question (with the presence token: a click in the window's bar), and the call
+returns: the window is the agent's again. The agent never sees what they typed. The answer is `{"done": true}` and an optional note of at most 2,000 characters. It
+grants nothing. The agent never types into a password, card or one-time code field itself.
 
 The question is checked before anyone is asked. A `human.choose` with one option, a form with two fields of
 the same name, a permission for `linkedin.post` or `computer.control`, or a credential whose `urls` include a
@@ -85,13 +92,18 @@ for a file instead of being given a whole folder up front. They never widen the 
 agent's tool search offers a found tool only if its scopes are granted by the workflow, the agent or the
 person ([TASKS.md](TASKS.md)).
 
-### Files and folders attached at the start
+### Files, folders and sites attached at the start
 
 The desktop app's Tasks screen lets the person attach files and folders to a request before it runs. The
 engine checks them as it checks answers to `human.request_files` and `human.request_folder`, and grants them
 the same way, from the run's start (`POST /runs` with `grants`, [SERVE.md](SERVE.md)). They are stored in the
 run's launch spec and given again when it resumes. A folder attached with `"code": true` grants the coding
 scopes, as a folder card answered for code does, and its `write` is ignored.
+
+The plan card lists the sites the workflow's browser tools may act on (its `web.act` permissions,
+decision 0024). Start grants them to that run (`grants.sites`), and nothing else: a site the workflow does not
+list is refused (`422 bad_grants`). A site is a host or a URL pattern with a host; a wildcard may stand only
+for a site's subdomains (`*.example.com`, never `*.com`), LinkedIn is refused, and a plan lists at most 20.
 
 A workflow still names each scope its steps use. When the policy grants nothing for a scope, the run's
 start check lets it through only if the person can grant it to this run: it was attached, or one of the
