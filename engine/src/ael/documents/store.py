@@ -126,9 +126,14 @@ class Documents:
         self.lock = threading.RLock()
         self.live: dict[str, Live] = {}
         self.listeners: list[Callable[[str, str], None]] = []  # (document id, what): the list changed
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(SCHEMA)
+        if os.name != "nt":  # the person's documents: theirs alone
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
 
     @classmethod
     def at(cls, base: str | os.PathLike) -> "Documents":

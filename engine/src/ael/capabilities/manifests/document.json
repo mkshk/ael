@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "description": "Document text: extraction (plain text, Markdown, HTML, Word, PowerPoint and Excel; PDF when pypdf is installed), chunking, and export of Markdown text as HTML, Word, Markdown or PDF.",
+  "description": "Documents: AEL's own documents, edited block by block while the person watches (create, read, write, comment, import, charts), and document text: extraction (plain text, Markdown, HTML, Word, PowerPoint and Excel; PDF when pypdf is installed), chunking, and export of a document or Markdown text as HTML, Word, Markdown or PDF.",
   "types": {
     "Exported": {
       "path": "Path",
@@ -20,6 +20,65 @@
       "index": "Int",
       "start": "Int",
       "end": "Int"
+    },
+    "DocumentRef": {
+      "document": "String",
+      "title": "String",
+      "blocks": "Int"
+    },
+    "DocumentInfo": {
+      "document": "String",
+      "title": "String",
+      "updated": "String",
+      "created_by": "String"
+    },
+    "DocumentText": {
+      "document": "String",
+      "title": "String",
+      "text": "String",
+      "blocks": "Int",
+      "truncated": "Bool",
+      "next": "String?"
+    },
+    "DocumentHeading": {
+      "block": "String",
+      "level": "Int",
+      "text": "String"
+    },
+    "DocumentOutline": {
+      "document": "String",
+      "title": "String",
+      "headings": "List<DocumentHeading>"
+    },
+    "DocumentMatch": {
+      "block": "String",
+      "type": "String",
+      "text": "String"
+    },
+    "DocumentMatches": {
+      "document": "String",
+      "matches": "List<DocumentMatch>"
+    },
+    "DocumentEdit": {
+      "document": "String",
+      "blocks": "List<String>"
+    },
+    "BlocksDeleted": {
+      "document": "String",
+      "deleted": "Int"
+    },
+    "DocumentComment": {
+      "document": "String",
+      "comment": "String"
+    },
+    "DocumentComments": {
+      "document": "String",
+      "comments": "List<Map<String, Any>>"
+    },
+    "DocumentDeleted": {
+      "document": "String",
+      "title": "String",
+      "deleted": "Bool"
     }
   },
   "capabilities": [
@@ -142,22 +201,53 @@
     },
     {
       "name": "document.export",
-      "version": "1.0.0",
-      "description": "Write Markdown text as a document: html (one page with a print style), docx (Word), md, or pdf (printed by the desktop app). The format comes from the file name unless given. Headings, paragraphs, bullet, numbered and check lists, quotes, code, tables and links are kept. Refuses to replace a file unless overwrite is true.",
+      "version": "1.1.0",
+      "description": "Write a document as a file: html (one page with a print style), docx (Word), md, or pdf (printed by the desktop app). Give `document`, the id of one of AEL's documents, or `text`, Markdown. The format comes from the file name unless given. Headings, paragraphs, bullet, numbered and check lists, quotes, code, tables, links and charts are kept. Refuses to replace a file unless overwrite is true.",
       "input": {
-        "text": {"type": "String", "description": "the document, as Markdown"},
-        "path": {"type": "Path", "description": "the file to write, such as out/guide.docx"},
-        "format": {"type": "String?", "description": "html, docx, pdf or md; default: from the file name"},
-        "title": {"type": "String?", "description": "the document's title; default: its first heading"},
-        "page_size": {"type": "String?", "description": "pdf only: A4 (default), Letter, Legal or A5"},
-        "overwrite": {"type": "Bool", "default": false}
+        "document": {
+          "type": "String?",
+          "description": "the id of one of AEL's documents to export"
+        },
+        "text": {
+          "type": "String?",
+          "description": "or: the document, as Markdown"
+        },
+        "path": {
+          "type": "Path",
+          "description": "the file to write, such as out/guide.docx"
+        },
+        "format": {
+          "type": "String?",
+          "description": "html, docx, pdf or md; default: from the file name"
+        },
+        "title": {
+          "type": "String?",
+          "description": "the document's title; default: its first heading"
+        },
+        "page_size": {
+          "type": "String?",
+          "description": "pdf only: A4 (default), Letter, Legal or A5"
+        },
+        "overwrite": {
+          "type": "Bool",
+          "default": false
+        }
       },
       "output": "Exported",
       "effect": "write",
       "idempotent": true,
-      "permissions": [{"scope": "filesystem.write", "target": "path"}],
+      "permissions": [
+        {
+          "scope": "filesystem.write",
+          "target": "path"
+        },
+        {
+          "scope": "document.read",
+          "target": "document"
+        }
+      ],
       "timeout": "3m",
-      "ui": {"display_name": "Export a document", "category": "documents", "icon": "file-output", "summary": "Save Markdown text as a Word, PDF or HTML document"},
+      "ui": {"display_name": "Export a document", "category": "documents", "icon": "file-output", "summary": "Save a document as a Word, PDF or HTML file"},
       "catalog": {
         "domain": "documents",
         "verb": "create",
@@ -176,7 +266,7 @@
         ],
         "phrases": [
           "export the report as a Word document",
-          "save the summary as a PDF",
+          "save the document as a PDF",
           "turn markdown into a docx file",
           "make a printable HTML page"
         ],
@@ -185,14 +275,928 @@
         "examples": [
           {
             "args": {
+              "document": "d3k9x2q8m1a",
+              "path": "out/market-report.docx"
+            }
+          },
+          {
+            "args": {
               "text": "# Spend report\n...",
-              "path": "out/spend-report.docx",
-              "title": "Spend report"
+              "path": "out/spend-report.pdf"
             }
           }
         ]
       },
       "implementation": "ael.capabilities.impl.document:export"
+    },
+    {
+      "name": "document.create",
+      "version": "1.0.0",
+      "description": "Create a new document in AEL's documents, which the person can open and watch on the Documents screen. Give a title and, optionally, the first content as Markdown; add more with document.insert. The task may then edit it freely. Returns the document's id.",
+      "input": {
+        "title": {
+          "type": "String",
+          "description": "the document's title"
+        },
+        "markdown": {
+          "type": "String?",
+          "description": "the first content, as Markdown; default: an empty page"
+        }
+      },
+      "output": "DocumentRef",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "document.write"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Create a document", "icon": "file-plus", "summary": "Start a new document in AEL's documents"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "create",
+        "objects": [
+          "document"
+        ],
+        "tags": [
+          "new document",
+          "live",
+          "documents screen"
+        ],
+        "phrases": [
+          "write a report into a new document",
+          "start a new document",
+          "create a doc for the meeting agenda",
+          "make a document I can watch being written"
+        ],
+        "use_when": "To write a document the person reads and edits in AEL: a report, notes, a draft.",
+        "avoid_when": "To write a file on disk use document.export or filesystem.write.",
+        "examples": [
+          {
+            "args": {
+              "title": "Market report",
+              "markdown": "# Market report\n\nA summary of ..."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:create"
+    },
+    {
+      "name": "document.list",
+      "version": "1.0.0",
+      "description": "List the documents in AEL's documents, newest first, with their ids and titles; `query` keeps those whose title contains it. created_by says whether this task, the person or another task made each one.",
+      "input": {
+        "query": {
+          "type": "String?",
+          "description": "words in the title"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 50,
+          "description": "the most to list, 1 to 200"
+        }
+      },
+      "output": "List<DocumentInfo>",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "List documents", "icon": "files", "summary": "Find documents by title"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "search",
+        "objects": [
+          "document",
+          "documents"
+        ],
+        "tags": [
+          "list",
+          "title",
+          "documents screen"
+        ],
+        "phrases": [
+          "find my quarterly report document",
+          "which documents do I have",
+          "open the meeting notes doc"
+        ],
+        "use_when": "To find a document's id by its title before reading or editing it.",
+        "avoid_when": "For files on disk use filesystem.list or filesystem.search.",
+        "examples": [
+          {
+            "args": {
+              "query": "quarterly"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:list_documents"
+    },
+    {
+      "name": "document.read",
+      "version": "1.0.0",
+      "description": "Read one of AEL's documents as Markdown, each block after its id in brackets: [b3k9x2q] # Title. Use the ids to edit blocks. A long one comes in parts: pass `next` as `start` for the rest. Reading one this task did not create and the person did not attach asks the person first.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "start": {
+          "type": "String?",
+          "description": "the block to start from (a previous read's next)"
+        },
+        "max_chars": {
+          "type": "Int",
+          "default": 20000,
+          "description": "the most characters to return, 500 to 60000"
+        }
+      },
+      "output": "DocumentText",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.read",
+          "target": "document"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "Read a document", "icon": "file-text", "summary": "Read a document with its block ids"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "read",
+        "objects": [
+          "document"
+        ],
+        "tags": [
+          "block ids",
+          "documents screen"
+        ],
+        "phrases": [
+          "read the document",
+          "look at what the doc holds",
+          "read the doc before editing it"
+        ],
+        "use_when": "To read a document of AEL's, with the block ids its editing tools take.",
+        "avoid_when": "For a file on disk use document.extract_text or filesystem.read.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:read"
+    },
+    {
+      "name": "document.outline",
+      "version": "1.0.0",
+      "description": "The headings of one of AEL's documents, in order, with their block ids and levels: the quick way to find a section.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        }
+      },
+      "output": "DocumentOutline",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.read",
+          "target": "document"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "Outline a document", "icon": "list-tree", "summary": "List a document's headings"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "read",
+        "objects": [
+          "headings",
+          "sections"
+        ],
+        "tags": [
+          "outline",
+          "table of contents"
+        ],
+        "phrases": [
+          "what sections does the document have",
+          "show the outline of the doc"
+        ],
+        "use_when": "To see a document's sections before changing one of them.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:outline"
+    },
+    {
+      "name": "document.find",
+      "version": "1.0.0",
+      "description": "The blocks of one of AEL's documents that contain some text (case ignored), with their ids.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "text": {
+          "type": "String",
+          "description": "the text to find"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 20,
+          "description": "the most blocks to return, up to 100"
+        }
+      },
+      "output": "DocumentMatches",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.read",
+          "target": "document"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "Find in a document", "icon": "search", "summary": "Find blocks that contain text"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "search",
+        "objects": [
+          "block"
+        ],
+        "tags": [
+          "find in document"
+        ],
+        "phrases": [
+          "find the part of the document about risks",
+          "search the doc for a phrase"
+        ],
+        "use_when": "To find the block to change in a long document.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "text": "risk"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:find"
+    },
+    {
+      "name": "document.insert",
+      "version": "1.0.0",
+      "description": "Add Markdown to one of AEL's documents: after a block, before one, or at the end. The person sees it appear as it is written. Write a long one a section at a time. Returns the ids of the blocks it added.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "markdown": {
+          "type": "String",
+          "description": "the content, as Markdown"
+        },
+        "after": {
+          "type": "String?",
+          "description": "the id of the block to add it after"
+        },
+        "before": {
+          "type": "String?",
+          "description": "the id of the block to add it before"
+        }
+      },
+      "output": "DocumentEdit",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Write in a document", "icon": "text-cursor-input", "summary": "Add Markdown content to a document"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "update",
+        "objects": [
+          "document",
+          "section"
+        ],
+        "tags": [
+          "append",
+          "insert",
+          "add to document"
+        ],
+        "phrases": [
+          "add a section to the document",
+          "write the summary into the doc",
+          "append the findings to the document"
+        ],
+        "use_when": "To write new content into a document of AEL's.",
+        "avoid_when": "To change a block that is there use document.update_block or document.replace_section.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "markdown": "## Findings\n\n- Sales rose 12%"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:insert"
+    },
+    {
+      "name": "document.update_block",
+      "version": "1.0.0",
+      "description": "Replace one block with Markdown: the first block written keeps its id, any more follow it. Read it first (document.read) for the ids.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "block": {
+          "type": "String",
+          "description": "the id of the block to replace"
+        },
+        "markdown": {
+          "type": "String",
+          "description": "the content, as Markdown"
+        }
+      },
+      "output": "DocumentEdit",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Change a block", "icon": "pencil", "summary": "Rewrite one block of a document"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "update",
+        "objects": [
+          "block"
+        ],
+        "tags": [
+          "edit document",
+          "rewrite"
+        ],
+        "phrases": [
+          "fix a typo in the doc",
+          "rewrite the introduction of the document",
+          "reword a heading in the doc"
+        ],
+        "use_when": "To change one paragraph, heading or list item of a document.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "block": "b7m2q1z",
+              "markdown": "Sales rose **14%**."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:update_block"
+    },
+    {
+      "name": "document.delete_blocks",
+      "version": "1.0.0",
+      "description": "Remove blocks by id. The person can undo a task's edits from the history on the Documents screen.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "blocks": {
+          "type": "List<String>",
+          "description": "the ids of the blocks to remove"
+        }
+      },
+      "output": "BlocksDeleted",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Remove blocks", "icon": "eraser", "summary": "Remove paragraphs or other blocks"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "delete",
+        "objects": [
+          "block"
+        ],
+        "tags": [
+          "remove",
+          "cut"
+        ],
+        "phrases": [
+          "remove a block from the doc",
+          "cut the outdated section from the document"
+        ],
+        "use_when": "To take blocks out of a document.",
+        "avoid_when": "To delete the whole document use document.delete.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "blocks": [
+                "b7m2q1z"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:delete_blocks"
+    },
+    {
+      "name": "document.replace_section",
+      "version": "1.0.0",
+      "description": "Replace what follows a heading, up to the next heading of its level or higher, with Markdown. The heading stays; empty Markdown empties the section.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "heading": {
+          "type": "String",
+          "description": "the heading's block id"
+        },
+        "markdown": {
+          "type": "String?",
+          "description": "the section's new content, as Markdown"
+        }
+      },
+      "output": "DocumentEdit",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Rewrite a section", "icon": "replace", "summary": "Replace what is under a heading"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "update",
+        "objects": [
+          "section"
+        ],
+        "tags": [
+          "rewrite section",
+          "replace"
+        ],
+        "phrases": [
+          "rewrite the conclusion section of the doc",
+          "update the results section of the document"
+        ],
+        "use_when": "To redo one section of a document.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "heading": "b0a1c4d",
+              "markdown": "New text ..."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:replace_section"
+    },
+    {
+      "name": "document.move_blocks",
+      "version": "1.0.0",
+      "description": "Move blocks, in their order, after another block, or to the start when `after` is left out. They keep their ids.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "blocks": {
+          "type": "List<String>",
+          "description": "the ids of the blocks to move"
+        },
+        "after": {
+          "type": "String?",
+          "description": "the block to put them after; default: the start"
+        }
+      },
+      "output": "DocumentEdit",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Move blocks", "icon": "move-vertical", "summary": "Reorder a document's blocks"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "update",
+        "objects": [
+          "section",
+          "block"
+        ],
+        "tags": [
+          "move",
+          "rearrange"
+        ],
+        "phrases": [
+          "move the summary to the top of the document",
+          "put the appendix after the conclusion in the doc"
+        ],
+        "use_when": "To reorder the parts of a document.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "blocks": [
+                "b0a1c4d"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:move_blocks"
+    },
+    {
+      "name": "document.comment",
+      "version": "1.0.0",
+      "description": "Leave a comment on a block for the person, leaving the text as it is: a doubt, a suggestion, a source.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "block": {
+          "type": "String",
+          "description": "the id of the block it is about"
+        },
+        "text": {
+          "type": "String",
+          "description": "the comment"
+        }
+      },
+      "output": "DocumentComment",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Comment on a document", "icon": "message-square", "summary": "Leave a comment on a block"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "create",
+        "objects": [
+          "comment"
+        ],
+        "tags": [
+          "review",
+          "annotate",
+          "suggestion"
+        ],
+        "phrases": [
+          "leave comments on the document",
+          "review the doc and note problems"
+        ],
+        "use_when": "To review a document: point at problems without changing the text.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "block": "b7m2q1z",
+              "text": "Source for this figure?"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:comment"
+    },
+    {
+      "name": "document.comments",
+      "version": "1.0.0",
+      "description": "The comments on one of AEL's documents: who wrote each, on which block, and whether it is resolved.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "include_resolved": {
+          "type": "Bool",
+          "default": false
+        }
+      },
+      "output": "DocumentComments",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.read",
+          "target": "document"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "Read comments", "icon": "messages-square", "summary": "Read a document's comments"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "read",
+        "objects": [
+          "comment"
+        ],
+        "tags": [
+          "review",
+          "resolved"
+        ],
+        "phrases": [
+          "what comments are on the document",
+          "address the review comments in the doc"
+        ],
+        "use_when": "To read the person's comments on a document and act on them.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:comments"
+    },
+    {
+      "name": "document.rename",
+      "version": "1.0.0",
+      "description": "Retitle one of AEL's documents: the title the Documents screen shows.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "title": {
+          "type": "String",
+          "description": "the new title"
+        }
+      },
+      "output": "DocumentRef",
+      "effect": "write",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "Rename a document", "icon": "file-pen", "summary": "Change a document's title"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "update",
+        "objects": [
+          "title"
+        ],
+        "tags": [
+          "rename",
+          "retitle"
+        ],
+        "phrases": [
+          "rename the document",
+          "retitle the doc"
+        ],
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "title": "Market report, final"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:rename"
+    },
+    {
+      "name": "document.delete",
+      "version": "1.0.0",
+      "description": "Delete a whole document from AEL's documents. It cannot be undone, so the person is always asked first.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        }
+      },
+      "output": "DocumentDeleted",
+      "effect": "irreversible",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "30s",
+      "ui": {"category": "documents", "display_name": "Delete a document", "icon": "file-x", "summary": "Delete a document (always asks)"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "delete",
+        "objects": [
+          "document"
+        ],
+        "tags": [
+          "trash",
+          "discard"
+        ],
+        "phrases": [
+          "delete the old document",
+          "remove the doc from my documents"
+        ],
+        "use_when": "To delete a document the person no longer wants.",
+        "avoid_when": "To remove part of a document use document.delete_blocks.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:delete"
+    },
+    {
+      "name": "document.import",
+      "version": "1.0.0",
+      "description": "Bring a file into AEL's documents as a new document the task may edit: Markdown, text, HTML, Word (.docx) or PDF. Headings, lists, tables, links and pictures come along where the file has them.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the file to import"
+        },
+        "title": {
+          "type": "String?",
+          "description": "the document's title; default: its first heading or the file name"
+        },
+        "max_pages": {
+          "type": "Int",
+          "default": 200,
+          "description": "PDF only: the most pages to read"
+        }
+      },
+      "output": "DocumentRef",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "3m",
+      "ui": {"category": "documents", "display_name": "Import a document", "icon": "file-input", "summary": "Turn a Word, PDF, HTML or Markdown file into a document"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "create",
+        "objects": [
+          "document"
+        ],
+        "tags": [
+          "import",
+          "docx",
+          "editable",
+          "convert"
+        ],
+        "phrases": [
+          "import this docx so I can edit it in AEL",
+          "turn a docx into an editable document",
+          "bring a .md file into my documents"
+        ],
+        "use_when": "To edit a file's content as a document in AEL.",
+        "avoid_when": "To only read a file's text use document.extract_text.",
+        "examples": [
+          {
+            "args": {
+              "path": "proposal.docx"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:import_file"
+    },
+    {
+      "name": "document.insert_chart",
+      "version": "1.0.0",
+      "description": "Draw a bar, line or pie chart from numbers and put it in a document as a picture, after a block, before one or at the end. Give labels (one per bar, point or slice) and one or more series of values.",
+      "input": {
+        "document": {
+          "type": "String",
+          "description": "the document's id, such as d3k9x2q8m1a (from document.create or document.list)"
+        },
+        "kind": {
+          "type": "String",
+          "default": "bar",
+          "description": "bar, line or pie"
+        },
+        "title": {
+          "type": "String?",
+          "description": "the chart's title"
+        },
+        "labels": {
+          "type": "List<String>",
+          "description": "the names along the axis, or the slices"
+        },
+        "series": {
+          "type": "List<Map<String, Any>>",
+          "description": "each {name, values}: as many numbers as labels; a pie chart has one series"
+        },
+        "y_label": {
+          "type": "String?",
+          "description": "what the values measure, such as Revenue ($M)"
+        },
+        "after": {
+          "type": "String?",
+          "description": "the id of the block to put it after"
+        },
+        "before": {
+          "type": "String?",
+          "description": "the id of the block to put it before"
+        }
+      },
+      "output": "DocumentEdit",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [
+        {
+          "scope": "document.write",
+          "target": "document"
+        }
+      ],
+      "timeout": "1m",
+      "ui": {"category": "documents", "display_name": "Add a chart", "icon": "bar-chart-3", "summary": "Draw a chart into a document"},
+      "catalog": {
+        "domain": "documents",
+        "verb": "create",
+        "objects": [
+          "chart",
+          "graph"
+        ],
+        "tags": [
+          "bar chart",
+          "line chart",
+          "pie chart",
+          "plot",
+          "visualize"
+        ],
+        "phrases": [
+          "add a bar chart of sales by quarter to the document",
+          "plot the numbers in the document",
+          "put a pie chart of the budget in the doc"
+        ],
+        "use_when": "To show numbers as a chart in a document.",
+        "examples": [
+          {
+            "args": {
+              "document": "d3k9x2q8m1a",
+              "kind": "bar",
+              "title": "Sales",
+              "labels": [
+                "Q1",
+                "Q2"
+              ],
+              "series": [
+                {
+                  "name": "2026",
+                  "values": [
+                    4,
+                    7
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.docstore:insert_chart"
     }
   ]
 }

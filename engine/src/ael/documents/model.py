@@ -38,7 +38,8 @@ MARKS = ("bold", "italic", "underline", "strikethrough", "code")
 LIST_STYLES = ("disc", "decimal", "todo")
 MAX_BLOCKS = 5000
 MAX_INDENT = 8
-SAFE_IMAGE = re.compile(r"^(data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|https?://\S+)$")
+# Pictures are kept in the document, as data URLs: showing a document never fetches anything from the web.
+SAFE_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$")
 
 
 class ModelError(ValueError):
@@ -126,7 +127,8 @@ def strip_ids(markdown: str) -> str:
 
 def parse_markdown(markdown: str, taken: Iterable[str] = ()) -> list[dict]:
     """Markdown (as the agent writes it) into new top-level nodes. An image on a line of its own becomes an img
-    block when its address is an http(s) URL or a data URL of an image. Raises ModelError when it holds nothing."""
+    block when its address is a data URL of an image (pictures from the web are not kept: showing a document
+    never fetches anything). Raises ModelError when it holds nothing."""
     if not isinstance(markdown, str):
         raise ModelError("the content is Markdown text")
     text = strip_ids(markdown)
@@ -314,5 +316,5 @@ def check_nodes(nodes: Any) -> list[dict]:
             raise ModelError(f"each block needs an id of its own (b and six letters or digits): {bid!r}")
         seen.add(bid)
         if n["type"] == "img" and not SAFE_IMAGE.match(str(n.get("url") or "")):
-            raise ModelError("an image's address is an http(s) URL or a data URL of an image")
+            raise ModelError("an image is kept as a data URL of a PNG, JPEG, GIF, WebP or SVG picture")
     return nodes

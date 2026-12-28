@@ -210,6 +210,26 @@ CAPABILITY_WORDS.update({name: BROWSER_WORDS for name in BROWSER_CORE})
 CAPABILITY_WORDS.update({name: () for name in BROWSER_NAMED})
 CAPABILITY_WORDS["browser.screenshot"] = ("screenshot",)
 
+# AEL's documents (decision 0025): the tools to write one while the person watches when the task speaks of a
+# document; the others only when it names what they do (an agent finds them with search).
+DOCUMENT_CORE = ("document.create", "document.list", "document.read", "document.outline", "document.insert",
+                 "document.update_block", "document.replace_section")
+DOCUMENT_WORDS = ("document", "my doc", "the doc", "a doc", "docs", "write a report", "write up a", "draft a",
+                  "memo", "proposal", "meeting notes")
+CAPABILITY_WORDS.update({name: DOCUMENT_WORDS for name in DOCUMENT_CORE})
+CAPABILITY_WORDS.update({
+    "document.find": ("find in the doc", "search the doc", "where the doc", "in the document where"),
+    "document.delete_blocks": ("remove the paragraph", "delete the paragraph", "cut the", "remove the section",
+                               "delete the section"),
+    "document.move_blocks": ("reorder", "rearrange", "move the section", "move the paragraph", "to the top of the"),
+    "document.comment": ("comment", "review the doc", "review my doc", "feedback on"),
+    "document.comments": ("comment", "feedback"),
+    "document.rename": ("rename the doc", "retitle", "new title"),
+    "document.delete": ("delete the doc", "remove the doc", "delete my doc"),
+    "document.import": ("import", "into a document", "into a doc", "as a document"),
+    "document.insert_chart": ("chart", "graph", "plot", "visuali"),
+})
+
 # The personal capabilities, one service at a time: a task about mail sees mail.*, not the calendar's.
 SERVICE_WORDS = {
     "mail.": ("mail", "email", "inbox", "imap", "draft", "reply", "unsubscrib", "newsletter"),

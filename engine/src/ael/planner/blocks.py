@@ -155,6 +155,15 @@ BROWSING = (
     "host (shop.example.com; *.example.com for all its subdomains). The person sees them on the plan. They sign in "
     "themselves: the block hands them the window with human.handoff. Within its sites the block reads and fills "
     "in forms freely; submitting, sending, buying, paying, deleting and posting ask the person each time.\n")
+# AEL's documents (decision 0025): the person watches a document being written, and the task asks before it
+# changes a document it did not make and the person did not attach.
+DOCUMENTS = (
+    "\nFor a document the person reads in AEL (a report, notes, a draft), the block makes it with document.create "
+    "and writes it a section at a time with document.insert, so the person watches it appear; it reads a document "
+    "with document.read and changes blocks by their ids. Give it `tools` [\"document.*\"] and the other tools it "
+    "needs. document.export saves a document as a Word, PDF or HTML file when the person asks for a file. A task "
+    "works freely in the documents it makes and the ones attached to the request; it asks before it changes any "
+    "other.\n")
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
 
@@ -183,6 +192,8 @@ def system_prompt(registry: Registry, task: str | None = None, code_folders: lis
         note = CODING_ASK
     if any(n in BROWSER_CORE for n in names):
         note += BROWSING
+    if "document.create" in names or "document.insert" in names:
+        note += DOCUMENTS
     return (f"{SYSTEM}{note}\nPermission scopes: {scopes}\n\nTools:\n" + "\n".join(lines) + "\n")
 
 

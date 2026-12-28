@@ -31,6 +31,7 @@ import json
 from typing import TYPE_CHECKING, Any, Callable
 
 from .. import types as ty
+from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models.schema import fit, json_schema
 from .agent import (TURN_TOKENS, AgentLoop, Tool, brief, dumps, type_text)
 from .errors import AELRuntimeError, CapabilityError, LimitExceeded, StepFailed
@@ -659,7 +660,9 @@ class LoopAgent(AgentLoop):
         if not spec.implementation or any(p.type == ty.SCHEMA for p in spec.inputs.values()):
             return False  # no implementation to bind, or an argument only a workflow can give (a schema name)
         grants = self.run.person_grants
-        return all(self.perms.has(p.scope) or grants.has(p.scope) for p in spec.permissions)
+        # document scopes are checked at each call (the run's own and attached documents; others ask)
+        return all(self.perms.has(p.scope) or grants.has(p.scope) or p.scope in DOCUMENT_SCOPES
+                   for p in spec.permissions)
 
 
 def _short(args: dict) -> str:

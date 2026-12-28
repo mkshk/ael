@@ -26,6 +26,7 @@ from . import types as ty
 from .builtins import BUILTINS, SPECIAL_FORMS
 from .capabilities import CapabilitySpec, Param, Registry
 from .diagnostics import Diagnostics, Span
+from .documents.grants import SCOPES as DOCUMENT_SCOPES
 from .parser import parse
 from .types import ANY, BOOL, DURATION, ERROR, FLOAT, INT, NULL, STRING, ListT, MapT, Record, Type
 
@@ -583,6 +584,8 @@ class Checker:
 
     def check_grant(self, granted: set[str], preset: str | None, req: Requirement, span: Span, who: str,
                     owner: str, declared: bool = True) -> None:
+        if req.scope in DOCUMENT_SCOPES and preset not in ("read_only", "none"):
+            return  # checked at each call: the run's own and attached documents are free, others ask (decision 0025)
         if not declared:
             if req.scope is not None:
                 self.err("E0305", f"{who} needs permission '{req.scope}', but {owner} declares no permissions",

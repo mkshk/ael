@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .documents.grants import SCOPES as DOCUMENT_SCOPES
 from .fslinks import is_link
 
 PACK_VERSION = 1
@@ -563,7 +564,8 @@ def check(pack: Pack, registry) -> dict:
         for p in wf.inputs.values():
             info["inputs"].append({"name": p.name, "type": p.type_text, "required": p.required and p.name not in texts,
                                    "prompt": texts.get(p.name)})
-        scopes = sorted({r.scope for r in wf.requirements if r.scope})
+        # document scopes are not granted to a pack: its runs ask for documents as any run does (decision 0025)
+        scopes = sorted({r.scope for r in wf.requirements if r.scope and r.scope not in DOCUMENT_SCOPES})
         info.update(effect=wf.effect, scopes=scopes, ok=True)
         for scope in scopes:
             needed.setdefault(scope, []).append(name)

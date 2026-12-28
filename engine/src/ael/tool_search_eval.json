@@ -120,6 +120,15 @@
     {"q": "is this file there", "expect": ["filesystem.exists"]},
     {"q": "read a text file", "expect": ["filesystem.read"]},
     {"q": "write some text to disk", "expect": ["filesystem.write"]},
-    {"q": "duplicate a file", "expect": ["filesystem.copy"]}
+    {"q": "duplicate a file", "expect": ["filesystem.copy"]},
+    {"q": "write up the findings as a doc I can watch fill in", "expect": ["document.create", "document.insert"]},
+    {"q": "put a new part about pricing at the end of my plan doc", "expect": ["document.insert", "document.replace_section"]},
+    {"q": "what headings are in my proposal", "expect": ["document.outline"]},
+    {"q": "swap the intro of the doc for a shorter one", "expect": ["document.update_block", "document.replace_section"]},
+    {"q": "chart monthly signups inside the report doc", "expect": ["document.insert_chart"]},
+    {"q": "turn this .docx into something I can edit here", "expect": ["document.import"]},
+    {"q": "note on the doc that the figure needs a source", "expect": ["document.comment"]},
+    {"q": "where's the doc I made last week about hiring", "expect": ["document.list"]},
+    {"q": "save my doc as a Word file", "expect": ["document.export"]}
   ]
 }
