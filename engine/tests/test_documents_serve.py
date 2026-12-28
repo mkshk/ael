@@ -160,3 +160,11 @@ def test_a_task_shows_where_it_writes_until_it_stops(client):  # noqa: F811
         time.sleep(0.02)
     assert docs.open(doc).presence == {}
     assert [n["children"][0]["text"] for n in docs.nodes(doc)] == ["Report", "Written live."]
+    # the run card's documents: the ones this run created or changed
+    other = client.post("/v1/documents", {"title": "Mine"})[2]["document"]["id"]
+    status, _, data = client.get(f"/v1/documents?run={run_id}")
+    assert status == 200 and [d["id"] for d in data["documents"]] == [doc]
+    assert other in [d["id"] for d in client.get("/v1/documents")[2]["documents"]]
+    edit.insert(docs, other, f"run:{run_id}", "Added by the run too.")
+    assert {d["id"] for d in client.get(f"/v1/documents?run={run_id}")[2]["documents"]} == {doc, other}
+    assert client.get("/v1/documents?run=nope")[0] == 422

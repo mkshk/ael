@@ -4,6 +4,7 @@
 // thread. Threads are kept in the app's data folder, per profile; the runs themselves are the engine's.
 import { z } from 'zod';
 import { CloudModelSchema } from './cloud';
+import { DocIdSchema, MAX_DOC_TITLE } from './docs';
 import { MAX_SOURCE_CHARS } from './editor';
 import { ArgsHashSchema, NodePathSchema, RunIdSchema } from './views';
 
@@ -19,13 +20,23 @@ export const MAX_THREADS = 100;
 export const MAX_ENTRIES = 200;
 export const MAX_ATTACHED_FILES = 100;
 export const MAX_ATTACHED_FOLDERS = 10;
+export const MAX_ATTACHED_DOCS = 20;
 
 const PathSchema = z.string().min(1).max(4096);
 /** `code`: for the coding tools (decision 0023, item 2): the code, git and command tools may work there, for that
  * run, every change and command under D9; it grants no plain file writes, so `write` is false with it. */
 export const AttachedFolderSchema = z.object({ path: PathSchema, write: z.boolean(), code: z.boolean().optional() }).strict();
+/** One of AEL's documents (decision 0025): the run reads and changes it without asking, as it does the ones it
+ * creates. The title is what the person saw when they attached it, for the request and the planner. */
+export const AttachedDocSchema = z.object({ id: DocIdSchema, title: z.string().max(MAX_DOC_TITLE) }).strict();
+export type AttachedDoc = z.infer<typeof AttachedDocSchema>;
 export const AttachmentsSchema = z
-  .object({ files: z.array(PathSchema).max(MAX_ATTACHED_FILES), folders: z.array(AttachedFolderSchema).max(MAX_ATTACHED_FOLDERS) })
+  .object({
+    files: z.array(PathSchema).max(MAX_ATTACHED_FILES),
+    folders: z.array(AttachedFolderSchema).max(MAX_ATTACHED_FOLDERS),
+    /** Absent on requests from before M16. */
+    documents: z.array(AttachedDocSchema).max(MAX_ATTACHED_DOCS).optional(),
+  })
   .strict();
 export type Attachments = z.infer<typeof AttachmentsSchema>;
 export const NO_ATTACHMENTS: Attachments = { files: [], folders: [] };

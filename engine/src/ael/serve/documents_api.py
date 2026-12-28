@@ -1,6 +1,7 @@
 """`/v1/documents`: AEL's document store for the Documents screen and its editor (decision 0025; ael.documents).
 
-- `GET /v1/documents?query=&limit=`: the documents, newest first.
+- `GET /v1/documents?query=&limit=&run=`: the documents, newest first; with `run`, the ones that run created or
+  changed (the Tasks screen's run card links to them).
 - `POST /v1/documents` `{title, markdown?}`: a new document of the person's.
 - `GET /v1/documents/{id}`: its details, with its text as Markdown.
 - `PATCH /v1/documents/{id}` `{title}`: rename it.
@@ -88,6 +89,7 @@ def documents_routes(profile, policy_of) -> list[Route]:
     async def list_documents(request: Request):
         require(request, app_only=True)
         query = request.query_params.get("query") or None
+        run = request.query_params.get("run") or None
         try:
             limit = int(request.query_params.get("limit", "100"))
         except ValueError:
@@ -95,7 +97,7 @@ def documents_routes(profile, policy_of) -> list[Route]:
         if not 1 <= limit <= 500:
             raise ServeError(400, "bad_query", "limit must be between 1 and 500")
         docs = store()
-        return JSONResponse({"documents": await call(docs.list, query, limit)})
+        return JSONResponse({"documents": await call(docs.list, query, limit, run)})
 
     async def create(request: Request):
         require(request, app_only=True)

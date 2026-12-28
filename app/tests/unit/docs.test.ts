@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Events } from '../../src/shared/channels';
-import { DocLiveMessageSchema, type DocLiveMessage } from '../../src/shared/docs';
+import { DocListRequestSchema, DocLiveMessageSchema, type DocLiveMessage } from '../../src/shared/docs';
 import { invokeContract } from '../../src/shared/ipc';
 import { Invoke } from '../../src/shared/channels';
 import { EngineRequestError } from '../../src/main/engine/client';
@@ -48,6 +48,9 @@ describe('DocsManager', () => {
     expect(list[0]).toEqual({ id: DOC.id, title: 'Weekly report', created: DOC.created, updated: DOC.updated, createdBy: 'task', run: '0123456789ab', size: 812 });
     expect(list[1]).toMatchObject({ createdBy: 'you', run: null });
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/v1/documents', query: { limit: '500', query: 'report' } });
+    await docs.list({ run: '0123456789ab' }); // a run card: the documents that run created or changed
+    expect(calls[1]).toMatchObject({ method: 'GET', path: '/v1/documents', query: { limit: '500', run: '0123456789ab' } });
+    expect(DocListRequestSchema.safeParse({ run: '../x' }).success).toBe(false);
   });
 
   it('creates and renames with the app token alone, deletes and undoes with the presence token', async () => {

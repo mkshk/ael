@@ -8,7 +8,7 @@ import { EngineRequestError } from '../../src/main/engine/client';
 import { PresenceGate, type PresenceGrant } from '../../src/main/presence';
 import { TOOL_CONTEXT, TasksManager, contextOf, draftContext } from '../../src/main/tasks';
 import { ToolsClient } from '../../src/main/tools';
-import { MAX_THREADS, NO_ATTACHMENTS, type PlanEntry, type RequestEntry, type TasksInfo, type Thread } from '../../src/shared/tasks';
+import { AttachmentsSchema, MAX_THREADS, NO_ATTACHMENTS, type PlanEntry, type RequestEntry, type TasksInfo, type Thread } from '../../src/shared/tasks';
 import { tempDir } from './setup/helpers';
 
 const SOURCE = 'workflow sort_files {\n  description: "Sorts files"\n}\n';
@@ -254,6 +254,23 @@ describe('TasksManager: attachments', () => {
     expect((bodies[0]!.body as { context: string }).context).toContain(`${site} (for code:`);
     await manager.start({ thread: thread.id, plan: plan(thread).id, workflow: 'sort_files', inputs: {}, mode: 'run' }, click());
     expect(calls.at(-1)).toMatchObject({ path: '/v1/runs', body: { grants: attachments } });
+  });
+
+  it('attaches AEL documents from the app: the planner is told their ids, and the real run gets them by id', async () => {
+    const { manager, bodies, calls } = setup();
+    const report = { id: 'd0123456789', title: 'Weekly "report"' };
+    const attachments = { files: [], folders: [], documents: [report, { id: 'd0123456789', title: 'Again' }, { id: 'dabcdefghij', title: 'Notes' }] };
+    const thread = manager.create({ text: 'Write the report into my document', mode: 'task', attachments });
+    expect(thread.entries[0]).toMatchObject({ kind: 'request', attachments: { documents: [report, { id: 'dabcdefghij', title: 'Notes' }] } });
+    await until(() => plan(latest(manager, thread.id)).status === 'ready');
+    expect((bodies[0]!.body as { context: string }).context).toContain('"Weekly \\"report\\"" (document d0123456789), "Notes" (document dabcdefghij)');
+    const ref = { thread: thread.id, plan: plan(thread).id };
+    await manager.start({ ...ref, workflow: 'sort_files', inputs: {}, mode: 'dry_run' }, null);
+    expect(calls.at(-1)!.body).not.toHaveProperty('grants');
+    await manager.start({ ...ref, workflow: 'sort_files', inputs: {}, mode: 'run' }, click());
+    expect(calls.at(-1)).toMatchObject({ body: { grants: { files: [], folders: [], documents: ['d0123456789', 'dabcdefghij'] } }, presence: true });
+    expect(AttachmentsSchema.safeParse({ files: [], folders: [], documents: [{ id: '../x', title: 'x' }] }).success).toBe(false);
+    expect(AttachmentsSchema.safeParse({ files: [], folders: [] }).success).toBe(true); // requests from before M16
   });
 });
 

@@ -2,13 +2,14 @@
 // the tools it used), the questions and approvals it waits for, then its result. Stop, Pause and Continue; a run
 // the engine lost when it stopped is shown as interrupted, and continues from its checkpoints.
 import { Link } from '@tanstack/react-router';
-import { Circle, CircleCheck, CircleDot, CircleMinus, CloudUpload, ExternalLink, ListTree, Pause, Play, Square, SquareTerminal } from 'lucide-react';
+import { Circle, CircleCheck, CircleDot, CircleMinus, CloudUpload, ExternalLink, ListTree, NotebookText, Pause, Play, Square, SquareTerminal } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ANTHROPIC_MODELS } from '../../../../shared/cloud';
 import type { RunEntry, TaskProcess } from '../../../../shared/tasks';
 import type { RunDetail } from '../../../../shared/views';
 import { t, tn, type MessageKey } from '../../i18n';
 import { useRun } from '../../lib/api';
+import { useRunDocs } from '../../lib/docs';
 import { useOpenLocal, useProcessOutput, useRunControl, useRunProcesses, useStopProcess } from '../../lib/tasks';
 import { blocksOf, phaseOf, type BlockProgress, type PlanStatus, type TaskPhase } from '../../run/task-progress';
 import { useRunEvents } from '../../run/use-run-events';
@@ -280,6 +281,7 @@ export function RunCard({ entry, announce }: { entry: RunEntry; announce(text: s
           ))}
         </div>
       )}
+      {entry.mode === 'run' && <RunDocuments runId={entry.runId} live={phase !== null && !['succeeded', 'failed', 'cancelled'].includes(phase)} />}
       <Processes runId={entry.runId} enabled={usesProcesses} events={events.length} />
       {detail && phase === 'succeeded' && (
         <section aria-labelledby={`${id}-result`} className="flex flex-col gap-2 border-t border-line px-4 py-3" data-testid="run-result">
@@ -301,6 +303,24 @@ export function RunCard({ entry, announce }: { entry: RunEntry; announce(text: s
 }
 
 /** A task's result: an output that is text reads as text, under its name when there are several. */
+/** The documents the run created or changed: open one to watch it write, or to read the result. */
+function RunDocuments({ runId, live }: { runId: string; live: boolean }): React.JSX.Element | null {
+  const docs = useRunDocs(runId, live);
+  const list = docs.data ?? [];
+  if (list.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-4 py-3 text-sm" data-testid="run-documents">
+      <span className="text-fg-muted">{t('tasks.run.documents')}</span>
+      {list.map((d) => (
+        <Link key={d.id} to="/docs/$docId" params={{ docId: d.id }} className="flex items-center gap-1 rounded-md border border-line bg-panel px-2 py-0.5 hover:underline" data-testid="run-document">
+          <NotebookText aria-hidden="true" className="size-3.5 shrink-0" />
+          {d.title || t('docs.untitled')}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 function Result({ outputs }: { outputs: unknown }): React.JSX.Element {
   const entries = outputs && typeof outputs === 'object' && !Array.isArray(outputs) ? Object.entries(outputs as Record<string, unknown>) : null;
   if (!entries || entries.length === 0 || entries.length > 8) return <ValueView value={outputs} />;

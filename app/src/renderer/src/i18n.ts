@@ -527,6 +527,7 @@ const en = {
   'docs.count.other': '{count} documents',
   'docs.import': 'Import',
   'docs.search': 'Search titles',
+  'docs.untitled': 'Untitled document',
   'docs.noMatch': 'No document has that in its title.',
   'docs.empty.title': 'No documents yet',
   'docs.empty.body':
@@ -1607,6 +1608,14 @@ const en = {
   'tasks.send.ask': 'Ask',
   'tasks.attach.files': 'Attach files',
   'tasks.attach.folder': 'Attach a folder',
+  'tasks.attach.docs': 'Attach documents',
+  'tasks.attach.docsTitle': 'Attach documents',
+  'tasks.attach.docsHelp':
+    'The task may read and change the documents you attach without asking, as it does the ones it creates. It asks before it reads or changes any other document. History on a document undoes what a task changed.',
+  'tasks.attach.docsNone': 'No document has that title.',
+  'tasks.attach.docsEmpty': 'No documents yet. Make one on the Documents screen, or ask a task to write one.',
+  'tasks.attach.docsDone': 'Done',
+  'tasks.document.mayChange': 'may change',
   'tasks.attached': 'Attached',
   'tasks.detach': 'Remove {name}',
   'tasks.folder.read': 'read only',
@@ -1651,6 +1660,11 @@ const en = {
   'tasks.plan.sites': 'Sites this task works on in AEL’s browser',
   'tasks.plan.sitesHelp':
     'Start lets the task open these sites, read them and fill in their forms, in a window of its own. A submit, payment, deletion or post asks you first. It never types a password: when a site needs you to sign in, the task hands you the window.',
+  'tasks.plan.documents': 'Documents this task may change',
+  'tasks.plan.documentsOwn':
+    'In AEL’s documents, it may change the ones it creates. It asks before it reads or changes any other, and History on a document undoes what it changed.',
+  'tasks.plan.documentsHelp':
+    'It may also change the documents it creates. It asks before it reads or changes any other document, and History on a document undoes what it changed.',
   'tasks.plan.start': 'Start',
   'tasks.plan.startAgain': 'Start again',
   'tasks.plan.dryRun': 'Dry run',
@@ -1701,6 +1715,7 @@ const en = {
   'tasks.run.retry': 'Continue from where it stopped',
   'tasks.run.stop': 'Stop',
   'tasks.run.interruptedHelp': 'AEL stopped while this task ran. Continue goes on from its last checkpoint.',
+  'tasks.run.documents': 'Documents it wrote in',
   'tasks.run.result': 'The result',
   'tasks.run.dryResult': 'The dry run’s made-up result',
   'tasks.run.failedAt': 'It stopped at {step}: {message}',

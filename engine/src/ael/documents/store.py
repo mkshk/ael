@@ -176,15 +176,22 @@ class Documents:
         except DocumentError:
             return False
 
-    def list(self, query: str | None = None, limit: int = 50) -> list[dict]:
+    def list(self, query: str | None = None, limit: int = 50, run: str | None = None) -> list[dict]:
+        """The newest first; with `query`, the titles that hold it; with `run`, the documents that run created or
+        changed (and whose changes are not undone)."""
         limit = max(1, min(int(limit), 500))
+        where, args = [], []
+        if query and query.strip():
+            where.append("title LIKE ?")
+            args.append("%" + query.strip().replace("%", "").replace("_", "")[:100] + "%")
+        if run is not None:
+            if not RUN_ID.fullmatch(run):
+                raise DocumentError("a run is its id (twelve hex digits)", "bad_request")
+            where.append("(created_by = ? OR id IN (SELECT doc FROM run_edits WHERE run = ?))")
+            args += ["run:" + run, run]
+        sql = "SELECT * FROM documents" + (" WHERE " + " AND ".join(where) if where else "")
         with self._db() as db:
-            if query and query.strip():
-                like = "%" + query.strip().replace("%", "").replace("_", "")[:100] + "%"
-                rows = db.execute("SELECT * FROM documents WHERE title LIKE ? ORDER BY updated DESC LIMIT ?",
-                                  (like, limit)).fetchall()
-            else:
-                rows = db.execute("SELECT * FROM documents ORDER BY updated DESC LIMIT ?", (limit,)).fetchall()
+            rows = db.execute(sql + " ORDER BY updated DESC LIMIT ?", (*args, limit)).fetchall()
         return [self._meta(r) for r in rows]
 
     def create(self, title: str, by: str, markdown: str | None = None, nodes: list[dict] | None = None) -> dict:

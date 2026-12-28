@@ -9,6 +9,7 @@ export const docsKeys = {
   all: ['docs'] as const,
   list: (query: string) => ['docs', 'list', query] as const,
   history: (id: string) => ['docs', 'history', id] as const,
+  run: (run: string, live: boolean) => ['docs', 'run', run, live] as const,
 };
 
 /** Tasks create and change documents while the screen is open, so the list refreshes. */
@@ -20,6 +21,19 @@ export function useDocs(query: string) {
     enabled: ready,
     placeholderData: keepPreviousData,
     refetchInterval: 5_000,
+  });
+}
+
+/** The documents a run created or changed, while its card is on screen (a run's ids are twelve hex digits). Asked
+ * again every few seconds while it runs, and once more when it ends (`live` is part of the key). */
+export function useRunDocs(run: string, live: boolean) {
+  const ready = useEngineReady();
+  return useQuery({
+    queryKey: docsKeys.run(run, live),
+    queryFn: () => unwrap(window.ael.docs.list({ run })),
+    enabled: ready && /^[0-9a-f]{12}$/.test(run),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 3_000 : false,
   });
 }
 

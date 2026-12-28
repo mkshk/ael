@@ -4,7 +4,7 @@
 // key is saved and the task looks large, it offers to run this one task on the cloud model, with a banner.
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
-import { CircleCheck, CircleHelp, CircleX, ClipboardCopy, CloudUpload, FileCode, Globe, Hand, LoaderCircle, Play, RotateCcw, Save, Square, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleHelp, CircleX, ClipboardCopy, CloudUpload, FileCode, Globe, Hand, LoaderCircle, NotebookText, Play, RotateCcw, Save, Square, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { ToolNameSchema, toolNameOf, type ToolSave } from '../../../../shared/assistant';
 import { ANTHROPIC_MODELS, type CloudModel } from '../../../../shared/cloud';
@@ -250,6 +250,9 @@ function ReadyPlan({ thread, plan, request, compiled }: { thread: Thread; plan: 
   if (!workflow) return <p className="px-4 py-3 text-sm text-fg-muted">{t('tasks.plan.none')}</p>;
   const steps = workflow.steps ?? [];
   const missing = steps.some((s) => s.needs.some((n) => n.granted === 'missing')) && !attached;
+  // Documents (decision 0025): the attached ones, and a word on the rest when a step works in documents.
+  const documents = request.attachments.documents ?? [];
+  const inDocuments = documents.length > 0 || steps.some((s) => s.needs.some((n) => n.scope.startsWith('document.')));
   const warnings = compiled.diagnostics.filter((d) => d.severity === 'warning');
   const go = (mode: StartMode): void => {
     const collected = collectInputs(workflow.inputs, values, mode);
@@ -295,6 +298,28 @@ function ReadyPlan({ thread, plan, request, compiled }: { thread: Thread; plan: 
             ))}
           </ul>
           <p className="mt-1.5 text-fg-muted">{t('tasks.plan.sitesHelp')}</p>
+        </div>
+      )}
+      {inDocuments && (
+        <div className="border-t border-line px-4 py-3 text-sm" data-testid="plan-documents">
+          {documents.length > 0 && (
+            <>
+              <p className="flex items-center gap-1.5 font-medium">
+                <NotebookText aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+                {t('tasks.plan.documents')}
+              </p>
+              <ul className="mt-1.5 mb-1.5 flex flex-wrap gap-1.5" aria-label={t('tasks.plan.documents')}>
+                {documents.map((d) => (
+                  <li key={d.id}>
+                    <Link to="/docs/$docId" params={{ docId: d.id }} className="block rounded-md border border-line bg-panel px-2 py-0.5 text-xs hover:underline" data-testid="plan-document">
+                      {d.title || t('docs.untitled')}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="text-fg-muted">{t(documents.length > 0 ? 'tasks.plan.documentsHelp' : 'tasks.plan.documentsOwn')}</p>
         </div>
       )}
       {missing && (

@@ -35,7 +35,8 @@ export type DocInfo = z.infer<typeof DocInfoSchema>;
 
 export const DocTitleSchema = z.string().trim().min(1).max(MAX_DOC_TITLE);
 
-export const DocListRequestSchema = z.object({ query: z.string().max(100).optional() }).strict();
+/** `run`: only the documents that run created or changed (the Tasks screen's run card). */
+export const DocListRequestSchema = z.object({ query: z.string().max(100).optional(), run: RunRefSchema.optional() }).strict();
 export type DocListRequest = z.infer<typeof DocListRequestSchema>;
 
 export const DocCreateSchema = z.object({ title: DocTitleSchema }).strict();

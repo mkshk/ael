@@ -107,6 +107,7 @@ export class DocsManager {
   async list(request: DocListRequest): Promise<DocInfo[]> {
     const query: Record<string, string> = { limit: '500' };
     if (request.query?.trim()) query.query = request.query.trim();
+    if (request.run) query.run = request.run;
     const raw = z.looseObject({ documents: z.array(EngineDoc) }).parse(await this.deps.client.request('GET', '/v1/documents', { query }));
     return raw.documents.map(docOf);
   }

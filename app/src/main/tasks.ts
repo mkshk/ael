@@ -6,7 +6,8 @@
 //   call of the run is checked by the engine against the policy, with approvals as usual.
 // - Files and folders the person attaches are granted to that run only (POST /v1/runs `grants`). Only paths
 //   the person picked in a native dialog or dropped on the window are accepted: the main process keeps
-//   them, so the page cannot attach a path of its own choosing.
+//   them, so the page cannot attach a path of its own choosing. Documents of AEL's (decision 0025) are attached
+//   from the app's own list: the run may read and change them without asking, as the ones it creates.
 // - Messages to a running task, follow-up questions after it, answers to its questions, the credential
 //   card, and starting a real run need a click or a key press just before (the presence token).
 // - Threads: the last 100, each up to 200 entries, in one owner-only JSON file in the app's data folder,
@@ -166,6 +167,10 @@ export function draftContext(request: RequestEntry): string | undefined {
     );
     parts.push(`The person attached these folders; the run may work in them as said: ${folders.join(', ')}.`);
   }
+  if (request.attachments.documents?.length) {
+    const docs = request.attachments.documents.map((d) => `${JSON.stringify(d.title)} (document ${d.id})`);
+    parts.push(`The person attached these AEL documents; the run may read and change each of them with the document tools, giving its id as the document input: ${docs.join(', ')}.`);
+  }
   if (request.context) parts.push(request.context);
   return parts.length ? parts.join('\n\n') : undefined;
 }
@@ -315,7 +320,8 @@ export class TasksManager {
     for (const p of [...attachments.files, ...attachments.folders.map((f) => f.path)]) {
       if (!this.offered.has(path.resolve(p))) throw new TasksError('not_offered', 'Attach files and folders with the buttons, or drop them on the window.');
     }
-    return { files: [...new Set(attachments.files)], folders: attachments.folders };
+    const documents = (attachments.documents ?? []).filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i);
+    return { files: [...new Set(attachments.files)], folders: attachments.folders, ...(documents.length ? { documents } : {}) };
   }
 
   // ---------------------------------------------------------------- requests and plans
@@ -513,8 +519,10 @@ export class TasksManager {
     const body: Record<string, unknown> = { source: plan.source, workflow: start.workflow, inputs: start.inputs, mode: start.mode };
     // The sites the plan card lists (web.act, decision 0024): Start grants them, as it grants the attachments.
     const sites = real ? await this.sitesOf(plan.source, start.workflow) : [];
-    if (real && (request.attachments.files.length || request.attachments.folders.length || sites.length)) {
-      body.grants = { ...request.attachments, ...(sites.length ? { sites } : {}) };
+    const documents = (request.attachments.documents ?? []).map((d) => d.id);
+    if (real && (request.attachments.files.length || request.attachments.folders.length || sites.length || documents.length)) {
+      const { files, folders } = request.attachments;
+      body.grants = { files, folders, ...(sites.length ? { sites } : {}), ...(documents.length ? { documents } : {}) };
     }
     if (real && plan.cloud) body.cloud = { model: plan.cloud };
     const answer = z

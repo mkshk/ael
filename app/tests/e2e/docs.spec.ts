@@ -2,8 +2,10 @@
 // in the editor, and the document is exported to Word and to PDF. The person types in the same document while
 // the task writes: both edits stay. The document is the person's and the task's request did not attach it, so
 // the task's first write asks: the person approves it on the document itself, and the task then writes freely in
-// it. Then the task's edits are undone from the history, and the document is deleted.
+// it. Then the task's edits are undone from the history, and the document is deleted. A second test attaches a
+// document to a request on the Tasks screen: the task writes in it without asking, and its run card links to it.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
@@ -51,6 +53,56 @@ const REPORT = `workflow weekly_report {
   }
 }
 `;
+
+type Message = { role: string; content: string };
+
+/** The planner and the task's agent, as Ollama's /api/chat: the plan writes into the attached document, by the id
+ * the planner was told. */
+function attachedReply(messages: Message[]): unknown {
+  const system = messages[0]?.content ?? '';
+  const doc = /document (d[0-9a-z]{10})/.exec(messages.map((m) => m.content).join('\n'))?.[1] ?? 'dmissing000';
+  if (system.startsWith('You plan tasks for AEL')) {
+    return {
+      name: 'meeting_notes',
+      description: 'Write the meeting notes into the attached document',
+      inputs: [],
+      permissions: [],
+      blocks: [{ name: 'notes', objective: `Write the meeting notes into document ${doc}`, tools: ['document.insert'], ask: false, after: [], output: 'String', turns: 4 }],
+      outputs: [{ name: 'done', value: 'notes' }],
+    };
+  }
+  if (system.startsWith('You are an agent inside an AEL task')) {
+    if (!messages.some((m) => m.role === 'assistant')) {
+      return { say: 'Writing the notes', action: 'call', calls: [{ tool: 'document.insert', args: { document: doc, markdown: '## Meeting notes\n\n- Ship the report on Friday' } }] };
+    }
+    return { say: 'Wrote the notes', action: 'finish', result: 'The notes are in the document.' };
+  }
+  return { error: 'unexpected prompt' };
+}
+
+async function scriptedModel(reply: (messages: Message[]) => unknown): Promise<{ url: string; close(): Promise<void> }> {
+  const server = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
+    req.on('end', () => {
+      const route = `${req.method} ${req.url?.split('?')[0]}`;
+      res.setHeader('content-type', 'application/json');
+      if (route === 'GET /api/version') return res.end(JSON.stringify({ version: '0.40.25' }));
+      if (route === 'GET /api/tags') return res.end(JSON.stringify({ models: [{ name: 'scripted:1', model: 'scripted:1', size: 1, digest: 'f'.repeat(64) }] }));
+      if (route !== 'POST /api/chat') {
+        res.statusCode = 404;
+        return res.end(JSON.stringify({ error: 'not found' }));
+      }
+      const body = JSON.parse(text) as { model: string; messages: Message[] };
+      const answer = reply(body.messages);
+      const content = typeof answer === 'string' ? answer : JSON.stringify(answer);
+      res.end(JSON.stringify({ model: body.model, message: { role: 'assistant', content }, done: true, done_reason: 'stop', prompt_eval_count: 100, eval_count: 40 }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  return { url: `http://127.0.0.1:${port}`, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+}
 
 async function api(tap: Tap, method: string, route: string, body?: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(`${tap.url}${route}`, {
@@ -198,4 +250,38 @@ test('a report is written into a document while the person watches, then exporte
   await page.getByTestId('doc-delete-confirm').click();
   await expect(page.getByText('No documents yet')).toBeVisible({ timeout: 15_000 });
   expect(((await api(tap, 'GET', '/v1/documents')).documents as unknown[]).length).toBe(0);
+});
+
+test('a document attached to a task on the Tasks screen: the task writes in it without asking, and its run card links to it', async () => {
+  test.setTimeout(240_000);
+  const model = await scriptedModel(attachedReply);
+  try {
+    const { app, page, tap } = await launchDemo({ policyExtra: `[models]\nurl = "${model.url}"\n\n[models.roles]\ndefault = "scripted:1"\nplanner = "scripted:1"` });
+    await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    const created = (await api(tap, 'POST', '/v1/documents', { title: 'Team meeting', markdown: '# Team meeting' })).document as { id: string };
+    await nav(page).getByRole('link', { name: 'Tasks' }).click();
+    const composer = page.getByTestId('tasks-composer');
+    await composer.getByTestId('tasks-attach-docs').click();
+    const picker = page.getByTestId('attach-docs');
+    await picker.getByRole('checkbox', { name: /Team meeting/ }).check();
+    await screenshots(app, page, 'tasks-attach-docs');
+    await picker.getByTestId('attach-docs-done').click();
+    await expect(composer.getByTestId('composer-document')).toContainText('Team meeting');
+    await composer.getByTestId('tasks-input').fill('Write the meeting notes into my document');
+    await composer.getByTestId('tasks-send').click();
+    await expect(page.getByTestId('request-document')).toHaveText('Team meeting');
+    // The plan card names the document Start lets the task change.
+    await expect(page.getByTestId('plan-document')).toHaveText('Team meeting', { timeout: 60_000 });
+    await page.getByTestId('plan-start').click();
+    const run = page.getByTestId('run-card');
+    await expect(run).toHaveAttribute('data-phase', 'succeeded', { timeout: 90_000 });
+    await expect(page.getByTestId('approval-card')).toHaveCount(0); // attached: it never asked
+    await expect(run.getByTestId('run-document')).toHaveText('Team meeting', { timeout: 15_000 });
+    await run.getByTestId('run-document').click();
+    await expect(page.getByTestId('doc-editor').getByRole('heading', { name: 'Meeting notes' })).toBeVisible({ timeout: 15_000 });
+    const stored = String((await api(tap, 'GET', `/v1/documents/${created.id}`)).markdown);
+    expect(stored).toBe('# Team meeting\n\n## Meeting notes\n\n- Ship the report on Friday');
+  } finally {
+    await model.close();
+  }
 });
