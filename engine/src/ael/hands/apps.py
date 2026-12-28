@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import posixpath
 import re
 import shlex
 import shutil
@@ -77,14 +78,14 @@ def match(apps: list[App], query: str) -> list[tuple[bool, App]]:
 
 def desktop_dirs(env: dict, home: str) -> list[str]:
     """The `applications` folders, most important first (the XDG base directory spec), and Flatpak's and Snap's
-    when the session's XDG_DATA_DIRS leaves them out."""
-    data_home = env.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    when the session's XDG_DATA_DIRS leaves them out. POSIX paths, wherever this runs."""
+    data_home = env.get("XDG_DATA_HOME") or posixpath.join(home, ".local", "share")
     bases = [data_home, *[d for d in (env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]]
-    for extra in (os.path.join(home, ".local", "share", "flatpak", "exports", "share"),
+    for extra in (posixpath.join(home, ".local", "share", "flatpak", "exports", "share"),
                   "/var/lib/flatpak/exports/share"):
         if extra not in bases:
             bases.append(extra)
-    out = [os.path.join(b, "applications") for b in bases]
+    out = [posixpath.join(b, "applications") for b in bases]
     if "/var/lib/snapd/desktop/applications" not in out:
         out.append("/var/lib/snapd/desktop/applications")
     return out

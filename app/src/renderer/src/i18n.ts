@@ -779,7 +779,7 @@ const en = {
   'browser.profiles': 'Chrome and Edge',
   'browser.profile': 'AEL’s profile of {name}',
   'browser.profileInUse': 'in use by a task’s window',
-  'browser.clearProfile': 'Delete AEL’s profile of {name}',
+  'browser.clearProfile': 'Clear AEL’s profile of {name}',
   'browser.profilesHelp': 'Sign-ins made in a task’s Chrome or Edge window stay in AEL’s profile of it, never in yours. Delete it to sign out of every site there.',
   'browser.sites': 'Signed-in sites',
   'browser.noSites': 'AEL’s browser keeps nothing for any site yet.',
