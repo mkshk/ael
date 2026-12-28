@@ -1,9 +1,9 @@
 # The engine bundle
 
 The desktop app ships the engine as one relocatable folder: a standalone CPython 3.12 with
-`ael[serve,pdf,postgres,anthropic,computer,personal,code]` installed into it. This page describes that folder, how it is built and
-tested, what it costs in size, and what is left for M9. It is the result of the M1c packaging spike
-([plan, M1c](plan/DESKTOP_PLAN.md)).
+`ael[serve,pdf,postgres,anthropic,computer,personal,code]` installed into it. This page describes that folder,
+how it is built and tested, what it costs in size, and what is left for M9. It is the result of the M1c
+packaging spike ([plan, M1c](plan/DESKTOP_PLAN.md)).
 
 > Status: the folder is built and smoke-tested in CI for linux-x64, win-x64 and mac-x64. mac-arm64
 > is cross-built on the Intel runner and checked on the owner's Mac

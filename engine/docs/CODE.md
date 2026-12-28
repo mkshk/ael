@@ -66,7 +66,8 @@ it brings it up to date first:
 
 **Grammars** are Python wheels in the engine's `code` extra, bundled with the app (nothing is downloaded at run
 time): tree-sitter 0.27.0 with Python, JavaScript, TypeScript and TSX, Go, Rust, Java, C, C++, C#, Ruby, PHP
-and Bash, all MIT: 2.1–3.1 MB of wheels by platform, 24.7 MB installed on Linux. Without the extra, the index keeps files and hashes only.
+and Bash, all MIT: 2.1–3.1 MB of wheels by platform, 24.7 MB installed on Linux. Without the extra, the index
+keeps files and hashes only.
 
 **The repo map** (`code.repo_map`) uses the method aider made known: files are nodes, a file that uses a name
 another defines gets an edge to it, PageRank ranks the files, and each file's rank is shared among its

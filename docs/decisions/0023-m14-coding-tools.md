@@ -61,9 +61,10 @@ Facts that shaped the design:
      code index (names, not types).
 4. **Grammars are bundled** (the agent's call, told to the owner on 2026-12-27). The engine's `code` extra
    holds tree-sitter 0.27.0 and twelve single-language grammar wheels (Python, JavaScript, TypeScript and
-   TSX, Go, Rust, Java, C, C++, C#, Ruby, PHP, Bash), all MIT, in the engine bundle: 2.1–3.1 MB of wheels by platform, 24.7 MB installed on Linux (the C# and C++
-   parsers are the largest). The owner was told about 3.5 MB. Not
-   `tree-sitter-language-pack`: it downloads grammars at run time. Nothing is fetched while the index runs.
+   TSX, Go, Rust, Java, C, C++, C#, Ruby, PHP, Bash), all MIT, in the engine bundle. **Size, corrected:** the
+   owner was told about 3.5 MB; the wheels are 2.1–3.1 MB by platform, and 24.7 MB installed on Linux (the C#
+   and C++ parsers are the largest). Not `tree-sitter-language-pack`: it downloads grammars at run time.
+   Nothing is fetched while the index runs.
 5. **The npm registry as a download host.** The app's downloader and the module manifests accept
    `https://registry.npmjs.org/` for package tarballs only (`<package>/-/<file>.tgz`), beside Hugging Face and
    GitHub. The language servers are published there and nowhere else with a pinnable URL.
