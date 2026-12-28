@@ -194,7 +194,8 @@ def test_draft_is_told_the_folders_for_code_and_checks_them(serve, tmp_path):
         system = fake.bodies("/api/chat")[0]["messages"][0]["content"]
         assert f"The person gave these folders for code: {folder}" in system
         source = result["source"]
-        assert "filesystem.write" not in source and f'workspace.write: ["{folder}"]' in source
+        assert "filesystem.write" not in source
+        assert f"workspace.write: [{json.dumps(folder)}]" in source  # a Windows path's backslashes are escaped
         assert 'context: "The person asked for this task, in their words: a site for my bakery, then start it"' in source
     finally:
         fake.close()

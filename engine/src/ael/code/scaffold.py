@@ -3,7 +3,9 @@
 The templates are AEL's own files, shipped with the engine: a static website, a Node.js library, a React app
 (Vite and TypeScript) and a Python package. A template's `template.json` says what it needs and which commands
 test and serve it. In its files, `{{name}}` becomes the project's name, `{{module}}` that name as a Python module
-and `{{title}}` its title; a folder named `__name__` takes the module name, and `gitignore` becomes `.gitignore`.
+and `{{title}}` its title; a folder named `__name__` takes the module name, `gitignore` becomes `.gitignore`, and
+a file's `.tmpl` ending is dropped. A template's Python files end in `.py.tmpl`, so building the bundle does not
+compile them as AEL's own modules (their placeholders are not Python).
 
 Creating a project writes into a folder that must not exist yet: nothing already there is changed.
 """
@@ -19,6 +21,7 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
 # No & < > { } " or backslash: the title goes into HTML, JSX, TOML and Python text as it is.
 TITLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .,_!?()'-]{0,79}$")
 RENAMED = {"gitignore": ".gitignore"}
+TEMPLATE_SUFFIX = ".tmpl"
 TEXT_SUFFIXES = {".json", ".md", ".html", ".css", ".js", ".mjs", ".ts", ".tsx", ".py", ".toml", ".txt", ""}
 
 
@@ -62,6 +65,7 @@ def _files(folder: Path) -> list[str]:
 
 def _target(rel: str, name: str, module: str) -> str:
     parts = [RENAMED.get(p, module if p == "__name__" else p) for p in rel.split("/")]
+    parts[-1] = parts[-1].removesuffix(TEMPLATE_SUFFIX)
     return "/".join(parts)
 
 
@@ -87,7 +91,7 @@ def plan(template_id: str, name: str, title: str | None = None) -> list[tuple[st
     out = []
     for rel in _files(folder):
         data = (folder / rel).read_bytes()
-        if Path(rel).suffix in TEXT_SUFFIXES:
+        if Path(rel.removesuffix(TEMPLATE_SUFFIX)).suffix in TEXT_SUFFIXES:
             text = data.decode("utf-8")
             text = text.replace("{{name}}", name).replace("{{module}}", module).replace("{{title}}", title)
             data = text.encode("utf-8")

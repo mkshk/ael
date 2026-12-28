@@ -108,7 +108,9 @@ def test_outline_read_and_tree(proj, ctx):
     with pytest.raises(CapabilityError, match="not in a language"):
         coding.outline({"path": "notes.md"}, ctx)
     got = coding.read({"path": "app.py", "symbol": "greet"}, ctx)
-    assert got["content"].startswith("# Says hello.\n@cache\ndef greet") and got["start_line"] == 4
+    # the file's own line endings (write_text makes CRLF on Windows; code.edit matches either)
+    assert got["content"].replace("\r\n", "\n").startswith("# Says hello.\n@cache\ndef greet")
+    assert got["start_line"] == 4
     part = coding.read({"path": "app.py", "start_line": 2, "end_line": 3}, ctx)
     assert part["end_line"] == 3 and part["next_line"] == 4 and part["total_lines"] == 11
     with pytest.raises(CapabilityError, match="defines no"):
@@ -276,6 +278,12 @@ def test_the_templates_are_listed_with_what_they_need(proj, ctx):
     assert got["static-site"]["dev_command"] == "npm run dev" and got["python-package"]["test_command"]
 
 
+def test_no_template_file_is_compiled_as_a_module_of_ael():
+    # the bundle compiles every .py file in the engine, and a template's placeholders are not Python
+    templates = Path(scaffold.__file__).parent / "templates"
+    assert not list(templates.rglob("*.py")) and list(templates.rglob("*.py.tmpl"))
+
+
 @pytest.mark.parametrize("template", ["static-site", "node-library", "vite-react", "python-package"])
 def test_every_template_renders_with_its_names(tmp_path, template):
     root, files = scaffold.create(str(tmp_path), template, "my-app", "My App")
@@ -284,7 +292,8 @@ def test_every_template_renders_with_its_names(tmp_path, template):
         text = (Path(root) / rel).read_text(encoding="utf-8")
         assert "{{" not in text, rel
     if template == "python-package":
-        assert (Path(root) / "my_app" / "__init__.py").exists()
+        assert (Path(root) / "my_app" / "__init__.py").exists() and "tests/test_greet.py" in files
+    assert not [f for f in files if f.endswith(".tmpl")]
     if template in ("static-site", "vite-react"):
         index = (Path(root) / ("public/index.html" if template == "static-site" else "index.html")).read_text()
         assert "My App" in index
