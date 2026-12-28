@@ -26,7 +26,7 @@ import {
   Tray,
   webContents,
   WebContentsView,
-  type BaseWindow,
+  BaseWindow,
   type NativeImage,
   type Session,
 } from 'electron';
@@ -72,6 +72,10 @@ import { ComputerManager, computerHandlers } from './computer/manager';
 import { guardedOpenExternal } from './external';
 import { Overlay } from './computer/overlay';
 import { ComputerService } from './computer/service';
+import { BrowsingManager } from './browsing/manager';
+import { browsingHandlers } from './browsing/handlers';
+import { BROWSING_PARTITION, type WindowDeps } from './browsing/window';
+import { ChromeBrowsers, findBrowsers } from './browsing/chrome';
 import { SessionStore } from './computer/sessions';
 import { ShotStore, type Frame, type StoredImage } from './computer/shots';
 import { childEnv } from './engine/supervisor';
@@ -307,6 +311,7 @@ async function main(): Promise<void> {
       AEL_APP_COMPUTER: '1',
       AEL_APP_ACCOUNTS: '1',
       AEL_APP_DESKTOP: '1',
+      AEL_APP_BROWSING: '1',
     };
     try {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
@@ -781,6 +786,57 @@ async function main(): Promise<void> {
     openExternal: (url) => openExternal(url),
   });
   const tools = new ToolsClient({ client, log, saved: (from, name) => tasks.markTool(from, name) });
+  // AEL's browser (./browsing/manager.ts, decision 0024): a window per task, in AEL's own browser profile.
+  const browserWindows: Omit<WindowDeps, 'changed' | 'closed'> = {
+    createWindow: (options) => new BaseWindow(options),
+    createView: (options) => new WebContentsView(options),
+    session: () => session.fromPartition(BROWSING_PARTITION),
+    barUrl: dev ? new URL('browser-bar.html', dev.url).href : `${APP_ORIGIN}/browser-bar.html`,
+    preload: path.join(__dirname, '../preload/index.js'),
+    icon: windowIcon,
+    platform: process.platform,
+    askPerson: async (win, kind, message, defaultPrompt) => {
+      const confirm = kind !== 'alert';
+      const answer = await dialog.showMessageBox(win, {
+        type: confirm ? 'question' : 'info',
+        title: 'The page asks',
+        message: message.slice(0, 2000) || 'The page asks you to confirm.',
+        buttons: confirm ? ['OK', 'Cancel'] : ['OK'],
+        defaultId: 0,
+        cancelId: confirm ? 1 : 0,
+        noLink: true,
+      });
+      return { accept: answer.response === 0, ...(kind === 'prompt' ? { text: defaultPrompt } : {}) };
+    },
+    barCreated: (contents) => {
+      const id = contents.id;
+      contents.on('input-event', (_event, input) => presence.noteInput(id, input));
+      contents.once('destroyed', () => presence.forget(id));
+    },
+  };
+  // Chrome or Edge as installed here, when the person picks one in Settings → Browser: AEL's own profile of it, in
+  // Electron's folder (Reset deletes it). An unpackaged build may also open the protocol on a port, for the tests.
+  const debugPort = !app.isPackaged && /^\d{4,5}$/.test(process.env.AEL_BROWSER_DEBUG_PORT ?? '') ? Number(process.env.AEL_BROWSER_DEBUG_PORT) : null;
+  const chrome = new ChromeBrowsers({
+    find: () => findBrowsers(process.platform, process.env, app.getPath('home')),
+    profileDir: (id) => path.join(paths.electronDir, 'browser-profiles', id),
+    downloadsDir: path.join(paths.electronDir, 'browser-downloads'),
+    bar: browserWindows,
+    log,
+    debugPort,
+  });
+  const browsing = new BrowsingManager({
+    client,
+    log,
+    session: () => session.fromPartition(BROWSING_PARTITION),
+    window: browserWindows,
+    chrome,
+    labelOf: (runId) => tasks.titleOfRun(runId),
+    sendBar: (contents, state) => contents.send(Events.barChanged, state),
+    broadcast: (info) => broadcast(Events.browsingChanged, info),
+    settingsFile: path.join(paths.settingsDir, 'browsing.json'),
+  });
+  const browsingIpc = browsingHandlers(browsing, presence);
   // Settings → Backups (./data/backups.ts, docs/backups.md): a daily archive of the profile, Export and Restore.
   const backupWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
   const backups = new BackupManager({
@@ -1116,7 +1172,13 @@ async function main(): Promise<void> {
   const harden = (s: Session): void => {
     if (hardened.has(s)) return;
     hardened.add(s);
-    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url) || (s === updaterSession && updateRequestAllowed(url)));
+    hardenSession(
+      s,
+      appOrigins,
+      log,
+      (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url) || (s === updaterSession && updateRequestAllowed(url)),
+      (contents) => browsing.allowsDownload(contents),
+    );
   };
   app.on('session-created', harden);
   app.on('web-contents-created', (_event, contents) =>
@@ -1124,12 +1186,16 @@ async function main(): Promise<void> {
       contents,
       appOrigins,
       log,
-      (url, mainFrame) => workspaceView.allowsNavigation(contents, url) || previews.allowsNavigation(contents, url, mainFrame) || pages.allowsNavigation(contents, url),
+      (url, mainFrame) =>
+        workspaceView.allowsNavigation(contents, url) ||
+        previews.allowsNavigation(contents, url, mainFrame) ||
+        pages.allowsNavigation(contents, url) ||
+        browsing.allowsNavigation(contents, url, mainFrame),
     ),
   );
   // Electron offers a site that asks for a client certificate the first one in the store; a rendered page gets none.
   app.on('select-client-certificate', (event, contents, _url, _certificates, callback) => {
-    if (!pages.renders(contents)) return;
+    if (!pages.renders(contents) && !browsing.owns(contents)) return;
     event.preventDefault();
     callback();
   });
@@ -1151,6 +1217,7 @@ async function main(): Promise<void> {
 
   await app.whenReady();
   pages.start();
+  browsing.start();
   accounts.start();
   desktop.start();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
@@ -1305,8 +1372,20 @@ async function main(): Promise<void> {
       [Invoke.computerStop]: computerIpc.computerStop,
       [Invoke.computerShot]: computerIpc.computerShot,
       [Invoke.computerSetRetention]: computerIpc.computerSetRetention,
+      [Invoke.computerSetStopKey]: computerIpc.computerSetStopKey,
       [Invoke.computerOpenPermission]: computerIpc.computerOpenPermission,
       [Invoke.computerAddModel]: computerIpc.computerAddModel,
+      [Invoke.browsingInfo]: browsingIpc.browsingInfo,
+      [Invoke.browsingSetChoice]: browsingIpc.browsingSetChoice,
+      [Invoke.browsingClearSite]: browsingIpc.browsingClearSite,
+      [Invoke.browsingClearAll]: browsingIpc.browsingClearAll,
+      [Invoke.browsingClearProfile]: browsingIpc.browsingClearProfile,
+      [Invoke.browsingShow]: browsingIpc.browsingShow,
+      [Invoke.barState]: browsingIpc.barState,
+      [Invoke.barTakeOver]: browsingIpc.barTakeOver,
+      [Invoke.barHandBack]: browsingIpc.barHandBack,
+      [Invoke.barStop]: browsingIpc.barStop,
+      [Invoke.barAction]: browsingIpc.barAction,
       [Invoke.accountsInfo]: accountsIpc.accountsInfo,
       [Invoke.accountsSave]: accountsIpc.accountsSave,
       [Invoke.accountsRemove]: accountsIpc.accountsRemove,
@@ -1551,6 +1630,7 @@ async function main(): Promise<void> {
     backups.stop();
     watches.stopAll();
     pages.stop();
+    browsing.stop();
     desktop.stop();
     tasks.stopAll();
     linkedin?.cancelSignIn();

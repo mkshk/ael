@@ -40,7 +40,7 @@ from ..ir import iter_nodes, validate
 from ..plan import fmt
 from ..policy import COMMAND_CAPABILITIES, NEW_PROJECT_COMMAND, Policy
 from ..code.rule import CodeRule
-from .. import computer
+from .. import browsing, computer
 from .. import person
 from ..modules import gpu as module_gpu
 from ..store.base import args_hash, canonical
@@ -853,13 +853,15 @@ class _Run:
         that fails (the edit cannot apply) fails the step before anyone is asked."""
         call = node["call"]
         computer_use = call["name"] in computer.CAPABILITIES and self.real(call) and perms is not None
+        # the browser tools act within the run's sites, and ask when a step may not be undone (decision 0024)
+        browsing_use = call["name"] in browsing.CAPABILITIES and self.real(call) and perms is not None
         if computer_use:  # the run's session first (decision 0012): it may pause the run
             await self.computer_session(call, rec, perms)
         stored = self.persist(self.store.approval, self.run_id, rec.path) if self.store is not None else None
         if stored is not None and stored["args_hash"] != h:
             stored = None  # it was for other arguments: ask again
         if stored is not None and stored["status"] == "approved":
-            if computer_use or call["name"] in COMMAND_CAPABILITIES:  # it does exactly what the person approved
+            if computer_use or browsing_use or call["name"] in COMMAND_CAPABILITIES:  # exactly what was approved
                 self.previews[rec.path] = stored.get("preview")
             self.emit("approval_granted", {"node": rec.path, "by": stored.get("decided_by"), "stored": True})
             return
@@ -870,7 +872,8 @@ class _Run:
                                    type="ApprovalDenied")
         reason = forced or (stored or {}).get("reason")
         preview = None
-        free = None if computer_use or reason else self.code.free(call["name"], node["requirements"], args)
+        free = None if computer_use or browsing_use or reason else self.code.free(call["name"], node["requirements"],
+                                                                                   args)
         if free is not None:  # a write in a project this run created: the next command shows it (decision 0023)
             self.free_writes[rec.path] = free
             self.previews[rec.path] = {"kind": "free", "project": free}
@@ -899,13 +902,22 @@ class _Run:
             reason = reason or computer.action_approval(call["name"], preview or {}, self.policy.computer)
             if stored is None and not reason:
                 return  # the session covers it
+        elif browsing_use:
+            if call["name"] in browsing.ACTIONS:  # the element's facts from the page, and the step's risk
+                preview = await self.preview(call, args, rec.path, perms)
+                self.previews[rec.path] = preview
+            if not reason and call["name"] in self.policy.approval_capabilities:
+                reason = f"Your policy asks for every call of {call['name']} ([approvals] capabilities)."
+            reason = reason or browsing.action_approval(call["name"], preview or {}, self.policy.browser)
+            if stored is None and not reason:
+                return  # the run's sites cover it
         elif stored is None and not reason and not self.policy.needs_approval(
                 call["name"], node["effect"], {**args, "command": command["command"]} if command else args):
             return
         reason = reason or self.policy.approval_reason(call["name"])
         request = {"run_id": self.run_id, "node": rec.path, "capability": call["ref"], "effect": node["effect"],
                    "args": _summarise(args), "args_hash": h, **({"reason": reason} if reason else {})}
-        if not computer_use:
+        if not computer_use and not browsing_use:
             preview = command if call["name"] in COMMAND_CAPABILITIES else await self.preview(call, args, rec.path, perms)
         if preview is not None:
             request["preview"] = preview
@@ -940,7 +952,8 @@ class _Run:
             return False
         return self.rt.bindings.lookup(call["name"], call["version"]) is None or self.real(call)
 
-    async def ask_person(self, node: dict, rec: NodeRecord, args: dict, h: str) -> Any:
+    async def ask_person(self, node: dict, rec: NodeRecord, args: dict, h: str,
+                         perms: PermissionSet | None = None) -> Any:
         """Ask the person (ael.person). An answer already stored for these arguments is used; then the asker, if
         there is one (a terminal, a test's script); else, with a store, the question is stored and the run waits."""
         cap = node["call"]["name"]
@@ -948,6 +961,11 @@ class _Run:
             person.check_request(cap, args)
         except person.AnswerError as exc:
             raise CapabilityError(str(exc), type="BadQuestion", retryable=False) from None
+        if cap == "human.handoff" and args.get("url"):  # the window opens there: one of the run's sites only
+            granted = (perms or PermissionSet()).union(self.person_grants)
+            if not granted.allows(browsing.SCOPE, str(args["url"]), self.opts.workdir):
+                raise PermissionDenied(f"human.handoff: {str(args['url'])[:200]} is not one of the sites this task may "
+                                       "use (web.act)")
         stored = self.persist(self.store.question, self.run_id, rec.path) if self.store is not None else None
         if stored is not None and stored["args_hash"] != h:
             stored = None  # asked again with other arguments: ask again
@@ -992,6 +1010,10 @@ class _Run:
             self.persist(self.store.ask, self.run_id, rec.path, cap, request["request"], h)
             self.paused.append(rec.path)
             self.emit("question_pending", {"node": rec.path})
+            if cap == "human.handoff":  # the app hands the run's window over now (decision 0024)
+                hub = browsing.app_browsing()
+                if hub is not None:
+                    hub.handoff(self.run_id, rec.path, h, str(args.get("reason") or "")[:500], args.get("url"))
             raise Paused([rec.path])
         raise PermissionDenied(f"{cap} needs the person, and nobody can answer here: run it from the desktop app, "
                                "or with `ael run` in a terminal", type="NobodyToAsk")
@@ -1067,6 +1089,8 @@ class _Run:
         show = getattr(module, f"{getattr(fn, '__name__', '')}_preview", None) if module else None
         if show is None:
             return None
+        if self.person_grants.grants:  # as the call itself will (execute): what the person granted counts too
+            perms = perms.union(self.person_grants)
         ctx = CallContext(self.run_id, path, call["ref"], 0, self.emit, self.doc["capabilities"].get(call["ref"], {}),
                           perms, self.opts.workdir, {"max_file_bytes": self.policy.max_file_bytes}, "",
                           self.policy.models, self.policy, self.opts.memory)
@@ -1145,7 +1169,7 @@ class _Run:
         self.announce(rec)
         if node["call"]["type"] == "capability" and self.asks_person(node["call"]):
             try:
-                result = await self.ask_person(node, rec, args, h)
+                result = await self.ask_person(node, rec, args, h, scope.get(PERMS))
                 problem = conforms(result, node["result_type"], self.doc.get("types", {}), "result")
                 if problem:
                     raise ContractViolation(f"the answer to {rec.call} does not fit: {problem}")

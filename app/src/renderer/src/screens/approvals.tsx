@@ -8,6 +8,7 @@ import { Check, CircleCheck, CircleX, Inbox, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Approval, Capability } from '../../../shared/views';
 import { ComputerActionPreview, ComputerSessionCard } from '../components/computer-preview';
+import { BrowserActionPreview } from '../components/browser-preview';
 import { CodePreview } from '../components/code-preview';
 import { DiffView } from '../components/diff-view';
 import { EventCreatePreview, MailSendPreview } from '../components/mail-preview';
@@ -96,6 +97,13 @@ function Request({ approval, capability, workflow, onDecided }: { approval: Appr
         <section aria-labelledby="approval-computer" className="flex flex-col gap-2">
           <h3 id="approval-computer" className="text-sm font-semibold">{t('approvals.computer')}</h3>
           <ComputerActionPreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'browser' && (
+        <section aria-labelledby="approval-browser" className="flex flex-col gap-2">
+          <h3 id="approval-browser" className="text-sm font-semibold">{t('approvals.browser')}</h3>
+          <BrowserActionPreview preview={approval.preview} />
         </section>
       )}
 

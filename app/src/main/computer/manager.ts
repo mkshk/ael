@@ -9,7 +9,7 @@
 //   ends every session, kills the helper and cancels the runs.
 import fs from 'node:fs';
 import { z } from 'zod';
-import { COMPUTER_MODEL, STOP_HOTKEY, type ComputerInfo, type PermissionPane, type Retention, type ShotRequest, type ShotView } from '../../shared/computer';
+import { COMPUTER_MODEL, STOP_HOTKEY, StopKeySchema, type ComputerInfo, type PermissionPane, type Retention, type ShotRequest, type ShotView, type StopKey } from '../../shared/computer';
 import type { IpcResult } from '../../shared/ipc';
 import type { Progress } from '../../shared/setup';
 import type { InvokeContext } from '../ipc';
@@ -21,7 +21,10 @@ import type { SessionStore } from './sessions';
 import type { ShotStore } from './shots';
 import { MACOS_SETTINGS_PANES } from '../external';
 
-const SettingsSchema = z.object({ retentionDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7) });
+const SettingsSchema = z.object({
+  retentionDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7),
+  stopKey: StopKeySchema.default(STOP_HOTKEY),
+});
 
 /** macOS System Settings panes for the two permissions computer use needs. */
 const PANES: Record<PermissionPane, string> = MACOS_SETTINGS_PANES;
@@ -55,11 +58,14 @@ interface PendingApproval {
 export class ComputerManager {
   private hotkeyHeld = false;
   private retention: Retention = 7;
+  private stopKey: StopKey = STOP_HOTKEY;
   private model: ComputerInfo['model'] = null;
   private cleanupTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly deps: ComputerManagerDeps) {
-    this.retention = this.readSettings().retentionDays;
+    const settings = this.readSettings();
+    this.retention = settings.retentionDays;
+    this.stopKey = settings.stopKey;
     deps.sessions.onChange((sessions, why) => {
       if (sessions.length > 0) {
         deps.overlay.show();
@@ -79,8 +85,12 @@ export class ComputerManager {
     try {
       return SettingsSchema.parse(JSON.parse(fs.readFileSync(this.deps.settingsFile, 'utf8')));
     } catch {
-      return { retentionDays: 7 };
+      return { retentionDays: 7, stopKey: STOP_HOTKEY };
     }
+  }
+
+  private writeSettings(): void {
+    fs.writeFileSync(this.deps.settingsFile, JSON.stringify({ retentionDays: this.retention, stopKey: this.stopKey }), { mode: 0o600 });
   }
 
   /** The app has started: delete old screenshots now and once a day. */
@@ -178,13 +188,13 @@ export class ComputerManager {
 
   private holdKey(): void {
     if (this.hotkeyHeld) return;
-    this.hotkeyHeld = this.deps.hotkey.register(STOP_HOTKEY, () => void this.stop('the stop key'));
-    if (!this.hotkeyHeld) this.deps.log.warn('computer', `another program holds ${STOP_HOTKEY}; Stop is on the banner`);
+    this.hotkeyHeld = this.deps.hotkey.register(this.stopKey, () => void this.stop('the stop key'));
+    if (!this.hotkeyHeld) this.deps.log.warn('computer', `another program holds ${this.stopKey}; Stop is on the banner`);
   }
 
   private releaseKey(): void {
     if (!this.hotkeyHeld) return;
-    this.deps.hotkey.unregister(STOP_HOTKEY);
+    this.deps.hotkey.unregister(this.stopKey);
     this.hotkeyHeld = false;
   }
 
@@ -200,7 +210,7 @@ export class ComputerManager {
       problem: this.deps.helper.startError?.message ?? null,
       platform: this.deps.platform,
       sessions: sessions.map((s) => ({ runId: s.runId, node: s.node, apps: s.apps, minutes: s.minutes, endsAt: s.endsAt })),
-      hotkey: STOP_HOTKEY,
+      hotkey: this.stopKey,
       hotkeyRegistered: this.hotkeyHeld || sessions.length === 0,
       retentionDays: this.retention,
       model: this.model,
@@ -210,8 +220,20 @@ export class ComputerManager {
 
   setRetention(days: Retention): ComputerInfo {
     this.retention = days;
-    fs.writeFileSync(this.deps.settingsFile, JSON.stringify({ retentionDays: days }), { mode: 0o600 });
+    this.writeSettings();
     this.deps.shots.cleanup(days);
+    this.changed();
+    return this.info();
+  }
+
+  /** A new stop key: held at once when a session runs, else from the next session on. */
+  setStopKey(key: StopKey): ComputerInfo {
+    const held = this.hotkeyHeld;
+    this.releaseKey();
+    this.stopKey = StopKeySchema.parse(key);
+    this.writeSettings();
+    if (held) this.holdKey();
+    this.deps.log.info('computer', `the stop key is now ${key}`);
     this.changed();
     return this.info();
   }
@@ -263,6 +285,7 @@ export function computerHandlers(manager: ComputerManager) {
       }),
     computerShot: (_: InvokeContext, request: ShotRequest) => guard(() => manager.shot(request)),
     computerSetRetention: (_: InvokeContext, days: Retention) => guard(() => manager.setRetention(days)),
+    computerSetStopKey: (_: InvokeContext, key: StopKey) => guard(() => manager.setStopKey(key)),
     computerOpenPermission: (_: InvokeContext, pane: PermissionPane) =>
       guard(async () => {
         await manager.openPermission(pane);

@@ -9,6 +9,7 @@ import { errorText, Row, selectClass } from '../components/settings-parts';
 import { Accounts, Email } from './settings-accounts';
 import { ApiKeys, McpServers } from './settings-integrations';
 import { LinkedIn } from './settings-linkedin';
+import { Browser } from './settings-browser';
 import { Backups } from './settings-backups';
 import { QueryView } from '../components/states';
 import { Badge } from '../components/ui/badge';
@@ -29,10 +30,10 @@ import type { ResetResult, ServiceState } from '../../../shared/setup';
 import { ANTHROPIC_MODELS, type CloudRole, type CloudUse } from '../../../shared/cloud';
 import { SEARCH_LABELS, type SearchKeyProvider, type SearchProvider } from '../../../shared/search';
 import { useRemoveSearchKey, useSearchInfo, useSearchUse, useSetSearchKey } from '../lib/search';
-import { useAddComputerModel, useComputerInfo, useComputerStop, useRetention } from '../lib/computer';
+import { useAddComputerModel, useComputerInfo, useComputerStop, useRetention, useStopKey } from '../lib/computer';
 import { useUpdatesAutomatic, useUpdatesCheck, useUpdatesDownload, useUpdatesInfo, useUpdatesInstall, useUpdatesOpenRelease } from '../lib/updates';
 import type { UpdatesInfo } from '../../../shared/updates';
-import type { ComputerInfo, Retention } from '../../../shared/computer';
+import { STOP_KEYS, type ComputerInfo, type Retention, type StopKey } from '../../../shared/computer';
 
 function Appearance(): React.JSX.Element {
   const { theme, density, setTheme, setDensity } = useAppearance();
@@ -185,11 +186,12 @@ function ComputerUse(): React.JSX.Element {
   const info = useComputerInfo();
   const stop = useComputerStop();
   const retention = useRetention();
+  const stopKey = useStopKey();
   const addModel = useAddComputerModel();
   const navigate = useNavigate();
   const data = info.data;
   const status = data ? computerStatus(data) : null;
-  const error = errorText(stop.error ?? retention.error ?? addModel.error);
+  const error = errorText(stop.error ?? retention.error ?? stopKey.error ?? addModel.error);
   return (
     <Card aria-labelledby="settings-computer" id="computer-card" data-testid="settings-computer">
       <CardHeader id="settings-computer" title={t('settings.computer')} />
@@ -242,10 +244,23 @@ function ComputerUse(): React.JSX.Element {
             )}
           </Row>
           <Row label={t('settings.computer.hotkey')}>
-            <p className="text-sm">
-              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-xs">{keyLabel(data.hotkey, data.platform)}</kbd>{' '}
-              <span className="text-fg-muted">{data.hotkeyRegistered ? t('settings.computer.hotkeyHelp') : t('settings.computer.hotkeyTaken')}</span>
-            </p>
+            <div className="flex flex-col gap-1.5">
+              <select
+                aria-label={t('settings.computer.hotkey')}
+                className={selectClass}
+                value={data.hotkey}
+                disabled={stopKey.isPending}
+                onChange={(e) => stopKey.mutate(e.target.value as StopKey)}
+                data-testid="computer-stop-key"
+              >
+                {STOP_KEYS.map((key) => (
+                  <option key={key} value={key}>
+                    {keyLabel(key, data.platform)}
+                  </option>
+                ))}
+              </select>
+              <p className="text-sm text-fg-muted">{data.hotkeyRegistered ? t('settings.computer.hotkeyHelp') : t('settings.computer.hotkeyTaken')}</p>
+            </div>
           </Row>
           <Row label={t('settings.computer.model')}>
             <div className="flex flex-col gap-2 text-sm">
@@ -1151,6 +1166,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (window.location.hash.endsWith('#search')) document.getElementById('search-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#accounts')) document.getElementById('accounts-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#email')) document.getElementById('email-card')?.scrollIntoView();
+    if (window.location.hash.endsWith('#browser')) document.getElementById('browser-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#computer')) document.getElementById('computer-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#keys')) document.getElementById('keys-card')?.scrollIntoView();
     if (window.location.hash.endsWith('#mcp')) document.getElementById('mcp-card')?.scrollIntoView();
@@ -1174,6 +1190,7 @@ export function SettingsScreen(): React.JSX.Element {
         <LinkedIn />
         <ApiKeys />
         <McpServers />
+        <Browser />
         <ComputerUse />
         <Policy />
         <DataLocation />

@@ -19,6 +19,9 @@ What the person gives is checked here, on the engine's side, before it is stored
   store (Settings → API keys, which restarts the engine with it); the answer only says which key, and the
   engine checks that the key is set and may go to every URL the card named. The run may then call those URLs
   (web.request), and http.request adds the key itself.
+- human.handoff: the run's browser window is the person's until they press Hand back (decision 0024): they sign
+  in, pay or solve a check themselves, and the agent never sees what they type. The answer says only that they are
+  done, with an optional note. It grants nothing.
 
 These grants belong to one run, are made by the person, and are the only way a run's permissions grow while it
 runs (docs/SECURITY.md).
@@ -35,7 +38,8 @@ from .permissions import PermissionSet, URLPattern, is_path_scope, is_url_scope,
 from .policy import WORKSPACE_SCOPES
 
 CAPABILITIES = ("human.ask", "human.form", "human.choose", "human.request_files", "human.request_folder",
-                "human.request_permission", "human.request_credential")
+                "human.request_permission", "human.request_credential", "human.handoff")
+MAX_NOTE = 2_000  # characters of the note the person may leave when they hand a browser window back
 FIELD_KINDS = ("text", "long_text", "number", "yes_no", "date", "choice")
 MAX_TEXT = 20_000  # characters of a free-text answer
 MAX_FIELDS = 12
@@ -91,6 +95,14 @@ def check_request(capability: str, args: dict) -> None:
             _check_url(u)
     elif capability == "human.request_files" and not 1 <= int(args.get("max_files") or 1) <= MAX_FILES:
         raise AnswerError(f"human.request_files: max_files must be between 1 and {MAX_FILES}")
+    elif capability == "human.handoff":
+        if not str(args.get("reason") or "").strip():
+            raise AnswerError("human.handoff: say what the person should do in the window (\"sign in to the shop\")")
+        if args.get("url") is not None:
+            url = str(args["url"])
+            _check_url(url)
+            if not url.lower().startswith(("http://", "https://")):
+                raise AnswerError("human.handoff: url must be an http or https address")
 
 
 def check_answer(capability: str, args: dict, answer: Any, *, base: str, policy: Any = None,
@@ -108,6 +120,8 @@ def check_answer(capability: str, args: dict, answer: Any, *, base: str, policy:
         return answer, PermissionSet()
     if capability == "human.form":
         return _form(args.get("fields") or [], answer), PermissionSet()
+    if capability == "human.handoff":
+        return _handoff(answer), PermissionSet()
     if capability == "human.request_files":
         value = _files(args, answer, base)
     elif capability == "human.request_folder":
@@ -122,6 +136,7 @@ def check_answer(capability: str, args: dict, answer: Any, *, base: str, policy:
 
 
 MAX_FOLDERS = 10  # folders attached to one request
+MAX_SITES = 20  # sites a plan may list for its browser tools (web.act)
 # The scopes an answer to each question can grant (grants_of); human.request_permission grants the one it names.
 ASK_GRANTS = {"human.request_files": ("filesystem.read",),
               "human.request_folder": ("filesystem.read", "filesystem.write", *WORKSPACE_SCOPES),
@@ -132,14 +147,18 @@ def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
     """What the person attached to a request in the app (`{"files": [path, ...], "folders": [{"path", "write",
     "code"}]}`), checked as answers to human.request_files and human.request_folder are, and what it grants the run:
     read on each file and folder, write on a folder only when the person chose it, the coding agent's scopes on a
-    folder given for code. (The attached form, normalised; the grants.) Raises AnswerError."""
-    if not isinstance(attached, dict) or set(attached) - {"files", "folders"}:
-        raise AnswerError("grants: give files and folders only")
+    folder given for code. `sites` are the sites the plan card listed, which the run's browser tools may act on
+    (web.act, decision 0024). (The attached form, normalised; the grants.) Raises AnswerError."""
+    if not isinstance(attached, dict) or set(attached) - {"files", "folders", "sites"}:
+        raise AnswerError("grants: give files, folders and sites only")
     files, folders = attached.get("files") or [], attached.get("folders") or []
-    if not isinstance(files, list) or not isinstance(folders, list):
-        raise AnswerError("grants: files and folders are lists")
+    sites = attached.get("sites") or []
+    if not isinstance(files, list) or not isinstance(folders, list) or not isinstance(sites, list):
+        raise AnswerError("grants: files, folders and sites are lists")
     if len(folders) > MAX_FOLDERS:
         raise AnswerError(f"grants: at most {MAX_FOLDERS} folders")
+    if len(sites) > MAX_SITES:
+        raise AnswerError(f"grants: at most {MAX_SITES} sites")
     picked = _files({"max_files": MAX_FILES}, files, base) if files else []
     given = []
     for f in folders:
@@ -148,7 +167,29 @@ def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
         write = isinstance(f, dict) and f.get("write") is True and not code
         given.append(_folder({"write": write, "code": code}, {"path": raw, "write": write, "code": code}, base))
     normalised = {"files": [f["path"] for f in picked], "folders": given}
+    if sites:
+        normalised["sites"] = list(dict.fromkeys(check_site(s) for s in sites))
     return normalised, start_grant_set(normalised)
+
+
+def check_site(site: Any) -> str:
+    """A site the run's browser tools may act on: a URL pattern with a host (no LinkedIn, no wildcard over a whole
+    domain ending such as `*.com`). Raises AnswerError."""
+    if not isinstance(site, str) or not site.strip() or len(site) > 300:
+        raise AnswerError("a site is a host or URL pattern, such as shop.example.com")
+    site = site.strip()
+    parsed = _check_url(site)
+    host = parsed.host.split(":")[0]
+    rest = host[2:] if host.startswith("*.") else host
+    if "*" in rest:
+        raise AnswerError(f"{site!r}: a wildcard may only stand for the subdomains of a site (*.example.com)")
+    if host.startswith("*.") and "." not in rest:
+        raise AnswerError(f"{site!r} covers a whole domain ending: name the site, such as *.example.com")
+    from .web import denied
+
+    if denied(f"https://{rest}/") is not None:
+        raise AnswerError("LinkedIn is never automated (decision 0015)")
+    return site
 
 
 def start_grant_set(normalised: dict) -> PermissionSet:
@@ -160,6 +201,9 @@ def start_grant_set(normalised: dict) -> PermissionSet:
         given = {"path": str(folder["path"]), "write": bool(folder.get("write")), "code": bool(folder.get("code"))}
         grants = grants.union(grants_of("human.request_folder", {"write": given["write"], "code": given["code"]},
                                         given))
+    sites = [str(s) for s in normalised.get("sites") or []]
+    if sites:
+        grants = grants.union(PermissionSet({"web.act": sites}))
     return grants
 
 
@@ -314,6 +358,17 @@ def _credential(args: dict, answer: Any, policy: Any) -> dict:
         if not any(URLPattern.parse(u).covers(target) for u in key.urls):
             raise AnswerError(f"the key {name} may not be sent to {want}: add it to the key's URLs in Settings")
     return {"key": name, "set": True}
+
+
+def _handoff(answer: Any) -> dict:
+    """The person handed the window back: `{"done": true, "note": ...}`. Nothing of what they did in it."""
+    if not isinstance(answer, dict) or set(answer) - {"done", "note"} or answer.get("done") is not True:
+        raise AnswerError("human.handoff is answered with {\"done\": true} (and a note, if any) when the person hands "
+                          "the window back")
+    note = answer.get("note")
+    if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
+        raise AnswerError(f"the note must be text of at most {MAX_NOTE} characters")
+    return {"done": True, "note": (note.strip() or None) if isinstance(note, str) else None}
 
 
 def summary(capability: str, args: dict) -> dict:

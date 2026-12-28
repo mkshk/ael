@@ -56,10 +56,15 @@ export default defineConfig({
       // Every asset is a file of its own. Vite would inline small ones as data: URLs, and the
       // CSP (font-src 'self') refuses fonts from data: URLs, so a small font subset was lost.
       assetsInlineLimit: 0,
-      // Two pages: the app, and the banner computer use shows while it has a session (overlay.html).
+      // Three pages: the app, the banner computer use shows while it has a session (overlay.html), and the bar
+      // of a task's browser window (browser-bar.html).
       rolldownOptions: {
         onwarn: quietRendererWarnings,
-        input: { index: resolve(__dirname, 'src/renderer/index.html'), overlay: resolve(__dirname, 'src/renderer/overlay.html') },
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          overlay: resolve(__dirname, 'src/renderer/overlay.html'),
+          'browser-bar': resolve(__dirname, 'src/renderer/browser-bar.html'),
+        },
       },
     },
   },

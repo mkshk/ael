@@ -67,7 +67,7 @@ def api(tmp_path_factory):
 
 
 # Long polls (the app's job queues) and streams wait for work by design; they get the auth checks only.
-WAITS = {"/v1/browser/jobs", "/v1/computer/jobs", "/v1/accounts/jobs", "/v1/desktop/jobs", "/v1/runs/{run_id}/events",
+WAITS = {"/v1/browser/jobs", "/v1/browsing/jobs", "/v1/computer/jobs", "/v1/accounts/jobs", "/v1/desktop/jobs", "/v1/runs/{run_id}/events",
          "/v1/draft"}
 
 segment = st.one_of(

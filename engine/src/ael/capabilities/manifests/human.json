@@ -23,6 +23,10 @@
     "KeyAnswer": {
       "key": "String",
       "set": "Bool"
+    },
+    "HandoffAnswer": {
+      "done": "Bool",
+      "note": "String?"
     }
   },
   "capabilities": [
@@ -193,6 +197,27 @@
         "avoid_when": "Never ask for a password in human.ask: use this card.",
         "examples": [{"args": {"service": "Vercel", "purpose": "to deploy the site", "key": "vercel",
                                "urls": ["https://api.vercel.com/*"]}}]
+      },
+      "implementation": "ael.capabilities.impl.human:answered_by_the_person"
+    },
+    {
+      "name": "human.handoff",
+      "version": "1.0.0",
+      "description": "Hand the task's browser window to the person, who does what only they should: sign in, pay, solve a check. Say what in reason. The run waits until they press Hand back; you learn only that they are done, and their note. Never ask for a password any other way.",
+      "input": {
+        "reason": {"type": "String", "description": "what the person should do, such as \"Sign in to the shop\""},
+        "url": {"type": "String?", "description": "a page of one of the task's sites to open first, such as its sign-in page"}
+      },
+      "output": "HandoffAnswer",
+      "effect": "read",
+      "ui": {"display_name": "Hand you the browser", "category": "person", "icon": "hand",
+             "summary": "Give you the browser window to sign in or pay, then take it back"},
+      "catalog": {
+        "domain": "person", "verb": "read", "objects": ["sign-in", "browser window"],
+        "tags": ["login", "sign in", "password", "handoff", "take over"],
+        "phrases": ["let me sign in first", "I will log in myself", "hand me the browser to pay"],
+        "use_when": "When a site needs the person to sign in, pay or prove they are human.",
+        "examples": [{"args": {"reason": "Sign in to the shop", "url": "https://shop.example.com/login"}}]
       },
       "implementation": "ael.capabilities.impl.human:answered_by_the_person"
     }

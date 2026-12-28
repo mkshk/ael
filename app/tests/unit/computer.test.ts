@@ -649,6 +649,18 @@ describe('ComputerManager', () => {
     expect(stops[0]).toBe('stopped');
   });
 
+  it('swaps the stop key at once while a session runs, and keeps it with the retention', async () => {
+    const { m, keys } = manager([SESSION_RECORD]);
+    expect(m.setStopKey('Control+Alt+Shift+F12').hotkey).toBe('Control+Alt+Shift+F12');
+    expect(keys).toEqual([]); // no session yet: held from the next one on
+    await m.beginFromApproval('r1', 'type@session1', 'approve');
+    m.setStopKey('Alt+Shift+Escape');
+    expect(keys).toEqual(['+Control+Alt+Shift+F12', '-Control+Alt+Shift+F12', '+Alt+Shift+Escape']);
+    m.setRetention(1);
+    expect(m.info()).toMatchObject({ hotkey: 'Alt+Shift+Escape', retentionDays: 1 });
+    expect(() => m.setStopKey('Control+Shift+Escape' as never)).toThrow();
+  });
+
   it('reports the helper to the engine and offers the computer model while only vision is set', async () => {
     const { m, calls } = manager();
     await m.engineReady();

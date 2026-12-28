@@ -29,7 +29,7 @@ from ..capabilities import Registry
 from ..models import ModelConfig, client
 from .fallback import NAME, _expr, _q, _type
 from .planner import Attempt, DraftResult, check
-from .prompt import CODING_AGENT, repair_prompt, task_prompt, wanted
+from .prompt import BROWSER_CORE, CODING_AGENT, repair_prompt, task_prompt, wanted
 
 MAX_BLOCKS = 8
 MAX_TURNS = 100
@@ -145,13 +145,28 @@ CODING_ASK = (
     "starts its dev server. The person approves each change and each command.\n")
 
 
+# The browser tools a block about a site starts from (decision 0024): the planner is shown these, and a block that
+# names `browser.*` gets them, finding the others by search. All 25 described are about 8,000 characters.
+BROWSER_SHOWN = ("browser.fetch", *BROWSER_CORE)
+MIN_BROWSER_TURNS = 12
+BROWSING = (
+    "\nFor work on a site in a browser (signing in, filling in forms, clicking through pages), use ONE block with "
+    "`tools` [\"browser.*\"] and `ask` set, and list the sites it acts on in the task's `permissions` as web.act, by "
+    "host (shop.example.com; *.example.com for all its subdomains). The person sees them on the plan. They sign in "
+    "themselves: the block hands them the window with human.handoff. Within its sites the block reads and fills "
+    "in forms freely; submitting, sending, buying, paying, deleting and posting ask the person each time.\n")
+HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                  r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
+
+
 def about_code(task: str | None) -> bool:
     text = (task or "").lower()
     return bool(BUILD.search(text)) or any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", text) for w in CODE_WORDS)
 
 
 def system_prompt(registry: Registry, task: str | None = None, code_folders: list[str] | None = None) -> str:
-    names = [n for n in wanted(registry, task) if not n.startswith("human.")]
+    names = [n for n in wanted(registry, task) if not n.startswith("human.")
+             and (not n.startswith("browser.") or n in BROWSER_SHOWN)]
     coding = bool(code_folders) or about_code(task)
     if coding:
         names += [n for n in CODING_SHOWN if registry.resolve(n) is not None and n not in names]
@@ -166,6 +181,8 @@ def system_prompt(registry: Registry, task: str | None = None, code_folders: lis
         note = CODING_FOLDERS.format(folders=", ".join(code_folders))
     elif coding:
         note = CODING_ASK
+    if any(n in BROWSER_CORE for n in names):
+        note += BROWSING
     return (f"{SYSTEM}{note}\nPermission scopes: {scopes}\n\nTools:\n" + "\n".join(lines) + "\n")
 
 
@@ -304,6 +321,8 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                         del block[key]
             if code_folders or about_code(task):  # the person's words: serve's task is the objective, then context
                 outline = for_code(outline, registry, code_folders or [], task.split("\n\nContext:\n", 1)[0])
+            if any(_browsing(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
+                outline = for_browser(outline, task.split("\n\nContext:\n", 1)[0])
             source = render(outline, registry)
             errors, warnings, workflows = check(source, registry)
             errors = outline_problems(outline) + errors
@@ -440,6 +459,80 @@ def _coding_tools(tools: list, writes: set[str]) -> list[str]:
             families.add("git")
     core = [t for family in CODING_CORE if family in families for t in CODING_CORE[family]]
     return list(dict.fromkeys(named + core))[:MAX_CODING_TOOLS]
+
+
+def _browsing(block: dict) -> bool:
+    return any(str(t).startswith("browser.") and str(t) != "browser.fetch" for t in block.get("tools") or [])
+
+
+def sites_in(text: str) -> list[str]:
+    """The hosts a request names (shop.example.com, localhost:8000), for a browser task that lists none."""
+    out = []
+    for m in HOST.finditer(text or ""):
+        host = m.group(1).lower().rstrip(".")
+        if host.split(":")[0].rsplit(".", 1)[-1] in ("txt", "pdf", "csv", "png", "jpg", "json", "md", "html", "py",
+                                                     "js", "ts", "doc", "docx", "xlsx", "zip"):
+            continue  # a file name, not a site
+        out.append(host)
+    return list(dict.fromkeys(out))
+
+
+def _site(resource: Any) -> str | None:
+    """A web.act resource as a site: a host with its port, or a URL pattern with a path; None when it is no site."""
+    text = str(resource or "").strip()
+    if not text or text == "*" or text.startswith("input."):
+        return None
+    if "://" in text:
+        scheme, _, rest = text.partition("://")
+        host, _, path = rest.partition("/")
+        path = path.rstrip("*").rstrip("/")
+        return f"{scheme.lower()}://{host.lower()}/{path}" if path else host.lower()
+    host, _, path = text.partition("/")
+    path = path.rstrip("*").rstrip("/")
+    return f"{host.lower()}/{path}" if path else host.lower()
+
+
+def for_browser(outline: dict, request: str = "") -> dict:
+    """An outline with a block that uses a site in the browser, put the way the browser tools work (decision 0024):
+
+    - such a block gets the browser's core tools (BROWSER_CORE) in place of `browser.*`, and search for the rest;
+      it sets `ask` (the person signs in through human.handoff), has at least MIN_BROWSER_TURNS turns, and the
+      person's request as its context;
+    - the task's web.act sites are hosts or URL patterns; with none written, the hosts the request names. A bare
+      domain (example.com) gets its www. host too, where most sites send their visitors. The plan card shows what
+      this grants; with no site at all, the block can only ask the person for one (human.request_permission)."""
+    out = json.loads(json.dumps(outline))
+    asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
+    for b in out.get("blocks") or []:
+        if not isinstance(b, dict) or not _browsing(b):
+            continue
+        tools = [str(t) for t in b.get("tools") or []]
+        named = [t for t in tools if t != "browser.*" and not (t.startswith("browser.") and t in BROWSER_CORE)]
+        b["tools"] = list(dict.fromkeys(named + list(BROWSER_CORE)))
+        b["ask"] = True
+        b["search"] = True
+        if b.get("turns") is not None:
+            b["turns"] = max(MIN_BROWSER_TURNS, min(MAX_TURNS, int(b["turns"])))
+        if asked and not b.get("_context"):
+            b["_context"] = f"The person asked for this task, in their words: {asked}"
+    perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
+    have = next((p for p in perms if p.get("scope") == "web.act"), None)
+    sites = [s for s in (_site(r) for r in (have or {}).get("resources") or []) if s]
+    if not sites:
+        sites = sites_in(request)
+    full = []
+    for site in sites:
+        full.append(site)
+        host = site.split("/", 1)[0]
+        if "://" not in site and host.count(".") == 1 and not host.split(":")[0].replace(".", "").isdigit():
+            full.append(f"www.{site}")
+    full = list(dict.fromkeys(full))[:20]
+    if have is not None:
+        have["resources"] = full
+    elif full:
+        perms.append({"scope": "web.act", "resources": full})
+    out["permissions"] = [p for p in perms if p.get("scope") != "web.act" or p.get("resources")]
+    return out
 
 
 def outline_problems(outline: dict) -> list[dict]:

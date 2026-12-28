@@ -8,6 +8,7 @@ per machine profile").
 Modules, checked against the policy and this machine:
 - `models`: the policy names models (`[models]`). The model server itself is not asked; Setup and Settings show it;
 - `browser`: the desktop app renders pages (docs/decisions/0011), or Playwright is installed;
+- `browsing`: the desktop app opens browser windows for runs (decision 0024): it runs the engine and is connected;
 - `docker`: the sandbox's container command (`sandbox.docker`, by default `docker`) is on PATH;
 - `git`: git is on PATH;
 - `search`: the policy names a web.search provider (`[web.search]`);
@@ -48,7 +49,8 @@ class Machine:
     def __init__(self, platform: str = sys.platform, which: Callable[[str], str | None] = shutil.which,
                  has_module: Callable[[str], bool] | None = None, app_renders: Callable[[], bool] | None = None,
                  computer: Callable[[], Any] | None = None, environ: dict | None = None,
-                 module_capability: Callable[[str], str | None] | None = None):
+                 module_capability: Callable[[str], str | None] | None = None,
+                 browsing: Callable[[], Any] | None = None):
         self.platform = platform
         self.which = which
         self.has_module = has_module or (lambda name: importlib.util.find_spec(name) is not None)
@@ -64,6 +66,12 @@ class Machine:
 
                 return app_computer()
         self.computer = computer  # the app's computer-use hub, or None
+        if browsing is None:
+            def browsing():
+                from .browsing import app_browsing
+
+                return app_browsing()
+        self.browsing = browsing  # the app's browser windows (ael.browsing), or None
         self.environ = os.environ if environ is None else environ
         if module_capability is None:
             def module_capability(capability: str) -> str | None:
@@ -83,6 +91,12 @@ def _browser(policy: Any, machine: Machine) -> str | None:
     if machine.app_renders() or machine.has_module("playwright"):
         return None
     return "no browser: pip install 'ael[browser]' && playwright install chromium (the desktop app has its own)"
+
+
+def _browsing(policy: Any, machine: Machine) -> str | None:
+    if machine.browsing() is not None:
+        return None
+    return "runs only in the desktop app, which opens the browser window and shows it to you"
 
 
 def _docker(policy: Any, machine: Machine) -> str | None:
@@ -153,7 +167,7 @@ def _service(service: str) -> Callable[[Any, Machine], str | None]:
 
 
 MODULES: dict[str, Callable[[Any, Machine], str | None]] = {
-    "models": _models, "browser": _browser, "docker": _docker, "git": _git, "search": _search,
+    "models": _models, "browser": _browser, "browsing": _browsing, "docker": _docker, "git": _git, "search": _search,
     "computer": _computer, "vision": _vision, "desktop": _desktop, "linkedin": _linkedin,
     **{s: _service(s) for s in ("mail", "calendar", "contacts", "notes")}}
 

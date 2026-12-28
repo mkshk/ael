@@ -8,6 +8,7 @@ import type { CloudInfo } from '../shared/cloud';
 import type { SearchInfo } from '../shared/search';
 import type { AccountsInfo } from '../shared/accounts';
 import type { ComputerInfo } from '../shared/computer';
+import type { BarState, BrowsingInfo } from '../shared/browsing';
 import type { IntegrationsInfo } from '../shared/integrations';
 import type { AutomationsInfo } from '../shared/automations';
 import type { PacksInfo } from '../shared/packs';
@@ -281,9 +282,27 @@ const api: AelApi = {
     stop: () => ipcRenderer.invoke(Invoke.computerStop),
     shot: (request) => ipcRenderer.invoke(Invoke.computerShot, request),
     setRetention: (days) => ipcRenderer.invoke(Invoke.computerSetRetention, days),
+    setStopKey: (key) => ipcRenderer.invoke(Invoke.computerSetStopKey, key),
     openPermission: (pane) => ipcRenderer.invoke(Invoke.computerOpenPermission, pane),
     addModel: () => ipcRenderer.invoke(Invoke.computerAddModel),
     onChange: (listener) => subscribe<ComputerInfo>(Events.computerChanged, listener),
+  },
+  browsing: {
+    info: () => ipcRenderer.invoke(Invoke.browsingInfo),
+    setChoice: (choice) => ipcRenderer.invoke(Invoke.browsingSetChoice, choice),
+    clearSite: (host) => ipcRenderer.invoke(Invoke.browsingClearSite, host),
+    clearAll: () => ipcRenderer.invoke(Invoke.browsingClearAll),
+    clearProfile: (id) => ipcRenderer.invoke(Invoke.browsingClearProfile, id),
+    show: (runId) => ipcRenderer.invoke(Invoke.browsingShow, runId),
+    onChange: (listener) => subscribe<BrowsingInfo>(Events.browsingChanged, listener),
+  },
+  bar: {
+    state: () => ipcRenderer.invoke(Invoke.barState),
+    takeOver: () => ipcRenderer.invoke(Invoke.barTakeOver),
+    handBack: (request) => ipcRenderer.invoke(Invoke.barHandBack, request),
+    stop: () => ipcRenderer.invoke(Invoke.barStop),
+    action: (action) => ipcRenderer.invoke(Invoke.barAction, action),
+    onChange: (listener) => subscribe<BarState>(Events.barChanged, listener),
   },
   setup: {
     view: () => ipcRenderer.invoke(Invoke.setupView),

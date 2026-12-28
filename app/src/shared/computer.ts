@@ -9,6 +9,12 @@ export const COMPUTER_MODEL = 'qwen3-vl:8b-instruct-q4_K_M';
 /** The default stop key, held by the main process while a session is active (Electron accelerator syntax). */
 export const STOP_HOTKEY = 'Control+Alt+Shift+Escape';
 
+/** The stop keys Settings offers: three modifiers or Alt+Shift, with a key no app types by itself. Not Ctrl+Shift+Esc
+ *  (Windows opens Task Manager) and not Ctrl+Alt+Backspace (some X servers quit on it). */
+export const STOP_KEYS = [STOP_HOTKEY, 'Control+Alt+Shift+Space', 'Control+Alt+Shift+F12', 'Control+Alt+Shift+End', 'Alt+Shift+Escape'] as const;
+export const StopKeySchema = z.enum(STOP_KEYS);
+export type StopKey = z.infer<typeof StopKeySchema>;
+
 export const RetentionSchema = z.union([z.literal(1), z.literal(7), z.literal(30)]);
 export type Retention = z.infer<typeof RetentionSchema>;
 

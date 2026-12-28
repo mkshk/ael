@@ -511,7 +511,11 @@ export class TasksManager {
     const real = start.mode === 'run';
     if (real && !grant) throw new TasksError('presence_required', 'Start it with a click or a key press on Start.');
     const body: Record<string, unknown> = { source: plan.source, workflow: start.workflow, inputs: start.inputs, mode: start.mode };
-    if (real && (request.attachments.files.length || request.attachments.folders.length)) body.grants = request.attachments;
+    // The sites the plan card lists (web.act, decision 0024): Start grants them, as it grants the attachments.
+    const sites = real ? await this.sitesOf(plan.source, start.workflow) : [];
+    if (real && (request.attachments.files.length || request.attachments.folders.length || sites.length)) {
+      body.grants = { ...request.attachments, ...(sites.length ? { sites } : {}) };
+    }
     if (real && plan.cloud) body.cloud = { model: plan.cloud };
     const answer = z
       .looseObject({ run_id: z.string(), mode: z.enum(['run', 'dry_run']), workflow: z.string() })
@@ -521,6 +525,20 @@ export class TasksManager {
     const next = this.put(thread.id, entry);
     this.changed();
     return next;
+  }
+
+  /** The sites a plan's workflow acts on, as the engine lists them on the plan card. */
+  private async sitesOf(source: string, workflow: string): Promise<string[]> {
+    const compiled = z
+      .looseObject({ sites: z.record(z.string(), z.array(z.string().max(260)).max(20)).optional() })
+      .parse(await this.deps.client.request('POST', '/v1/compile', { body: { source } }));
+    return compiled.sites?.[workflow] ?? [];
+  }
+
+  /** The title of the task a run belongs to (a browser window's label), or null. */
+  titleOfRun(runId: string): string | null {
+    this.sync();
+    return this.threads.find((t) => t.entries.some((e) => e.kind === 'run' && e.runId === runId))?.title ?? null;
   }
 
   private runEntry(thread: Thread, runId: string): RunEntry {

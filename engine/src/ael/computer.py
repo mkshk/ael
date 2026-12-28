@@ -44,6 +44,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .appjobs import AppJobs
+from .risky import IRREVERSIBLE_WORDS
 from .runtime.errors import CapabilityError, PermissionDenied
 
 APP_ENV = "AEL_APP_COMPUTER"  # "1" when the desktop app starts `ael serve` and can act on the screen
@@ -68,8 +69,6 @@ DENY_APPS = (
 DENY_TITLES = ("linkedin", "privacy & security", "security & privacy", "windows security", "user account control",
                "bank", "credit union", "brokerage")
 NEVER_LIFTED = ("linkedin",)  # no policy automates LinkedIn (desktop plan section 4; decision 0015, item 3)
-IRREVERSIBLE_WORDS = ("send", "submit", "delete", "remove", "purchase", "buy", "pay", "order", "confirm", "transfer",
-                      "publish", "post")
 IRREVERSIBLE = re.compile(r"\b(" + "|".join(IRREVERSIBLE_WORDS) + r")\b", re.IGNORECASE)
 TEXT_ROLES = {"textbox", "password", "combobox"}
 
