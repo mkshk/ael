@@ -307,6 +307,8 @@ class DesktopApp(threading.Thread):
             conn.request("GET", "/v1/desktop/jobs", headers={"Authorization": f"Bearer {self.client.tokens.app}"})
             resp = conn.getresponse()
             assert resp.status == 200 and resp.getheader("content-type").startswith("text/event-stream")
+            # the engine takes jobs from the stream's first line on, not from its headers (a race on Python 3.11)
+            assert resp.readline().decode() == ": connected\n", "the job stream did not start"
             self.connected.set()
             event = None
             while len(self.jobs) < self.wanted:
