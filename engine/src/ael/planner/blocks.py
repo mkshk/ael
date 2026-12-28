@@ -26,6 +26,7 @@ import time
 from typing import Any, Callable
 
 from ..capabilities import Registry
+from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models import ModelConfig, client
 from .fallback import NAME, _expr, _q, _type
 from .planner import Attempt, DraftResult, check
@@ -161,7 +162,8 @@ DOCUMENTS = (
     "\nFor a document the person reads in AEL (a report, notes, a draft), the block makes it with document.create "
     "and writes it a section at a time with document.insert, so the person watches it appear; it reads a document "
     "with document.read and changes blocks by their ids. Give it `tools` [\"document.*\"] and the other tools it "
-    "needs. document.export saves a document as a Word, PDF or HTML file when the person asks for a file. A task "
+    "needs. Keep a document in ONE block: the block that makes it writes every section and puts in its charts with "
+    "document.insert_chart. document.export saves a document as a Word, PDF or HTML file when the person asks for a file. A task "
     "works freely in the documents it makes and the ones attached to the request; it asks before it changes any "
     "other.\n")
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
@@ -227,11 +229,16 @@ def _scopes(registry: Registry | None, names: list[str], patterns: list[str]) ->
     return out
 
 
+SCOPE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
+
+
 def render(outline: dict, registry: Registry | None = None) -> str:
     """AEL source for a block outline. Never fails: what the model got wrong is left for the checker to report."""
     blocks = [b for b in outline.get("blocks") or [] if isinstance(b, dict) and b.get("name")][:MAX_BLOCKS]
     inputs = outline.get("inputs") or []
-    perms = outline.get("permissions") or []
+    # a scope is a name (filesystem.write); a model that wrote a folder there granted nothing: it is left out
+    perms = [p for p in outline.get("permissions") or [] if isinstance(p, dict)
+             and isinstance(p.get("scope"), str) and SCOPE_NAME.fullmatch(p["scope"])]
     known = frozenset({"input", "config"} | {b["name"] for b in blocks}
                       | {sc.get("name", "") for sc in outline.get("schemas") or []})
     out: list[str] = []
@@ -267,6 +274,8 @@ def render(outline: dict, registry: Registry | None = None) -> str:
         needed = None if b.get("search") else _scopes(registry, names, patterns)
         if patterns or needed:
             own = list(dict.fromkeys(p.get("scope") for p in perms if needed is None or p.get("scope") in needed))
+            if patterns and needed:  # what document scopes give is decided at each call: the run's own and attached
+                own += [s for s in DOCUMENT_SCOPES if s in needed and s not in own]  # documents; others ask
             if own:
                 lines.append(f"  permissions {{ {'  '.join(f'{scope}: [{chr(34)}*{chr(34)}]' for scope in own)} }}")
         if b.get("turns"):
@@ -330,10 +339,13 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                 if isinstance(block, dict):
                     for key in [k for k in block if str(k).startswith("_")]:
                         del block[key]
+            outline = plain_references(outline)
             if code_folders or about_code(task):  # the person's words: serve's task is the objective, then context
                 outline = for_code(outline, registry, code_folders or [], task.split("\n\nContext:\n", 1)[0])
             if any(_browsing(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
                 outline = for_browser(outline, task.split("\n\nContext:\n", 1)[0])
+            if any(_documents(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
+                outline = for_documents(outline, task.split("\n\nContext:\n", 1)[0])
             source = render(outline, registry)
             errors, warnings, workflows = check(source, registry)
             errors = outline_problems(outline) + errors
@@ -403,27 +415,7 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
     for b in blocks:
         if _coding(b):
             b["tools"] = _coding_tools(b.get("tools") or [], writes)
-    used = lambda name: [b for b in blocks if name in (b.get("after") or [])]  # noqa: E731
-    outputs = " ".join(str(o.get("value", "")) for o in out.get("outputs") or [] if isinstance(o, dict))
-    joined = True
-    while joined:
-        joined = False
-        for a in blocks:
-            users = used(a["name"])
-            if not _coding(a) or len(users) != 1 or not _coding(users[0]) or re.search(rf"\b{re.escape(a['name'])}\b", outputs):
-                continue
-            b = users[0]
-            b["objective"] = f"{str(a.get('objective') or '').rstrip()} Then: {str(b.get('objective') or '')}"
-            b["tools"] = _coding_tools((a.get("tools") or []) + (b.get("tools") or []), writes)
-            b["after"] = list(dict.fromkeys([x for x in a.get("after") or []] + [x for x in b.get("after") or [] if x != a["name"]]))
-            for key in ("ask", "search"):
-                if a.get(key):
-                    b[key] = True
-            if a.get("turns") or b.get("turns"):
-                b["turns"] = min(MAX_TURNS, int(a.get("turns") or 10) + int(b.get("turns") or 10))
-            blocks.remove(a)
-            joined = True
-            break
+    _join(blocks, _outputs(out), _coding, lambda tools: _coding_tools(tools, writes))
     asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
     for b in blocks:
         if _coding(b):
@@ -546,6 +538,101 @@ def for_browser(outline: dict, request: str = "") -> dict:
     return out
 
 
+def for_documents(outline: dict, request: str = "") -> dict:
+    """An outline with a block that writes in AEL's documents. A small model's objective leaves out parts of the
+    request (the chart), so such a block gets the request as its context, as coding and browser blocks do; and a
+    small model splits one document over blocks (write the report, then add its chart), so a document block that
+    only the next document block uses is joined to it, even when an output names it (that output then names the
+    joined block). A document block that is not joined is told what the task's other document blocks do: given
+    the whole request, each would otherwise write all of it."""
+    out = json.loads(json.dumps(outline))
+    blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
+    outputs = [o for o in out.get("outputs") or [] if isinstance(o, dict)]
+
+    def renamed(a: dict, b: dict) -> None:  # an output that named the first block is the joined block's result
+        for o in outputs:
+            if re.search(rf"\b{re.escape(a['name'])}\b", str(o.get("value", ""))):
+                o["value"] = b["name"]
+
+    _join(blocks, "", _documents, lambda tools: list(dict.fromkeys(str(t) for t in tools)), renamed)
+    out["blocks"] = blocks
+    asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
+    writers = [b for b in blocks if _documents(b)]
+    for b in writers:
+        if not asked or b.get("_context"):
+            continue
+        b["_context"] = f"The person asked for this task, in their words: {asked}"
+        others = [f"{o['name']}: {' '.join(str(o.get('objective') or '').split())[:300]}" for o in writers if o is not b]
+        if others:
+            b["_context"] += (" Other blocks of this task do their own part of it; do only yours, as your objective "
+                              "says, and leave theirs to them. " + " ".join(others))
+    return out
+
+
+def _outputs(outline: dict) -> str:
+    return " ".join(str(o.get("value", "")) for o in outline.get("outputs") or [] if isinstance(o, dict))
+
+
+def _join(blocks: list[dict], outputs: str, kind, tools, joined_into=None) -> None:
+    """Join, in place, a block of a kind (`kind(block)`) that only the next block of that kind uses into that
+    block, its objective first; `tools` makes the joined block's tools from both lists, and `joined_into(a, b)`,
+    if given, is told of each join. A block named in `outputs` stays, and so does one that two blocks use."""
+    used = lambda name: [b for b in blocks if name in (b.get("after") or [])]  # noqa: E731
+    joined = True
+    while joined:
+        joined = False
+        for a in blocks:
+            users = used(a["name"])
+            if not kind(a) or len(users) != 1 or not kind(users[0]) or re.search(rf"\b{re.escape(a['name'])}\b", outputs):
+                continue
+            b = users[0]
+            b["objective"] = f"{str(a.get('objective') or '').rstrip()} Then: {str(b.get('objective') or '')}"
+            b["tools"] = tools((a.get("tools") or []) + (b.get("tools") or []))
+            b["after"] = list(dict.fromkeys([x for x in a.get("after") or []] + [x for x in b.get("after") or [] if x != a["name"]]))
+            for key in ("ask", "search"):
+                if a.get(key):
+                    b[key] = True
+            if a.get("turns") or b.get("turns"):
+                b["turns"] = min(MAX_TURNS, int(a.get("turns") or 10) + int(b.get("turns") or 10))
+            if joined_into is not None:
+                joined_into(a, b)
+            blocks.remove(a)
+            joined = True
+            break
+
+
+def _documents(block: dict) -> bool:
+    return any(str(t).startswith("document.") for t in block.get("tools") or [])
+
+
+LONE_REFERENCE = re.compile(r"\$?\{?\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*\}?")
+REFERENCE_PREFIXES = ("blocks.", "steps.", "block.", "step.")
+
+
+def plain_references(outline: dict) -> dict:
+    """An output written as `$block.field`, `${block.field}` or `blocks.block.field` is `block.field`: a 9B model
+    wrote each of these again in every repair, and the plan failed (P0004). Only a value that is one reference
+    changes, and only to a reference that starts with one of the outline's blocks or `input`."""
+    out = json.loads(json.dumps(outline))
+    blocks = {str(b.get("name")) for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")}
+    known = blocks | {"input", "config"}
+    for o in out.get("outputs") or []:
+        if not (isinstance(o, dict) and isinstance(o.get("value"), str)):
+            continue
+        whole = LONE_REFERENCE.fullmatch(o["value"].strip())
+        if not whole:
+            continue
+        ref = whole.group(1)
+        if ref.split(".")[0] in known:
+            o["value"] = ref
+            continue
+        for prefix in REFERENCE_PREFIXES:
+            if ref.startswith(prefix) and ref[len(prefix):].split(".")[0] in blocks:
+                o["value"] = ref[len(prefix):]
+                break
+    return out
+
+
 def outline_problems(outline: dict) -> list[dict]:
     """What render() would hide: it quotes what is not an expression over the outline's names (never pasting the
     model's text into the source), so an output such as `$scan.result.count` would check as a string. Reported
@@ -586,4 +673,5 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
     return _expr(text, known)
 
 
-__all__ = ["SCHEMA", "draft_blocks", "for_code", "outline_problems", "render", "system_prompt"]
+__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_documents", "outline_problems", "plain_references", "render",
+           "system_prompt"]

@@ -5,6 +5,7 @@ first (Documents.record_run_edit) so that the person can undo them. Who edits is
 """
 from __future__ import annotations
 
+import difflib
 from typing import Any
 
 from . import model, ydoc
@@ -18,11 +19,22 @@ def _run(by: str) -> str | None:
 
 
 def _find(doc, block: str) -> tuple[int, Any, dict, int]:
-    """(offset, XmlText, attributes, index among the blocks) of a block by id. Raises DocumentError."""
-    for i, (pos, x, attrs) in enumerate(ydoc.blocks(doc)):
+    """(offset, XmlText, attributes, index among the blocks) of a block by id. Raises DocumentError, naming the
+    id nearest the one given: a 9B model dropped a letter from an id, read the document, and dropped it again."""
+    found = list(ydoc.blocks(doc))
+    for i, (pos, x, attrs) in enumerate(found):
         if attrs.get("id") == block:
             return pos, x, attrs, i
-    raise DocumentError(f"no block {block} in the document: read it again for the ids", "no_block")
+    ids = [a["id"] for _, _, a in found if a.get("id")]
+    near = difflib.get_close_matches(str(block), ids, n=1, cutoff=0.75)
+    hint = " read it again for the ids"
+    if near:
+        node = next((n for n in ydoc.read_nodes(doc) if n.get("id") == near[0]), {})
+        text = " ".join(model.plain_text(node).split())[:60] or f"a {node.get('type', 'block')}"
+        hint = f" the nearest id is {near[0]} ({text})"
+    if ids:
+        hint += f"; the last block is {ids[-1]}, and insert or insert_chart with no block adds at the end"
+    raise DocumentError(f"no block {block} in the document:{hint}", "no_block")
 
 
 def _taken(doc) -> set[str]:
@@ -74,6 +86,24 @@ def find(docs: Documents, doc_id: str, text: str, limit: int = 20) -> dict:
     return {"document": doc_id, "matches": hits}
 
 
+MIN_REPEAT = 20  # characters of text: a shorter block written twice (a rule, "Notes") is no mistake
+
+
+def _repeats(now: list[dict], nodes: list[dict], own: set[str]) -> list[str]:
+    """The blocks, one after another, that `nodes` would write again, when they are all this run's own (a small
+    model wrote a list into a new document, then inserted it again); else []. Only text the same, block for
+    block: a task may copy what the person wrote."""
+    text = lambda n: " ".join(model.block_markdown(n).split())  # noqa: E731
+    want = [text(n) for n in nodes]
+    if not want or sum(len(model.plain_text(n).strip()) for n in nodes) < MIN_REPEAT:
+        return []
+    for i in range(len(now) - len(want) + 1):
+        window = now[i:i + len(want)]
+        if all(n.get("id") in own and text(n) == w for n, w in zip(window, want)):
+            return [n["id"] for n in window]
+    return []
+
+
 def insert(docs: Documents, doc_id: str, by: str, markdown: str, after: str | None = None,
            before: str | None = None) -> dict:
     """New blocks from Markdown: after a block, before one, or at the end."""
@@ -83,6 +113,12 @@ def insert(docs: Documents, doc_id: str, by: str, markdown: str, after: str | No
 
     def go(doc) -> list[str]:
         nodes = model.parse_markdown(markdown, _taken(doc))
+        if run:
+            again = _repeats(ydoc.read_nodes(doc), nodes, docs.run_added(doc_id, run))
+            if again:
+                raise DocumentError(f"this task already wrote that text, in block{'s' if len(again) > 1 else ''} "
+                                    f"{', '.join(again)}: insert only what the document does not have yet",
+                                    "repeated")
         if before is not None:
             at = _find(doc, before)[0]
             prev = _prev_id(doc, before)
@@ -91,6 +127,13 @@ def insert(docs: Documents, doc_id: str, by: str, markdown: str, after: str | No
             prev = after
         else:
             at, prev = ydoc.length(doc), _last_id(doc)
+            now = ydoc.read_nodes(doc)
+            if len(now) == 1 and now[0].get("type") == "p" and not model.to_markdown(now, ids=False).strip():
+                # a new document's empty paragraph is a placeholder: the first text takes its place (undo puts it back)
+                if run:
+                    docs.record_run_edit(doc_id, run, now[0]["id"], now[0], None, added=False)
+                ydoc.delete_at(doc, _find(doc, now[0]["id"])[0])
+                at, prev = 0, None
         if run:
             for n in nodes:
                 docs.record_run_edit(doc_id, run, n["id"], None, prev, added=True)

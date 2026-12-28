@@ -135,7 +135,13 @@ def test_block_edits_by_id(docs):
     assert docs.nodes(d["id"])[2]["id"] == ids[1]  # an updated block keeps its id
     with pytest.raises(DocumentError) as err:
         edit.update_block(docs, d["id"], RUN, "bzzzzzz", "x")
-    assert err.value.code == "no_block"
+    last = docs.nodes(d["id"])[-1]["id"]
+    assert err.value.code == "no_block" and "nearest" not in str(err.value)
+    assert f"the last block is {last}, and insert or insert_chart with no block adds at the end" in str(err.value)
+    # an id with a letter dropped (a 9B model did it twice, reading the document between): the nearest is named
+    with pytest.raises(DocumentError) as err:
+        edit.insert(docs, d["id"], RUN, "More.", after=last[:-1])
+    assert str(err.value).startswith(f"no block {last[:-1]} in the document: the nearest id is {last} (Closing.)")
     with pytest.raises(DocumentError):
         edit.replace_section(docs, d["id"], RUN, ids[1], "x")  # not a heading
 
@@ -156,6 +162,38 @@ def test_undoing_a_run_puts_back_what_it_changed_and_keeps_the_persons_edits(doc
     assert [h["run"] for h in docs.history(d["id"])] == [OTHER[4:]]
     with pytest.raises(DocumentError):
         docs.undo_run(d["id"], RUN[4:])
+
+
+def test_the_first_text_takes_the_place_of_a_new_documents_empty_paragraph(docs):
+    d = docs.create("Report", "you")
+    empty = docs.nodes(d["id"])
+    edit.insert(docs, d["id"], RUN, "# Report\n\nSales grew.")
+    assert model.to_markdown(docs.nodes(d["id"]), ids=False) == "# Report\n\nSales grew."
+    docs.undo_run(d["id"], RUN[4:])
+    assert docs.nodes(d["id"]) == empty
+    # a paragraph with text in it stays
+    edit.insert(docs, d["id"], "you", "Typed first.", before=empty[0]["id"])
+    edit.insert(docs, d["id"], RUN, "Added.")
+    assert [model.plain_text(n) for n in docs.nodes(d["id"])] == ["Typed first.", "", "Added."]
+
+
+def test_a_run_may_not_write_its_own_text_again(docs):
+    # seen with a 9B model: it wrote the list into a new document, then inserted the same list twice more
+    d = docs.create("Report", RUN, markdown="# Report\n\n- North up 12%\n- South up 8%\n- West up 5%")
+    items = [n["id"] for n in docs.nodes(d["id"])][1:]
+    with pytest.raises(DocumentError) as raised:
+        edit.insert(docs, d["id"], RUN, "- North up 12%\n- South up 8%\n- West up 5%", after=items[-1])
+    assert raised.value.code == "repeated" and ", ".join(items) in str(raised.value)
+    with pytest.raises(DocumentError):  # the same text with other spacing
+        edit.insert(docs, d["id"], RUN, "-   North up 12%\n-   South up 8%")
+    # part of it with something new, a short block again, or the same text by another run or the person: kept
+    edit.insert(docs, d["id"], RUN, "- North up 12%\n- East up 2%")
+    edit.insert(docs, d["id"], RUN, "# Report")
+    edit.insert(docs, d["id"], "run:aaaaaaaaaaaa", "- South up 8%\n- West up 5%")
+    p = docs.create("Notes", "you", markdown="The person's own paragraph, long enough to count.")
+    edit.insert(docs, p["id"], RUN, "The person's own paragraph, long enough to count.")
+    assert len(docs.nodes(p["id"])) == 2
+    assert model.to_markdown(docs.nodes(d["id"]), ids=False).count("West up 5%") == 2
 
 
 def test_comments_on_blocks(docs):

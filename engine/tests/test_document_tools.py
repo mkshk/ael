@@ -46,6 +46,18 @@ def compile_doc(source: str) -> dict:
 
 # ---------------------------------------------------------------- the tools
 
+def test_a_new_document_is_shown_back_to_the_task_that_wrote_it(tmp_path):
+    # told only the id, a small model wrote its list again, after a block id it made up
+    ctx = ctx_for(tmp_path)
+    made = docstore.create({"title": "Sales", "markdown": "# Sales\n\n- North up 12%"}, ctx)
+    ids = [n["id"] for n in Documents.at(tmp_path).nodes(made["document"])]
+    assert made["text"] == f"[{ids[0]}] # Sales\n\n[{ids[1]}] - North up 12%"
+    assert "text" not in docstore.create({"title": "Empty"}, ctx)
+    long = docstore.create({"title": "Long", "markdown": "\n\n".join(f"Paragraph {i} " + "x" * 300 for i in range(40))},
+                           ctx)
+    assert long["blocks"] == 40 and long["text"].endswith(" …") and len(long["text"]) < docstore.CREATED_CHARS + 100
+
+
 def test_a_task_writes_a_document_block_by_block(tmp_path):
     ctx = ctx_for(tmp_path)
     made = docstore.create({"title": "Market report", "markdown": "# Market report"}, ctx)
@@ -415,3 +427,111 @@ def test_the_document_store_is_private(tmp_path):
     Documents.at(tmp_path).create("x", by="you")
     if os.name != "nt":
         assert (tmp_path / ".ael" / "documents.sqlite3").stat().st_mode & 0o077 == 0
+
+
+WRITER_FLOW = """
+agent writer {
+  model: agent
+  objective: "Put the chart in the report"
+  tools: [document.insert_chart]
+  PLAN
+  output: String
+}
+workflow w {
+  step made {
+    use document.create
+    title: "Weekly report"
+  }
+  step c {
+    use agent.writer
+    after: [made]
+  }
+  output { r = c }
+}
+"""
+
+
+@pytest.mark.parametrize("loop", [True, False])
+def test_a_later_block_is_told_the_documents_it_works_in(tmp_path, loop):
+    """A block's result is the model's text: the id of the document an earlier block made is given to the next."""
+    import json
+
+    from fake_server import FakeServer
+
+    server, sent = FakeServer(), []
+
+    def chat(body):
+        sent.append(body)
+        reply = {"say": "done", "action": "finish", "result": "ok"}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(reply)},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = chat
+    try:
+        mine = Documents.at(tmp_path).create("My notes", by="you")["id"]
+        Documents.at(tmp_path).create("Not attached", by="you")
+        doc = compile_doc(WRITER_FLOW.replace("PLAN", "plan: true" if loop else ""))
+        bindings = Bindings()
+        bindings.bind_contracts(doc["capabilities"])
+        pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base=str(tmp_path))
+        _, granted = person.start_grants({"documents": [mine]}, str(tmp_path))
+        run = asyncio.run(Runtime(doc, bindings, RunOptions(policy=pol, workdir=str(tmp_path), grants=granted)).run(
+            "w", {}))
+    finally:
+        server.close()
+    assert run.status == "succeeded", run.error
+    made = [d["id"] for d in Documents.at(tmp_path).list() if d["title"] == "Weekly report"][0]
+    text = "\n".join(m["content"] for m in sent[0]["messages"])
+    line = next(t for t in text.splitlines() if t.startswith("Documents this task works in"))
+    assert f'{made} "Weekly report" (made by this task)' in line and f'{mine} "My notes" (attached)' in line
+    assert "Not attached" not in line
+
+
+
+def test_a_resumed_agent_keeps_its_turns_when_a_document_was_renamed_meanwhile(tmp_path):
+    """The documents line is the store's state, not the conversation: a turn before a pause is answered from
+    its checkpoint on resume even if the person renamed a document in between (and a replay matches)."""
+    import json
+
+    from ael.runtime import replay
+    from fake_server import FakeServer
+
+    docs = Documents.at(tmp_path)
+    mine = docs.create("My plan", by="you", markdown="# My plan")["id"]
+    replies = [{"say": "making it", "action": "call", "calls": [{"tool": "document.create", "args": {"title": "Notes"}}]},
+               {"say": "and mine", "action": "call",
+                "calls": [{"tool": "document.insert", "args": {"document": mine, "markdown": "Seen."}}]},
+               {"say": "done", "action": "finish", "result": "ok"}]
+    server, sent = FakeServer(), []
+
+    def chat(body):
+        sent.append(body)
+        reply = replies.pop(0) if replies else {"say": "again", "action": "finish", "result": "asked again"}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(reply)},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = chat
+    store = SQLiteStore(str(tmp_path / "runs.sqlite3"))
+    try:
+        doc = compile_doc(WRITER_FLOW.replace("PLAN", "plan: true").replace(
+            "[document.insert_chart]", "[document.create, document.insert]"))
+        bindings = Bindings()
+        bindings.bind_contracts(doc["capabilities"])
+        pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base=str(tmp_path))
+        first = asyncio.run(Runtime(doc, bindings, RunOptions(policy=pol, workdir=str(tmp_path), store=store)).run(
+            "w", {}))
+        assert first.status == "waiting", first.error  # "My plan" is not the run's: it asks
+        assert '"Notes" (made by this task)' in sent[-1]["messages"][-1]["content"]
+        notes = [d["id"] for d in docs.list() if d["title"] == "Notes"][0]
+        docs.rename(notes, "Notes, renamed")
+        pending = store.approvals(first.run_id)
+        store.decide(first.run_id, pending[0]["path"], True, "you")
+        resumed = asyncio.run(resume(store, first.run_id, bindings, RunOptions(policy=pol, workdir=str(tmp_path))))
+        assert resumed.status == "succeeded", resumed.error
+        assert resumed.outputs == {"r": "ok"} and len(sent) == 3  # turns 1 and 2 came from their checkpoints
+        assert "Seen." in model.to_markdown(docs.nodes(mine), ids=False)  # turn 2's call, approved, went on
+        report = asyncio.run(replay(store, first.run_id, RunOptions(policy=pol)))
+        assert report.differences == [], report.differences
+    finally:
+        store.close()
+        server.close()

@@ -84,7 +84,7 @@ function ToolButton({ label, icon: Icon, active, onClick, disabled }: { label: s
         // Keep the editor's selection: the button acts on it.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onClick}
-        className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 aria-pressed:bg-active aria-pressed:text-fg"
+        className="grid size-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-50 aria-pressed:bg-active aria-pressed:text-fg"
       >
         <Icon aria-hidden="true" className="size-4" />
       </button>
@@ -153,17 +153,17 @@ function Toolbar({ readOnly }: { readOnly: boolean }): React.JSX.Element {
     );
   }
   return (
-    <div role="toolbar" aria-label={t('docs.toolbar')} className={cn('flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line px-3', readOnly && 'pointer-events-none opacity-50')}>
+    <div role="toolbar" aria-label={t('docs.toolbar')} className={cn('flex min-h-10 shrink-0 flex-wrap items-center gap-0.5 border-b border-line px-3 py-1.5', readOnly && 'pointer-events-none opacity-50')}>
       <ToolButton label={t('docs.tool.undo')} icon={Undo2} onClick={() => editor.tf.undo()} />
       <ToolButton label={t('docs.tool.redo')} icon={Redo2} onClick={() => editor.tf.redo()} />
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />
       <ToolButton label={t('docs.tool.paragraph')} icon={Pilcrow} active={type === 'p' && !list} onClick={block('p')} />
       <ToolButton label={t('docs.tool.h1')} icon={Heading1} active={type === 'h1'} onClick={block('h1')} />
       <ToolButton label={t('docs.tool.h2')} icon={Heading2} active={type === 'h2'} onClick={block('h2')} />
       <ToolButton label={t('docs.tool.h3')} icon={Heading3} active={type === 'h3'} onClick={block('h3')} />
       <ToolButton label={t('docs.tool.quote')} icon={Quote} active={type === 'blockquote'} onClick={block('blockquote')} />
       <ToolButton label={t('docs.tool.codeBlock')} icon={SquareCode} active={type === 'code_block' || type === 'code_line'} onClick={block('code_block')} />
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />
       <ToolButton label={t('docs.tool.bold')} icon={Bold} active={!!marks.bold} onClick={mark('bold')} />
       <ToolButton label={t('docs.tool.italic')} icon={Italic} active={!!marks.italic} onClick={mark('italic')} />
       <ToolButton label={t('docs.tool.underline')} icon={Underline} active={!!marks.underline} onClick={mark('underline')} />
@@ -175,11 +175,11 @@ function Toolbar({ readOnly }: { readOnly: boolean }): React.JSX.Element {
         active={inLink}
         onClick={() => (inLink ? unwrapLink(editor) : setLinking(true))}
       />
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />
       <ToolButton label={t('docs.tool.bullets')} icon={List} active={list === 'disc'} onClick={listOf('disc')} />
       <ToolButton label={t('docs.tool.numbers')} icon={ListOrdered} active={list === 'decimal'} onClick={listOf('decimal')} />
       <ToolButton label={t('docs.tool.todo')} icon={ListTodo} active={list === 'todo'} onClick={listOf('todo')} />
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />
       <ToolButton
         label={t('docs.tool.table')}
         icon={Table}

@@ -27,7 +27,7 @@ export interface LiveState {
   presence: DocPresence[];
   /** Why the last edit could not be sent (it is sent again), or why the stream ended. */
   error: string | null;
-  /** When a task last changed the document (ms), for "AEL is writing". */
+  /** When a task last changed the document, for "AEL is writing": performance.now(), which a clock change cannot move. */
   taskEditAt: number | null;
 }
 
@@ -140,7 +140,7 @@ export class LiveDoc {
       }
       case 'update':
         Y.applyUpdate(this.ydoc, fromBase64(message.update), REMOTE);
-        if (message.by === 'task') this.set({ taskEditAt: Date.now() });
+        if (message.by === 'task') this.set({ taskEditAt: performance.now() });
         return;
       case 'presence':
         this.set({ presence: message.presence });

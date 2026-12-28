@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from .. import types as ty
 from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models.schema import fit, json_schema
-from .agent import (TURN_TOKENS, AgentLoop, Tool, brief, dumps, type_text)
+from .agent import (DOCUMENTS_LINE, TURN_TOKENS, AgentLoop, Tool, brief, dumps, type_text)
 from .errors import AELRuntimeError, CapabilityError, LimitExceeded, StepFailed
 from .evaluator import OUTCOME
 from .values import conforms
@@ -273,6 +273,9 @@ class LoopAgent(AgentLoop):
             lines.append(f"Scratchpad: {self.notes}" if self.notes else "Scratchpad: (empty)")
         if self.loaded:
             lines.append("Tools you found: " + ", ".join(self.loaded))
+        documents = self.documents([*self.tools, *self.loaded])
+        if documents:  # as they are now: an earlier block's, and the ones this block made
+            lines.append(DOCUMENTS_LINE + "; ".join(f"{i} {dumps(t[:80])} ({why})" for i, t, why in documents))
         left = f"Turn {turn} of {self.max_turns}"
         if self.max_tool_calls is not None:
             left += f"; tool calls left: {max(0, self.max_tool_calls - self.tool_calls)}"

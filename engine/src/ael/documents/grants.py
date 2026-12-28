@@ -46,6 +46,20 @@ def created_by_run(base, run_id: str, doc_id: str) -> bool:
     return bool(_rows(base, "SELECT 1 FROM documents WHERE id = ? AND created_by = ?", (doc_id, f"run:{run_id}")))
 
 
+def of_run(base, run_id: str, granted=(), limit: int = 20) -> list[tuple[str, str, str]]:
+    """The documents a run works in freely, as (id, title, why): the ones it created and the ones granted to it
+    (`granted`: ids the person attached or approved). Newest first; an id that is no document is left out."""
+    if not run_id:
+        return []
+    ids = _ids(granted)[:limit]
+    marks = ", ".join("?" * len(ids))
+    rows = _rows(base, "SELECT id, title, created_by FROM documents WHERE created_by = ?"
+                 + (f" OR id IN ({marks})" if ids else "") + " ORDER BY updated DESC LIMIT ?",
+                 (f"run:{run_id}", *ids, limit))
+    return [(r["id"], r["title"], "made by this task" if r["created_by"] == f"run:{run_id}" else "attached")
+            for r in rows]
+
+
 def title(base, doc_id: str) -> str | None:
     rows = _rows(base, "SELECT title FROM documents WHERE id = ?", (str(doc_id),))
     return rows[0]["title"] if rows else None

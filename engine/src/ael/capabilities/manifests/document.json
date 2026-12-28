@@ -24,7 +24,8 @@
     "DocumentRef": {
       "document": "String",
       "title": "String",
-      "blocks": "Int"
+      "blocks": "Int",
+      "text": "String?"
     },
     "DocumentInfo": {
       "document": "String",
@@ -292,7 +293,7 @@
     {
       "name": "document.create",
       "version": "1.0.0",
-      "description": "Create a new document in AEL's documents, which the person can open and watch on the Documents screen. Give a title and, optionally, the first content as Markdown; add more with document.insert. The task may then edit it freely. Returns the document's id.",
+      "description": "Create a new document in AEL's documents, which the person can open and watch on the Documents screen. Give a title and, optionally, the first content as Markdown; add more with document.insert. The task may then edit it freely. Returns the document's id, and the content as it now stands.",
       "input": {
         "title": {
           "type": "String",

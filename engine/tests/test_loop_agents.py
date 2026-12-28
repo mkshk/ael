@@ -447,6 +447,97 @@ def test_a_block_outline_renders_to_checked_loop_agents():
     assert SCHEMA["properties"]["blocks"]["items"]["properties"]["turns"]["minimum"] == 3
 
 
+def test_a_permission_whose_scope_is_no_scope_name_is_left_out():
+    # seen with a 9B model told the granted folders: a document task "granted" its output folder by path
+    folder = "/tmp/demo/out"
+    outline = {"name": "report", "inputs": [],
+               "permissions": [{"scope": folder, "resources": [folder]}, {"scope": None, "resources": []},
+                               {"scope": "x } step y { use filesystem.delete", "resources": []}],
+               "blocks": [{"name": "write", "objective": "Write the report into a new document.",
+                           "tools": ["document.*"], "after": [], "output": "String"}]}
+    source = render(outline, REG)
+    assert "filesystem" not in source and "/tmp/demo" not in source
+    # document.* covers the document tools: what they give is decided at each call (decision 0025)
+    assert 'permissions { document.read: ["*"]  document.write: ["*"] }' in source
+    assert check(source, REG)[0] == []
+    named = render({**outline, "blocks": [{**outline["blocks"][0], "tools": ["document.create", "document.insert"]}]},
+                   REG)
+    assert "permissions" not in named and check(named, REG)[0] == []
+    # the block that writes the document is given the person's words: the model's objective left out the chart
+    from ael.planner.blocks import for_documents
+
+    asked = "Write the report into a new document, with a bar chart of the regions."
+    told = render(for_documents(outline, asked), REG)
+    assert f'context: "The person asked for this task, in their words: {asked}"' in told
+    assert check(told, REG)[0] == [] and "_context" not in outline["blocks"][0]
+
+
+def test_a_document_split_over_blocks_is_written_by_one():
+    # seen with a 9B model: given the whole request, the block that wrote the report put in the chart, and then
+    # the block for the chart put in another
+    from ael.planner.blocks import for_documents
+
+    asked = "Write a sales report into a new document, with a bar chart of the regions."
+    outline = {"name": "report", "inputs": [], "permissions": [],
+               "blocks": [{"name": "create_report", "objective": "Create the document and write the report.",
+                           "tools": ["document.*"], "after": [], "output": "String"},
+                          {"name": "insert_chart", "objective": "Insert a bar chart into the document.",
+                           "tools": ["document.insert_chart", "document.read"], "after": ["create_report"],
+                           "output": "String"}],
+               "outputs": [{"name": "result", "value": "insert_chart"}]}
+    joined = for_documents(outline, asked)
+    assert [b["name"] for b in joined["blocks"]] == ["insert_chart"]
+    block = joined["blocks"][0]
+    assert block["objective"] == "Create the document and write the report. Then: Insert a bar chart into the document."
+    assert block["tools"] == ["document.*", "document.insert_chart", "document.read"] and block["after"] == []
+    assert block["_context"] == f"The person asked for this task, in their words: {asked}"
+    assert check(render(joined, REG), REG)[0] == []
+    # seen next: an output named the first block too, so they stayed apart, and both put in the chart
+    named = for_documents({**outline, "outputs": [{"name": "doc", "value": "create_report.document"},
+                                                  {"name": "chart", "value": "insert_chart"}]}, asked)
+    assert [b["name"] for b in named["blocks"]] == ["insert_chart"]
+    assert named["outputs"] == [{"name": "doc", "value": "insert_chart"}, {"name": "chart", "value": "insert_chart"}]
+    assert check(render(named, REG), REG)[0] == []
+    # blocks that do not wait for each other stay apart: each is told what the other does
+    apart = for_documents({**outline, "blocks": [outline["blocks"][0], {**outline["blocks"][1], "after": []}]}, asked)
+    first, second = apart["blocks"]
+    assert first["_context"].endswith("leave theirs to them. insert_chart: Insert a bar chart into the document.")
+    assert second["_context"].endswith("create_report: Create the document and write the report.")
+    assert check(render(apart, REG), REG)[0] == []
+
+
+def test_an_output_written_as_a_reference_of_another_kind_is_the_reference():
+    # seen with a 9B model: `$add_chart.result` in every repair, and in another plan `blocks.add_chart.result`
+    from ael.planner.blocks import outline_problems, plain_references
+
+    written = ["$add_chart.result", "blocks.add_chart.result", "${add_chart}", " $input.weeks ", '"costs $5, or $USD"',
+               "$elsewhere.result", "steps.elsewhere"]
+    outline = {"name": "report", "inputs": [{"name": "weeks", "type": "Int"}], "permissions": [],
+               "blocks": [{"name": "add_chart", "objective": "Write it.", "tools": ["document.*"], "after": [],
+                           "output": "Map<String, Any>"}],
+               "outputs": [{"name": f"o{i}", "value": v} for i, v in enumerate(written)]}
+    plain = plain_references(outline)
+    assert [o["value"] for o in plain["outputs"]] == [
+        "add_chart.result", "add_chart.result", "add_chart", "input.weeks", '"costs $5, or $USD"',
+        "$elsewhere.result", "steps.elsewhere"]  # not one of the outline's names: left for the repair
+    assert [p["message"].split(":")[0] for p in outline_problems(plain)] == ["output 'o5'", "output 'o6'"]
+    tidy = {**plain, "outputs": plain["outputs"][:5]}
+    assert outline_problems(tidy) == [] and check(render(tidy, REG), REG)[0] == []
+    assert outline["outputs"][0]["value"] == "$add_chart.result"
+
+
+def test_a_type_written_as_prose_becomes_any():
+    # seen with a 9B model: the next block's input read `make: Report containing the summary`, which did not parse
+    outline = {"name": "report", "inputs": [], "permissions": [],
+               "blocks": [{"name": "make", "objective": "Write it.", "tools": ["document.create"], "after": [],
+                           "output": "Report containing the summary"},
+                          {"name": "review", "objective": "Check it.", "tools": ["document.read"], "after": ["make"],
+                           "output": "Map<String,List< Int >>"}]}
+    source = render(outline, REG)
+    assert "input { make: Any }" in source and "output: Map<String, List<Int>>" in source
+    assert check(source, REG)[0] == []
+
+
 def test_an_input_named_as_a_path_in_the_outlines_permissions_is_the_input():
     outline = {"name": "list_csv", "inputs": [{"name": "input_dir", "type": "Path"}],
                "permissions": [{"scope": "filesystem.read", "resources": ["input_dir/**"]},
@@ -575,7 +666,7 @@ def test_draft_blocks_repairs_an_outline(server):
 
 def test_an_output_that_is_not_an_expression_is_sent_back_for_repair(server):
     one = OUTLINE["blocks"][:1]
-    bad = {**OUTLINE, "blocks": one, "outputs": [{"name": "n", "value": "$" + one[0]["name"] + ".result.count"}]}
+    bad = {**OUTLINE, "blocks": one, "outputs": [{"name": "n", "value": "the number of notes it found"}]}
     good = {**OUTLINE, "blocks": one, "outputs": [{"name": "n", "value": one[0]["name"]}]}
     replies = [bad, good]
 

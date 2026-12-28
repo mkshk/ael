@@ -123,8 +123,42 @@ The owner also reported that M15's Mac check passed.
   from the editor and both files are checked; the DOCX's chart has its PNG, drawn by the app. History lists
   the run, and Undo removes the report and keeps the person's line. A second test attaches a document to a
   request: the plan card lists it, the task writes in it without asking, and the run card links to it.
-- Not measured: the same with the dev box's local model writing the report. The E2E's model is scripted.
-- Engine tests, with the `documents` extra: 1,780 passed, 7 skipped. App: typecheck, unit tests and build pass.
+- **With the dev box's local model** (qwen3.5:9b, Q4_K_M, 8,192 tokens of context): a temporary E2E test,
+  not committed, asks the Tasks screen for a weekly sales report in a new document (a heading, a paragraph, a
+  list of three regions and a bar chart). It starts the plan, opens the document from the run card while the
+  task writes, waits for "AEL is writing" to go, and exports to Word and PDF. It ran 94 times in fifteen
+  rounds, with fixes between them. What the runs found, all fixed in this PR:
+  - The first run failed after ten minutes: the agent did not know its document's id, and passed made-up ones.
+    An agent with document tools is now told the documents it made and the ones attached to the request (a
+    loop agent at each turn). That line is left out of the key its model turns are kept under, or a document
+    renamed during a pause would make the resumed run ask the model again.
+  - Three plans failed after every repair: told the granted folders, the model wrote a folder as a permission's
+    scope. A scope that is not a scope name is now left out, and a block with `document.*` declares the
+    document scopes. Three more plans failed later, one each: on a type written as prose, now `Any`, and on an
+    output written `$add_chart.result`, then `blocks.add_chart.result`, in every repair. Both now read as
+    `add_chart.result` (TASKS.md).
+  - Objectives left out the chart, so a document block now gets the person's request as its context. After
+    that, plans that wrote the report in one block and the chart in the next put the chart in twice (3 runs in
+    8): each block did the whole request. A document block that only the next one uses is now joined to it, as
+    coding blocks are, even when an output names it. Blocks that stay apart are told what the others do, and
+    the planner is told to keep a document in one block.
+  - The agent wrote its list into the new document, then inserted it again (3 runs in 16). It had been told
+    only the document's id, and its next insert went after a block id it made up. `document.create` now
+    returns what it wrote, with the block ids, and `document.insert` refuses to write again, block for block,
+    what the same run wrote. When a block id is not found, the error names the nearest id: one run dropped a
+    letter from an id twice, reading the document between, and finished without its chart.
+  - A new document's empty paragraph stayed above the report: the first text now takes its place.
+  - "AEL is writing" stayed on after 7 of 33 runs. The badge timed its last four seconds with the wall clock,
+    which on the dev box moved back about two seconds during one wait. It now uses the page's monotonic
+    clock, and looks again after each wait. It has not stuck since, in 54 runs.
+
+  88 of the 94 plans were made, and every run of them succeeded but the first. The last round had every fix
+  but the last: 7 of its 8 plans were made, and all 7 reports came out right (the heading, the paragraph, the
+  list once, one chart, both exports). The eighth plan was the `blocks.add_chart.result` one; that fix has not
+  run with the model since. Over the last four rounds, plans took 11 to 86 seconds (17 typically), and runs 20
+  to 106 seconds (46 typically). The Word files are about 5 KB and the PDFs 23 to 31 KB, with the chart drawn
+  in both.
+- Engine tests, with the `documents` extra: 1,790 passed, 7 skipped. App: typecheck, unit tests and build pass.
 - The XLSX files `sheet.write` writes open in openpyxl 3.1.5 with warnings as errors (frozen header, filter,
   dates as dates, a formula's text as text). `sheet.read` read an openpyxl workbook: dates and times right, a
   formula without a saved value empty, a hidden sheet flagged, `007` kept as text.

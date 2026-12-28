@@ -589,7 +589,9 @@ document (pycrdt, the `documents` extra), kept in the profile's `.ael/documents.
 lists, quotes, code, tables, pictures and charts, each with an id of its own (`b` and six letters or
 digits). The tools speak Markdown and address blocks by id:
 
-- `document.create {title, markdown?}` makes a new document and returns its id. `document.list
+- `document.create {title, markdown?}` makes a new document and returns its id; given content, it
+  also returns the document as `document.read` shows it (up to 4,000 characters), so the task has the
+  block ids and sees what it wrote. `document.list
   {query?, limit}` lists the documents, newest first, with `created_by`: `you` (the person), `this
   task` or `another task`. `document.import {path, title?, max_pages}` brings in a Markdown, text, HTML, Word
   (`.docx`) or PDF file as a new document, with headings, lists, tables, links and pictures where
@@ -599,7 +601,11 @@ digits). The tools speak Markdown and address blocks by id:
   part starts. `document.outline` gives the headings with their ids and levels, and `document.find
   {text}` the blocks that contain some text.
 - `document.insert {markdown, after_block?, before_block?}` adds blocks (at the end by default) and
-  returns their ids. `document.update_block` replaces one block, `document.replace_section`
+  returns their ids; in a new document, still one empty paragraph, the text takes that paragraph's
+  place. It refuses to write again, block for block, text the same run already wrote in that
+  document (20 characters or more; spacing aside): a small model wrote its list twice. Text the person
+  or another run wrote may be copied. A block id that is not in the document is an error that names the
+  nearest id, if one is close, and the last block. `document.update_block` replaces one block, `document.replace_section`
   replaces what follows a heading up to the next heading of its level or higher, `document.move_blocks`
   moves blocks and `document.delete_blocks` removes them. `document.insert_chart {kind, title?,
   labels, series, y_label?}` draws a bar, line or pie chart as an SVG picture. `document.comment`
@@ -613,7 +619,9 @@ change shown; once approved, the run may go on with it. `document.delete` always
 engine decides which documents are the run's own from the store's own record, never from what a
 model says. A workflow names `document.read` or `document.write` in its `permissions` as for any
 scope, with no targets; the policy does not grant them, and packs are not granted them either.
-`document.list` needs no scope: titles are not content.
+`document.list` needs no scope: titles are not content. An agent with document tools is told the
+documents the task works in, by id and title (a loop agent at each turn): the ones it made, an earlier
+block's, and the attached ones. A block's result is the model's text and need not carry the id.
 
 **While the person watches.** Each edit is one change the editor shows at once, with "AEL is
 writing" where the task writes, until the run ends. The person may type at the same time; the two

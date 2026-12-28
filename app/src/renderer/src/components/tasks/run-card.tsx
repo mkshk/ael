@@ -302,7 +302,6 @@ export function RunCard({ entry, announce }: { entry: RunEntry; announce(text: s
   );
 }
 
-/** A task's result: an output that is text reads as text, under its name when there are several. */
 /** The documents the run created or changed: open one to watch it write, or to read the result. */
 function RunDocuments({ runId, live }: { runId: string; live: boolean }): React.JSX.Element | null {
   const docs = useRunDocs(runId, live);
@@ -321,6 +320,7 @@ function RunDocuments({ runId, live }: { runId: string; live: boolean }): React.
   );
 }
 
+/** A task's result: an output that is text reads as text, under its name when there are several. */
 function Result({ outputs }: { outputs: unknown }): React.JSX.Element {
   const entries = outputs && typeof outputs === 'object' && !Array.isArray(outputs) ? Object.entries(outputs as Record<string, unknown>) : null;
   if (!entries || entries.length === 0 || entries.length > 8) return <ValueView value={outputs} />;

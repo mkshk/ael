@@ -173,7 +173,19 @@ errors back for up to two repairs. In the rendered source:
   `dir/list.txt` becomes `join_path(input.dir, "list.txt")`): a folder covers everything in it, and as a
   literal the name would grant a folder that does not exist;
 - the model's text never becomes source as it is: what is not an expression over the task's names is quoted.
-  An output that is not such an expression is an error (P0004) sent back for repair, not a string.
+  An output that is not such an expression is an error (P0004) sent back for repair, not a string; one
+  written as a lone `$block.field`, `${block.field}` or `blocks.block.field` is taken as `block.field`, when
+  `block` is one of the task's blocks (a small model wrote each of these again in every repair). A type
+  written as prose ("Report containing the summary") becomes `Any`, and a permission whose scope is not a
+  scope name (a model told the granted folders once wrote a folder there) is left out: it granted nothing;
+- a block that works in AEL's documents gets the person's request as its context (a small model's objective
+  left out the chart the person asked for), and with `document.*` among its tools it declares the document
+  scopes: what they give is decided at each call, the documents the task made and the ones attached
+  ([CAPABILITIES.md](CAPABILITIES.md), "AEL's documents"). A document block that only the next document block
+  uses is joined to it, as coding blocks are, even when an output names it (the output then names the joined
+  block): a small model wrote the report in one block and its chart in the next, and given the whole request
+  each put in the chart. Document blocks that stay apart (neither waits for the other) are each told what the
+  others do.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see

@@ -384,6 +384,13 @@ class Documents:
                        (doc_id, run_id, block, None if before is None else json.dumps(before), int(added),
                         after_block, _now()))
 
+    def run_added(self, doc_id: str, run_id: str) -> set[str]:
+        """The ids of the blocks a run added to a document (some may have gone since)."""
+        with self._db() as db:
+            rows = db.execute("SELECT block FROM run_edits WHERE doc = ? AND run = ? AND added = 1",
+                              (doc_id, run_id)).fetchall()
+        return {r["block"] for r in rows}
+
     def history(self, doc_id: str) -> list[dict]:
         """The runs that changed the document, newest first: how many blocks each changed or added."""
         self.meta(doc_id)

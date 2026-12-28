@@ -305,14 +305,20 @@ function ExportMenu({ id }: { id: string }): React.JSX.Element {
   );
 }
 
+/** How long the badge stays on after a task's edit with no presence to show (presence ends with the run). */
+const TASK_EDIT_MS = 4_000;
+
 function LiveBadge({ state }: { state: LiveState }): React.JSX.Element | null {
-  const [now, setNow] = useState(Date.now());
-  const writing = state.presence.length > 0 || (state.taskEditAt !== null && now - state.taskEditAt < 4_000);
+  // performance.now(), never Date.now(): on the dev box the wall clock moved back about two seconds during one
+  // wait, and the badge stayed on for good. After each wait it looks again, in case the wait was cut short.
+  const [now, setNow] = useState(() => performance.now());
+  const recent = state.taskEditAt !== null && now - state.taskEditAt < TASK_EDIT_MS;
+  const writing = state.presence.length > 0 || recent;
   useEffect(() => {
-    if (state.taskEditAt === null) return;
-    const timer = setTimeout(() => setNow(Date.now()), 4_100);
+    if (!recent || state.taskEditAt === null) return;
+    const timer = setTimeout(() => setNow(performance.now()), TASK_EDIT_MS - (performance.now() - state.taskEditAt) + 50);
     return () => clearTimeout(timer);
-  }, [state.taskEditAt]);
+  }, [recent, state.taskEditAt, now]);
   if (state.status === 'reconnecting') return <Badge tone="warning">{t('docs.state.reconnecting')}</Badge>;
   if (state.status !== 'ready') return null;
   return writing ? (

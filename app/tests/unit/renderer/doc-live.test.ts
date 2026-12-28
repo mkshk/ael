@@ -1,7 +1,7 @@
 // The editor's live copy of a document (renderer/src/docs/live.ts): the engine's whole document first, then
 // its edits; the person's edits sent in batches, kept and sent again when sending fails, and what the engine
 // missed sent after a reconnect. The engine here is a Yjs document with AEL's layout.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { DocLiveMessage, DocUpdate } from '../../../src/shared/docs';
 import type { IpcResult } from '../../../src/shared/ipc';
@@ -71,9 +71,12 @@ describe('LiveDoc', () => {
 
     const before = Y.encodeStateVector(engine);
     (engine.getXmlFragment('doc').get(0) as Y.XmlText).insertEmbed(1, new Y.XmlText(), { type: 'p', id: 'b000002' });
+    // The edit's time is on the page's monotonic clock: a wall clock set back once kept "AEL is writing" on.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1234.5);
     emit({ kind: 'update', watchId: 'dw1', update: toBase64(Y.encodeStateAsUpdate(engine, before)), by: 'task', run: '0123456789ab' });
+    clock.mockRestore();
     expect(text(live.ydoc)).toBe(text(engine));
-    expect(live.state.taskEditAt).not.toBeNull();
+    expect(live.state.taskEditAt).toBe(1234.5);
     // Messages for another editor are not this one's.
     emit({ kind: 'deleted', watchId: 'dw9' });
     expect(live.state.status).toBe('ready');

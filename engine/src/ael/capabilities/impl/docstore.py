@@ -14,6 +14,7 @@ from ...runtime.errors import CapabilityError
 
 MAX_MARKDOWN = 200_000  # characters one call may write
 MAX_READ = 60_000
+CREATED_CHARS = 4_000  # of a new document's content, shown back to the task that wrote it
 PRESENCE = "AEL task"
 
 
@@ -88,7 +89,13 @@ def create(args: dict, ctx) -> dict:
     ctx.log("created a document", document=meta["id"], title=meta["title"])
     nodes = docs.nodes(meta["id"])
     _present(docs, meta["id"], ctx, [n["id"] for n in nodes])
-    return {"document": meta["id"], "title": meta["title"], "blocks": len(nodes)}
+    out = {"document": meta["id"], "title": meta["title"], "blocks": len(nodes)}
+    if text:  # what it wrote, with the block ids: told only the id, a small model wrote its list again
+        from ...documents import edit
+
+        shown = edit.read(docs, meta["id"], None, CREATED_CHARS)
+        out["text"] = shown["text"] + (" …" if shown["truncated"] else "")
+    return out
 
 
 def list_documents(args: dict, ctx) -> list[dict]:
@@ -262,6 +269,9 @@ class _Trial:
 
     def record_run_edit(self, *args, **kwargs) -> None:
         pass
+
+    def run_added(self, doc_id: str, run_id: str) -> set[str]:
+        return self.docs.run_added(doc_id, run_id)
 
     def set_presence(self, *args, **kwargs) -> None:
         pass
