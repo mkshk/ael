@@ -20,7 +20,7 @@ from pycrdt import Doc  # noqa: E402
 from ael.documents import edit, ydoc  # noqa: E402
 from ael.documents.store import Documents  # noqa: E402
 
-from test_serve import client, serve  # noqa: E402,F401  (fixtures)
+from test_serve import client, serve, start_run  # noqa: E402,F401  (fixtures)
 
 
 def read_events(c, doc_id: str, until, timeout: float = 20) -> list[dict]:
@@ -130,3 +130,33 @@ def test_the_editor_sees_a_task_write_and_its_edits_reach_the_store(client):  # 
     assert status == 200 and data["undone"]["removed"] == 1
     texts = [n["children"][0]["text"] for n in docs.nodes(doc)]
     assert texts == ["Report", "Mine"]
+
+
+OWN = """
+workflow own {
+  step made {
+    use document.create
+    title: "Report"
+    markdown: "# Report"
+  }
+  step more {
+    use document.insert
+    document: made.document
+    markdown: "Written live."
+  }
+  output { id = made.document }
+}
+"""
+
+
+def test_a_task_shows_where_it_writes_until_it_stops(client):  # noqa: F811
+    run_id = start_run(client, {"source": OWN, "mode": "run"})
+    done = client.wait_status(run_id, "succeeded", "failed", timeout=30)
+    assert done["run"]["status"] == "succeeded", (done["run"].get("error"), done["nodes"])
+    doc = done["run"]["outputs"]["id"]
+    docs = Documents.at(client.profile.root)
+    deadline = time.monotonic() + 5
+    while docs.open(doc).presence and time.monotonic() < deadline:  # cleared as the run's task ends
+        time.sleep(0.02)
+    assert docs.open(doc).presence == {}
+    assert [n["children"][0]["text"] for n in docs.nodes(doc)] == ["Report", "Written live."]

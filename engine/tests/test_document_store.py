@@ -190,6 +190,46 @@ def test_the_editor_and_a_task_edit_at_once(docs):
     assert {by for _, by in seen} == {RUN, "you"} and shared is not None
 
 
+def test_blocks_the_editor_splits_or_adds_get_ids_of_their_own(docs):
+    """Enter in the editor copies a block's id to the new block, and a pasted block may have none: the store gives
+    each a new id, and the editor gets the change."""
+    d = docs.create("Split", "you", markdown="First.\n\nSecond.")
+    editor = Doc()
+    editor.apply_update(docs.state(d["id"]))
+    first_id = ydoc.blocks(editor)[0][2]["id"]
+    seen: list[bytes] = []
+    unsubscribe = docs.subscribe(d["id"], lambda _id, update, by: seen.append(update))
+    before = editor.get_state()
+    with editor.transaction():
+        ydoc.insert_nodes(editor, 1, [{"type": "p", "id": first_id, "children": [{"text": "Split off."}]}])
+        ydoc.insert_nodes(editor, ydoc.length(editor), [{"type": "p", "children": [{"text": "Pasted."}]}])
+    docs.apply_update(d["id"], editor.get_update(before))
+    for update in seen:
+        editor.apply_update(update)
+    unsubscribe()
+    ids = [n["id"] for n in docs.nodes(d["id"])]
+    assert len(ids) == 4 and len(set(ids)) == 4 and ids[0] == first_id
+    assert all(model.BLOCK_ID.fullmatch(i) for i in ids)
+    assert [n["id"] for n in ydoc.read_nodes(editor)] == ids
+
+
+def test_a_run_that_stops_is_no_longer_shown_writing(tmp_path):
+    docs = Documents.at(tmp_path)  # the profile's store, as ael serve opens it
+    one, two = docs.create("One", "you")["id"], docs.create("Two", "you")["id"]
+    seen: list = []
+    docs.listeners.append(lambda doc, what: seen.append((doc, what)))
+    docs.set_presence(one, "aaaaaaaaaaaa", "b000001", "AEL task")
+    docs.set_presence(two, "aaaaaaaaaaaa", "b000002", "AEL task")
+    docs.set_presence(two, "bbbbbbbbbbbb", "b000003", "AEL task")
+    seen.clear()
+    Documents.stopped_writing("aaaaaaaaaaaa")
+    assert docs.open(one).presence == {} and list(docs.open(two).presence) == ["bbbbbbbbbbbb"]
+    assert sorted(seen) == [(one, "presence"), (two, "presence")]
+    seen.clear()
+    Documents.stopped_writing("aaaaaaaaaaaa")  # nothing left to clear: no event
+    assert seen == []
+
+
 def test_tools_in_threads_edit_one_document_in_turn(docs):
     d = docs.create("Busy", "you", markdown="Start.")
     errors = []

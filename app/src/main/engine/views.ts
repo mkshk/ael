@@ -259,6 +259,24 @@ const RawPushPreview = z.looseObject({
   commits: z.array(text(500)).max(50),
 });
 
+const DOC_ID = z.string().regex(/^d[0-9a-z]{10}$/);
+const BLOCK = z.string().max(20);
+/** A document tool's preview (engine capabilities/impl/docstore.py _preview, with ael.documents.grants.with_grants). */
+const RawDocPreview = z.looseObject({
+  kind: z.literal('document'),
+  document: DOC_ID.nullish(),
+  title: short(400),
+  action: z.string().max(40),
+  changes: z.array(z.looseObject({ block: BLOCK, before: z.string().max(2000).nullish(), after: z.string().max(2000).nullish() })).max(50).nullish(),
+  total: z.number().int().nullish(),
+  moved: z.array(BLOCK).max(50).nullish(),
+  rename: z.looseObject({ before: z.string().max(400), after: z.string().max(400) }).nullish(),
+  comment: z.looseObject({ block: BLOCK.nullish(), text: z.string().max(2000) }).nullish(),
+  blocks: z.number().int().nullish(),
+  start: z.string().max(2500).nullish(),
+  grants: z.record(z.string(), z.array(DOC_ID).max(50)).nullish(),
+});
+
 /** calendar.create's preview. */
 const RawEventPreview = z.looseObject({
   kind: z.literal('event'),
@@ -310,6 +328,24 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
     return { kind: 'push', remote: p.remote, url: p.url, branch: p.branch, commits: p.commits };
   }
   const name = capability.split('@')[0] ?? capability;
+  if (name.startsWith('document.')) {
+    const doc = RawDocPreview.safeParse(raw);
+    if (!doc.success) return undefined;
+    const p = doc.data;
+    return {
+      kind: 'document',
+      document: p.document ?? null,
+      title: p.title ?? null,
+      action: p.action,
+      changes: (p.changes ?? []).map((c) => ({ block: c.block, before: c.before ?? null, after: c.after ?? null })),
+      total: p.total ?? p.changes?.length ?? 0,
+      moved: p.moved ?? [],
+      rename: p.rename ? { before: p.rename.before, after: p.rename.after } : null,
+      comment: p.comment ? { block: p.comment.block ?? '', text: p.comment.text } : null,
+      deleted: p.action === 'delete' && typeof p.blocks === 'number' ? { blocks: p.blocks, start: p.start ?? '' } : null,
+      grants: { read: p.grants?.['document.read'] ?? [], write: p.grants?.['document.write'] ?? [] },
+    };
+  }
   if (name === 'mail.send') {
     const mail = RawMailPreview.safeParse(raw);
     if (!mail.success) return undefined;

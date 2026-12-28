@@ -289,10 +289,12 @@ DESKTOP_POLICY = """\
 "filesystem.write" = ["./work/out"]
 """
 PDF = b"%PDF-1.4\n% a test page\n%%EOF\n"
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 
 class DesktopApp(threading.Thread):
-    """The app's side of GET /v1/desktop/jobs: it shows notifications and prints PDFs, until it has `wanted` jobs."""
+    """The app's side of GET /v1/desktop/jobs: it shows notifications, prints PDFs and draws pictures, until it has
+    `wanted` jobs."""
 
     def __init__(self, client, wanted: int):
         super().__init__(daemon=True)
@@ -319,6 +321,10 @@ class DesktopApp(threading.Thread):
                         status, _, data = self.client.post(f"/v1/desktop/jobs/{job['id']}",
                                                            {"pdf": base64.b64encode(PDF).decode()})
                         assert status == 200, data
+                    elif job["op"] == "png":
+                        status, _, data = self.client.post(f"/v1/desktop/jobs/{job['id']}",
+                                                           {"png": base64.b64encode(PNG).decode()})
+                        assert status == 200, data
             conn.close()
         except BaseException as exc:  # reported by the test
             self.error = exc
@@ -342,12 +348,27 @@ def test_the_app_shows_notifications_and_prints_pdfs(serve):
     assert (client.profile.workdir / "out" / "guide.pdf").read_bytes() == PDF
 
 
+def test_the_app_draws_the_pictures_word_files_hold(serve):
+    from ael import desktop
+    client = serve()
+    app = DesktopApp(client, wanted=1)
+    app.start()
+    assert app.connected.wait(10) and app.error is None, app.error
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200"/></svg>'
+    assert desktop.app_desktop().png(svg, 320, 200) == PNG
+    app.join(10)
+    assert app.error is None, app.error
+    assert app.jobs == [{"id": app.jobs[0]["id"], "op": "png", "svg": svg, "width": 320, "height": 200}]
+
+
 def test_desktop_answers_are_checked_and_may_be_large(serve):
     client = serve()
     assert client.post("/v1/desktop/jobs/abcdefgh", {"pdf": "x"})[2]["error"]["code"] == "no_job"
     assert client.post("/v1/desktop/jobs/bad", {"pdf": "x"})[0] == 404
     assert client.post("/v1/desktop/jobs/abcdefgh", {})[2]["error"]["code"] == "bad_field"
     assert client.post("/v1/desktop/jobs/abcdefgh", {"error": {"code": 5}})[2]["error"]["code"] == "bad_field"
+    assert client.post("/v1/desktop/jobs/abcdefgh", {"pdf": "x", "png": "x"})[2]["error"]["code"] == "bad_field"
+    assert client.post("/v1/desktop/jobs/abcdefgh", {"png": "x"})[2]["error"]["code"] == "no_job"
     for token in ("editor", None):
         assert client.post("/v1/desktop/jobs/abcdefgh", {"pdf": "x"}, token=token)[0] in (401, 403)
         assert client.get("/v1/desktop/jobs", token=token)[0] in (401, 403)

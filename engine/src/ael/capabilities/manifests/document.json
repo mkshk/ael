@@ -565,11 +565,11 @@
           "type": "String",
           "description": "the content, as Markdown"
         },
-        "after": {
+        "after_block": {
           "type": "String?",
           "description": "the id of the block to add it after"
         },
-        "before": {
+        "before_block": {
           "type": "String?",
           "description": "the id of the block to add it before"
         }
@@ -795,9 +795,9 @@
           "type": "List<String>",
           "description": "the ids of the blocks to move"
         },
-        "after": {
+        "after_block": {
           "type": "String?",
-          "description": "the block to put them after; default: the start"
+          "description": "the id of the block to put them after; default: the start"
         }
       },
       "output": "DocumentEdit",
@@ -1133,11 +1133,11 @@
           "type": "String?",
           "description": "what the values measure, such as Revenue ($M)"
         },
-        "after": {
+        "after_block": {
           "type": "String?",
           "description": "the id of the block to put it after"
         },
-        "before": {
+        "before_block": {
           "type": "String?",
           "description": "the id of the block to put it before"
         }
@@ -1152,7 +1152,7 @@
         }
       ],
       "timeout": "1m",
-      "ui": {"category": "documents", "display_name": "Add a chart", "icon": "bar-chart-3", "summary": "Draw a chart into a document"},
+      "ui": {"category": "documents", "display_name": "Add a chart", "icon": "chart-column", "summary": "Draw a chart into a document"},
       "catalog": {
         "domain": "documents",
         "verb": "create",

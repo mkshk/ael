@@ -166,7 +166,7 @@ def _edit(name: str, args: dict, ctx, docs=None) -> dict:
     docs = docs or _store(ctx)
     doc_id, by = args["document"], _by(ctx)
     if name == "insert":
-        out = _call(edit.insert, docs, doc_id, by, _markdown(args), args.get("after"), args.get("before"))
+        out = _call(edit.insert, docs, doc_id, by, _markdown(args), args.get("after_block"), args.get("before_block"))
     elif name == "update_block":
         out = _call(edit.update_block, docs, doc_id, by, args["block"], _markdown(args))
     elif name == "delete_blocks":
@@ -174,7 +174,7 @@ def _edit(name: str, args: dict, ctx, docs=None) -> dict:
     elif name == "replace_section":
         out = _call(edit.replace_section, docs, doc_id, by, args["heading"], _markdown(args, required=False))
     elif name == "move_blocks":
-        out = _call(edit.move_blocks, docs, doc_id, by, args.get("blocks"), args.get("after"))
+        out = _call(edit.move_blocks, docs, doc_id, by, args.get("blocks"), args.get("after_block"))
     elif name == "comment":
         out = _call(edit.comment, docs, doc_id, by, args["block"], args.get("text") or "")
     elif name == "insert_chart":
@@ -233,8 +233,8 @@ def _chart(docs, doc_id: str, by: str, args: dict) -> dict:
     except charts.ChartError as exc:
         raise CapabilityError(f"the chart: {exc}", type="InputError", retryable=False) from None
     alt = alt.replace("[", "(").replace("]", ")")
-    return _call(edit.insert, docs, doc_id, by, f"![{alt}]({charts.data_url(svg)})", args.get("after"),
-                 args.get("before"))
+    return _call(edit.insert, docs, doc_id, by, f"![{alt}]({charts.data_url(svg)})", args.get("after_block"),
+                 args.get("before_block"))
 
 
 # ---------------------------------------------------------------- previews: the change, as the person approves it

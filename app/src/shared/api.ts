@@ -17,6 +17,7 @@ import type { BackupExport, BackupRef, BackupsInfo, BackupSummary } from './back
 import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView, StopKey } from './computer';
 import type { BarAction, BarState, BrowserChoice, BrowsingInfo } from './browsing';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
+import type { DocCreate, DocExport, DocExported, DocInfo, DocListRequest, DocLiveMessage, DocRename, DocRun, DocUndo, DocUndone, DocUpdate } from './docs';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
 import type {
@@ -330,6 +331,29 @@ export interface AelApi {
     addWatch(): Promise<IpcResult<MemoryView | null>>;
     /** Stops keeping a folder indexed (its collection stays). Needs a click just before. */
     removeWatch(key: string): Promise<IpcResult<MemoryView>>;
+  };
+  /** AEL's documents (the Documents screen, decision 0025), named by id; files only on import and export. */
+  docs: {
+    /** Newest first; `query` matches titles. */
+    list(request: DocListRequest): Promise<IpcResult<DocInfo[]>>;
+    create(request: DocCreate): Promise<IpcResult<DocInfo>>;
+    rename(request: DocRename): Promise<IpcResult<DocInfo>>;
+    /** Deletes the document. Needs a click just before. */
+    remove(id: string): Promise<IpcResult<null>>;
+    /** The open dialog, then the file becomes a new document; null if the person cancels. */
+    import(): Promise<IpcResult<DocInfo | null>>;
+    /** The save dialog, then the document is written there as Word, PDF, Markdown or HTML; null if cancelled. */
+    export(request: DocExport): Promise<IpcResult<DocExported | null>>;
+    /** The tasks that changed the document, newest first. */
+    history(id: string): Promise<IpcResult<DocRun[]>>;
+    /** Puts back what a task changed. Needs a click just before. */
+    undo(request: DocUndo): Promise<IpcResult<DocUndone>>;
+    /** The person's edit, a Yjs update in base64. */
+    update(request: DocUpdate): Promise<IpcResult<null>>;
+    /** Follows a document live: messages arrive through onLive with the returned watchId. */
+    watch(id: string): Promise<IpcResult<{ watchId: string }>>;
+    unwatch(watchId: string): Promise<void>;
+    onLive(listener: (message: DocLiveMessage) => void): () => void;
   };
   cloud: {
     /** Which keys are saved (never the keys), the roles, and which of them send data off this machine. */

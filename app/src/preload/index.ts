@@ -21,6 +21,7 @@ import { Events, Invoke } from '../shared/channels';
 import type { EngineStatus } from '../shared/ipc';
 import type { Progress } from '../shared/setup';
 import type { RunStreamMessage } from '../shared/views';
+import type { DocLiveMessage } from '../shared/docs';
 import type { AgentInfo, Navigate, RuntimesView, WorkspaceInfo } from '../shared/workspace';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -221,6 +222,20 @@ const api: AelApi = {
     export: (collection) => ipcRenderer.invoke(Invoke.memoryExport, collection),
     addWatch: () => ipcRenderer.invoke(Invoke.memoryAddWatch),
     removeWatch: (key) => ipcRenderer.invoke(Invoke.memoryRemoveWatch, key),
+  },
+  docs: {
+    list: (request) => ipcRenderer.invoke(Invoke.docsList, request),
+    create: (request) => ipcRenderer.invoke(Invoke.docsCreate, request),
+    rename: (request) => ipcRenderer.invoke(Invoke.docsRename, request),
+    remove: (id) => ipcRenderer.invoke(Invoke.docsDelete, id),
+    import: () => ipcRenderer.invoke(Invoke.docsImport),
+    export: (request) => ipcRenderer.invoke(Invoke.docsExport, request),
+    history: (id) => ipcRenderer.invoke(Invoke.docsHistory, id),
+    undo: (request) => ipcRenderer.invoke(Invoke.docsUndo, request),
+    update: (request) => ipcRenderer.invoke(Invoke.docsUpdate, request),
+    watch: (id) => ipcRenderer.invoke(Invoke.docsWatch, id),
+    unwatch: (watchId) => ipcRenderer.invoke(Invoke.docsUnwatch, watchId),
+    onLive: (listener) => subscribe<DocLiveMessage>(Events.docsLive, listener),
   },
   cloud: {
     info: () => ipcRenderer.invoke(Invoke.cloudInfo),

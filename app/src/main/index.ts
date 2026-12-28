@@ -98,10 +98,11 @@ import { UpdatesManager, updatesHandlers, type UpdaterLike } from './updates/man
 import { createUpdater, updateRequestAllowed, UPDATER_PARTITION } from './updates/updater';
 import { TasksManager, tasksHandlers } from './tasks';
 import { ToolsClient, toolsHandlers } from './tools';
-import { DesktopJobs, PdfPrinter } from './desktop';
+import { DesktopJobs, isPrintContents, PdfPrinter } from './desktop';
 import { Background, BACKGROUND_ARG, findOnPath, loginItem, type MenuItemSpec } from './background';
 import { COLOR_16, COLOR_32, TEMPLATE_16, TEMPLATE_32 } from './tray-icon';
 import { MemoryManager, memoryHandlers } from './memory';
+import { DocsManager, DocWatches, docsHandlers } from './docs';
 import { SetupStateStore } from './setup/state';
 import { resolveEditorBundle } from './workspace/bundle';
 import { editorEnv } from './workspace/env';
@@ -350,6 +351,7 @@ async function main(): Promise<void> {
   const client = new EngineClient({ endpoint: () => supervisor.endpoint(), fetch: (url, init) => fetch(url, init) });
   const presence = new PresenceGate();
   const watches = new RunWatches(client, log);
+  const docWatches = new DocWatches(client, log);
   const pages = new PageRenderer({
     client,
     log,
@@ -510,10 +512,11 @@ async function main(): Promise<void> {
 
   // The Workspace: the code editor for a folder (./workspace/manager.ts; docs/desktop-app.md).
   let mainWindow: BrowserWindow | null = null;
+  /** The app's own windows: not the hidden one a chart's picture is drawn in (./desktop.ts), in the print session. */
+  const appWindows = (): BrowserWindow[] =>
+    BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !isPrintContents(win.webContents));
   const broadcast = (channel: string, payload: unknown): void => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(channel, payload);
-    }
+    for (const win of appWindows()) win.webContents.send(channel, payload);
   };
   /** The editor's AEL commands: show approvals, or open an .ael file in the app's own editor. */
   const openFromEditor = (target: OpenTarget): void => {
@@ -943,7 +946,7 @@ async function main(): Promise<void> {
   const tasksIpc = tasksHandlers(tasks, presence);
   const toolsIpc = toolsHandlers(tools);
   // notify.send and PDF export (./desktop.ts, decision 0015).
-  const printer = new PdfPrinter({ fromPartition: (partition) => session.fromPartition(partition), createView: (options) => new WebContentsView(options) });
+  const printer = new PdfPrinter({ fromPartition: (partition) => session.fromPartition(partition), createView: (options) => new WebContentsView(options), createWindow: (options) => new BrowserWindow(options) });
   const desktop = new DesktopJobs({
     client,
     log,
@@ -1036,6 +1039,41 @@ async function main(): Promise<void> {
     presence,
     log,
   );
+  // The Documents screen (./docs.ts): AEL's documents, followed live in the editor.
+  const docsIpc = docsHandlers(
+    new DocsManager({
+      client,
+      chooseImportFile: async () => {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+        const options: Electron.OpenDialogOptions = {
+          title: 'Import a document',
+          buttonLabel: 'Import',
+          properties: ['openFile'],
+          filters: [
+            { name: 'Documents', extensions: ['docx', 'pdf', 'md', 'markdown', 'txt', 'html', 'htm'] },
+            { name: 'All files', extensions: ['*'] },
+          ],
+        };
+        const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        return answer.canceled ? null : (answer.filePaths[0] ?? null);
+      },
+      chooseExportFile: async (suggestedName, format) => {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+        const names = { docx: 'Word document', pdf: 'PDF', md: 'Markdown', html: 'Web page' } as const;
+        const options: Electron.SaveDialogOptions = {
+          title: 'Export document',
+          defaultPath: path.join(app.getPath('documents'), suggestedName),
+          filters: [{ name: names[format], extensions: [format] }],
+        };
+        const answer = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+        return answer.canceled || !answer.filePath ? null : answer.filePath;
+      },
+      log,
+    }),
+    docWatches,
+    presence,
+    log,
+  );
   const workspaceIpc = workspaceHandlers(
     workspaceManager,
     workspaceRuntimes,
@@ -1125,6 +1163,7 @@ async function main(): Promise<void> {
     activeProfile = profile;
     log.info('auth', profile === null ? 'no profile is open' : profile === DEFAULT_PROFILE ? 'profile "default" is open' : "the account's profile is open");
     watches.stopAll();
+    docWatches.stopAll();
     await workspaceManager.profileChanged();
     await supervisor.stop();
     if (profile) {
@@ -1134,7 +1173,7 @@ async function main(): Promise<void> {
       supervisor.start();
     }
     // No screen may go on showing the previous profile's runs, documents or approvals.
-    if (!initial) for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.reload();
+    if (!initial) for (const win of appWindows()) win.webContents.reload();
   };
   // Created once the app is ready: safeStorage is not usable before.
   let auth: AuthManager | null = null;
@@ -1172,6 +1211,7 @@ async function main(): Promise<void> {
     closing = true;
     try {
       watches.stopAll();
+      docWatches.stopAll();
       workspaceRuntimes.stopAll();
       modules.stopAll();
       await workspaceManager.profileChanged();
@@ -1416,6 +1456,17 @@ async function main(): Promise<void> {
       [Invoke.memoryExport]: memoryIpc.memoryExport,
       [Invoke.memoryAddWatch]: memoryIpc.memoryAddWatch,
       [Invoke.memoryRemoveWatch]: memoryIpc.memoryRemoveWatch,
+      [Invoke.docsList]: docsIpc.docsList,
+      [Invoke.docsCreate]: docsIpc.docsCreate,
+      [Invoke.docsRename]: docsIpc.docsRename,
+      [Invoke.docsDelete]: docsIpc.docsDelete,
+      [Invoke.docsImport]: docsIpc.docsImport,
+      [Invoke.docsExport]: docsIpc.docsExport,
+      [Invoke.docsHistory]: docsIpc.docsHistory,
+      [Invoke.docsUndo]: docsIpc.docsUndo,
+      [Invoke.docsUpdate]: docsIpc.docsUpdate,
+      [Invoke.docsWatch]: docsIpc.docsWatch,
+      [Invoke.docsUnwatch]: docsIpc.docsUnwatch,
       [Invoke.computerInfo]: computerIpc.computerInfo,
       [Invoke.computerStop]: computerIpc.computerStop,
       [Invoke.computerShot]: computerIpc.computerShot,
@@ -1636,7 +1687,7 @@ async function main(): Promise<void> {
   for (const link of pendingLinks.splice(0)) handleLink(link);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
+    if (appWindows().length === 0) mainWindow = createWindow();
     // A click on the Dock icon brings back a window that automations kept hidden (./background.ts).
     else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
       shownOnce = true;
@@ -1677,6 +1728,7 @@ async function main(): Promise<void> {
     updates.stop();
     backups.stop();
     watches.stopAll();
+    docWatches.stopAll();
     pages.stop();
     browsing.stop();
     desktop.stop();

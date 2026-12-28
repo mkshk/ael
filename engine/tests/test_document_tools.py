@@ -109,7 +109,7 @@ def test_a_preview_shows_the_change_and_changes_nothing(tmp_path):
     shown = docstore.update_block_preview({"document": meta["id"], "block": ids[1], "markdown": "Ship in June."}, ctx)
     assert shown["kind"] == "document" and shown["title"] == "Plan" and shown["action"] == "update_block"
     assert shown["changes"] == [{"block": ids[1], "before": "Ship in May.", "after": "Ship in June."}]
-    added = docstore.insert_preview({"document": meta["id"], "markdown": "Budget: small.", "after": ids[3]}, ctx)
+    added = docstore.insert_preview({"document": meta["id"], "markdown": "Budget: small.", "after_block": ids[3]}, ctx)
     assert added["changes"][0]["before"] is None and added["changes"][0]["after"] == "Budget: small."
     cut = docstore.replace_section_preview({"document": meta["id"], "heading": ids[2], "markdown": ""}, ctx)
     assert cut["changes"] == [{"block": ids[3], "before": "None yet.", "after": None}]

@@ -58,7 +58,6 @@ class AppDesktop(AppJobs):
             raise CapabilityError("the app's answer is not a PDF", type="PrintFailed", retryable=False)
         return data
 
-
     def png(self, svg: str, width: int, height: int) -> bytes:
         if len(svg) > MAX_SVG or not (1 <= width <= 4000 and 1 <= height <= 4000):
             raise CapabilityError("the picture is too large to draw", type="InputError", retryable=False)

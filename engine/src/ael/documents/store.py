@@ -295,6 +295,28 @@ class Documents:
             before = live.doc.get_state()
             live.doc.apply_update(update)
             self._keep(live, live.doc.get_update(before), check_by(by))
+            self._repair_ids(live)
+
+    def _repair_ids(self, live: Live) -> None:
+        """Give each top-level block without an id of its own a new one (the tools name blocks by id). The editor
+        does this too; this covers a block split or pasted before it did. Under live.lock."""
+        seen: set[str] = set()
+        fixes = []
+        for _, x, attrs in ydoc.blocks(live.doc):
+            bid = attrs.get("id")
+            if isinstance(bid, str) and model.BLOCK_ID.fullmatch(bid) and bid not in seen:
+                seen.add(bid)
+            else:
+                fixes.append(x)
+        if not fixes:
+            return
+        before = live.doc.get_state()
+        with live.doc.transaction(origin="you"):
+            for x in fixes:
+                new = model.new_id(seen)
+                seen.add(new)
+                x.attributes["id"] = new
+        self._keep(live, live.doc.get_update(before), "you")
 
     def edit(self, doc_id: str, by: str, fn: Callable[[Doc], Any]) -> Any:
         """Run `fn(doc)` in one transaction: the change is kept and sent live. A run's changes to blocks are
@@ -328,6 +350,21 @@ class Documents:
             else:
                 live.presence[run_id] = {"block": block, "label": label[:120], "at": time.time()}
         self._changed(doc_id, "presence")
+
+    @classmethod
+    def stopped_writing(cls, run_id: str) -> None:
+        """A run's task stopped (it ended, or waits): the editor stops showing it in the documents it was writing.
+        Only stores and documents already open can show it, so nothing is opened here."""
+        with cls._guard:
+            stores = list(cls._by_path.values())
+        for found in stores:
+            with found.lock:
+                lives = list(found.live.values())
+            for live in lives:
+                with live.lock:
+                    was = live.presence.pop(run_id, None)
+                if was is not None:
+                    found._changed(live.id, "presence")
 
     # ------------------------------------------------------------ a run's edits, and undoing them
 
