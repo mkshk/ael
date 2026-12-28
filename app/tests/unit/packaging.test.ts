@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { artifactName, FUSES, PUBLISH, signingPlan, TARGETS } from '../../scripts/package.mjs';
 import { parseUpdateYaml } from '../../scripts/check-installers.mjs';
-import { lockPackages, missingTexts, parseViteLicences, readmeLicence, renderNotices, renderSbom, type Component } from '../../scripts/notices.mjs';
+import { downloadedComponents, lockPackages, missingTexts, parseViteLicences, readmeLicence, renderNotices, renderSbom, type Component } from '../../scripts/notices.mjs';
 import { checksums, expectedInstallers, mergeMacYaml, releaseNotes } from '../../scripts/release.mjs';
 import os from 'node:os';
 
@@ -134,6 +134,25 @@ describe('notices helpers', () => {
       ['a', 'required', 'bundled'],
       ['Ollama', 'optional', 'downloaded'],
     ]);
+  });
+
+  it("lists what each target downloads from the repository's own catalogs and modules", () => {
+    const repoDir = path.resolve(import.meta.dirname, '../../..');
+    for (const target of Object.keys(TARGETS)) {
+      const downloaded = downloadedComponents(repoDir, target);
+      const ts = downloaded.filter((c) => c.group === 'Module: TypeScript language server, archives');
+      const platform = { 'linux-x64': 'linux-x64', 'win-x64': 'win32-x64', 'mac-x64': 'darwin-x64', 'mac-arm64': 'darwin-arm64' }[target];
+      // a language server has no Python lock: its pinned archive is listed with its hash and licence
+      expect(ts.map((c) => [c.name, c.version, c.licence, c.purl])).toEqual([
+        [`@typescript/typescript-${platform}`, '7.1.2', 'Apache-2.0', `pkg:npm/%40typescript/typescript-${platform}@7.1.2`],
+      ]);
+      expect(ts[0]?.hashes?.['SHA-256']).toMatch(/^[0-9a-f]{64}$/);
+      const pyright = downloaded.find((c) => c.group === 'Module: Python language server, archives');
+      expect(pyright).toMatchObject({ name: 'pyright', version: '1.1.414', licence: 'MIT', purl: 'pkg:npm/pyright@1.1.414' });
+      const comfy = downloaded.find((c) => c.group === 'Module: Images and video, archives');
+      expect(comfy).toMatchObject({ name: 'Comfy-Org/ComfyUI', version: '0.50.0', purl: 'pkg:github/Comfy-Org/ComfyUI@v0.50.0' });
+      expect(comfy?.licence).toBeTruthy();
+    }
   });
 });
 
