@@ -2,14 +2,14 @@
 // the tools it used), the questions and approvals it waits for, then its result. Stop, Pause and Continue; a run
 // the engine lost when it stopped is shown as interrupted, and continues from its checkpoints.
 import { Link } from '@tanstack/react-router';
-import { Circle, CircleCheck, CircleDot, CircleMinus, CloudUpload, ListTree, Pause, Play, Square } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { Circle, CircleCheck, CircleDot, CircleMinus, CloudUpload, ExternalLink, ListTree, Pause, Play, Square, SquareTerminal } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ANTHROPIC_MODELS } from '../../../../shared/cloud';
-import type { RunEntry } from '../../../../shared/tasks';
+import type { RunEntry, TaskProcess } from '../../../../shared/tasks';
 import type { RunDetail } from '../../../../shared/views';
-import { t, type MessageKey } from '../../i18n';
+import { t, tn, type MessageKey } from '../../i18n';
 import { useRun } from '../../lib/api';
-import { useRunControl } from '../../lib/tasks';
+import { useOpenLocal, useProcessOutput, useRunControl, useRunProcesses, useStopProcess } from '../../lib/tasks';
 import { blocksOf, phaseOf, type BlockProgress, type PlanStatus, type TaskPhase } from '../../run/task-progress';
 import { useRunEvents } from '../../run/use-run-events';
 import { StateIcon } from '../status-badge';
@@ -71,9 +71,95 @@ function Block({ block, index }: { block: BlockProgress; index: number }): React
           </ul>
         )}
         {block.tools.length > 0 && <p className="mt-1 font-mono text-xs text-fg-subtle">{t('tasks.block.tools', { tools: block.tools.slice(0, 12).join(', ') })}</p>}
+        {block.unreviewed.count > 0 && (
+          <p className="mt-1 text-sm text-fg-muted" data-testid="run-block-unreviewed">
+            {tn('tasks.block.unreviewed', block.unreviewed.count, { projects: block.unreviewed.projects.join(', ') || '?' })}
+          </p>
+        )}
         {block.error && <p className="mt-1 text-sm text-danger">{block.error}</p>}
       </div>
     </li>
+  );
+}
+
+const PROCESS_TOOLS = new Set(['process.start', 'process.list', 'process.logs', 'process.stop']);
+
+function processState(p: TaskProcess): string {
+  if (p.status === 'running') return t('tasks.proc.running');
+  if (p.stoppedBy === 'person' || p.stoppedBy === 'cancel' || p.stoppedBy === 'engine') return t(`tasks.proc.stoppedBy.${p.stoppedBy}`);
+  return p.exitCode === null ? t('tasks.proc.exitedNoCode') : t('tasks.proc.exited', { code: p.exitCode });
+}
+
+function ProcessRow({ process: p, runId }: { process: TaskProcess; runId: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const running = p.status === 'running';
+  const output = useProcessOutput(p.id, open, running);
+  const stop = useStopProcess(runId);
+  const openLocal = useOpenLocal();
+  const outputId = useId();
+  const error = stop.error ?? openLocal.error ?? output.error;
+  return (
+    <li className="flex flex-col gap-1.5 rounded-md border border-line bg-canvas px-3 py-2" data-testid="run-process" data-status={p.status}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <SquareTerminal aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+        <code className="min-w-0 font-mono text-sm break-all" data-testid="run-process-command">
+          {p.command}
+        </code>
+        <span className={cn('text-xs', running ? 'text-success' : 'text-fg-muted')} data-testid="run-process-state">
+          {processState(p)}
+        </span>
+        <span className="text-xs text-fg-subtle">{p.where === 'host' ? t('tasks.proc.host') : t('tasks.proc.container', { image: p.where.replace(/^container\s+/, '') })}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {running &&
+          p.urls.map((url) => (
+            <Button key={url} size="sm" variant="primary" title={t('tasks.proc.openHelp')} onClick={() => openLocal.mutate(url)} disabled={openLocal.isPending} data-testid="run-process-open">
+              <ExternalLink aria-hidden="true" />
+              {t('tasks.proc.open', { url })}
+            </Button>
+          ))}
+        <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={outputId} onClick={() => setOpen((o) => !o)} data-testid="run-process-output-toggle">
+          {t(open ? 'tasks.proc.hideOutput' : 'tasks.proc.output')}
+        </Button>
+        {running && (
+          <Button size="sm" variant="danger" onClick={() => stop.mutate(p.id)} disabled={stop.isPending} data-testid="run-process-stop">
+            <Square aria-hidden="true" />
+            {t('tasks.proc.stop')}
+          </Button>
+        )}
+      </div>
+      {open && (
+        <pre id={outputId} className="max-h-64 overflow-auto rounded border border-line bg-panel p-2 font-mono text-xs whitespace-pre-wrap" data-testid="run-process-output">
+          {output.data?.output?.trim() ? output.data.output : output.isPending ? t('app.loading') : t('tasks.proc.noOutput')}
+        </pre>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {errorText(error)}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** What the run started and left running (process.start): the dev server's page, its output, Stop. */
+function Processes({ runId, enabled, events }: { runId: string; enabled: boolean; events: number }): React.JSX.Element | null {
+  const id = useId();
+  const list = useRunProcesses(runId, enabled, events);
+  const processes = list.data ?? [];
+  if (processes.length === 0) return null;
+  return (
+    <section aria-labelledby={`${id}-proc`} className="flex flex-col gap-2 border-t border-line px-4 py-3" data-testid="run-processes">
+      <h4 id={`${id}-proc`} className="text-sm font-semibold">
+        {t('tasks.proc.title')}
+      </h4>
+      <p className="text-sm text-fg-muted">{t('tasks.proc.help')}</p>
+      <ul className="flex flex-col gap-2">
+        {processes.map((p) => (
+          <ProcessRow key={p.id} process={p} runId={runId} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -143,6 +229,7 @@ export function RunCard({ entry, announce }: { entry: RunEntry; announce(text: s
   const pending = detail?.questions.filter((q) => q.status === 'pending') ?? [];
   const answered = detail?.questions.filter((q) => q.status !== 'pending') ?? [];
   const approvals = detail?.approvals.filter((a) => a.status === 'pending') ?? [];
+  const usesProcesses = blocks.some((b) => b.tools.some((tool) => PROCESS_TOOLS.has(tool)));
   const cloud = detail?.cloud ?? entry.cloud;
   const cloudLabel = cloud ? (ANTHROPIC_MODELS.find((m) => m.id === cloud)?.label ?? cloud) : null;
   return (
@@ -193,6 +280,7 @@ export function RunCard({ entry, announce }: { entry: RunEntry; announce(text: s
           ))}
         </div>
       )}
+      <Processes runId={entry.runId} enabled={usesProcesses} events={events.length} />
       {detail && phase === 'succeeded' && (
         <section aria-labelledby={`${id}-result`} className="flex flex-col gap-2 border-t border-line px-4 py-3" data-testid="run-result">
           <h4 id={`${id}-result`} className="flex items-center gap-1.5 text-sm font-semibold text-success">

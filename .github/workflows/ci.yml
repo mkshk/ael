@@ -52,7 +52,7 @@ jobs:
           cache: pip
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine
-        run: python -m pip install -e ".[test,pdf,serve,anthropic,personal]"
+        run: python -m pip install -e ".[test,pdf,serve,anthropic,personal,code]"
       # OCR: macOS and Windows have their own (Vision, Windows OCR); Linux gets the RapidOCR module.
       - name: Install the OCR module
         if: runner.os == 'Linux' && matrix.python == '3.12'
@@ -236,7 +236,8 @@ jobs:
     # Real module installs on each OS (app/tests/integration/modules.test.ts; docs/modules.md): the app's
     # Python and uv for modules, the module's hash-locked wheels and its models, each pinned by SHA-256;
     # a workflow runs with it; a second install downloads nothing; removing it deletes it. Voice (Kokoro)
-    # and Speech (Whisper small, on the CPU) everywhere, OCR on Linux. Images and video (ComfyUI: GBs of
+    # and Speech (Whisper small, on the CPU) everywhere, OCR on Linux, and the language servers for the code
+    # tools (TypeScript 7's tsc, Pyright on Node.js for modules) everywhere. Images and video (ComfyUI: GBs of
     # PyTorch and models, and a GPU) are checked on an RTX 3070 before each release; Apple Silicon on the
     # owner's Mac.
     name: modules (${{ matrix.target }})
@@ -246,9 +247,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, os: ubuntu-latest, modules: "voice,speech,ocr" }
-          - { target: win-x64, os: windows-latest, modules: "voice,speech" }
-          - { target: mac-x64, os: macos-26-intel, modules: "voice,speech" }
+          - { target: linux-x64, os: ubuntu-latest, modules: "voice,speech,ocr,typescript-lsp,python-lsp" }
+          - { target: win-x64, os: windows-latest, modules: "voice,speech,typescript-lsp,python-lsp" }
+          - { target: mac-x64, os: macos-26-intel, modules: "voice,speech,typescript-lsp,python-lsp" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -266,7 +267,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the engine
         run: |
-          python -m pip install -e "engine[serve]"
+          python -m pip install -e "engine[serve,code]"
           echo "AEL_ENGINE_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
       # The locks come out the same when compiled again (scripts/modules/pin_modules.py, EXCLUDE_NEWER),
       # and each variant's download size matches its wheels.
@@ -328,7 +329,7 @@ jobs:
           cache-dependency-path: engine/pyproject.toml
       - name: Install the engine, and point the app at it
         run: |
-          python -m pip install -e "engine[serve,anthropic,computer,personal]"
+          python -m pip install -e "engine[serve,anthropic,computer,personal,code]"
           echo "AEL_ENGINE_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-m", "ael"]))')" >> "$GITHUB_ENV"
           echo "AEL_HANDS_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.executable, "-I", "-m", "ael.hands"]))')" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile

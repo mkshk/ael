@@ -103,8 +103,35 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       'stopServer',
     ],
     // Tasks: a file reaches a task only if the person picked it in the system dialog or dropped it on the
-    // window; offerDropped takes File objects, not paths, so the page cannot name one.
-    tasks: ['answer', 'ask', 'clear', 'continue', 'create', 'credential', 'edit', 'info', 'message', 'offerDropped', 'onChange', 'pause', 'pickFiles', 'pickFolder', 'redraft', 'remove', 'request', 'setCloud', 'start', 'stop', 'stopDraft'],
+    // window; offerDropped takes File objects, not paths, so the page cannot name one. openLocal opens only
+    // pages of this computer (a dev server a task started) in the browser.
+    tasks: [
+      'answer',
+      'ask',
+      'clear',
+      'continue',
+      'create',
+      'credential',
+      'edit',
+      'info',
+      'message',
+      'offerDropped',
+      'onChange',
+      'openLocal',
+      'pause',
+      'pickFiles',
+      'pickFolder',
+      'processOutput',
+      'processes',
+      'redraft',
+      'remove',
+      'request',
+      'setCloud',
+      'start',
+      'stop',
+      'stopDraft',
+      'stopProcess',
+    ],
     // The coding agent: requests and its two policy changes, each of which needs a click.
     agent: ['allowCommand', 'allowFolder', 'clear', 'info', 'onChange', 'send', 'stop'],
     cloud: ['info', 'onChange', 'removeKey', 'setKey', 'useRole'],

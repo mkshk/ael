@@ -13,6 +13,7 @@ Files are pinned from their source:
   the pinned commit); a small file is downloaded and hashed;
 - GitHub release assets: GitHub's digest when the release has one, else the file is downloaded and hashed;
 - GitHub source archives (a tag or a commit): downloaded and hashed.
+- npm packages (registry.npmjs.org, for the language servers): downloaded and hashed.
 
 Needs uv (the dev environment's .tools/uv) and the network. Run it from the repository root.
 """
@@ -207,6 +208,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def all_pinned(manifest: dict):
     for a in manifest.get("archives", []):
         yield a
+    for v in manifest["variants"].values():  # a language server's npm packages, one per kind of computer
+        yield from v.get("archives", [])
     for m in manifest.get("models", []):
         yield from m.get("files", [])
         yield from m.get("custom_nodes", [])
@@ -226,6 +229,8 @@ def main() -> int:
             continue
         manifest = json.loads(path.read_text(encoding="utf-8"))
         for vid, variant in manifest["variants"].items():
+            if "lock" not in variant:  # a language server (runtime kind lsp): no Python packages to lock
+                continue
             lock = compile_lock(module, manifest, vid, variant)
             size = lock_size(lock, target_of(vid))
             lock_path = module / variant["lock"]

@@ -11,7 +11,7 @@ from ael.parser import parse, parses_as_expression
 from ael.planner import draft, sample, synth_bindings
 from ael.planner.evals import dry_run, load_tasks, run_eval, score, used_capabilities
 from ael.planner.fallback import SCHEMA, render
-from ael.planner.prompt import catalog, extract_source, repair_prompt, system_prompt, wanted
+from ael.planner.prompt import catalog, coding_tool, extract_source, repair_prompt, system_prompt, wanted
 from ael.policy import Policy
 from ael.runtime import Bindings, RunOptions, Runtime
 from fake_server import FakeServer
@@ -70,7 +70,7 @@ def fenced(src):
 def test_system_prompt_lists_every_capability_without_a_task():
     text = system_prompt(REG)
     for name in REG.names():
-        if name.startswith(("workspace.", "terminal.", "git.", "preview.")):  # the coding agent's own tools
+        if coding_tool(name):  # the coding agent's own tools
             assert f"- {name}(" not in text
         else:
             assert f"- {name}(" in text

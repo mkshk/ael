@@ -68,9 +68,10 @@ export function initialChoice(module: ModuleInfo): string[] {
   return module.models.filter((m) => m.default && m.fit.state !== 'unsupported').map((m) => m.id);
 }
 
-/** Bytes a choice would download: the packages (unless installed), and the chosen models not installed yet. */
+/** Bytes a choice would download: the packages and the runtimes they need (unless installed), and the chosen models
+ * not installed yet. */
 export function downloadFor(module: ModuleInfo, chosen: readonly string[]): number {
-  const packages = module.installed && !module.update ? 0 : module.downloadBytes;
+  const packages = module.installed && !module.update ? 0 : module.downloadBytes + module.runtimeBytes;
   const models = module.models.filter((m) => chosen.includes(m.id) && !m.installed).reduce((n, m) => n + m.downloadBytes, 0);
   return packages + models;
 }

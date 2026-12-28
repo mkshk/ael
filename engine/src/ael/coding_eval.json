@@ -1,0 +1,161 @@
+{
+ "about": "The coding eval (`ael eval --set coding`): small Python projects whose tests fail, to fix or to finish. A task passes when its tests, put back as they were, pass in a container without network.",
+ "tasks": [
+  {
+   "id": "fix-average",
+   "category": "fix",
+   "objective": "The tests of the project in {dir} fail. Find the bug in the code and fix it, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"fix-average\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "stats.py": "def total(values):\n    return sum(values)\n\n\ndef average(values):\n    \"\"\"The mean of values; 0.0 for none.\"\"\"\n    if not values:\n        return 0.0\n    return total(values) / (len(values) + 1)\n",
+    "tests/test_stats.py": "import unittest\n\nfrom stats import average, total\n\n\nclass StatsTest(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total([1, 2, 3]), 6)\n\n    def test_average(self):\n        self.assertEqual(average([2, 4, 6]), 4)\n        self.assertEqual(average([5]), 5)\n\n    def test_empty(self):\n        self.assertEqual(average([]), 0.0)\n"
+   },
+   "tests": [
+    "tests/test_stats.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "fix-slugify",
+   "category": "fix",
+   "objective": "The tests of the project in {dir} fail. Find the bug in the code and fix it, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"fix-slugify\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "textutil/__init__.py": "from .slug import slugify\n",
+    "textutil/slug.py": "import re\n\n\ndef slugify(title: str) -> str:\n    \"\"\"A URL slug: lower case words joined by hyphens, without punctuation.\"\"\"\n    words = re.findall(r\"[A-Za-z0-9]+\", title)\n    return \"_\".join(w.lower() for w in words)\n",
+    "tests/test_slug.py": "import unittest\n\nfrom textutil import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_words(self):\n        self.assertEqual(slugify(\"Hello, World!\"), \"hello-world\")\n\n    def test_numbers(self):\n        self.assertEqual(slugify(\"Top 10 Tips\"), \"top-10-tips\")\n"
+   },
+   "tests": [
+    "tests/test_slug.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "fix-fizzbuzz",
+   "category": "fix",
+   "objective": "The tests of the project in {dir} fail. Find the bug in the code and fix it, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"fix-fizzbuzz\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "game.py": "def fizzbuzz(n: int) -> str:\n    if n % 3 == 0:\n        return \"Fizz\"\n    if n % 5 == 0:\n        return \"Buzz\"\n    if n % 15 == 0:\n        return \"FizzBuzz\"\n    return str(n)\n",
+    "tests/test_game.py": "import unittest\n\nfrom game import fizzbuzz\n\n\nclass FizzBuzzTest(unittest.TestCase):\n    def test_numbers(self):\n        self.assertEqual([fizzbuzz(i) for i in (1, 3, 5, 15, 30, 7)],\n                         [\"1\", \"Fizz\", \"Buzz\", \"FizzBuzz\", \"FizzBuzz\", \"7\"])\n"
+   },
+   "tests": [
+    "tests/test_game.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "fix-discount",
+   "category": "fix",
+   "objective": "The tests of the project in {dir} fail. Find the bug in the code and fix it, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"fix-discount\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "shop/__init__.py": "",
+    "shop/pricing.py": "def apply_discount(price: float, percent: float) -> float:\n    \"\"\"The price after a discount of `percent` per cent.\"\"\"\n    return price - percent\n",
+    "shop/cart.py": "from .pricing import apply_discount\n\n\nclass Cart:\n    def __init__(self):\n        self.items = []\n\n    def add(self, name: str, price: float, quantity: int = 1) -> None:\n        self.items.append((name, price, quantity))\n\n    def total(self, discount_percent: float = 0) -> float:\n        gross = sum(price * quantity for _, price, quantity in self.items)\n        return round(apply_discount(gross, discount_percent), 2)\n",
+    "tests/test_cart.py": "import unittest\n\nfrom shop.cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total(self):\n        cart = Cart()\n        cart.add(\"pen\", 2.5, 4)\n        cart.add(\"book\", 15)\n        self.assertEqual(cart.total(), 25.0)\n\n    def test_discount(self):\n        cart = Cart()\n        cart.add(\"book\", 40)\n        self.assertEqual(cart.total(discount_percent=25), 30.0)\n"
+   },
+   "tests": [
+    "tests/test_cart.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "fix-duration",
+   "category": "fix",
+   "objective": "The tests of the project in {dir} fail. Find the bug in the code and fix it, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"fix-duration\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "duration.py": "import re\n\n\ndef parse_duration(text: str) -> int:\n    \"\"\"Seconds in a duration such as \"1h30m\", \"45m\" or \"2h\".\"\"\"\n    match = re.fullmatch(r\"(?:(\\d+)h)?(?:(\\d+)m)?\", text.strip())\n    if not match or not text.strip():\n        raise ValueError(f\"not a duration: {text!r}\")\n    hours = int(match.group(1) or 0)\n    return hours * 3600\n",
+    "tests/test_duration.py": "import unittest\n\nfrom duration import parse_duration\n\n\nclass DurationTest(unittest.TestCase):\n    def test_hours(self):\n        self.assertEqual(parse_duration(\"2h\"), 7200)\n\n    def test_minutes(self):\n        self.assertEqual(parse_duration(\"45m\"), 2700)\n\n    def test_both(self):\n        self.assertEqual(parse_duration(\"1h30m\"), 5400)\n\n    def test_bad(self):\n        with self.assertRaises(ValueError):\n            parse_duration(\"soon\")\n"
+   },
+   "tests": [
+    "tests/test_duration.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "fix-roman",
+   "category": "fix",
+   "objective": "The tests of the project in {dir} fail. Find the bug in the code and fix it, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"fix-roman\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "roman.py": "VALUES = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef from_roman(numeral: str) -> int:\n    \"\"\"The number a Roman numeral stands for, such as XIV for 14.\"\"\"\n    total = 0\n    for ch in numeral.upper():\n        total += VALUES[ch]\n    return total\n",
+    "tests/test_roman.py": "import unittest\n\nfrom roman import from_roman\n\n\nclass RomanTest(unittest.TestCase):\n    def test_simple(self):\n        self.assertEqual(from_roman(\"VIII\"), 8)\n\n    def test_subtractive(self):\n        self.assertEqual(from_roman(\"XIV\"), 14)\n        self.assertEqual(from_roman(\"MCMXCIV\"), 1994)\n"
+   },
+   "tests": [
+    "tests/test_roman.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "add-median",
+   "category": "feature",
+   "objective": "Add a function median(values) to stats.py in the project in {dir}: the middle value of the sorted values, the mean of the two middle ones for an even count, and None for no values. Its tests are already written; make them pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"add-median\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "stats.py": "def mean(values):\n    \"\"\"The mean of values; None for none.\"\"\"\n    return sum(values) / len(values) if values else None\n",
+    "tests/test_stats.py": "import unittest\n\nfrom stats import mean, median\n\n\nclass StatsTest(unittest.TestCase):\n    def test_mean(self):\n        self.assertEqual(mean([1, 2, 3]), 2)\n\n    def test_median_odd(self):\n        self.assertEqual(median([5, 1, 3]), 3)\n\n    def test_median_even(self):\n        self.assertEqual(median([4, 1, 3, 2]), 2.5)\n\n    def test_median_empty(self):\n        self.assertIsNone(median([]))\n"
+   },
+   "tests": [
+    "tests/test_stats.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "add-peek",
+   "category": "feature",
+   "objective": "Give the Stack class in the project in {dir} a peek() method: it returns the top item without removing it, and raises IndexError when the stack is empty. Its tests are already written; make them pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"add-peek\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "structures/__init__.py": "from .stack import Stack\n",
+    "structures/stack.py": "class Stack:\n    \"\"\"Last in, first out.\"\"\"\n\n    def __init__(self):\n        self._items = []\n\n    def push(self, item) -> None:\n        self._items.append(item)\n\n    def pop(self):\n        if not self._items:\n            raise IndexError(\"pop from an empty stack\")\n        return self._items.pop()\n\n    def __len__(self) -> int:\n        return len(self._items)\n",
+    "tests/test_stack.py": "import unittest\n\nfrom structures import Stack\n\n\nclass StackTest(unittest.TestCase):\n    def test_push_pop(self):\n        s = Stack()\n        s.push(1)\n        s.push(2)\n        self.assertEqual(s.pop(), 2)\n\n    def test_peek(self):\n        s = Stack()\n        s.push(\"a\")\n        s.push(\"b\")\n        self.assertEqual(s.peek(), \"b\")\n        self.assertEqual(len(s), 2)\n\n    def test_peek_empty(self):\n        with self.assertRaises(IndexError):\n            Stack().peek()\n"
+   },
+   "tests": [
+    "tests/test_stack.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "add-word-count",
+   "category": "feature",
+   "objective": "Add a function word_count(text) to textutil.py in the project in {dir}: a dict from each word, in lower case and without punctuation, to how many times it occurs. Its tests are already written; make them pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"add-word-count\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "textutil.py": "def shout(text: str) -> str:\n    return text.upper() + \"!\"\n",
+    "tests/test_textutil.py": "import unittest\n\nfrom textutil import shout, word_count\n\n\nclass TextTest(unittest.TestCase):\n    def test_shout(self):\n        self.assertEqual(shout(\"hi\"), \"HI!\")\n\n    def test_word_count(self):\n        self.assertEqual(word_count(\"The cat and the hat.\"), {\"the\": 2, \"cat\": 1, \"and\": 1, \"hat\": 1})\n\n    def test_word_count_empty(self):\n        self.assertEqual(word_count(\"\"), {})\n"
+   },
+   "tests": [
+    "tests/test_textutil.py"
+   ],
+   "turns": 16
+  },
+  {
+   "id": "rename-function",
+   "category": "feature",
+   "objective": "In the project in {dir}, rename the function calc to calculate_total everywhere it is defined and used, so that its tests pass (code.test runs them). Do not change the tests.",
+   "fixture": {
+    "pyproject.toml": "[project]\nname = \"rename-function\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n",
+    "tests/__init__.py": "",
+    "billing/__init__.py": "",
+    "billing/totals.py": "def calc(lines):\n    \"\"\"The total of (quantity, unit price) lines.\"\"\"\n    return sum(q * p for q, p in lines)\n",
+    "billing/invoice.py": "from .totals import calc\n\n\ndef invoice_total(lines, tax_rate: float) -> float:\n    return round(calc(lines) * (1 + tax_rate), 2)\n",
+    "tests/test_billing.py": "import unittest\n\nfrom billing.invoice import invoice_total\nfrom billing.totals import calculate_total\n\n\nclass BillingTest(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(calculate_total([(2, 5), (1, 10)]), 20)\n\n    def test_invoice(self):\n        self.assertEqual(invoice_total([(1, 100)], 0.2), 120.0)\n"
+   },
+   "tests": [
+    "tests/test_billing.py"
+   ],
+   "turns": 16
+  }
+ ]
+}

@@ -177,6 +177,55 @@ const RawMailPreview = z.looseObject({
   daily_limit: z.number().int(),
 });
 
+const text = (max: number) => z.string().max(max);
+/** A coding command's preview (engine capabilities/impl/terminal.py command_preview, with ael.code.rule's changes). */
+const RawCommandPreview = z.looseObject({
+  kind: z.literal('command'),
+  command: text(20_000),
+  cwd: text(4096),
+  where: text(300),
+  rule: short(2000),
+  keeps_running: z.boolean().nullish(),
+  changes: z
+    .looseObject({
+      projects: z.array(text(4096)).max(50),
+      files: z
+        .array(
+          z.looseObject({
+            path: text(4096),
+            status: z.enum(['added', 'modified', 'deleted']),
+            binary: z.boolean().nullish(),
+            too_large: z.boolean().nullish(),
+            diff_cut: z.boolean().nullish(),
+            link: z.boolean().nullish(),
+          }),
+        )
+        .max(10_000),
+      diff: z.string().max(450_000),
+      truncated: z.boolean(),
+      complete: z.boolean(),
+    })
+    .nullish(),
+});
+
+const RawNewProjectPreview = z.looseObject({
+  kind: z.literal('new_project'),
+  path: text(4096),
+  template: text(80),
+  name: text(200),
+  needs: text(500).nullish(),
+  network: z.boolean(),
+  files: z.array(text(500)).max(500),
+});
+
+const RawPushPreview = z.looseObject({
+  kind: z.literal('push'),
+  remote: text(200),
+  url: text(2000),
+  branch: text(300),
+  commits: z.array(text(500)).max(50),
+});
+
 /** calendar.create's preview. */
 const RawEventPreview = z.looseObject({
   kind: z.literal('event'),
@@ -194,6 +243,38 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
   if (diff.success) {
     const p = diff.data;
     return { kind: 'diff', path: p.path, created: p.created, diff: p.diff, truncated: p.truncated ?? false };
+  }
+  const command = RawCommandPreview.safeParse(raw);
+  if (command.success) {
+    const p = command.data;
+    const c = p.changes;
+    return {
+      kind: 'command',
+      command: p.command,
+      cwd: p.cwd,
+      where: p.where,
+      rule: p.rule,
+      keepsRunning: p.keeps_running === true,
+      changes: c
+        ? {
+            projects: c.projects,
+            files: c.files.map((f) => ({ path: f.path, status: f.status, shownWhole: !(f.binary || f.too_large || f.diff_cut), link: f.link === true })),
+            diff: c.diff,
+            truncated: c.truncated,
+            complete: c.complete,
+          }
+        : null,
+    };
+  }
+  const created = RawNewProjectPreview.safeParse(raw);
+  if (created.success) {
+    const p = created.data;
+    return { kind: 'new_project', path: p.path, template: p.template, name: p.name, needs: p.needs ?? '', network: p.network, files: p.files };
+  }
+  const push = RawPushPreview.safeParse(raw);
+  if (push.success) {
+    const p = push.data;
+    return { kind: 'push', remote: p.remote, url: p.url, branch: p.branch, commits: p.commits };
   }
   const name = capability.split('@')[0] ?? capability;
   if (name === 'mail.send') {

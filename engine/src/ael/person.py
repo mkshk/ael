@@ -10,7 +10,9 @@ What the person gives is checked here, on the engine's side, before it is stored
 
 - human.request_files and human.request_folder: the paths must exist. Each file the person gives may then be
   read by this run (filesystem.read on that file); a folder may be read, and written only if the call asked to
-  write and the person agreed.
+  write and the person agreed. A folder given for code (the call asked for `code` and the person agreed) gets
+  the coding agent's scopes too (policy.WORKSPACE_SCOPES: the code, git and command tools, each change and
+  command still approved under D9), and not filesystem.write: so every write in it is one the person reviews.
 - human.request_permission: one scope on one resource. Never linkedin.post, never computer use (it has its own
   session approval), never a LinkedIn address (decision 0015: no automation on LinkedIn).
 - human.request_credential: the key's value never passes through here. The person saves it in the app's key
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from .permissions import PermissionSet, URLPattern, is_path_scope, is_url_scope, normalize
+from .policy import WORKSPACE_SCOPES
 
 CAPABILITIES = ("human.ask", "human.form", "human.choose", "human.request_files", "human.request_folder",
                 "human.request_permission", "human.request_credential")
@@ -121,15 +124,15 @@ def check_answer(capability: str, args: dict, answer: Any, *, base: str, policy:
 MAX_FOLDERS = 10  # folders attached to one request
 # The scopes an answer to each question can grant (grants_of); human.request_permission grants the one it names.
 ASK_GRANTS = {"human.request_files": ("filesystem.read",),
-              "human.request_folder": ("filesystem.read", "filesystem.write"),
+              "human.request_folder": ("filesystem.read", "filesystem.write", *WORKSPACE_SCOPES),
               "human.request_credential": ("web.request",)}
 
 
 def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
-    """What the person attached to a request in the app (`{"files": [path, ...], "folders": [{"path", "write"}]}`),
-    checked as answers to human.request_files and human.request_folder are, and what it grants the run: read on
-    each file and folder, write on a folder only when the person ticked it. (The attached form, normalised; the
-    grants.) Raises AnswerError."""
+    """What the person attached to a request in the app (`{"files": [path, ...], "folders": [{"path", "write",
+    "code"}]}`), checked as answers to human.request_files and human.request_folder are, and what it grants the run:
+    read on each file and folder, write on a folder only when the person chose it, the coding agent's scopes on a
+    folder given for code. (The attached form, normalised; the grants.) Raises AnswerError."""
     if not isinstance(attached, dict) or set(attached) - {"files", "folders"}:
         raise AnswerError("grants: give files and folders only")
     files, folders = attached.get("files") or [], attached.get("folders") or []
@@ -141,8 +144,9 @@ def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
     given = []
     for f in folders:
         raw = f if isinstance(f, str) else (f or {}).get("path")
-        write = isinstance(f, dict) and f.get("write") is True
-        given.append(_folder({"write": write}, {"path": raw, "write": write}, base))
+        code = isinstance(f, dict) and f.get("code") is True
+        write = isinstance(f, dict) and f.get("write") is True and not code
+        given.append(_folder({"write": write, "code": code}, {"path": raw, "write": write, "code": code}, base))
     normalised = {"files": [f["path"] for f in picked], "folders": given}
     return normalised, start_grant_set(normalised)
 
@@ -153,8 +157,9 @@ def start_grant_set(normalised: dict) -> PermissionSet:
     files = [str(p) for p in normalised.get("files") or []]
     grants = PermissionSet({"filesystem.read": files}) if files else PermissionSet()
     for folder in normalised.get("folders") or []:
-        grants = grants.union(grants_of("human.request_folder", {"write": bool(folder.get("write"))},
-                                        {"path": str(folder["path"]), "write": bool(folder.get("write"))}))
+        given = {"path": str(folder["path"]), "write": bool(folder.get("write")), "code": bool(folder.get("code"))}
+        grants = grants.union(grants_of("human.request_folder", {"write": given["write"], "code": given["code"]},
+                                        given))
     return grants
 
 
@@ -164,7 +169,9 @@ def grants_of(capability: str, args: dict, value: Any) -> PermissionSet:
         return PermissionSet({"filesystem.read": [f["path"] for f in value or []]})
     if capability == "human.request_folder" and isinstance(value, dict):
         grants = {"filesystem.read": [value["path"]]}
-        if value.get("write"):
+        if value.get("code"):  # the coding agent's scopes; its writes go through the D9 tools, never filesystem.*
+            grants.update({scope: [value["path"]] for scope in WORKSPACE_SCOPES})
+        elif value.get("write"):
             grants["filesystem.write"] = [value["path"]]
         return PermissionSet(grants)
     if capability == "human.request_permission" and value is True:
@@ -241,6 +248,7 @@ def _files(args: dict, answer: Any, base: str) -> list[dict]:
 def _folder(args: dict, answer: Any, base: str) -> dict:
     raw, write = (answer, bool(args.get("write"))) if isinstance(answer, str) else (
         (answer or {}).get("path"), bool((answer or {}).get("write", args.get("write"))))
+    code = bool(args.get("code")) and (isinstance(answer, str) or bool((answer or {}).get("code", True)))
     if not isinstance(raw, str) or not raw:
         raise AnswerError("give a folder")
     path = normalize(raw, base)
@@ -249,6 +257,10 @@ def _folder(args: dict, answer: Any, base: str) -> dict:
     if Path(path).parent == Path(path):
         raise AnswerError("a whole drive cannot be given; pick a folder on it")
     write = write and bool(args.get("write"))  # only what the call asked for
+    if code:
+        if Path(path) == Path.home():
+            raise AnswerError("your whole home folder cannot be given for code; pick the project's folder")
+        return {"path": path, "write": False, "code": True}
     return {"path": path, "write": write}
 
 

@@ -123,13 +123,18 @@ def builtins_line() -> str:
     return "Builtins: " + "; ".join(b.signature for b in BUILTINS.values())
 
 
-# The coding agent's tools (the Workspace's agent, with its own approvals) are not offered to the planner:
-# a drafted workflow has no opened folder to work in, and the prompt stays small enough for an 8k context.
-CODING_AGENT = ("workspace.", "terminal.", "git.", "preview.")
+# The coding agent's tools (with their own approvals, decision D9) are not offered to the planner: a drafted
+# workflow has no folder to code in, a task's loop agents find them by search (ael.runtime.loop), and the prompt
+# stays small enough for an 8k context. code.python, the sandbox, is the planner's.
+CODING_AGENT = ("workspace.", "terminal.", "git.", "preview.", "process.")
+
+
+def coding_tool(name: str) -> bool:
+    return name.startswith(CODING_AGENT) or (name.startswith("code.") and name != "code.python")
 
 
 def planner_names(registry: Registry) -> list[str]:
-    return [n for n in registry.names() if not n.startswith(CODING_AGENT)]
+    return [n for n in registry.names() if not coding_tool(n)]
 
 
 # The planner shows the model the capabilities a task may need, so the prompt fits an 8k context however many

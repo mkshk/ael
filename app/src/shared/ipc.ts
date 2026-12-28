@@ -84,6 +84,9 @@ import {
   PlanRefSchema,
   RunContinueSchema,
   RunRefSchema,
+  ProcessRefSchema,
+  TaskProcessSchema,
+  LocalAddressSchema,
   TaskAnswerSchema,
   TaskAskSchema,
   TaskCreateSchema,
@@ -407,6 +410,11 @@ export const invokeContract = {
   [Invoke.tasksPause]: { args: z.tuple([RunRefSchema]), result: resultOf(z.null()) },
   [Invoke.tasksContinue]: { args: z.tuple([RunContinueSchema]), result: resultOf(z.null()) },
   [Invoke.tasksStop]: { args: z.tuple([RunRefSchema]), result: resultOf(z.null()) },
+  // The processes a task started (dev servers): listed, their output, stopped; a local address opened in the browser.
+  [Invoke.tasksProcesses]: { args: z.tuple([RunRefSchema]), result: resultOf(z.array(TaskProcessSchema)) },
+  [Invoke.tasksProcessOutput]: { args: z.tuple([ProcessRefSchema]), result: resultOf(TaskProcessSchema) },
+  [Invoke.tasksProcessStop]: { args: z.tuple([ProcessRefSchema]), result: resultOf(TaskProcessSchema) },
+  [Invoke.tasksOpenLocal]: { args: z.tuple([LocalAddressSchema]), result: resultOf(z.null()) },
   // Native pickers and dropped files: the paths the main process will accept as attachments and answers.
   [Invoke.tasksPickFiles]: { args: z.tuple([PickFilesSchema]), result: resultOf(z.array(z.string())) },
   [Invoke.tasksPickFolder]: { args: noArgs, result: resultOf(z.string().nullable()) },

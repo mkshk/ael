@@ -73,6 +73,21 @@ function purlNpm(name, version) {
   return `pkg:npm/${name.startsWith('@') ? `%40${name.slice(1)}` : name}@${version}`;
 }
 
+/** What a module's archive URL names: an npm registry tarball (`<package>/-/<file>.tgz`) or a GitHub tag's
+ *  source archive; null for others. */
+function archiveRef(url) {
+  const npm = /^https:\/\/registry\.npmjs\.org\/((?:@[^/]+\/)?[^/]+)\/-\/([^/]+)\.tgz$/.exec(url);
+  if (npm) {
+    const base = npm[1].split('/').pop();
+    if (!npm[2].startsWith(`${base}-`)) return null;
+    const version = npm[2].slice(base.length + 1);
+    return { name: npm[1], version, purl: purlNpm(npm[1], version) };
+  }
+  const gh = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/archive\/refs\/tags\/([^/]+?)\.(?:tar\.gz|zip)$/.exec(url);
+  if (gh) return { name: `${gh[1]}/${gh[2]}`, version: gh[3].replace(/^v(?=\d)/, ''), purl: `pkg:github/${gh[1]}/${gh[2]}@${gh[3]}` };
+  return null;
+}
+
 function purlPypi(name, version) {
   return `pkg:pypi/${name.toLowerCase().replace(/[-_.]+/g, '-')}@${version}`;
 }
@@ -413,7 +428,8 @@ export function lockPackages(text) {
   return out;
 }
 
-function downloadedComponents(repoDir, target) {
+/** What AEL downloads only when the person asks, for one target: setup, runtimes, models, MCP servers, modules. */
+export function downloadedComponents(repoDir, target) {
   const out = [];
   const runtimes = json(path.join(repoDir, 'catalog', 'runtimes.json'));
   const add = (group, c) => out.push({ part: 'download', group, texts: [], ...c });
@@ -440,9 +456,25 @@ function downloadedComponents(repoDir, target) {
     for (const c of module.components ?? []) add(group, { name: c.name, version: c.version ?? '', licence: c.licence, source: c.url });
     for (const m of module.models ?? []) add(group, { name: `${m.name} (model)`, version: '', licence: m.licence?.name ?? '', source: m.licence?.url ?? '' });
     const locked = new Map();
+    const archives = [...(module.archives ?? [])];
     for (const [variant, v] of Object.entries(module.variants ?? {})) {
       if (!variant.startsWith(`${target}-`) && variant !== target) continue;
+      archives.push(...(v.archives ?? []));
+      if (!v.lock) continue; // a language server has no Python environment
       for (const pkg of lockPackages(read(path.join(modulesDir, id, ...v.lock.split('/'))))) locked.set(`${pkg.name}@${pkg.version}`, pkg);
+    }
+    for (const a of archives) {
+      const ref = archiveRef(a.url);
+      const version = ref?.version ?? '';
+      const licence = (module.components ?? []).find((c) => version && c.version === version)?.licence ?? '';
+      add(`${group}, archives`, {
+        name: ref?.name ?? decodeURIComponent(a.url.split('/').pop() ?? a.url),
+        version,
+        licence,
+        source: a.url,
+        purl: ref?.purl,
+        hashes: a.sha256 ? { 'SHA-256': a.sha256 } : undefined,
+      });
     }
     for (const pkg of locked.values()) {
       add(`${group}, Python packages`, { name: pkg.name, version: pkg.version, licence: 'NOASSERTION', source: `https://pypi.org/project/${pkg.name}/${pkg.version}/`, purl: purlPypi(pkg.name, pkg.version), quiet: true });

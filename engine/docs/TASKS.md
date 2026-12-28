@@ -46,8 +46,10 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
 
 - `say` is one line for the person (`agent_turn` events carry it).
 - **Several calls in one turn only when every one of them reads** (at most 4). A tool with any other effect is
-  the only call of its turn, so an approval or a failure is never hidden among others. Read calls of one turn
-  run at the same time.
+  the only call of its turn, so an approval or a failure is never hidden among others: a turn that sends one with
+  others runs only the calls before it (or it alone, when it comes first) and tells the model which calls did not
+  run, to send them again (M14; before, the whole turn was refused, and a small model could repeat it until its
+  turns ran out). Read calls of one turn run at the same time.
 - Every call is checked against its contract and runs as a step (`<agent>/tool<turn>`, or
   `tool<turn>-<k>` for several), with the same permission checks, approvals and checkpoints as any step.
   A failure or a denial goes back to the model as the call's result.
@@ -171,6 +173,10 @@ errors back for up to two repairs. In the rendered source:
 - the model's text never becomes source as it is: what is not an expression over the task's names is quoted.
   An output that is not such an expression is an error (P0004) sent back for repair, not a string.
 
+A task about code, or one given folders for code, is planned with the coding tools and put the way they work
+(one block for the project, its core tools, the person's request as its context): see
+[CODE.md](CODE.md), "How a task about code is planned".
+
 The result is source for the person to review, never a run.
 
 ## Roles
@@ -224,7 +230,8 @@ most of the run (210–1,290 MHz of 2,100), so these times are slower than a coo
 ## Not built yet
 
 - `human.handoff` (the person takes over the browser or the computer and hands back; M15), and keys as
-  environment variables for terminal commands (M14).
-- Connectors, the code index and the browser tools that the example task needs (M14–M17).
+  environment variables for terminal commands (not in M14; proposed for M17 in decision 0023).
+- Connectors and the browser tools that the example task needs (M15–M17). The code tools are M14's
+  ([CODE.md](CODE.md)).
 - Allowing an action for one task on its plan card, so that it does not wait for approval each time
   (AGENT_PLAN 4.9), and revisions that add blocks or need more permissions.

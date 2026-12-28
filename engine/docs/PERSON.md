@@ -24,7 +24,7 @@ workflow monthly_report {
 | `human.choose` | `question`, `options` (2 to 12, all different), `details?` | the option picked |
 | `human.form` | `question`, `fields: List<FormField>` (1 to 12) | `Map<String, Any>`: each field's value, `null` for an optional field left empty |
 | `human.request_files` | `purpose`, `extensions?`, `max_files = 20` (at most 100) | `List<PickedFile>` (`path`, `name`, `size`) |
-| `human.request_folder` | `purpose`, `write = false` | `PickedFolder` (`path`, `write`) |
+| `human.request_folder` | `purpose`, `write = false`, `code = false` | `PickedFolder` (`path`, `write`, `code`?) |
 | `human.request_permission` | `scope`, `resource`, `purpose` | `Bool`: granted or not |
 | `human.request_credential` | `service`, `purpose`, `key`, `urls`, `help_url?` | `KeyAnswer` (`key`, `set`): never the key itself |
 
@@ -76,6 +76,7 @@ that one run, are stored with the answer, and are rebuilt from the stored answer
 |---|---|
 | files | `filesystem.read` on each file given, and nothing else |
 | a folder | `filesystem.read` on it; `filesystem.write` too only if the call asked to write **and** the person agreed |
+| a folder for code | `filesystem.read` and the coding scopes on it (`workspace.read`, `workspace.write`, `terminal.run`, `git.commit`; [CODE.md](CODE.md)) only if the call asked for code **and** the person agreed; never `filesystem.write`, the home folder or a whole drive |
 | a permission, granted | that scope on that one resource. Never on everything (`*`), never a whole drive, never a LinkedIn address, never `linkedin.post` or `computer.control` |
 | a key | `web.request` on the URLs the card named (the key itself is added by `http.request`, [decision 0014](../../docs/decisions/0014-integrations-and-triggers.md)) |
 
@@ -89,7 +90,8 @@ person ([TASKS.md](TASKS.md)).
 The desktop app's Tasks screen lets the person attach files and folders to a request before it runs. The
 engine checks them as it checks answers to `human.request_files` and `human.request_folder`, and grants them
 the same way, from the run's start (`POST /runs` with `grants`, [SERVE.md](SERVE.md)). They are stored in the
-run's launch spec and given again when it resumes.
+run's launch spec and given again when it resumes. A folder attached with `"code": true` grants the coding
+scopes, as a folder card answered for code does, and its `write` is ignored.
 
 A workflow still names each scope its steps use. When the policy grants nothing for a scope, the run's
 start check lets it through only if the person can grant it to this run: it was attached, or one of the

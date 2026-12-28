@@ -55,6 +55,7 @@ function plan(catalogDir: string, change: Partial<Plan> = {}): Plan {
     remove: { models: [], home: [] },
     installed: null,
     same_environment: false,
+    runtimes: [],
     ...change,
   };
 }
@@ -151,7 +152,7 @@ function harness(): Harness {
       expect(format).toBe('tar.gz');
       fs.mkdirSync(dest, { recursive: true });
       // a runtime archive holds its binary under its root folder; a source archive holds files
-      for (const id of ['python', 'uv'] as const) {
+      for (const id of ['python', 'uv', 'node'] as const) {
         const spec = runtimeCatalog.workspace[id].targets['linux-x64'];
         if (spec && path.basename(archive) === spec.asset) {
           const binary = path.join(dest, ...(spec.root === '.' ? [] : spec.root.split('/')), ...spec.binary.split('/'));
@@ -236,8 +237,8 @@ describe('checking an install plan', () => {
     const escape = plan(dir);
     escape.models[0]!.files[0]!.dest = '../../outside.bin';
     expect(fails(escape)).toMatch(/unsafe path/);
-    expect(fails(plan(dir, { lock: { ...plan(dir).lock, index: 'https://evil.example/simple' } }))).toMatch(/unknown package index/);
-    expect(fails(plan(dir, { lock: { ...plan(dir).lock, extra_index: ['https://pypi.org.evil.example/simple'] } }))).toMatch(/unknown package index/);
+    expect(fails(plan(dir, { lock: { ...plan(dir).lock!, index: 'https://evil.example/simple' } }))).toMatch(/unknown package index/);
+    expect(fails(plan(dir, { lock: { ...plan(dir).lock!, extra_index: ['https://pypi.org.evil.example/simple'] } }))).toMatch(/unknown package index/);
     const noFormat = plan(dir);
     delete noFormat.archives[0]!.format;
     expect(fails(noFormat)).toMatch(/has no format/);
@@ -336,6 +337,26 @@ describe('ModulesManager', () => {
     // downloads and uv's cache are gone afterwards
     expect(fs.existsSync(path.join(h.data, 'modules', '.downloads'))).toBe(false);
     expect(fs.existsSync(path.join(h.data, 'modules', '.cache'))).toBe(false);
+  });
+
+  it('installs a language server: its npm package and Node.js for modules, and no Python', async () => {
+    const h = harness();
+    const tgz = { url: 'https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz', sha256: SHA('d'), size: 4226827, dest: 'files', format: 'tar.gz' as const, strip: 1 };
+    h.set({ plan: plan(h.catalogDir, { files: ['module.json'], lock: null, archives: [tgz], models: [], runtimes: ['node'], download_bytes: tgz.size }) });
+    h.manager.install({ id: 'talk', models: [], acceptLicences: [] });
+    const info = await h.done();
+    expect(info.failures).toEqual({});
+    const home = path.join(h.data, 'modules', 'talk', '1.0.0');
+    expect(h.runs).toEqual([]); // no uv, no venv
+    expect(JSON.parse(read(path.join(home, 'files', '.ael-archive.json'))).url).toBe(tgz.url);
+    const runtimeDirs = fs.readdirSync(path.join(h.data, 'modules', '.runtime'));
+    expect(runtimeDirs).toEqual([`node-${runtimeCatalog.workspace.node.version}`]);
+    const marker = JSON.parse(read(path.join(h.data, 'modules', '.runtime', runtimeDirs[0]!, '.ael-runtime.json')));
+    expect(marker).toMatchObject({ id: 'node', version: runtimeCatalog.workspace.node.version });
+    expect(h.downloads.map((d) => new URL(d.url).hostname).sort()).toEqual(['nodejs.org', 'registry.npmjs.org']);
+    expect(fs.existsSync(path.join(h.data, 'modules', 'talk', 'installed.json'))).toBe(true);
+    // the Modules screen counts Node.js only until it is there
+    expect(h.manager.missingRuntimeBytes(['node'])).toBe(0);
   });
 
   it('installs again without downloading, refreshes its own files, and drops models left out', async () => {

@@ -21,7 +21,9 @@ export const MAX_ATTACHED_FILES = 100;
 export const MAX_ATTACHED_FOLDERS = 10;
 
 const PathSchema = z.string().min(1).max(4096);
-export const AttachedFolderSchema = z.object({ path: PathSchema, write: z.boolean() }).strict();
+/** `code`: for the coding tools (decision 0023, item 2): the code, git and command tools may work there, for that
+ * run, every change and command under D9; it grants no plain file writes, so `write` is false with it. */
+export const AttachedFolderSchema = z.object({ path: PathSchema, write: z.boolean(), code: z.boolean().optional() }).strict();
 export const AttachmentsSchema = z
   .object({ files: z.array(PathSchema).max(MAX_ATTACHED_FILES), folders: z.array(AttachedFolderSchema).max(MAX_ATTACHED_FOLDERS) })
   .strict();
@@ -169,6 +171,32 @@ export const TaskCredentialSchema = z
 export type TaskCredential = z.infer<typeof TaskCredentialSchema>;
 
 export const RunRefSchema = z.object({ runId: RunIdSchema }).strict();
+
+/** A dev server or other long-running command a task started (process.start, engine GET /v1/processes). */
+export const ProcessIdSchema = z.string().regex(/^p[0-9a-f]{8}$/);
+export const ProcessRefSchema = z.object({ id: ProcessIdSchema }).strict();
+export const TaskProcessSchema = z
+  .object({
+    id: ProcessIdSchema,
+    command: z.string(),
+    cwd: z.string(),
+    runId: z.string(),
+    /** `host`, or the container it runs in. */
+    where: z.string(),
+    status: z.enum(['running', 'exited']),
+    exitCode: z.number().int().nullable(),
+    /** The local addresses its output named (http://localhost:5173/ and the like). */
+    urls: z.array(z.string()),
+    started: z.string(),
+    /** Who stopped it: the person (`person`), the task's cancel (`cancel`), or the engine stopping (`engine`). */
+    stoppedBy: z.string().nullable(),
+    lines: z.number().int(),
+    /** The end of its output, when asked for. */
+    output: z.string().optional(),
+  })
+  .strict();
+export type TaskProcess = z.infer<typeof TaskProcessSchema>;
+export const LocalAddressSchema = z.object({ url: z.string().min(1).max(2048) }).strict();
 export const RunContinueSchema = z.object({ runId: RunIdSchema, force: z.boolean() }).strict();
 
 export const PickFilesSchema = z.object({ extensions: z.array(z.string().regex(/^\.?[A-Za-z0-9]{1,16}$/)).max(20).optional(), multiple: z.boolean() }).strict();

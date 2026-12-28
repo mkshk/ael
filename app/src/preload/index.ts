@@ -78,6 +78,10 @@ const api: AelApi = {
     pause: (runId) => ipcRenderer.invoke(Invoke.tasksPause, { runId }),
     continue: (request) => ipcRenderer.invoke(Invoke.tasksContinue, request),
     stop: (runId) => ipcRenderer.invoke(Invoke.tasksStop, { runId }),
+    processes: (runId) => ipcRenderer.invoke(Invoke.tasksProcesses, { runId }),
+    processOutput: (id) => ipcRenderer.invoke(Invoke.tasksProcessOutput, { id }),
+    stopProcess: (id) => ipcRenderer.invoke(Invoke.tasksProcessStop, { id }),
+    openLocal: (url) => ipcRenderer.invoke(Invoke.tasksOpenLocal, { url }),
     pickFiles: (options) => ipcRenderer.invoke(Invoke.tasksPickFiles, options),
     pickFolder: () => ipcRenderer.invoke(Invoke.tasksPickFolder),
     // A File the page made itself has no path: only files the person dropped (or picked) reach the main process.

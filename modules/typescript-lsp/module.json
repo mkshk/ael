@@ -1,0 +1,108 @@
+{
+  "schema": "ael-module/1",
+  "id": "typescript-lsp",
+  "version": "1.0.0",
+  "name": "TypeScript language server",
+  "summary": "Exact definitions, references, renames and type errors for TypeScript and JavaScript in the code tools.",
+  "description": "Gives code.definition, code.references, code.rename_symbol and code.diagnostics the TypeScript compiler's own answers for TypeScript and JavaScript projects (tsc --lsp, TypeScript 7, a native program that needs no Node.js). Without it these tools answer from AEL's code index: names, not types.",
+  "capabilities": [
+    "code.definition",
+    "code.references",
+    "code.rename_symbol",
+    "code.diagnostics"
+  ],
+  "components": [
+    {
+      "name": "TypeScript (native compiler, tsc --lsp)",
+      "version": "7.1.2",
+      "licence": "Apache-2.0",
+      "url": "https://github.com/microsoft/TypeScript"
+    }
+  ],
+  "runtime": {
+    "kind": "lsp",
+    "languages": [
+      "typescript",
+      "tsx",
+      "javascript"
+    ],
+    "command": [
+      "{files}/lib/tsc",
+      "--lsp",
+      "--stdio"
+    ]
+  },
+  "variants": {
+    "linux-x64": {
+      "archives": [
+        {
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz",
+          "sha256": "aebf2043dea481bfe914e5c5243c3cd988ab3b390a412340de0f96583938e866",
+          "size": 11185715,
+          "dest": "files",
+          "format": "tar.gz",
+          "strip": 1
+        }
+      ]
+    },
+    "win-x64": {
+      "archives": [
+        {
+          "url": "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.1.2.tgz",
+          "sha256": "8b337c0f12bdd65c6377bee8a9457e0f9ad5684d738601af0557de550f4b6b66",
+          "size": 11301666,
+          "dest": "files",
+          "format": "tar.gz",
+          "strip": 1
+        }
+      ],
+      "command": [
+        "{files}/lib/tsc.exe",
+        "--lsp",
+        "--stdio"
+      ]
+    },
+    "mac-x64": {
+      "archives": [
+        {
+          "url": "https://registry.npmjs.org/@typescript/typescript-darwin-x64/-/typescript-darwin-x64-7.1.2.tgz",
+          "sha256": "d1765962e9176fda231636bcf6e7b42ac0db538dcf52f01c93786a6cd27a1c60",
+          "size": 11622209,
+          "dest": "files",
+          "format": "tar.gz",
+          "strip": 1
+        }
+      ]
+    },
+    "mac-arm64": {
+      "archives": [
+        {
+          "url": "https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.1.2.tgz",
+          "sha256": "2b7fe05be9042551561fe37c9e5e9056d2dd44682593e236246a99c45698e673",
+          "size": 10658185,
+          "dest": "files",
+          "format": "tar.gz",
+          "strip": 1
+        }
+      ]
+    }
+  },
+  "fit": [
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64",
+          "mac-x64",
+          "mac-arm64"
+        ]
+      },
+      "variant": "{target}",
+      "state": "compatible"
+    },
+    {
+      "state": "unsupported",
+      "reason": "TypeScript publishes no native build for this computer"
+    }
+  ]
+}

@@ -38,7 +38,8 @@ from typing import Any, Callable, Mapping
 
 from ..ir import iter_nodes, validate
 from ..plan import fmt
-from ..policy import Policy
+from ..policy import COMMAND_CAPABILITIES, NEW_PROJECT_COMMAND, Policy
+from ..code.rule import CodeRule
 from .. import computer
 from .. import person
 from ..modules import gpu as module_gpu
@@ -240,6 +241,9 @@ class _Run:
         self.person_grants = PermissionSet()  # what the person granted this run by answering (ael.person)
         self.revisions: dict[str, dict] = {}  # replanning: a block's revised objective, by its step's path
         self.replan_lock = asyncio.Lock()
+        # D9 for projects this run created (decision 0023): free writes, and commands that show them
+        self.code = CodeRule(getattr(self.policy, "base", None), self.run_id, self.opts.workdir)
+        self.free_writes: dict[str, str] = {}  # node path -> the new project its write went into without a click
 
     # ------------------------------------------------------------ bookkeeping
     def now_ms(self) -> float:
@@ -855,7 +859,7 @@ class _Run:
         if stored is not None and stored["args_hash"] != h:
             stored = None  # it was for other arguments: ask again
         if stored is not None and stored["status"] == "approved":
-            if computer_use:  # the action does exactly what the person approved
+            if computer_use or call["name"] in COMMAND_CAPABILITIES:  # it does exactly what the person approved
                 self.previews[rec.path] = stored.get("preview")
             self.emit("approval_granted", {"node": rec.path, "by": stored.get("decided_by"), "stored": True})
             return
@@ -866,6 +870,26 @@ class _Run:
                                    type="ApprovalDenied")
         reason = forced or (stored or {}).get("reason")
         preview = None
+        free = None if computer_use or reason else self.code.free(call["name"], node["requirements"], args)
+        if free is not None:  # a write in a project this run created: the next command shows it (decision 0023)
+            self.free_writes[rec.path] = free
+            self.previews[rec.path] = {"kind": "free", "project": free}
+            self.emit("approval_not_needed", {"node": rec.path, "capability": call["ref"], "why": "new_project",
+                                              "project": free})
+            return
+        command = None
+        if not computer_use and call["name"] in COMMAND_CAPABILITIES:
+            # the command line it runs (worked out from the project for code.test and the like), and the changes
+            # nobody has reviewed in the run's new projects: then it waits whatever the allow rules say
+            command = await self.preview(call, args, rec.path, perms)
+            changes = self.code.changes()
+            if changes is not None:
+                reason = reason or NEW_PROJECT_COMMAND
+                command = {**(command or {"kind": "command", "command": args.get("command", "")}), "changes": changes}
+            elif self.code.active():
+                command = {**(command or {"kind": "command", "command": args.get("command", "")}),
+                           "projects_digest": self.code.digest()}
+            self.previews[rec.path] = command
         if computer_use:
             # the preview always: it resolves the target, and says whether the action asks within the session
             preview = await self.preview(call, args, rec.path, perms)
@@ -875,20 +899,20 @@ class _Run:
             reason = reason or computer.action_approval(call["name"], preview or {}, self.policy.computer)
             if stored is None and not reason:
                 return  # the session covers it
-        elif stored is None and not reason and not self.policy.needs_approval(call["name"], node["effect"], args):
+        elif stored is None and not reason and not self.policy.needs_approval(
+                call["name"], node["effect"], {**args, "command": command["command"]} if command else args):
             return
         reason = reason or self.policy.approval_reason(call["name"])
         request = {"run_id": self.run_id, "node": rec.path, "capability": call["ref"], "effect": node["effect"],
                    "args": _summarise(args), "args_hash": h, **({"reason": reason} if reason else {})}
         if not computer_use:
-            preview = await self.preview(call, args, rec.path, perms)
+            preview = command if call["name"] in COMMAND_CAPABILITIES else await self.preview(call, args, rec.path, perms)
         if preview is not None:
             request["preview"] = preview
         rec.state = WAITING
         self.checkpoint(rec)
         # the event names the preview; its body (a diff can be long) is in the stored request
-        self.emit("approval_requested", {**request, "preview": {k: v for k, v in preview.items() if k != "diff"}}
-                  if preview else request)
+        self.emit("approval_requested", {**request, "preview": _brief(preview)} if preview else request)
         if self.opts.approver is not None:
             async with self.approval_lock:  # one question at a time
                 answer = self.opts.approver(request)
@@ -1148,11 +1172,23 @@ class _Run:
         retry = node["retry"]
         attempts = max(1, retry["attempts"])
         types = self.doc.get("types", {})
+        name = node["call"]["name"] if node["call"]["type"] == "capability" else None
+        is_command = name in COMMAND_CAPABILITIES
         for attempt in range(1, attempts + 1):
             rec.attempts = attempt
             self.checkpoint(rec)  # attempts > 0 marks that the effect may have started
             try:
-                result = await self.call(node, args, rec.path, attempt, scope)
+                if is_command:
+                    try:
+                        self.code.check(name, self.previews.get(rec.path))
+                    except CapabilityError as exc:
+                        raise self.fail(rec, exc) from None
+                    self.code.executing += 1
+                try:
+                    result = await self.call(node, args, rec.path, attempt, scope)
+                finally:
+                    if is_command:
+                        self.code.executing -= 1
                 problem = conforms(result, node["result_type"], types, "result")
                 if problem:
                     raise ContractViolation(f"{rec.call} broke its contract: {problem}")
@@ -1173,6 +1209,11 @@ class _Run:
                 raise self.fail(rec, exc, attempt) from None
             if self.opts.keep_results or self.execution:
                 rec.result = result  # a stored run needs results to resume and replay
+            if name is not None and not self.opts.dry_run and self.real(node["call"]):
+                try:
+                    self.code.after(name, args, result, self.free_writes.pop(rec.path, None))
+                except OSError as exc:  # the copy could not be taken: the next command shows more, not less
+                    self.emit("capability_log", {"node": rec.path, "message": f"the reviewed copy was not updated: {exc}"})
             self.finish(rec, SUCCEEDED, attempts=attempt)
             return {sid: result, OUTCOME + sid: {"error": None}}
         raise AssertionError("unreachable")
@@ -1319,3 +1360,11 @@ def _summarise(args: dict) -> dict:
 
 def clause_args(evaluator: Evaluator, clause: dict, scope: Mapping[str, Any]) -> dict:
     return {k: evaluator.eval(v, scope) for k, v in clause["args"].items()}
+
+
+def _brief(preview: dict) -> dict:
+    """An approval preview as its event shows it: without the long parts (a diff), which the stored request keeps."""
+    out = {k: v for k, v in preview.items() if k != "diff"}
+    if isinstance(out.get("changes"), dict):
+        out["changes"] = {k: v for k, v in out["changes"].items() if k != "diff"}
+    return out

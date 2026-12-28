@@ -144,6 +144,67 @@ export const MailPreviewSchema = z
   .strict();
 export type MailPreview = z.infer<typeof MailPreviewSchema>;
 
+/** A file a coding task changed since the person last approved one of its commands (decision 0023, item 1). */
+export const ChangedFileSchema = z
+  .object({
+    path: z.string(),
+    status: z.enum(['added', 'modified', 'deleted']),
+    /** Too large or binary: listed, its content not shown. */
+    shownWhole: z.boolean(),
+    link: z.boolean(),
+  })
+  .strict();
+export type ChangedFile = z.infer<typeof ChangedFileSchema>;
+
+/** A command the coding agent would run (terminal.run, process.start, code.test, code.format, code.install), where,
+ * and in a project the task created, every change since the last command the person approved. */
+export const CommandPreviewSchema = z
+  .object({
+    kind: z.literal('command'),
+    command: z.string(),
+    cwd: z.string(),
+    /** host, or "container <image>" */
+    where: z.string(),
+    /** The person's allow rule that matches it (it still asks while there are changes to review). */
+    rule: z.string().nullable(),
+    /** process.start: it keeps running after the step (a dev server). */
+    keepsRunning: z.boolean(),
+    changes: z
+      .object({
+        projects: z.array(z.string()),
+        files: z.array(ChangedFileSchema),
+        diff: z.string(),
+        truncated: z.boolean(),
+        /** false when a project was too large to compare whole: the list may miss some files. */
+        complete: z.boolean(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type CommandPreview = z.infer<typeof CommandPreviewSchema>;
+
+/** A project code.new_project would create from one of AEL's templates. */
+export const NewProjectPreviewSchema = z
+  .object({
+    kind: z.literal('new_project'),
+    path: z.string(),
+    template: z.string(),
+    name: z.string(),
+    needs: z.string(),
+    /** Its install downloads packages from the internet. */
+    network: z.boolean(),
+    files: z.array(z.string()),
+  })
+  .strict();
+export type NewProjectPreview = z.infer<typeof NewProjectPreviewSchema>;
+
+/** The commits git.push would send, and where. */
+export const PushPreviewSchema = z
+  .object({ kind: z.literal('push'), remote: z.string(), url: z.string(), branch: z.string(), commits: z.array(z.string()) })
+  .strict();
+export type PushPreview = z.infer<typeof PushPreviewSchema>;
+
 /** An event calendar.create would add. */
 export const EventPreviewSchema = z
   .object({
@@ -172,7 +233,16 @@ export const ApprovalSchema = z
     requestedAt: z.string(),
     /** What the call would do, from the capability itself: workspace.edit's diff, computer use's target, the message mail.send would send. */
     preview: z
-      .discriminatedUnion('kind', [DiffPreviewSchema, ComputerPreviewSchema, ComputerSessionPreviewSchema, MailPreviewSchema, EventPreviewSchema])
+      .discriminatedUnion('kind', [
+        DiffPreviewSchema,
+        ComputerPreviewSchema,
+        ComputerSessionPreviewSchema,
+        MailPreviewSchema,
+        EventPreviewSchema,
+        CommandPreviewSchema,
+        NewProjectPreviewSchema,
+        PushPreviewSchema,
+      ])
       .optional(),
   })
   .strict();

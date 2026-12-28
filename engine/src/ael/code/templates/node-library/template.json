@@ -1,0 +1,9 @@
+{
+  "id": "node-library",
+  "name": "Node.js library",
+  "description": "A JavaScript module with tests for node --test. No packages to install.",
+  "language": "javascript",
+  "needs": "Node.js 20 or later",
+  "network": false,
+  "commands": {"test": "npm test"}
+}

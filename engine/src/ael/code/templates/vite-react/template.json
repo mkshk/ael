@@ -1,0 +1,10 @@
+{
+  "id": "vite-react",
+  "name": "React app (Vite and TypeScript)",
+  "description": "A React 19 app in TypeScript, built and served by Vite, tested with Vitest. npm install downloads its packages (about 60 MB) from the npm registry.",
+  "language": "typescript",
+  "needs": "Node.js 22.12 or later, and the network for npm install",
+  "network": true,
+  "commands": {"install": "npm install", "test": "npm test", "dev": "npm run dev"},
+  "port": 5173
+}

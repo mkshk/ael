@@ -83,6 +83,7 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | `approval_pending` | `node`. Nobody can answer now. The request is stored, and the run ends `waiting` |
 | `approval_granted` | `node`, `by`? (who decided), `stored`? (`true`: the decision came from the store) |
 | `approval_denied` | `node`, `by`?, `stored`? |
+| `approval_not_needed` | `node`, `capability`, `why` (`new_project`), `project`: a change in a project the run created went in without a click; the run's next command shows it (CODE.md) |
 
 ### The person
 

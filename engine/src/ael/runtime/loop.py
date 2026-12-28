@@ -7,7 +7,9 @@ It is an ordinary agent (ael.runtime.agent) with more to work with, so it can ca
 - tools found as it goes: `tools.search` searches the tool index (ael.toolindex), keeps only tools the agent's
   permissions (and what the person granted this run) let it call, and loads them; the agent then calls them by
   name, like its own tools. A search is a checkpointed step, so a resumed or replayed run finds the same tools;
-- several calls in one turn, when every one of them only reads;
+- several calls in one turn, when every one of them only reads. A turn that also changes something runs only
+  the calls before that change (or the change alone, when it comes first), and says which calls did not run, so a
+  model that keeps sending a change with others still gets on;
 - a turn that repeats the calls of the turn before, unchanged, refused (unless the person wrote in between):
   a model that is stuck would otherwise run the same effect, and ask for the same approval, again and again.
   After two such refusals in a row, the next turn offers only finish;
@@ -211,6 +213,7 @@ class LoopAgent(AgentLoop):
         self.searches = 0
         self.last_calls: str | None = None  # the latest accepted turn's calls, as canonical JSON
         self.refused = 0  # repeats refused in a row
+        self.held = ""  # the calls of this turn that did not run (see interpret_loop)
 
     # ------------------------------------------------------------ prompt
     def text(self, key: str) -> str | None:
@@ -338,6 +341,7 @@ class LoopAgent(AgentLoop):
             if self.max_tokens is not None and self.tokens > self.max_tokens:
                 raise LimitExceeded(f"agent {self.name} used {self.tokens} tokens, more than its budget of "
                                     f"{self.max_tokens}")
+            self.held = ""
             action, problem, say, value = self.interpret_loop(reply, can_call)
             if action == "call" and not problem:
                 problem = self.repeated(value, heard)
@@ -350,8 +354,12 @@ class LoopAgent(AgentLoop):
                 return value
             if action == "call" and not problem:
                 event["calls"] = [{"tool": t.name, "args": brief(a)} for t, a in value]
+                if self.held:
+                    event["held"] = self.held
                 self.run.emit("agent_turn", event)
                 observation, digest = await self.act(turn, value)
+                if self.held:
+                    observation = f"{observation}\n\n{self.held}"
             else:
                 event["problem"] = problem
                 self.run.emit("agent_turn", event)
@@ -442,9 +450,18 @@ class LoopAgent(AgentLoop):
             out.append((tool, args))
         steps = [t for t, _ in out if not isinstance(t, InternalTool)]
         if len(out) > 1 and any(t.contract["effect"] != "read" for t in steps):
-            loud = next(t for t in steps if t.contract["effect"] != "read")
-            return "call", (f"several calls in one turn only when every one reads; {loud.name} has effect "
-                            f"{loud.contract['effect']}: call it alone"), say, None
+            # only what comes before the first change runs, or the change alone when it comes first
+            first = next(i for i, (t, _) in enumerate(out)
+                         if not isinstance(t, InternalTool) and t.contract["effect"] != "read")
+            loud = out[first][0]
+            before = any(not isinstance(t, InternalTool) for t, _ in out[:first])
+            kept = out[:first] if before else out[:first + 1]
+            held = [t.name for t, _ in out[len(kept):]]
+            self.held = (f"Only {len(kept)} of the {len(out)} calls ran; {', '.join(held)} did not. Several calls "
+                         f"go in one turn only when every one reads, and {loud.name} has effect "
+                         f"{loud.contract['effect']}: send it alone, then the others.")
+            out = kept
+            steps = [t for t, _ in out if not isinstance(t, InternalTool)]
         if self.max_tool_calls is not None and self.tool_calls + len(steps) > self.max_tool_calls:
             return "call", f"only {self.max_tool_calls - self.tool_calls} tool calls are left", say, None
         return "call", "", say, out

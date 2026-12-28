@@ -28,7 +28,7 @@ describe('blocksOf', () => {
       ev('agent_turn', { node: 'elsewhere', turn: 1, say: 'ignored' }),
     ];
     const [a, b] = blocksOf(graph, rows, events);
-    expect(a).toEqual({ node: 'statements', title: 'Find the statements', state: 'succeeded', say: 'Found 3 statements', plan: [{ step: 'list the folder', status: 'done' }, { step: 'read each PDF', status: 'doing' }], tools: ['filesystem.list', 'filesystem.read'], turns: 2, revised: null, error: null });
+    expect(a).toEqual({ node: 'statements', title: 'Find the statements', state: 'succeeded', say: 'Found 3 statements', plan: [{ step: 'list the folder', status: 'done' }, { step: 'read each PDF', status: 'doing' }], tools: ['filesystem.list', 'filesystem.read'], turns: 2, revised: null, error: null, unreviewed: { count: 0, projects: [] } });
     expect(b).toMatchObject({ node: 'totals', title: 'totals', state: 'running', say: null, tools: ['table.sum'], turns: 1, revised: 'Total by month, in EUR' });
   });
 
@@ -41,6 +41,14 @@ describe('blocksOf', () => {
     ];
     expect(blocksOf(agents, cancelled, [], 'statements/turn1/human.ask').map((b) => [b.title, b.state])).toEqual([['Do statements', 'waiting'], ['Do totals', 'pending']]);
     expect(blocksOf(agents, cancelled, []).map((b) => b.state)).toEqual(['cancelled', 'cancelled']); // a run that was stopped
+  });
+
+  it('counts the changes that went in without a click in projects the task created, once each when a run repeats its events', () => {
+    const free = (node: string, project: string) => ev('approval_not_needed', { node, capability: 'code.edit@1.0.0', why: 'new_project', project });
+    const events = [free('totals/tool2', 'site'), free('totals/tool3', 'site'), free('totals/tool4', 'api'), free('totals/tool2', 'site'), free('nowhere/tool1', 'x')];
+    const [a, b] = blocksOf(graph, rows, events);
+    expect(a!.unreviewed).toEqual({ count: 0, projects: [] });
+    expect(b!.unreviewed).toEqual({ count: 3, projects: ['site', 'api'] });
   });
 
   it('falls back to the top-level rows without a graph, and marks blocks not started as pending', () => {

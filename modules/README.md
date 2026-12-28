@@ -1,7 +1,7 @@
 # AEL modules
 
 Optional add-ons the desktop app installs on request: speech to text, text to speech, images and video,
-and OCR on Linux. Each folder holds one module:
+OCR on Linux, and language servers for TypeScript and Python (the code tools). Each folder holds one module:
 
 - `module.json`: the manifest (schema `ael-module/1`, described in [docs/modules.md](../docs/modules.md));
 - `requirements.in`: the Python packages it needs, and `locks/<variant>.txt`: the same, resolved and

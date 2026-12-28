@@ -136,10 +136,48 @@ def read_installed(module_id: str, root: Path | None = None) -> Installed | None
     if not isinstance(models, list) or not all(isinstance(m, str) and manifest.model(m) for m in models):
         return None
     python = python_in(home / "venv")
-    if not python.is_file():
+    if manifest.runtime.get("kind") != "lsp" and not python.is_file():  # a language server has no Python
         return None
     return Installed(module_id, version, variant, tuple(models), home, base / "models", python, manifest,
                      str(record.get("installed_at") or ""))
+
+
+RUNTIME_MARKER = ".ael-runtime.json"  # the app's, in each runtime it unpacks into <data>/modules/.runtime/
+
+
+def modules_node(root: Path | None = None) -> Path | None:
+    """The Node.js the app installed for modules (<data>/modules/.runtime/node-<version>/), for language servers
+    that need one; AEL_MODULES_NODE overrides it. None when there is none."""
+    override = os.environ.get("AEL_MODULES_NODE")
+    if override:
+        return Path(override) if Path(override).is_file() else None
+    root = root or modules_dir()
+    if root is None or not (root / ".runtime").is_dir():
+        return None
+    found = []
+    for d in (root / ".runtime").iterdir():
+        try:
+            marker = json.loads((d / RUNTIME_MARKER).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(marker, dict) or marker.get("id") != "node":
+            continue
+        binary = d / ("node.exe" if os.name == "nt" else "bin/node")
+        if binary.is_file():
+            found.append((_semver(str(marker.get("version") or "")), binary))
+    return max(found)[1] if found else None
+
+
+def _semver(text: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in text.split(".") if p.isdigit())
+
+
+def needs_node(manifest: Manifest, variant_id: str | None) -> bool:
+    if manifest.runtime.get("kind") != "lsp":
+        return False
+    variant = manifest.variants.get(variant_id) if variant_id else None
+    command = (variant.command if variant and variant.command else None) or manifest.runtime.get("command") or []
+    return "{node}" in command
 
 
 def installed() -> dict[str, Installed]:
@@ -268,19 +306,24 @@ def plan(module_id: str, models: list[str], accepted: list[str] = (), report: di
     remove_files = sorted({f.dest for m in dropped if m for f in m.files} - kept_files)
     remove_nodes = sorted({c.dest for m in dropped if m for c in m.custom_nodes} - kept_nodes)
     model_bytes = sum(m.download_bytes for m in chosen)
-    archive_bytes = sum(a.size for a in manifest.archives)
+    archives = [*manifest.archives, *variant.archives]
+    archive_bytes = sum(a.size for a in archives)
     return {
         "id": manifest.id, "version": manifest.version, "name": manifest.name,
         "variant": variant.id, "accelerator": variant.accelerator,
         "source": str(manifest.root) if manifest.root else None,
-        "files": ["module.json", *manifest.files, *workflows, variant.lock],
+        "files": ["module.json", *manifest.files, *workflows, *([variant.lock] if variant.lock else [])],
+        # an lsp module installs no Python packages: no lock, its archives only
         "lock": {"file": variant.lock, "index": variant.index, "extra_index": list(variant.extra_index),
                  "download_bytes": variant.download_bytes,
-                 "packages": _lock_packages(manifest.root / variant.lock) if manifest.root else 0},
-        "archives": [a.to_dict() for a in manifest.archives],
+                 "packages": _lock_packages(manifest.root / variant.lock) if manifest.root else 0}
+        if variant.lock else None,
+        "archives": [a.to_dict() for a in archives],
+        # runtimes the app installs for modules besides Python and uv (a language server's Node.js)
+        "runtimes": ["node"] if needs_node(manifest, variant.id) else [],
         "models": [{"id": m.id, "name": m.name, "files": [f.to_dict() for f in m.files],
                     "custom_nodes": [c.to_dict() for c in m.custom_nodes]} for m in chosen],
-        "download_bytes": variant.download_bytes + archive_bytes + model_bytes,
+        "download_bytes": (variant.download_bytes if variant.lock else 0) + archive_bytes + model_bytes,
         "remove": {"models": remove_files, "home": remove_nodes},
         "installed": have.to_dict() if have else None,
         # the installed environment is this version's, for this variant: adding models needs no new packages
@@ -322,7 +365,11 @@ def view(report: dict | None = None) -> dict:
             "components": list(manifest.components), "fit": module_fit.to_dict(),
             "runtime": manifest.runtime["kind"],
             "accelerator": variant.accelerator if variant else None,
-            "download_bytes": (variant.download_bytes if variant else 0) + sum(a.size for a in manifest.archives),
+            "download_bytes": ((variant.download_bytes if variant.lock else 0) + sum(a.size for a in variant.archives)
+                               if variant else 0) + sum(a.size for a in manifest.archives),
+            "runtimes": ["node"] if needs_node(manifest, variant.id if variant else None) else [],
+            **({"languages": list(manifest.runtime.get("languages") or [])} if manifest.runtime["kind"] == "lsp"
+               else {}),
             "models": models, "installed": have.to_dict() if have else None,
             "update": bool(have and have.version != manifest.version)})
     for module_id, have in done.items():
@@ -332,7 +379,8 @@ def view(report: dict | None = None) -> dict:
                           "capabilities": list(have.manifest.capabilities), "components": [],
                           "fit": Fit("unsupported", None, ["no longer in AEL's catalogue: remove it"]).to_dict(),
                           "runtime": have.manifest.runtime["kind"], "accelerator": have.accelerator,
-                          "download_bytes": 0, "models": [], "installed": have.to_dict(), "update": False})
+                          "download_bytes": 0, "runtimes": [], "models": [], "installed": have.to_dict(),
+                          "update": False})
     return {
         "machine": {"target": machine.target, "accelerator": machine.accelerator, "gpu": machine.gpu_name,
                     "vram_gb": round(machine.vram_gb, 1), "memory_gb": round(machine.memory_gb, 1),

@@ -11,6 +11,7 @@ import { useAnswer, useCredential, useOfferDropped, usePickFiles, usePickFolder 
 import { cn } from '../../lib/cn';
 import { needText } from '../../lib/scopes';
 import { fieldsOf, formAnswer } from '../../run/task-answers';
+import { CodePreview } from '../code-preview';
 import { ComputerActionPreview, ComputerSessionCard } from '../computer-preview';
 import { DiffView } from '../diff-view';
 import { EffectBadge } from '../effect-badge';
@@ -307,8 +308,10 @@ function FilesCard({ question }: { question: Question }): React.JSX.Element {
 function FolderCard({ question }: { question: Question }): React.JSX.Element {
   const id = useId();
   const asksWrite = question.request.write === true;
+  const asksCode = question.request.code === true;
   const [folder, setFolder] = useState<string | null>(null);
   const [write, setWrite] = useState(false);
+  const [code, setCode] = useState(asksCode);
   const pick = usePickFolder();
   const offer = useOfferDropped();
   const answer = useAnswer();
@@ -327,14 +330,26 @@ function FolderCard({ question }: { question: Question }): React.JSX.Element {
           </code>
         )}
       </div>
-      {asksWrite && (
+      {asksCode && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} className="size-4 accent-accent" data-testid="question-folder-code" />
+          {t('tasks.q.folder.code')}
+        </label>
+      )}
+      {asksWrite && !code && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="size-4 accent-accent" data-testid="question-folder-write" />
           {t('tasks.q.folder.write')}
         </label>
       )}
-      <p className="text-sm text-fg-muted">{t(write ? 'tasks.q.folder.grantWrite' : 'tasks.q.folder.grant')}</p>
-      <SendRow question={question} onSend={() => folder && answer.mutate({ runId: question.runId, node: question.node, argsHash: question.argsHash, answer: { path: folder, write } })} disabled={answer.isPending || !folder} label="tasks.q.give" error={answer.error ?? pick.error ?? offer.error} />
+      <p className="text-sm text-fg-muted">{t(code ? 'tasks.q.folder.grantCode' : write ? 'tasks.q.folder.grantWrite' : 'tasks.q.folder.grant')}</p>
+      <SendRow
+        question={question}
+        onSend={() => folder && answer.mutate({ runId: question.runId, node: question.node, argsHash: question.argsHash, answer: asksCode ? { path: folder, write: false, code } : { path: folder, write } })}
+        disabled={answer.isPending || !folder}
+        label="tasks.q.give"
+        error={answer.error ?? pick.error ?? offer.error}
+      />
     </Shell>
   );
 }
@@ -473,6 +488,7 @@ export function ApprovalCard({ approval }: { approval: Approval }): React.JSX.El
       {approval.preview?.kind === 'computer-session' && <ComputerSessionCard preview={approval.preview} />}
       {approval.preview?.kind === 'mail' && <MailSendPreview preview={approval.preview} />}
       {approval.preview?.kind === 'event' && <EventCreatePreview preview={approval.preview} />}
+      {(approval.preview?.kind === 'command' || approval.preview?.kind === 'new_project' || approval.preview?.kind === 'push') && <CodePreview preview={approval.preview} />}
       {Object.keys(approval.args).length > 0 && (
         <div className="rounded-lg border border-line bg-canvas px-3">
           <ValueTable values={approval.args} label={t('approvals.args')} />

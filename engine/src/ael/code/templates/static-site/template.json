@@ -1,0 +1,10 @@
+{
+  "id": "static-site",
+  "name": "Static website",
+  "description": "An HTML, CSS and JavaScript site with a small Node.js server for previews and tests with node --test. No packages to install.",
+  "language": "javascript",
+  "needs": "Node.js 20 or later",
+  "network": false,
+  "commands": {"test": "npm test", "dev": "npm run dev"},
+  "port": 4173
+}

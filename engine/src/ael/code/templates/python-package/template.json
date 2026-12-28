@@ -1,0 +1,9 @@
+{
+  "id": "python-package",
+  "name": "Python package",
+  "description": "A Python package with tests for the standard library's unittest. No packages to install.",
+  "language": "python",
+  "needs": "Python 3.10 or later",
+  "network": false,
+  "commands": {"test": "python -m unittest discover -s tests"}
+}

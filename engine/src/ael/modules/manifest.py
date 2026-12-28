@@ -8,8 +8,11 @@ text to speech, image and video generation, OCR on Linux (desktop plan M8; docs/
 - how to install it: one `variant` per computer kind (a hash-locked list of Python wheels for that OS, CPU
   and accelerator), source `archives` and module `files`, and `models` the person picks, each a set of files
   pinned by URL, SHA-256 and size;
-- how to run it: `runtime`, either `job` (one process per call, speaking JSON lines) or `server` (a local
-  HTTP server started on demand and stopped when idle);
+- how to run it: `runtime`, either `job` (one process per call, speaking JSON lines), `server` (a local
+  HTTP server started on demand and stopped when idle) or `lsp` (a language server for the code tools,
+  ael.code.lsp: `command`, with `{files}` the unpacked archives' folder and `{node}` the modules' Node.js, and
+  the `languages` it serves). An `lsp` variant installs no Python: it names `archives` (npm packages) instead
+  of a lock, and may give its own `command` (tsc.exe on Windows);
 - which computers it fits: `fit`, rules tried in order against the machine profile (`ael doctor`); the first
   that matches picks the variant and says whether it runs well (`compatible`), slowly (`slow`) or not at all
   (`unsupported`, with the reason). Each model has rules of its own, checked against the chosen variant.
@@ -29,7 +32,8 @@ SCHEMA = "ael-module/1"
 TARGETS = ("linux-x64", "win-x64", "mac-x64", "mac-arm64")
 ACCELERATORS = ("nvidia", "amd", "apple", "cpu")
 STATES = ("compatible", "slow", "unsupported")
-RUNTIME_KINDS = ("job", "server")
+RUNTIME_KINDS = ("job", "server", "lsp")
+LSP_LANGUAGES = ("typescript", "tsx", "javascript", "python")
 WHEN_KEYS = {"target", "accelerator", "min_vram_gb", "min_memory_gb", "min_ram_gb", "min_cuda", "min_macos"}
 GIB = 1024 ** 3
 
@@ -38,7 +42,7 @@ _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _CAPABILITY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 # where module files may come from: pinned by SHA-256 either way, these keep a typo from fetching anything else
-FILE_HOSTS = ("https://huggingface.co/", "https://github.com/")
+FILE_HOSTS = ("https://huggingface.co/", "https://github.com/", "https://registry.npmjs.org/")
 INDEX_HOSTS = ("https://pypi.org/simple", "https://download.pytorch.org/whl/")
 
 
@@ -76,11 +80,13 @@ class Rule:
 @dataclass(frozen=True)
 class Variant:
     id: str
-    lock: str
+    lock: str | None  # None for an lsp module: it installs no Python
     index: str
     extra_index: tuple[str, ...]
     accelerator: str
     download_bytes: int
+    archives: tuple[Pinned, ...] = ()  # this variant's own archives (an lsp module's npm packages)
+    command: tuple[str, ...] | None = None  # an lsp variant's own command line
 
 
 @dataclass(frozen=True)
@@ -166,6 +172,21 @@ def _pinned(raw: Any, source: str, where: str, archive: bool = False) -> Pinned:
         _expect(fmt == "tar.gz", source, f"{where}.format must be tar.gz")
         _expect(isinstance(strip, int) and 0 <= strip <= 3, source, f"{where}.strip must be 0 to 3")
     return Pinned(url, sha, size, dest, fmt, strip)
+
+
+def _command(raw: Any, source: str, where: str) -> tuple[str, ...]:
+    """A language server's command line: `{files}/<path>` or `{node}` first, then plain arguments."""
+    _expect(isinstance(raw, list) and raw and len(raw) <= 20 and all(isinstance(a, str) and 0 < len(a) <= 300
+                                                                       for a in raw), source,
+            f"{where} must list the command's parts")
+    first = raw[0]
+    _expect(first == "{node}" or (first.startswith("{files}/") and _safe_rel(first[len("{files}/"):])), source,
+            f"{where} starts with {{node}} or {{files}}/<a path inside the module>")
+    for i, part in enumerate(raw[1:], start=1):
+        rest = part[len("{files}/"):] if part.startswith("{files}/") else part
+        _expect("{" not in rest and "}" not in rest and (rest == part or _safe_rel(rest)), source,
+                f"{where}[{i}] is a plain argument or {{files}}/<a path inside the module>")
+    return tuple(raw)
 
 
 def _safe_rel(path: Any) -> bool:
@@ -274,9 +295,16 @@ def parse(raw: Any, source: str, root: Path | None = None, installed: bool = Fal
     runtime = raw.get("runtime")
     _expect(isinstance(runtime, dict) and runtime.get("kind") in RUNTIME_KINDS, source,
             f"runtime.kind must be one of {', '.join(RUNTIME_KINDS)}")
+    lsp = runtime["kind"] == "lsp"
     if runtime["kind"] == "job":
         _expect(_safe_rel(runtime.get("entry")) and runtime["entry"].endswith(".py"), source,
                 "a job runtime names its entry script (runtime.entry)")
+    elif lsp:
+        langs = runtime.get("languages")
+        _expect(isinstance(langs, list) and langs and set(langs) <= set(LSP_LANGUAGES), source,
+                f"an lsp runtime lists the languages it serves (runtime.languages: some of {', '.join(LSP_LANGUAGES)})")
+        _command(runtime.get("command"), source, "runtime.command")
+        _expect(set(runtime) <= {"kind", "languages", "command"}, source, "an lsp runtime takes languages and command")
     else:
         _expect(isinstance(runtime.get("args"), list) and all(isinstance(a, str) for a in runtime["args"]), source,
                 "a server runtime gives its command-line args (runtime.args)")
@@ -300,6 +328,21 @@ def parse(raw: Any, source: str, root: Path | None = None, installed: bool = Fal
     for vid, v in variants_raw.items():
         at = f"variants.{vid}"
         _expect(_ID.match(vid) and isinstance(v, dict), source, f"{at} must be an object with a lowercase id")
+        if lsp:
+            _expect("lock" not in v and "index" not in v and "extra_index" not in v, source,
+                    f"{at}: an lsp module installs no Python packages (no lock)")
+            v_archives = tuple(_pinned(a, source, f"{at}.archives[{i}]", archive=True)
+                               for i, a in enumerate(v.get("archives", [])))
+            _expect(v_archives or archives, source, f"{at}: an lsp module installs archives")
+            command = _command(v["command"], source, f"{at}.command") if "command" in v else None
+            accel = v.get("accelerator", "cpu")
+            _expect(accel in ACCELERATORS, source, f"{at}.accelerator must be one of {', '.join(ACCELERATORS)}")
+            size = v.get("download_bytes", sum(a.size for a in v_archives))
+            _expect(isinstance(size, int) and size >= 0, source, f"{at}.download_bytes must be a number of bytes")
+            variants[vid] = Variant(vid, None, "", (), accel, size, v_archives, command)
+            continue
+        _expect("archives" not in v and "command" not in v, source,
+                f"{at}: only an lsp module's variants take archives and command")
         _expect(_safe_rel(v.get("lock")) and v["lock"].endswith(".txt"), source, f"{at}.lock must be a .txt path")
         index = v.get("index", "https://pypi.org/simple")
         extra = v.get("extra_index", [])
