@@ -29,9 +29,11 @@ Facts that shaped the design:
 ## Owner's decisions (2026-12-28)
 
 1. **Documents: AEL's document store.** Documents live in AEL's own store in the profile, which the
-   Documents screen and the document tools share. Files on disk come in by import and go out by export.
+   Documents screen and the document tools share, rather than Markdown files in folders. Files on disk come in
+   by import and go out by export.
 2. **Co-editing: real-time, with Yjs.** The person and any number of tasks write in a document at the same
-   time, and each sees the others' edits as they are made.
+   time, and each sees the others' edits as they are made. The owner chose this over the agent's
+   recommendation, edits block by block with a block being edited refused to the other.
 3. **Approvals: free in its own, asks for others.** A task writes freely in the documents it created and in
    those the person attached to the request. It asks before it changes any other document. Deleting a
    document always asks. The document's history undoes any task's edits.
