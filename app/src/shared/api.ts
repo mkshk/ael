@@ -8,7 +8,7 @@ import type { ApiKeySave, CatalogAdd, Effect, IntegrationsInfo, McpCheck, McpSer
 import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
 import type { PackChoose, PackGrant, PackInspection, PackRun, PacksInfo, PackTestResults, RowSave, TablePage, TableSummary, TrustKey } from './packs';
 import type { ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
-import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskRequest, TasksInfo, TaskStart, Thread } from './tasks';
+import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskProcess, TaskRequest, TasksInfo, TaskStart, Thread } from './tasks';
 import type { Diagnostic } from './editor';
 import type { LinkedInInfo } from './linkedin';
 import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
@@ -115,6 +115,12 @@ export interface AelApi {
     pause(runId: string): Promise<IpcResult<null>>;
     continue(request: { runId: string; force: boolean }): Promise<IpcResult<null>>;
     stop(runId: string): Promise<IpcResult<null>>;
+    /** The processes the run started (dev servers), running or not; their output; Stop. */
+    processes(runId: string): Promise<IpcResult<TaskProcess[]>>;
+    processOutput(id: string): Promise<IpcResult<TaskProcess>>;
+    stopProcess(id: string): Promise<IpcResult<TaskProcess>>;
+    /** Opens a page of this computer (localhost, 127.0.0.1, [::1]) in the browser; nothing else. */
+    openLocal(url: string): Promise<IpcResult<null>>;
     pickFiles(options: PickFiles): Promise<IpcResult<string[]>>;
     pickFolder(): Promise<IpcResult<string | null>>;
     /** Files and folders dropped on the page: their paths, read in the preload script from the File objects. */

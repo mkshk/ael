@@ -20,6 +20,8 @@ export interface BlockProgress {
   /** The objective replanning gave it, if any. */
   revised: string | null;
   error: string | null;
+  /** Changes that went in without a click, in projects the task created (decision 0023): their projects and count. */
+  unreviewed: { count: number; projects: string[] };
 }
 
 const PLAN_STATUS = new Set<PlanStatus>(['todo', 'doing', 'done', 'dropped']);
@@ -40,9 +42,22 @@ export function blocksOf(graph: readonly GraphNode[], rows: readonly NodeRow[], 
     const row = rows.find((r) => r.path === node);
     let state: NodeState = row?.state ?? 'pending';
     if (waitingAt !== undefined && state === 'cancelled') state = waitingAt === node || waitingAt.startsWith(`${node}/`) ? 'waiting' : 'pending';
-    byNode.set(node, { node, title, state, say: null, plan: [], tools: [], turns: 0, revised: null, error: row?.error?.message ?? null });
+    byNode.set(node, { node, title, state, say: null, plan: [], tools: [], turns: 0, revised: null, error: row?.error?.message ?? null, unreviewed: { count: 0, projects: [] } });
   }
+  const freed = new Set<string>();
   for (const { event, data } of events) {
+    if (event === 'approval_not_needed') {
+      // a resumed run repeats its events: each step counts once
+      const node = str(data.node) ?? '';
+      const block = byNode.get(node.split('/')[0] ?? '');
+      const project = str(data.project);
+      if (block && !freed.has(node)) {
+        freed.add(node);
+        block.unreviewed.count += 1;
+        if (project && !block.unreviewed.projects.includes(project)) block.unreviewed.projects.push(project);
+      }
+      continue;
+    }
     const block = byNode.get(str(data.node) ?? '');
     if (!block) continue;
     if (event === 'agent_turn') {

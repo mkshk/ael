@@ -284,7 +284,7 @@ async function main() {
     const named = [
       'module.json',
       ...(manifest.files ?? []),
-      ...Object.values(manifest.variants ?? {}).map((v) => v.lock),
+      ...Object.values(manifest.variants ?? {}).flatMap((v) => (v.lock ? [v.lock] : [])), // a language server has none
       ...(manifest.models ?? []).flatMap((m) => Object.values(m.workflows ?? {}).map((w) => w.file)),
     ];
     for (const rel of named) {

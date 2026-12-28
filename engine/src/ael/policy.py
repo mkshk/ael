@@ -58,17 +58,31 @@ from .permissions import PermissionSet
 from .types import EFFECTS
 
 DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
-# D9: the coding agent's changes are approved one by one, whatever [approvals] says.
-ALWAYS_APPROVED = frozenset({"workspace.edit", "git.commit", "mail.send", "linkedin.post"})
+# D9: the coding agent's changes are approved one by one, whatever [approvals] says (in a project the task
+# created, its writes go in without a click and each command shows them instead: ael.code.rule, decision 0023).
+CODE_WRITES = frozenset({"workspace.edit", "code.edit", "code.create", "code.move", "code.delete",
+                         "code.rename_symbol"})
+ALWAYS_APPROVED = CODE_WRITES | {"code.new_project", "git.commit", "git.push", "mail.send", "linkedin.post"}
 COMMANDS = "terminal.run"
+# Commands under D9: each approved unless one of the person's allow rules covers the command line it runs.
+COMMAND_CAPABILITIES = frozenset({COMMANDS, "process.start", "code.test", "code.format", "code.install"})
 # Why the person is asked (the approval request's `reason`), in their words.
+_COMMAND = "The coding agent's commands wait for your approval unless one of your allow rules covers them."
+_CHANGE = "The coding agent's changes to files always wait for your approval."
 D9_REASONS = {
-    "workspace.edit": "The coding agent's changes to files always wait for your approval.",
+    **{name: _CHANGE for name in CODE_WRITES},
+    "code.new_project": "Creating a project waits for your approval. Then the task's writes in it go in without a "
+                        "click, and each command that would run them waits for you, with every change since the "
+                        "last command you approved.",
     "git.commit": "The coding agent's commits always wait for your approval.",
-    COMMANDS: "The coding agent's commands wait for your approval unless one of your allow rules covers them.",
+    "git.push": "Every push to a remote waits for your approval.",
+    **{name: _COMMAND for name in COMMAND_CAPABILITIES},
     "mail.send": "Every email AEL sends waits for your approval.",  # decision 0013, item 6
     "linkedin.post": "Every LinkedIn post waits for your approval.",  # decision 0015, item 10
 }
+NEW_PROJECT_COMMAND = ("This task wrote to a project it created without asking you each time. This command could "
+                       "run those changes, so it waits for your approval: every change since the last command you "
+                       "approved is below.")
 # What a [workspace] folder grants: the coding agent's scopes, each change still approved (above).
 WORKSPACE_SCOPES = ("workspace.read", "workspace.write", "terminal.run", "git.commit")
 POLICY_FILE = "ael.toml"
@@ -329,7 +343,9 @@ class Policy:
         return dataclasses.replace(self, permissions=grant.permissions, workspace_folders=[], workspace_allow=[])
 
     def needs_approval(self, capability: str, effect: str, args: dict | None = None) -> bool:
-        if capability == COMMANDS:  # D9: a command runs without a click only under one of the person's rules
+        """Whether a call waits for the person. For a command, `args["command"]` is the command line it runs
+        (for code.test and the like, the one its preview worked out)."""
+        if capability in COMMAND_CAPABILITIES:  # D9: a command runs without a click only under the person's rules
             return args is None or self.terminal.allows(args.get("command")) is None
         if capability in ALWAYS_APPROVED:
             return True

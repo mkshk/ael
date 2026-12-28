@@ -108,15 +108,65 @@ it: write "input.dir", not "input.dir/**".
 '''
 
 
-def system_prompt(registry: Registry, task: str | None = None) -> str:
+# The coding tools a block about code starts from (decision 0023, item 8). The planner is shown them only for a
+# task about code, or with a folder given for code; a block names the families (`code.*`, `process.*`, `git.*`)
+# and its agent finds the rest of them by search.
+CODING_SHOWN = ("code.templates", "code.new_project", "code.tree", "code.search", "code.read", "code.edit",
+                "code.create", "code.test", "code.install", "process.start", "git.status", "git.commit")
+CODING_SCOPES = ("workspace.read", "workspace.write", "terminal.run", "git.commit")
+# Words that mean code wherever they appear, and making or changing a site or an app ("summarize this website"
+# is not about code; "build me a website" is).
+CODE_WORDS = ("codebase", "repo", "repository", "source code", "my code", "the code", "css", "javascript",
+              "typescript", "react", "vite", "node.js", "npm", "pytest", "unit test", "unit tests", "failing test",
+              "failing tests", "the bug", "a bug", "refactor", "dev server", "scaffold", "git", "commit", "pull request",
+              "programming", "python package")
+BUILD = re.compile(r"(?<![a-z])(make|build|create|write|code|develop|scaffold|set up|start|fix|change|edit|update|"
+                   r"design|add)(?![a-z])[^.\n]{0,40}?(?<![a-z])(website|web site|site|webpage|web page|"
+                   r"landing page|web app|app|homepage)(?![a-z])")
+CODING_FOLDERS = (
+    "\nThe person gave these folders for code: {folders}. Do the work on code there in ONE block that does all of "
+    "it: makes or changes the project, tests it and starts it. Its objective says everything the person asked "
+    "for: what the project must hold, in their words, and whether to test it and start it. Give that block "
+    "`tools` [\"code.*\", \"process.*\"] "
+    "(and \"git.*\" to use git) and the task's `permissions` workspace.read, workspace.write and terminal.run "
+    "(git.commit to commit) on that folder. It changes files with code.edit and code.create, never filesystem.* or "
+    "code.python. code.new_project makes a new project in that folder (templates: static-site, node-library, "
+    "vite-react, python-package); code.test runs its tests; process.start starts its dev server. The person "
+    "approves each change and each command.\n")
+CODING_ASK = (
+    "\nFor work on code, the person gives the task a folder. None is given yet, so do the work on code in ONE block "
+    "that sets `ask` and first asks the person for a folder for code (human.request_folder with code true), then "
+    "does all of it: makes or changes the project, tests it and starts it. Its objective says everything the "
+    "person asked for, in their words. Give it `tools` [\"code.*\", "
+    "\"process.*\"] (and \"git.*\" to use git) and the task's `permissions` workspace.read, workspace.write and "
+    "terminal.run with resources [\"*\"]: only the folder the person picks is granted. It changes files with "
+    "code.edit and code.create, never filesystem.* or code.python. code.new_project makes a new project "
+    "(templates: static-site, node-library, vite-react, python-package); code.test runs its tests; process.start "
+    "starts its dev server. The person approves each change and each command.\n")
+
+
+def about_code(task: str | None) -> bool:
+    text = (task or "").lower()
+    return bool(BUILD.search(text)) or any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", text) for w in CODE_WORDS)
+
+
+def system_prompt(registry: Registry, task: str | None = None, code_folders: list[str] | None = None) -> str:
     names = [n for n in wanted(registry, task) if not n.startswith("human.")]
+    coding = bool(code_folders) or about_code(task)
+    if coding:
+        names += [n for n in CODING_SHOWN if registry.resolve(n) is not None and n not in names]
     lines = []
     for name in names:
         spec = registry.resolve(name)
         lines.append(f"- {name} [{spec.effect}] {spec.description.split('. ')[0][:140]}")
     shown = {p.scope for n in names for p in registry.resolve(n).permissions}
-    scopes = ", ".join(sorted(s for s in shown if not s.startswith(CODING_AGENT)))
-    return (f"{SYSTEM}\nPermission scopes: {scopes}\n\nTools:\n" + "\n".join(lines) + "\n")
+    scopes = ", ".join(sorted(s for s in shown if not s.startswith(CODING_AGENT) or (coding and s in CODING_SCOPES)))
+    note = ""
+    if code_folders:
+        note = CODING_FOLDERS.format(folders=", ".join(code_folders))
+    elif coding:
+        note = CODING_ASK
+    return (f"{SYSTEM}{note}\nPermission scopes: {scopes}\n\nTools:\n" + "\n".join(lines) + "\n")
 
 
 def _tools(block: dict) -> tuple[list[str], list[str]]:
@@ -177,6 +227,8 @@ def render(outline: dict, registry: Registry | None = None) -> str:
             lines.append(f"  tools: [{', '.join(tools)}]")
         if b.get("ask"):
             lines.append("  ask: true")
+        if b.get("_context"):  # set by for_code only, never read from the model's outline
+            lines.append(f"  context: {_q(str(b['_context']))}")
         fields = [f"{i['name']}: {_type(i.get('type', 'Any'))}" for i in inputs] + \
             [f"{a}: {types[a]}" for a in after]
         if fields:
@@ -225,12 +277,14 @@ def render(outline: dict, registry: Registry | None = None) -> str:
 
 def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: str = "default", max_repairs: int = 2,
                  policy_hint: str | None = None, max_tokens: int = 2048, think: bool | None = None,
-                 on_attempt: Callable[[Attempt], None] | None = None) -> DraftResult:
-    """A block outline for `task`, rendered and checked, with up to `max_repairs` repairs."""
+                 on_attempt: Callable[[Attempt], None] | None = None,
+                 code_folders: list[str] | None = None) -> DraftResult:
+    """A block outline for `task`, rendered and checked, with up to `max_repairs` repairs. `code_folders`: the
+    folders the person gave the task for code (decision 0023, item 2), which the planner is told about."""
     if not task.strip():
         raise ValueError("the task is empty")
     spec = models.role(role)
-    system = system_prompt(registry, task)
+    system = system_prompt(registry, task, code_folders)
     user = task_prompt(task, policy_hint)
     result = DraftResult(task, False, None, model=spec.model)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -244,6 +298,12 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
             outline = json.loads(reply.text)
             if not isinstance(outline, dict):
                 raise ValueError("the outline is not a JSON object")
+            for block in outline.get("blocks") or []:  # keys starting with "_" are this module's own
+                if isinstance(block, dict):
+                    for key in [k for k in block if str(k).startswith("_")]:
+                        del block[key]
+            if code_folders or about_code(task):  # the person's words: serve's task is the objective, then context
+                outline = for_code(outline, registry, code_folders or [], task.split("\n\nContext:\n", 1)[0])
             source = render(outline, registry)
             errors, warnings, workflows = check(source, registry)
             errors = outline_problems(outline) + errors
@@ -269,6 +329,117 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                          "Reply with the whole corrected file in a ```ael code block.",
                          "Reply with the corrected JSON outline.")}]
     return result
+
+
+CODING_PREFIXES = ("code.", "process.", "git.")
+# a coding block makes, reads, changes, tests and starts a project: a turn or two each, and fixes after a test
+MIN_CODING_TURNS = 15
+# what a coding block is given for a family it names: every code.*, git.* and process.* tool described is about
+# 12,800 characters, more than half of what a local model takes in (models.max_input_chars, 24,000 by default);
+# these are about 5,400, and tools.search finds the rest
+CODING_CORE = {
+    "code": ("code.new_project", "code.tree", "code.repo_map", "code.read", "code.search", "code.edit",
+             "code.create", "code.test", "code.install"),
+    "process": ("process.start", "process.logs", "process.stop"),
+    "git": ("git.status", "git.diff", "git.log"),
+}
+MAX_CODING_TOOLS = 16
+REQUEST_CHARS = 2000  # of the person's request, given to a coding block as its context
+
+
+def _coding(block: dict) -> bool:
+    return any(str(t).startswith(CODING_PREFIXES) and str(t) != "code.python" for t in block.get("tools") or [])
+
+
+def for_code(outline: dict, registry: Registry | None, code_folders: list[str], request: str = "") -> dict:
+    """An outline for a task given folders for code, put the way the coding tools work (decision 0023, item 8).
+    Small models split one job on a project into blocks and reach for the file tools; this only narrows or joins
+    what the model wrote, and adds the coding scopes on the folders the person gave for code:
+
+    - a block with coding tools changes files through them: its filesystem tools that write, `filesystem.*` and
+      `code.python` go; for the code, process and git families it gets their core tools (CODING_CORE) rather
+      than every one of them, and tools.search for the rest;
+    - a coding block that only the next coding block uses is joined to it (create, then test, then serve);
+    - a coding block has at least MIN_CODING_TURNS turns, and the person's request as its context: a small
+      model's objective leaves out parts of it ("check it works, then start it");
+    - the task's filesystem write permissions go when no block has a tool that needs them, and it gets
+      workspace.read, workspace.write and terminal.run on each folder for code. With none given (a task about
+      code whose block asks for its folder), the permissions the model wrote are all it has."""
+    out = json.loads(json.dumps(outline))
+    blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
+    writes = set()
+    if registry is not None:
+        writes = {n for n in registry.names() if n.startswith("filesystem.") and registry.resolve(n).effect != "read"}
+    for b in blocks:
+        if _coding(b):
+            b["tools"] = _coding_tools(b.get("tools") or [], writes)
+    used = lambda name: [b for b in blocks if name in (b.get("after") or [])]  # noqa: E731
+    outputs = " ".join(str(o.get("value", "")) for o in out.get("outputs") or [] if isinstance(o, dict))
+    joined = True
+    while joined:
+        joined = False
+        for a in blocks:
+            users = used(a["name"])
+            if not _coding(a) or len(users) != 1 or not _coding(users[0]) or re.search(rf"\b{re.escape(a['name'])}\b", outputs):
+                continue
+            b = users[0]
+            b["objective"] = f"{str(a.get('objective') or '').rstrip()} Then: {str(b.get('objective') or '')}"
+            b["tools"] = _coding_tools((a.get("tools") or []) + (b.get("tools") or []), writes)
+            b["after"] = list(dict.fromkeys([x for x in a.get("after") or []] + [x for x in b.get("after") or [] if x != a["name"]]))
+            for key in ("ask", "search"):
+                if a.get(key):
+                    b[key] = True
+            if a.get("turns") or b.get("turns"):
+                b["turns"] = min(MAX_TURNS, int(a.get("turns") or 10) + int(b.get("turns") or 10))
+            blocks.remove(a)
+            joined = True
+            break
+    asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
+    for b in blocks:
+        if _coding(b):
+            if b.get("turns") is not None:
+                b["turns"] = max(MIN_CODING_TURNS, min(MAX_TURNS, int(b["turns"])))
+            b["search"] = True
+            if asked:
+                b["_context"] = f"The person asked for this task, in their words: {asked}"
+    out["blocks"] = blocks
+    needed = set()
+    if registry is not None:
+        names, patterns = set(), []
+        for b in blocks:
+            n, p = _tools(b)
+            names |= set(n)
+            patterns += p
+        needed = _scopes(registry, sorted(names), patterns) or set()
+    perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)
+             and not (str(p.get("scope", "")).startswith("filesystem.") and p.get("scope") != "filesystem.read"
+                      and p.get("scope") not in needed)]
+    for scope in ("workspace.read", "workspace.write", "terminal.run") if code_folders else ():
+        have = next((p for p in perms if p.get("scope") == scope), None)
+        if have is None:
+            perms.append({"scope": scope, "resources": list(code_folders)})
+        else:
+            have["resources"] = list(dict.fromkeys(list(have.get("resources") or []) + list(code_folders)))
+    out["permissions"] = perms
+    return out
+
+
+def _coding_tools(tools: list, writes: set[str]) -> list[str]:
+    """A coding block's tools: those it named, but no file writes, `filesystem.*` or `code.python`, and for each
+    of the code, process and git families its core tools in place of the pattern (code and process always)."""
+    named, families = [], {"code", "process"}
+    for t in map(str, tools):
+        family = t.split(".", 1)[0]
+        if t in writes or t in ("filesystem.*", "code.python"):
+            continue
+        if t.endswith(".*") and family in CODING_CORE:
+            families.add(family)
+        elif t.endswith(".*") or t not in ("search",):
+            named.append(t)
+        if family == "git":
+            families.add("git")
+    core = [t for family in CODING_CORE if family in families for t in CODING_CORE[family]]
+    return list(dict.fromkeys(named + core))[:MAX_CODING_TOOLS]
 
 
 def outline_problems(outline: dict) -> list[dict]:
@@ -298,7 +469,8 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
     input (`dir`, `input.dir`, `dir/**` -> `input.dir`; `dir/list.txt` -> `join_path(input.dir, "list.txt")`):
     models write the input's name as a path, and as a literal it would grant a folder that does not exist. A
     folder covers everything in it, so a trailing `/**` or `/*` is dropped."""
-    if not scope.startswith("filesystem.") or not isinstance(value, str) or "${" in value:
+    if not scope.startswith(("filesystem.", "workspace.", "terminal.", "git.")) or not isinstance(value, str) \
+            or "${" in value:
         return _expr(value, known)
     text = value.strip()
     while text.endswith(("/**", "/*")) and text not in ("/**", "/*"):
@@ -310,4 +482,4 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
     return _expr(text, known)
 
 
-__all__ = ["SCHEMA", "draft_blocks", "outline_problems", "render", "system_prompt"]
+__all__ = ["SCHEMA", "draft_blocks", "for_code", "outline_problems", "render", "system_prompt"]

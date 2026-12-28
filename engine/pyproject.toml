@@ -32,6 +32,14 @@ computer = ["jeepney>=0.9,<1; sys_platform == 'linux'"]
 # events in a named zone. The rest of mail, calendars, contacts and notes uses the standard library.
 # See docs/decisions/0013-personal-data.md
 personal = ["python-dateutil>=2.9,<3", "tzdata; sys_platform == 'win32'"]
+# only for the code index (code.* tools): tree-sitter and the grammars it parses, all MIT, about 3 MB of wheels
+# with nothing fetched at run time. The core finds symbols with them; without them the index holds files and their
+# hashes, and search still works. See src/ael/code/ and docs/decisions/0023-m14-coding-tools.md
+code = ["tree-sitter>=0.27,<0.28", "tree-sitter-python>=0.25,<0.26", "tree-sitter-javascript>=0.25,<0.26",
+        "tree-sitter-typescript>=0.23.2,<0.24", "tree-sitter-go>=0.25,<0.26", "tree-sitter-rust>=0.24.2,<0.25",
+        "tree-sitter-java>=0.23.5,<0.24", "tree-sitter-c>=0.24.2,<0.25", "tree-sitter-cpp>=0.23.4,<0.24",
+        "tree-sitter-c-sharp>=0.25.1,<0.26", "tree-sitter-ruby>=0.23.1,<0.24", "tree-sitter-php>=0.26,<0.27",
+        "tree-sitter-bash>=0.25.1,<0.26"]
 
 [project.urls]
 Homepage = "https://github.com/mkshk/ael"
@@ -48,7 +56,8 @@ where = ["src"]
 [tool.setuptools.package-data]
 "ael.capabilities" = ["manifests/*.json"]
 "ael.planner" = ["eval_tasks.json"]
-"ael" = ["tool_search_eval.json", "task_eval.json"]
+"ael" = ["tool_search_eval.json", "task_eval.json", "coding_eval.json"]
+"ael.code" = ["templates/*/*", "templates/*/*/*", "templates/*/*/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

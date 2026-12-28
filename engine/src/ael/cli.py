@@ -807,17 +807,59 @@ def cmd_task_eval(args: argparse.Namespace, registry, policy) -> int:
     return EXIT_OK
 
 
+def cmd_coding_eval(args: argparse.Namespace, registry, policy) -> int:
+    from . import codeeval
+
+    try:
+        tasks = codeeval.load_tasks(args.tasks)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"ael: cannot load the coding eval set: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.only:
+        wanted = set(args.only.split(","))
+        tasks = [t for t in tasks if t["id"] in wanted or t.get("category") in wanted]
+        if not tasks:
+            print(f"ael: no task or category {args.only}", file=sys.stderr)
+            return EXIT_USAGE
+
+    def show(r) -> None:
+        if args.json:
+            return
+        why = "" if r.passed else (r.error or "; ".join(r.failed_checks))
+        print(f"{'PASS' if r.passed else 'FAIL'}  {r.id:<20} turns {r.turns:<3} calls {r.tool_calls:<3} "
+              f"{r.seconds:>7}s  {why[:160]}", file=sys.stderr, flush=True)
+
+    if not args.json:
+        print(f"coding eval: {len(tasks)} tasks, model {policy.models.role('agent').model} (role agent), "
+              f"commands in {args.runtime} image {args.image}", file=sys.stderr)
+    try:
+        report = codeeval.run_eval(tasks, registry, policy, keep=args.keep, runtime=args.runtime, image=args.image,
+                                   on_result=show)
+    except codeeval.EvalUnavailable as exc:
+        print(f"ael: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.output:
+        Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+    else:
+        cats = "  ".join(f"{k} {v}" for k, v in report["by_category"].items())
+        print(f"\npassed {report['passed']}/{report['tasks']}  ({cats})  mean turns {report['mean_turns']}  "
+              f"{report['seconds']}s", file=sys.stderr)
+    return EXIT_OK
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
     from .planner.evals import load_tasks, run_eval
 
     registry, policy = _registry(args), _policy(args)
     if registry is None or policy is None:
         return EXIT_USAGE
-    if args.set == "tasks":
+    if args.set in ("tasks", "coding"):
         if policy.models is None:
-            print("ael: the task eval needs a model: the policy has no [models] section", file=sys.stderr)
+            print(f"ael: the {args.set} eval needs a model: the policy has no [models] section", file=sys.stderr)
             return EXIT_USAGE
-        return cmd_task_eval(args, registry, policy)
+        return (cmd_task_eval if args.set == "tasks" else cmd_coding_eval)(args, registry, policy)
     role = _draft_role(policy, args.role)
     if role is None:
         return EXIT_USAGE
@@ -1713,11 +1755,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     eval_p = sub.add_parser("eval", help="run the planner eval set (or --set tasks: the task eval set) against the "
                             "configured model")
-    eval_p.add_argument("--set", choices=["planner", "tasks"], default="planner",
-                        help="planner: drafts compile and fit (default); tasks: loop agents finish real tasks")
+    eval_p.add_argument("--set", choices=["planner", "tasks", "coding"], default="planner",
+                        help="planner: drafts compile and fit (default); tasks: loop agents finish real tasks; "
+                             "coding: loop agents fix and finish small projects (commands in a container)")
+    eval_p.add_argument("--image", default="python:3.12-slim",
+                        help="with --set coding: the image every command runs in (never pulled)")
+    eval_p.add_argument("--runtime", choices=["docker", "podman"], default="docker",
+                        help="with --set coding: the container runtime")
     eval_p.add_argument("--tasks", metavar="FILE", help="an eval set (default: the built-in one)")
     eval_p.add_argument("--only", metavar="IDS", help="comma-separated task ids (with --set tasks: or categories)")
-    eval_p.add_argument("--keep", metavar="DIR", help="with --set tasks: keep each task's folder and run store here")
+    eval_p.add_argument("--keep", metavar="DIR", help="with --set tasks or coding: keep each task's folder and run "
+                        "store here")
     eval_p.add_argument("--role")
     eval_p.add_argument("--repairs", type=int, default=2)
     eval_p.add_argument("--no-fallback", action="store_true")

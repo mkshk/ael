@@ -1,0 +1,73 @@
+{
+  "schema": "ael-module/1",
+  "id": "python-lsp",
+  "version": "1.0.0",
+  "name": "Python language server",
+  "summary": "Exact definitions, references, renames and type errors for Python in the code tools.",
+  "description": "Gives code.definition, code.references, code.rename_symbol and code.diagnostics Pyright's answers for Python projects. Pyright runs on Node.js: the first language server that needs it also installs Node.js for modules. Without it these tools answer from AEL's code index: names, not types.",
+  "capabilities": [
+    "code.definition",
+    "code.references",
+    "code.rename_symbol",
+    "code.diagnostics"
+  ],
+  "components": [
+    {
+      "name": "Pyright",
+      "version": "1.1.414",
+      "licence": "MIT",
+      "url": "https://github.com/microsoft/pyright"
+    },
+    {
+      "name": "Node.js (installed for modules)",
+      "version": "24.24.0",
+      "licence": "MIT",
+      "url": "https://nodejs.org/"
+    }
+  ],
+  "runtime": {
+    "kind": "lsp",
+    "languages": [
+      "python"
+    ],
+    "command": [
+      "{node}",
+      "{files}/langserver.index.js",
+      "--stdio"
+    ]
+  },
+  "archives": [
+    {
+      "url": "https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz",
+      "sha256": "bf5f473f6167c0d14175492c3263d783b4489a6956e1c06c18e15228e3a3fa42",
+      "size": 4226827,
+      "dest": "files",
+      "format": "tar.gz",
+      "strip": 1
+    }
+  ],
+  "variants": {
+    "linux-x64": {},
+    "win-x64": {},
+    "mac-x64": {},
+    "mac-arm64": {}
+  },
+  "fit": [
+    {
+      "when": {
+        "target": [
+          "linux-x64",
+          "win-x64",
+          "mac-x64",
+          "mac-arm64"
+        ]
+      },
+      "variant": "{target}",
+      "state": "compatible"
+    },
+    {
+      "state": "unsupported",
+      "reason": "Node.js has no build for this computer"
+    }
+  ]
+}

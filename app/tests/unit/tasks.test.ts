@@ -54,6 +54,7 @@ function setup(options: { frames?: { event: string; data: unknown }[]; open?: bo
   const cards: { name: string; urls: string[]; secret: string }[] = [];
   const answers = new Map<string, unknown>();
   const picked = { files: [] as string[], folder: null as string | null };
+  const opened: string[] = [];
   const manager = new TasksManager({
     client: {
       stream: async (_path, _headers, signal, body, presence) => {
@@ -84,9 +85,10 @@ function setup(options: { frames?: { event: string; data: unknown }[]; open?: bo
     },
     pickFiles: async () => picked.files,
     pickFolder: async () => picked.folder,
+    openExternal: async (url) => void opened.push(url),
     now: () => new Date('2026-12-27T10:00:00Z'),
   });
-  return { manager, dir, bodies, calls, emitted, cards, answers, picked, setFile: (f: string | null) => (file = f), setLegacy: (f: string | null) => (legacy = f), file: () => file };
+  return { manager, dir, bodies, calls, emitted, cards, answers, picked, opened, setFile: (f: string | null) => (file = f), setLegacy: (f: string | null) => (legacy = f), file: () => file };
 }
 
 const until = async (check: () => boolean): Promise<void> => {
@@ -120,11 +122,20 @@ describe('TasksManager: requests and plans', () => {
   });
 
   it('plans "Build a tool" as one workflow, and tells the planner about attachments and the task before', () => {
-    const request: RequestEntry = { kind: 'request', id: 'e000000000001', at: 'x', text: 'Summarize', mode: 'tool', attachments: { files: ['/n/a.txt'], folders: [{ path: '/n/out', write: true }] }, context: 'Earlier: 3 files.' };
+    const request: RequestEntry = {
+      kind: 'request',
+      id: 'e000000000001',
+      at: 'x',
+      text: 'Summarize',
+      mode: 'tool',
+      attachments: { files: ['/n/a.txt'], folders: [{ path: '/n/out', write: true }, { path: '/n/site', write: false, code: true }] },
+      context: 'Earlier: 3 files.',
+    };
     const context = draftContext(request)!;
     expect(context.startsWith(TOOL_CONTEXT)).toBe(true);
     expect(context).toContain('may read each of them: /n/a.txt.');
     expect(context).toContain('/n/out (read and write)');
+    expect(context).toContain("/n/site (for code: the coding agent's tools");
     expect(context.endsWith('Earlier: 3 files.')).toBe(true);
     expect(draftContext({ ...request, mode: 'task', attachments: NO_ATTACHMENTS, context: null })).toBeUndefined();
     expect(contextOf({ total: 3 }, 'Send it.')).toBe('Send it.\n\nThe task before this one produced:\n{\n "total": 3\n}');
@@ -230,6 +241,20 @@ describe('TasksManager: attachments', () => {
     await manager.start({ ...ref, workflow: 'sort_files', inputs: {}, mode: 'run' }, click());
     expect(calls.at(-1)).toEqual({ method: 'POST', path: '/v1/runs', body: { source: SOURCE, workflow: 'sort_files', inputs: {}, mode: 'run', grants: attachments }, presence: true });
   });
+
+  it('tells the block planner which folders were given for code, and grants them for code', async () => {
+    const { manager, dir, bodies, calls } = setup();
+    const site = path.join(dir, 'site');
+    fs.mkdirSync(site);
+    manager.offer([site]);
+    const attachments = { files: [], folders: [{ path: site, write: false, code: true }] };
+    const thread = manager.create({ text: 'Make a website for my bakery', mode: 'task', attachments });
+    await until(() => plan(latest(manager, thread.id)).status === 'ready');
+    expect(bodies[0]!.body).toMatchObject({ blocks: true, code_folders: [site] });
+    expect((bodies[0]!.body as { context: string }).context).toContain(`${site} (for code:`);
+    await manager.start({ thread: thread.id, plan: plan(thread).id, workflow: 'sort_files', inputs: {}, mode: 'run' }, click());
+    expect(calls.at(-1)).toMatchObject({ path: '/v1/runs', body: { grants: attachments } });
+  });
 });
 
 describe('TasksManager: runs', () => {
@@ -263,6 +288,55 @@ describe('TasksManager: runs', () => {
       ['/v1/runs/run_1/resume', { force: true }],
       ['/v1/runs/run_1/cancel', undefined],
     ]);
+  });
+
+  it('lists the processes a run started, shows their output, stops one, and opens only local pages', async () => {
+    const { manager, calls, answers, opened } = setup();
+    const raw = (status: string, extra: Record<string, unknown> = {}) => ({
+      id: 'p0123abcd',
+      command: 'npm run dev',
+      cwd: 'site',
+      run_id: 'run_1',
+      where: 'host',
+      pid: 4242,
+      status,
+      exit_code: status === 'running' ? null : -15,
+      urls: ['http://localhost:5173/', 'https://evil.example/', 'http://127.0.0.1:8000'],
+      ports: [5173, 8000],
+      started: '2026-12-27T10:00:00Z',
+      lines: 3,
+      ...extra,
+    });
+    answers.set('GET /v1/processes?all=1&run_id=run_1', { processes: [raw('exited', { id: 'p00000001' }), raw('running')] });
+    const list = await manager.processes('run_1');
+    expect(list.map((p) => [p.id, p.status])).toEqual([
+      ['p0123abcd', 'running'],
+      ['p00000001', 'exited'],
+    ]);
+    expect(list[0]).toEqual({
+      id: 'p0123abcd',
+      command: 'npm run dev',
+      cwd: 'site',
+      runId: 'run_1',
+      where: 'host',
+      status: 'running',
+      exitCode: null,
+      urls: ['http://localhost:5173/', 'http://127.0.0.1:8000/'],
+      started: '2026-12-27T10:00:00Z',
+      stoppedBy: null,
+      lines: 3,
+    });
+    answers.set('GET /v1/processes/p0123abcd/logs?lines=400', raw('running', { output: '  VITE ready\n  ➜  Local: http://localhost:5173/' }));
+    expect((await manager.processOutput('p0123abcd')).output).toContain('VITE ready');
+    answers.set('POST /v1/processes/p0123abcd/stop', raw('exited', { stopped_by: 'person', output: '' }));
+    expect(await manager.stopProcess('p0123abcd')).toMatchObject({ status: 'exited', stoppedBy: 'person', exitCode: -15 });
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/v1/processes/p0123abcd/stop', presence: false });
+    await manager.openLocal('http://localhost:5173/');
+    await manager.openLocal('127.0.0.1:8000/docs');
+    for (const url of ['https://example.com/', 'file:///etc/passwd', 'http://192.168.1.2:80/', 'javascript:alert(1)']) {
+      await expect(manager.openLocal(url)).rejects.toMatchObject({ code: 'not_local' });
+    }
+    expect(opened).toEqual(['http://localhost:5173/', 'http://127.0.0.1:8000/docs']);
   });
 
   it('answers a follow-up from the record, and drafts a request to do more as a new plan that waits for Start', async () => {

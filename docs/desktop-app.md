@@ -409,6 +409,10 @@ Assistant screen in M13.
   (`POST /v1/runs` `cloud`). On a plan that failed, it plans the task again with that model.
 - **Attachments** are granted to that run only, read-only unless the person ticks "may write" on a folder
   (`POST /v1/runs` `grants`; [engine/docs/PERSON.md](../engine/docs/PERSON.md#files-and-folders-attached-at-the-start)).
+  **For code** on a folder (M14, [decision 0023](decisions/0023-m14-coding-tools.md), item 2) gives the run the
+  coding tools there instead (read and search its code, change files, run its tests and commands), each change
+  and each command under D9; it grants no plain file writes. A folder card that asks for a folder for code has
+  the same choice.
   Only paths the person picked in the system dialog or dropped on the window are accepted: the main
   process keeps them, and the renderer's drop hands it `File` objects, whose paths the preload reads, so
   the page cannot name a path of its own.
@@ -423,7 +427,16 @@ Assistant screen in M13.
   for that task, or a key in a **credential card**. The card saves the key in Settings → API keys, adding
   the card's addresses to the key's, hands it to the running engine (`PUT /v1/keys/{name}`), and answers
   with the key's name: the task never sees the key. Each can be declined with a note the task reads.
-  Approvals are decided in the thread as on the Approvals screen.
+  Approvals are decided in the thread as on the Approvals screen. A coding command's card shows the
+  command line, its folder, where it runs, the allow rule that would cover it, and every change made since
+  the last command the person approved; a new project's card lists its files; a push names the remote and
+  the commits ([engine/docs/CODE.md](../engine/docs/CODE.md)).
+- **Coding tasks.** A block's changes in a project the task created go in without a click; the block says
+  how many, and every command waits for the person with those changes on its card. The processes a task
+  started (a dev server) are listed under "Started by this task" in its run (`GET /v1/processes`): each
+  with its command, whether it runs, **Open** for each local address it printed (in the browser: only
+  `localhost`, `127.0.0.1` or `[::1]`), its **Output**, and **Stop**. They keep running after the task
+  ends, until Stop, the task's Stop, or quitting AEL.
 - **Messages.** While the task runs or waits, the composer writes to it (`POST /v1/runs/{id}/messages`):
   the message shows "waiting for the task's next turn", then which block read it at which turn.
 - **Follow-ups.** After the task ends, the composer asks about it (`POST /v1/runs/{id}/ask`): the fast
@@ -482,7 +495,9 @@ The **Modules** screen (`main/modules/manager.ts`, `screens/modules.tsx`; [docs/
 - **Installing** asks the engine for a plan (`POST /v1/modules/<id>/plan`), checks it, and carries it out:
   - Python and uv for modules go into `<data>/modules/.runtime/`, apart from the Workspace's;
   - uv installs the variant's lock (hash-checked wheels, no resolution);
-  - ComfyUI's source archive is unpacked;
+  - ComfyUI's source archive and a language server's npm package are unpacked;
+  - Node.js for modules goes into `<data>/modules/.runtime/` too, when a language server needs it (the
+    Python one does; the TypeScript one is a native program). The screen shows its size with the module's;
   - the models' files come through setup's downloader;
   - `installed.json` is written last.
 

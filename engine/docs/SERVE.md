@@ -662,6 +662,22 @@ and removes modules; the engine reads what is installed and runs it. Every endpo
 | `POST /v1/modules/{id}/plan` | `{models, accept_licences}`: what an install with those models downloads and copies on this computer. It answers `{id, version, name, variant, accelerator, source, files, lock: {file, index, extra_index, download_bytes, packages}, archives, models: [{id, name, files, custom_nodes}], download_bytes, remove: {models, home}, installed, same_environment}`, and every file is pinned by URL, SHA-256 and size. Errors: `404 no_module`, `400 bad_request` for an unknown model or no model, `409 unsupported` (with the reason), `409 licence` (a model whose licence was not accepted). |
 | `POST /v1/modules/{id}/release` | Stops the module's server if it runs, and forgets what the engine cached about the module, so the app can change or remove its files. Answers `{id, stopped}`. `409 module_busy` while a run is using the module. |
 
+A module whose `runtime.kind` is `lsp` (a language server, [CODE.md](CODE.md)) has no Python environment: its
+plan's `lock` is `null`, its files are the server's npm package, and `runtimes: ["node"]` says the app must also
+install Node.js for modules when the server needs it.
+
+### Processes
+
+The dev servers and other long-running commands that tasks started (`process.start`, [CODE.md](CODE.md)). A
+process outlives its run: it runs until the person stops it here, its run is cancelled
+(`POST /v1/runs/{id}/cancel` stops the run's processes), or the engine stops. Every endpoint needs the app token.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/processes` | `{processes: [{id, command, cwd, run_id, where, pid, status, exit_code, urls, ports, started, lines, stopped_by?}]}`, newest first: the running ones, or with `?all=1` those that exited too; `?run_id=` for one run's. `status` is `running` or `exited`; `stopped_by` is `person`, `cancel` or `engine`; `urls` are the local addresses its output named. |
+| `GET /v1/processes/{id}/logs` | The same fields and `output`, the last `?lines=` lines (200 by default, at most 2,000). `404 not_found`. |
+| `POST /v1/processes/{id}/stop` | Stops it and everything it started; answers it with the end of its output. |
+
 ## Not built yet
 
 These parts of the plan's API sketch (docs/plan/DESKTOP_PLAN.md, section 5.2) are not implemented:

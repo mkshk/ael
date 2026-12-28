@@ -180,18 +180,24 @@ def test_search_finds_only_tools_the_agent_may_call(server, folder):
     assert "filesystem.hash" in model.last(1)
 
 
-def test_a_turn_with_an_effect_holds_only_that_call(server, folder):
+def test_a_turn_with_an_effect_runs_only_what_comes_before_it(server, folder):
+    write = ("filesystem.write", {"path": str(folder / "c.txt"), "content": "c"})
     model = Model(server, [
-        call(("filesystem.list", {"path": str(folder)}), ("filesystem.write", {"path": str(folder / "c.txt"),
-                                                                               "content": "c"})),
+        call(("filesystem.list", {"path": str(folder)}), write),
+        call(write, ("filesystem.list", {"path": str(folder)})),
         call(("nope.tool", {})),
         finish(),
     ])
     r = go(agent_doc(tools="filesystem.list, filesystem.write"), server, folder)
     assert r.ok, r.error
-    assert "only when every one reads; filesystem.write has effect write" in model.last(1)
-    assert "there is no tool 'nope.tool'" in model.last(2)
-    assert not (folder / "c.txt").exists()
+    turns = events(r, "agent_turn")
+    # the list ran, the write waited; then the write ran alone, and the list after it waited
+    assert [[c["tool"] for c in t.get("calls") or []] for t in turns[:2]] == [["filesystem.list"], ["filesystem.write"]]
+    assert "Only 1 of the 2 calls ran; filesystem.write did not" in model.last(1)
+    assert "filesystem.write has effect write: send it alone" in model.last(1)
+    assert "Only 1 of the 2 calls ran; filesystem.list did not" in model.last(2)
+    assert "there is no tool 'nope.tool'" in model.last(3)
+    assert (folder / "c.txt").read_text() == "c"
 
 
 def test_the_turn_budget_ends_with_a_finish_only_turn(server, folder):
@@ -439,6 +445,100 @@ def test_an_input_named_as_a_path_in_the_outlines_permissions_is_the_input():
     assert ('permissions { filesystem.read: [input.input_dir]  filesystem.write: '
             '[join_path(input.input_dir, "list.txt"), "/tmp/out"] }') in source
     assert check(source, REG)[0] == []
+
+
+def test_the_block_planner_is_shown_the_coding_tools_only_for_code():
+    from ael.planner.blocks import about_code, system_prompt as blocks_prompt
+    plain = blocks_prompt(REG, "Summarize my notes and this website")
+    assert "code.new_project" not in plain and "workspace.write" not in plain.split("Tools:")[0]
+    given = blocks_prompt(REG, "Make a website for my bakery", ["/home/p/site"])
+    assert "folders for code: /home/p/site" in given and "- code.new_project [write]" in given
+    head = given.split("Tools:")[0]
+    assert all(s in head for s in ("workspace.read", "workspace.write", "terminal.run"))
+    asked = blocks_prompt(REG, "Build me a landing page for my course")
+    assert "human.request_folder with code true" in asked and "- process.start [irreversible]" in asked
+    for text in ("Summarize this website for me", "Export the report as HTML", "how much room does my music library use",
+                 "Classify each file as bug, feature or question", "Check my site for broken links"):
+        assert not about_code(text), text
+    for text in ("Fix the failing tests in my repo", "Make a one-page website for a bakery", "commit my changes",
+                 "add a dark mode to my web app"):
+        assert about_code(text), text
+
+
+def test_a_coding_block_that_asks_for_its_folder_checks():
+    # the outline CODING_ASK describes: the folder comes from the person's answer, so the resources are "*"
+    outline = {"name": "site", "inputs": [], "permissions": [{"scope": s, "resources": ["*"]} for s in
+                                                             ("workspace.read", "workspace.write", "terminal.run")],
+               "blocks": [{"name": "build", "objective": "Ask for a folder for code, then make the site there.",
+                           "tools": ["code.*", "process.*"], "ask": True, "after": [], "output": "String"}]}
+    source = render(outline, REG)
+    assert "tools: [code.*, process.*]" in source and "ask: true" in source
+    assert check(source, REG)[0] == []
+    # a folder named by an input is that input, for the coding scopes too
+    named = render({**outline, "inputs": [{"name": "dir", "type": "Path"}],
+                    "permissions": [{"scope": "workspace.write", "resources": ["dir/**"]}]}, REG)
+    assert "workspace.write: [input.dir]" in named
+    # put the way the coding tools work, with no folder to add: the model's permissions stay as they are
+    from ael.planner.blocks import for_code
+    put = for_code({**outline, "permissions": outline["permissions"] + [{"scope": "filesystem.write", "resources": ["*"]}],
+                    "blocks": [{**outline["blocks"][0], "tools": ["code.*", "process.*", "filesystem.write"]}]},
+                   REG, [], "Make me a website for my bakery and start it.")
+    assert put["permissions"] == outline["permissions"] and put["blocks"][0]["ask"] is True
+    assert "filesystem.write" not in put["blocks"][0]["tools"] and "code.edit" in put["blocks"][0]["tools"]
+    assert check(render(put, REG), REG)[0] == []
+
+
+def test_a_coding_outline_is_put_the_way_the_coding_tools_work():
+    from ael.planner.blocks import for_code
+    # as qwen3.5:9b wrote it for "make a website for my bakery in this folder": three blocks in a chain, and
+    # file writes for the page
+    folder = "/home/p/site"
+    outline = {"name": "bakery", "inputs": [{"name": "folder", "type": "Path", "default": folder}],
+               "permissions": [{"scope": "workspace.write", "resources": ["input.folder"]},
+                               {"scope": "filesystem.write", "resources": ["input.folder"]},
+                               {"scope": "terminal.run", "resources": ["input.folder"]},
+                               {"scope": "filesystem.read", "resources": ["/home/p/notes"]}],
+               "blocks": [{"name": "create", "objective": "Create the site.", "after": [], "output": "String",
+                           "tools": ["code.new_project", "code.create", "filesystem.write"], "turns": 3},
+                          {"name": "test", "objective": "Test it.", "after": ["create"], "output": "Bool",
+                           "tools": ["code.test"], "turns": 20},
+                          {"name": "serve", "objective": "Start it.", "after": ["test"], "output": "String",
+                           "tools": ["process.start"]},
+                          {"name": "notes", "objective": "Summarize the notes.", "after": [], "output": "String",
+                           "tools": ["filesystem.read"]}],
+               "outputs": [{"name": "result", "value": "serve"}]}
+    out = for_code(outline, REG, [folder], "Make a site for my bakery, check it works, then start it.")
+    assert [b["name"] for b in out["blocks"]] == ["serve", "notes"]
+    serve = out["blocks"][0]
+    assert serve["objective"] == "Create the site. Then: Test it. Then: Start it." and serve["after"] == []
+    # the core tools of each family named, not the whole family, and tools.search for the rest
+    assert serve["tools"][:2] == ["code.new_project", "code.create"] and serve["search"] is True  # its own first
+    assert {"code.tree", "code.read", "code.edit"} <= set(serve["tools"]) and len(serve["tools"]) == 12
+    assert {"code.test", "process.start", "process.stop"} <= set(serve["tools"]) and "git.status" not in serve["tools"]
+    assert not [t for t in serve["tools"] if t.endswith("*") or t.startswith("filesystem.")]
+    assert "check it works, then start it" in serve["_context"]
+    assert "_context" not in out["blocks"][1] and "search" not in out["blocks"][1]
+    assert serve["turns"] == 33 and out["blocks"][1]["tools"] == ["filesystem.read"]  # not a coding block
+    short = for_code({**outline, "blocks": [{**outline["blocks"][0], "turns": 3}], "outputs": []}, REG, [folder])
+    assert short["blocks"][0]["turns"] == 15
+    scopes = {p["scope"]: p["resources"] for p in out["permissions"]}
+    assert "filesystem.write" not in scopes and scopes["workspace.read"] == [folder]
+    assert scopes["workspace.write"] == ["input.folder", folder]
+    assert outline["blocks"][0]["tools"][-1] == "filesystem.write"  # the model's outline is not changed
+    source = render(out, REG)
+    assert check(source, REG)[0] == [], source
+    assert 'context: "The person asked for this task, in their words: Make a site for my bakery' in source
+    assert "tools: [code.new_project," in source and "search]" in source
+    # git named: its core tools too
+    git = for_code({**outline, "blocks": [{**outline["blocks"][0], "tools": ["code.*", "git.*", "git.commit"]}],
+                    "outputs": []}, REG, [folder])
+    assert {"git.commit", "git.status", "git.diff", "git.log"} <= set(git["blocks"][0]["tools"])
+    assert "_context" not in git["blocks"][0]  # no request given
+    # a file write another block still needs stays
+    kept = for_code({**outline, "blocks": outline["blocks"] + [{"name": "save", "objective": "Save a report.",
+                                                                 "after": [], "output": "String",
+                                                                 "tools": ["filesystem.write"]}]}, REG, [folder])
+    assert "filesystem.write" in {p["scope"] for p in kept["permissions"]}
 
 
 def test_draft_blocks_repairs_an_outline(server):

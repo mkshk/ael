@@ -191,6 +191,63 @@ describe('engine views (from real engine answers)', () => {
     expect(invokeContract['approvals:list'].result.parse(ok([withDiff, strange]))).toBeTruthy();
   });
 
+  it("keeps a coding command's preview with the changes nobody has reviewed, a new project's and a push's", () => {
+    const base = { run_id: 'r', path: 'task/tool4', effect: 'write', args_hash: 'a'.repeat(64), status: 'pending', requested_at: 'now' };
+    const command = {
+      kind: 'command',
+      command: 'npm test',
+      cwd: 'site',
+      where: 'host',
+      rule: 'npm test',
+      changes: {
+        projects: ['site'],
+        files: [
+          { path: 'site/public/about.html', status: 'added', size: 12 },
+          { path: 'site/logo.png', status: 'modified', size: 900, binary: true },
+          { path: 'site/old.txt', status: 'deleted', size: 0 },
+        ],
+        diff: '--- /dev/null\n+++ b/site/public/about.html\n@@ -0,0 +1 @@\n+<p>About</p>\n',
+        truncated: false,
+        complete: true,
+        digest: 'f'.repeat(64),
+      },
+    };
+    const start = { kind: 'command', command: 'npm run dev', cwd: 'site', where: 'container node:24', keeps_running: true };
+    const created = { kind: 'new_project', path: 'site', template: 'static-site', name: 'Static site', needs: 'Node.js', network: false, files: ['package.json', 'public/index.html'] };
+    const push = { kind: 'push', remote: 'origin', url: 'git@github.com:me/site.git', branch: 'main', commits: ['abc1234 Add about page'] };
+    const [run, dev, project, pushed] = views.toApprovals({
+      approvals: [
+        { ...base, capability: 'code.test@1.0.0', preview: command },
+        { ...base, path: 'task/tool5', capability: 'process.start@1.0.0', preview: start },
+        { ...base, path: 'task/tool1', capability: 'code.new_project@1.0.0', preview: created },
+        { ...base, path: 'task/tool9', capability: 'git.push@1.0.0', effect: 'external', preview: push },
+      ],
+    });
+    expect(run!.preview).toEqual({
+      kind: 'command',
+      command: 'npm test',
+      cwd: 'site',
+      where: 'host',
+      rule: 'npm test',
+      keepsRunning: false,
+      changes: {
+        projects: ['site'],
+        files: [
+          { path: 'site/public/about.html', status: 'added', shownWhole: true, link: false },
+          { path: 'site/logo.png', status: 'modified', shownWhole: false, link: false },
+          { path: 'site/old.txt', status: 'deleted', shownWhole: true, link: false },
+        ],
+        diff: command.changes.diff,
+        truncated: false,
+        complete: true,
+      },
+    });
+    expect(dev!.preview).toMatchObject({ kind: 'command', keepsRunning: true, changes: null, rule: null, where: 'container node:24' });
+    expect(project!.preview).toEqual(created);
+    expect(pushed!.preview).toEqual(push);
+    expect(invokeContract['approvals:list'].result.parse(ok([run, dev, project, pushed]))).toBeTruthy();
+  });
+
   it("shows a mail.send approval's whole message, and what is left of the day's cap after it", () => {
     const base = { run_id: 'r', path: 'send', capability: 'mail.send@1.0.0', effect: 'external', args_hash: 'a'.repeat(64), status: 'pending', requested_at: 'now' };
     const mail = {

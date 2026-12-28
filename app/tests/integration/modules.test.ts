@@ -110,6 +110,48 @@ const SCENARIOS: Record<string, Scenario> = {
     },
     timeoutMs: 5 * 60_000,
   },
+  // language servers for the code tools (decision 0023): a type error only a type checker sees
+  'typescript-lsp': {
+    models: [],
+    source: `workflow check_ts {
+  permissions { workspace.read: ["in/web"] }
+  step checked { use code.diagnostics path: "in/web/app.ts" }
+  output { result = checked }
+}
+`,
+    before: () => {
+      fs.mkdirSync(path.join(work, 'in', 'web'), { recursive: true });
+      fs.writeFileSync(path.join(work, 'in', 'web', 'app.ts'), 'const count: number = "three";\nexport { count };\n');
+    },
+    check: (outputs) => {
+      const result = outputs.result as { source: string; errors: number; diagnostics: { line: number; message: string; source: string }[] };
+      expect(result.source).toBe('language server');
+      expect(result.errors).toBeGreaterThanOrEqual(1);
+      expect(result.diagnostics[0]).toMatchObject({ line: 1 });
+      expect(result.diagnostics[0]!.message).toMatch(/not assignable/);
+    },
+    timeoutMs: 5 * 60_000,
+  },
+  'python-lsp': {
+    models: [],
+    source: `workflow check_py {
+  permissions { workspace.read: ["in/py"] }
+  step checked { use code.diagnostics path: "in/py/app.py" }
+  output { result = checked }
+}
+`,
+    before: () => {
+      fs.mkdirSync(path.join(work, 'in', 'py'), { recursive: true });
+      fs.writeFileSync(path.join(work, 'in', 'py', 'app.py'), 'count: int = "three"\n');
+    },
+    check: (outputs) => {
+      const result = outputs.result as { source: string; errors: number; diagnostics: { line: number; message: string }[] };
+      expect(result.source).toBe('language server');
+      expect(result.errors).toBeGreaterThanOrEqual(1);
+      expect(result.diagnostics[0]!.message).toMatch(/not assignable/);
+    },
+    timeoutMs: 5 * 60_000,
+  },
   comfyui: {
     models: ['z-image-turbo', 'wan22-5b'],
     source: `workflow picture_to_clip {
@@ -148,6 +190,7 @@ const SCENARIOS: Record<string, Scenario> = {
 const POLICY = `[permissions]
 "filesystem.read" = ["./work/in", "./work/out"]
 "filesystem.write" = ["./work/out"]
+"workspace.read" = ["./work/in"]
 `;
 
 let engine: ChildProcess | null = null;

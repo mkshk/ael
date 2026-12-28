@@ -66,7 +66,7 @@ def shipped(module_id: str):
 
 def test_every_shipped_manifest_loads_with_its_files_and_graphs():
     found = sorted(p.parent.name for p in (REPO / "modules").glob("*/module.json"))
-    assert found == ["comfyui", "ocr", "speech", "voice"]
+    assert found == ["comfyui", "ocr", "python-lsp", "speech", "typescript-lsp", "voice"]
     for module_id in found:
         manifest = shipped(module_id)
         assert manifest.id == module_id and manifest.variants and manifest.fit

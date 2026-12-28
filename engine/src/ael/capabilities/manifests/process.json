@@ -1,0 +1,193 @@
+{
+  "manifest_version": 1,
+  "description": "Long-running commands of the coding agent: dev servers and watchers, started under D9 (approved, or allowed by one of the person's rules), listed, read and stopped. preview.open (workspace.json) shows a dev server's page.",
+  "types": {
+    "ProcessInfo": {
+      "id": "String",
+      "command": "String",
+      "cwd": "String",
+      "where": "String",
+      "pid": "Int",
+      "status": "String",
+      "exit_code": "Int",
+      "urls": "List<String>",
+      "ports": "List<Int>",
+      "started": "String",
+      "lines": "Int",
+      "output": "String",
+      "stopped_by": "String"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "process.start",
+      "version": "1.0.0",
+      "description": "Start a long-running command in a folder, such as a dev server (npm run dev), and keep it running. It returns when the process prints a local address (or ready_port opens), exits, or wait_s passes. A command under D9: the person approves it unless one of their allow rules covers it. preview.open shows its page.",
+      "input": {
+        "command": {"type": "String"},
+        "cwd": {"type": "Path", "default": "."},
+        "ready_port": {"type": "Int?", "description": "wait until this port on localhost accepts connections"},
+        "wait_s": {"type": "Int", "default": 20}
+      },
+      "output": "ProcessInfo",
+      "effect": "irreversible",
+      "idempotent": false,
+      "permissions": [{"scope": "terminal.run", "target": "cwd"}],
+      "timeout": "6m",
+      "ui": {"display_name": "Start a process", "category": "code", "icon": "play", "summary": "Start a dev server or another long-running command"},
+      "catalog": {
+        "domain": "code",
+        "verb": "run",
+        "objects": [
+          "dev server",
+          "process",
+          "server"
+        ],
+        "tags": [
+          "npm run dev",
+          "start server",
+          "watch",
+          "serve"
+        ],
+        "phrases": [
+          "start the dev server",
+          "run the site locally",
+          "serve the app on localhost"
+        ],
+        "use_when": "To start a dev server or watcher that keeps running, then preview it.",
+        "avoid_when": "For a command that finishes by itself: terminal.run or code.test.",
+        "examples": [
+          {
+            "args": {
+              "command": "npm run dev",
+              "cwd": "my-site"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.process:start"
+    },
+    {
+      "name": "process.stop",
+      "version": "1.0.0",
+      "description": "Stop a process process.start started (and everything it started).",
+      "input": {
+        "id": {"type": "String"}
+      },
+      "output": "ProcessInfo",
+      "effect": "write",
+      "permissions": [{"scope": "terminal.run"}],
+      "timeout": "30s",
+      "ui": {"display_name": "Stop a process", "category": "code", "icon": "square", "summary": "Stop a dev server or other process"},
+      "catalog": {
+        "domain": "code",
+        "verb": "delete",
+        "objects": [
+          "process",
+          "dev server"
+        ],
+        "tags": [
+          "kill",
+          "stop server",
+          "shut down"
+        ],
+        "phrases": [
+          "stop the dev server",
+          "kill the running process"
+        ],
+        "use_when": "To stop a dev server or watcher this or an earlier task started.",
+        "examples": [
+          {
+            "args": {
+              "id": "p1a2b3c4"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.process:stop"
+    },
+    {
+      "name": "process.list",
+      "version": "1.0.0",
+      "description": "The processes AEL started that this task may see (those in folders where it may run commands): what each runs, its status, addresses and ports. all also lists those that ended.",
+      "input": {
+        "all": {"type": "Bool", "default": false}
+      },
+      "output": "List<ProcessInfo>",
+      "effect": "read",
+      "permissions": [],
+      "timeout": "10s",
+      "ui": {"display_name": "List processes", "category": "code", "icon": "activity", "summary": "The dev servers and processes AEL started"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "process",
+          "dev server",
+          "port"
+        ],
+        "tags": [
+          "running",
+          "servers",
+          "ports"
+        ],
+        "phrases": [
+          "is the dev server running",
+          "which ports are in use by the app",
+          "list running processes"
+        ],
+        "use_when": "To see which dev servers are running and on which addresses.",
+        "examples": [
+          {
+            "args": {}
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.process:list_"
+    },
+    {
+      "name": "process.logs",
+      "version": "1.0.0",
+      "description": "The last lines a process printed (at most 2000).",
+      "input": {
+        "id": {"type": "String"},
+        "lines": {"type": "Int", "default": 100}
+      },
+      "output": "ProcessInfo",
+      "effect": "read",
+      "permissions": [],
+      "timeout": "10s",
+      "ui": {"display_name": "Process output", "category": "code", "icon": "scroll-text", "summary": "The output of a dev server or process"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "log",
+          "output",
+          "dev server"
+        ],
+        "tags": [
+          "logs",
+          "console",
+          "errors",
+          "stdout"
+        ],
+        "phrases": [
+          "show the dev server's output",
+          "what did the server log",
+          "check the server for errors"
+        ],
+        "use_when": "To read what a dev server printed, such as its errors.",
+        "examples": [
+          {
+            "args": {
+              "id": "p1a2b3c4",
+              "lines": 50
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.process:logs"
+    }
+  ]
+}

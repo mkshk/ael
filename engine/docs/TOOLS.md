@@ -119,6 +119,11 @@ qwen3-embedding:0.6b on Ollama, 27 December 2026:
 CI runs the eval by words alone (it has no model) and fails below recall@10 0.90, recall@5 0.87, MRR 0.72 or
 coverage@20 0.75 (`test_keyword_retrieval_meets_the_gate`).
 
+With M14's 38 code, git and process tools (128 in all), by words alone on 28 December 2026: recall@1 0.629,
+@5 0.888, @10 0.914, MRR 0.729, tasks coverage@10 0.672 and @20 0.766. Six requests about code now also accept
+the code tools that answer them (`code.edit` beside `workspace.edit`, for example). The margins over the gate
+are small (MRR 0.009, coverage@20 0.016). The fused ranking was not measured again.
+
 What it shows: on single requests, meaning finds more than words, and the fused ranking with a lower weight
 for words keeps most of that. For whole tasks, about a quarter of the tools a task needs are not in its top 10:
 "keep it in the leads table" names a table but not `table.upsert`, and "your day in one note" does not say

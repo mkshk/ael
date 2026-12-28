@@ -159,3 +159,42 @@ def test_draft_can_plan_blocks(serve):
         assert "blocks" in fake.bodies("/api/chat")[0]["format"]["properties"]
     finally:
         fake.close()
+
+
+def test_draft_is_told_the_folders_for_code_and_checks_them(serve, tmp_path):
+    fake = FakeServer()
+    folder = str(tmp_path / "site")
+    outline = {"name": "site", "inputs": [], "permissions": [{"scope": "filesystem.write", "resources": [folder]}],
+               "blocks": [{"name": "make", "objective": "Make the site", "tools": ["code.new_project", "filesystem.write"],
+                           "after": [], "output": "String"}]}
+    fake.routes["/api/chat"] = lambda body: (200, {"model": body["model"], "message": {
+        "role": "assistant", "content": json.dumps(outline)}, "done_reason": "stop", "prompt_eval_count": 1,
+        "eval_count": 1})
+    try:
+        client = serve(f'[models]\nurl = "{fake.url}"\n\n[models.roles]\ndefault = "m"\n')
+        headers = {"Authorization": f"Bearer {client.tokens.editor}", "Content-Type": "application/json"}
+
+        def draft(extra):
+            conn = http.client.HTTPConnection("127.0.0.1", client.port, timeout=30)
+            conn.request("POST", "/v1/draft", body=json.dumps({"objective": "a site for my bakery, then start it",
+                                                                "blocks": True, **extra}), headers=headers)
+            resp = conn.getresponse()
+            status, text = resp.status, resp.read().decode("utf-8")
+            conn.close()
+            return status, text
+
+        for bad in ("one folder", [""], [7], ["x" * 4097], [folder] * 11):
+            status, text = draft({"code_folders": bad})
+            assert status == 400 and json.loads(text)["error"]["code"] == "bad_field", bad
+        assert fake.bodies("/api/chat") == []
+        status, text = draft({"code_folders": [folder]})
+        frames = [f for f in text.split("\n\n") if f.strip()]
+        result = json.loads(frames[-1].split("data: ", 1)[1])
+        assert status == 200 and result["ok"] is True, result
+        system = fake.bodies("/api/chat")[0]["messages"][0]["content"]
+        assert f"The person gave these folders for code: {folder}" in system
+        source = result["source"]
+        assert "filesystem.write" not in source and f'workspace.write: ["{folder}"]' in source
+        assert 'context: "The person asked for this task, in their words: a site for my bakery, then start it"' in source
+    finally:
+        fake.close()

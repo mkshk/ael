@@ -129,6 +129,12 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x) => b.includes(x));
 }
 
+const LANGUAGES: Record<string, string> = { typescript: 'TypeScript', tsx: 'TSX', javascript: 'JavaScript', python: 'Python' };
+
+function languageLabel(id: string): string {
+  return LANGUAGES[id] ?? id;
+}
+
 function ModuleCard({ module, job, otherJob, failure }: { module: ModuleInfo; job: ModuleJob | null; otherJob: boolean; failure: string | null }): React.JSX.Element {
   const titleId = useId();
   const install = useInstallModule();
@@ -251,6 +257,16 @@ function ModuleCard({ module, job, otherJob, failure }: { module: ModuleInfo; jo
             </fieldset>
           )}
 
+          {module.languages.length > 0 && (
+            <p className="text-sm text-fg-muted" data-testid={`module-${module.id}-languages`}>
+              {t('modules.languages', { languages: module.languages.map(languageLabel).join(', ') })}
+            </p>
+          )}
+          {module.runtimeBytes > 0 && !module.installed && (
+            <p className="text-sm text-fg-muted" data-testid={`module-${module.id}-runtime`}>
+              {t('modules.needsNode', { size: bytes(module.runtimeBytes) })}
+            </p>
+          )}
           {module.components.length > 0 && (
             <p className="flex flex-wrap items-center gap-x-1 text-sm text-fg-muted">
               {t('modules.includes')}

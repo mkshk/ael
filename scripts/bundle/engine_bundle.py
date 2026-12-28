@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and smoke-test the relocatable AEL engine bundle (M1c packaging spike).
 
-The bundle is one folder: a python-build-standalone CPython 3.12, with the engine (`ael[serve,pdf,postgres]`)
+The bundle is one folder: a python-build-standalone CPython 3.12, with the engine (`ael` with the extras in pins.json)
 and its locked dependencies installed into the interpreter's own site-packages, plus launchers. Nothing in it
 records where it was built, so it can be moved anywhere. See docs/engine-bundle.md.
 

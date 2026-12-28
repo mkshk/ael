@@ -17,7 +17,8 @@
     },
     "PickedFolder": {
       "path": "Path",
-      "write": "Bool"
+      "write": "Bool",
+      "code": "Bool?"
     },
     "KeyAnswer": {
       "key": "String",
@@ -124,10 +125,11 @@
     {
       "name": "human.request_folder",
       "version": "1.0.0",
-      "description": "Ask the person to pick a folder. This task may then read it (and write in it, if write was asked for and the person agreed).",
+      "description": "Ask the person to pick a folder. This task may then read it (and write in it, if write was asked for and the person agreed). With code, the person gives it for code: the code, git and command tools may work in it, each change and command still approved (decision D9).",
       "input": {
         "purpose": {"type": "String", "description": "what the folder is for, shown to the person"},
-        "write": {"type": "Bool", "default": false, "description": "ask to write in it too"}
+        "write": {"type": "Bool", "default": false, "description": "ask to write in it too"},
+        "code": {"type": "Bool", "default": false, "description": "ask to work on code in it: edit, run commands, git"}
       },
       "output": "PickedFolder",
       "effect": "read",

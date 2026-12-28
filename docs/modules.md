@@ -18,6 +18,8 @@ The catalogue is the repository's [`modules/`](../modules) folder. The app packa
 | **Speech to text** (`speech`) | `media.transcribe` | a job (faster-whisper 1.2.1) | Whisper large-v3-turbo (default, 1.6 GB), Whisper small (0.5 GB) | Linux and Windows, on an NVIDIA GPU (4 GB, CUDA 12 driver) or the CPU; Apple Silicon on macOS 14+; Intel Macs slowly. |
 | **Voice** (`voice`) | `media.speak` | a job (kokoro-onnx 0.6.1) | Kokoro-82M v1.0 (0.35 GB) | Every target, on the CPU (macOS 14+). |
 | **Text in images** (`ocr`) | the engine's OCR (`AEL_OCR=module`) | a job (RapidOCR) | none (the models come in the package) | Linux only; macOS and Windows use their own OCR. |
+| **TypeScript language server** (`typescript-lsp`) | `code.definition`, `code.references`, `code.rename_symbol`, `code.diagnostics` for TypeScript, TSX and JavaScript | a language server (TypeScript 7.1.2's native `tsc --lsp --stdio`, Apache-2.0) | none | Linux x64, Windows x64, Intel and Apple Silicon Macs. 10.7–11.6 MB to download. |
+| **Python language server** (`python-lsp`) | the same four, for Python | a language server (pyright 1.1.414, MIT) on Node.js 24.24.0 for modules | none | Every target. 4.2 MB, plus Node.js for modules once (about 38–58 MB). |
 
 Download sizes depend on the computer. On Linux with NVIDIA, the ComfyUI packages are 3.4 GB (PyTorch with
 CUDA). On Linux or Windows without NVIDIA they are 0.4–0.5 GB, and on Apple Silicon 0.3 GB. The models come on
@@ -58,15 +60,15 @@ by `ael modules`, and is never installed.
 | `schema`, `id`, `version`, `name`, `summary`, `description` | `id` is lower-case letters, digits and dashes; `version` is `MAJOR.MINOR.PATCH`. |
 | `capabilities` | The capability names it provides, such as `media.speak`. Each must be provided by at least one model, if the module has models. |
 | `components` | `{name, version?, licence, url}` for each part, shown on the card. |
-| `runtime` | `{"kind": "job", "entry": "runner.py"}` or `{"kind": "server", "entry", "args", "health", "ready_timeout_s", "idle_stop_s"}`. |
+| `runtime` | `{"kind": "job", "entry": "runner.py"}`, `{"kind": "server", "entry", "args", "health", "ready_timeout_s", "idle_stop_s"}`, or `{"kind": "lsp", "languages", "command"}` for a language server ([engine/docs/CODE.md](../engine/docs/CODE.md)). An `lsp` command starts with `{node}` (Node.js for modules) or `{files}/<path>` (the unpacked package), and its other parts are plain words or `{files}/<path>`. |
 | `files` | The module's own files copied from the catalogue (`runner.py`, `extra_model_paths.yaml`). |
 | `archives` | Source archives unpacked into the version folder: `{url, sha256, size, dest, format: "tar.gz", strip}`. |
-| `variants` | One per computer kind: `{lock, index, extra_index, accelerator, download_bytes}`. `lock` is `locks/<variant>.txt`; the indexes may be PyPI or download.pytorch.org only. |
+| `variants` | One per computer kind: `{lock, index, extra_index, accelerator, download_bytes}`. `lock` is `locks/<variant>.txt`; the indexes may be PyPI or download.pytorch.org only. An `lsp` module's variants have no lock or index; they may have their own `archives` and `command` (Windows' `tsc.exe`). |
 | `fit` | Rules, tried in order (below). |
 | `models` | `{id, name, summary, capabilities, default, verified, licence: {name, url, also?}, accept_licence, fit, files, custom_nodes, workflows, options}`. |
 
-Every downloaded file is pinned by URL, SHA-256 and size. URLs may be on `https://huggingface.co/` or
-`https://github.com/` only. A `dest` is a relative path with no `..`, no backslash and no drive letter.
+Every downloaded file is pinned by URL, SHA-256 and size. URLs may be on `https://huggingface.co/`,
+`https://github.com/` or, for npm package tarballs only, `https://registry.npmjs.org/`. A `dest` is a relative path with no `..`, no backslash and no drive letter.
 
 ### Fit rules
 
@@ -125,6 +127,8 @@ The engine decides and the app carries it out:
    refused while a run is using the module.
 5. It installs Python 3.12 and uv for modules if they are missing. These are the app's pinned ones from
    `catalog/runtimes.json`, kept in `<data>/modules/.runtime/` apart from the Workspace's.
+   A language server needs no Python: it skips this step and the next. When its plan says
+   `runtimes: ["node"]`, the app installs Node.js for modules (24.24.0, from `catalog/runtimes.json`) there too.
 6. It creates `venv/` and installs the lock with uv:
    - `--require-hashes --no-deps --only-binary :all:`, from the indexes the variant names;
    - uv's cache is in `<data>/modules/.cache/uv`;
@@ -149,6 +153,7 @@ not written, so a half-done install never counts.
 ```
 <data>/modules/
   .runtime/python-<version>/  .runtime/uv-<version>/   Python and uv for modules (marker .ael-runtime.json)
+  .runtime/node-<version>/                              Node.js for modules, for the Python language server
   .downloads/  .cache/uv/                               during an install only
   <id>/
     installed.json        {schema: "ael-module-install/1", id, version, variant, models, installed_at}

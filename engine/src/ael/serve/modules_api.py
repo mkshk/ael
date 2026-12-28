@@ -79,6 +79,9 @@ def modules_routes() -> list[Route]:
             from .. import ocr
 
             ocr._choose.cache_clear()
+        from ..code import lsp
+
+        await asyncio.to_thread(lsp.reset)  # a language-server module: its servers stop and are looked up again
         return JSONResponse({"id": module_id, "stopped": stopped})
 
     return [

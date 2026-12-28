@@ -19,6 +19,8 @@ from starlette.routing import Route
 from .. import __version__, browser, computer, desktop, followup, person, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
+from ..code import lsp
+from ..code.processes import PROCESSES
 from ..ir import IR_VERSION, entry_workflows, lower, validate
 from .. import modules as modules_mod
 from ..modules import servers as module_servers
@@ -39,6 +41,7 @@ from .triggers_api import triggers_routes
 from .memory_api import memory_routes
 from .tools_api import tools_search_routes
 from .keys_api import keys_routes
+from .processes_api import processes_routes, stop_run_processes
 from .profile import RUN_ID, Profile, write_private
 from .runs import MODES, RunManager, ServeError
 from .security import Guard, Tokens, error_body
@@ -320,7 +323,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
 
     async def draft(request: Request):
         data = await body(request, {"objective", "context", "role", "repairs", "think", "policy_hint", "blocks",
-                                    "cloud"}, {"objective"})
+                                    "cloud", "code_folders"}, {"objective"})
         objective = field(data, "objective", str).strip()
         context = (field(data, "context", str) or "").strip()
         repairs = field(data, "repairs", int, 2)
@@ -345,6 +348,10 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         registry = manager.registry()
         think = True if field(data, "think", bool, False) else None
         blocks = field(data, "blocks", bool, False)
+        code_folders = data.get("code_folders") or []
+        if not isinstance(code_folders, list) or len(code_folders) > 10 \
+                or not all(isinstance(f, str) and 0 < len(f) <= 4096 for f in code_folders):
+            raise ServeError(400, "bad_field", "code_folders is a list of at most 10 folders")
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
 
@@ -358,7 +365,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             try:
                 if blocks:
                     result = draft_blocks(task, registry, policy.models, role=role_name, max_repairs=repairs,
-                                          policy_hint=hint, think=think, on_attempt=on_attempt)
+                                          policy_hint=hint, think=think, on_attempt=on_attempt,
+                                          code_folders=code_folders or None)
                 else:
                     result = run_draft(task, registry, policy.models, role=role_name, max_repairs=repairs,
                                        policy_hint=hint, think=think, on_attempt=on_attempt)
@@ -601,6 +609,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     async def cancel_run(request: Request):
         run_id, _ = readable(request)
         status = await manager.cancel(run_id)
+        await asyncio.to_thread(stop_run_processes, run_id)  # its dev servers stop with it
         return JSONResponse({"run_id": run_id, "status": status})
 
     async def replay_run(request: Request):
@@ -739,6 +748,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
             await manager.shutdown()
             await asyncio.to_thread(tool_search.stop)
             await asyncio.to_thread(module_servers.POOL.stop_all)
+            await asyncio.to_thread(PROCESSES.stop_all)  # the tasks' dev servers
+            await asyncio.to_thread(lsp.stop_all)
 
     routes = [
         Route("/v1/health", health),
@@ -783,6 +794,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *packs_routes(manager, profile, desk),
         *modules_routes(),
         *keys_routes(manager),
+        *processes_routes(),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})

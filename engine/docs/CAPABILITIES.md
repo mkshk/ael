@@ -232,10 +232,20 @@ not known until then. See SECURITY.md.
 | `workspace.search` | read | workspace.read |
 | `workspace.edit` | write, always approved | workspace.write |
 | `terminal.run` | irreversible, approved unless an allow rule covers it | terminal.run |
-| `git.status` | read | workspace.read |
-| `git.diff` | read | workspace.read |
+| `git.status`, `git.diff`, `git.log`, `git.show`, `git.blame`, `git.branches` | read | workspace.read |
 | `git.commit` | write, always approved | git.commit |
+| `git.checkout`, `git.stash`, `git.init` | write | workspace.write |
+| `git.clone`, `git.pull` | external | workspace.write |
+| `git.push` | external, always approved | git.commit |
 | `preview.open` | read | none (local addresses only) |
+| `code.index_status`, `code.search`, `code.symbols`, `code.definition`, `code.references`, `code.outline`, `code.repo_map`, `code.read`, `code.tree`, `code.find_files`, `code.project`, `code.packages`, `code.diagnostics`, `code.semantic_search` | read | workspace.read |
+| `code.templates` | read | none |
+| `code.edit`, `code.create`, `code.move`, `code.delete`, `code.rename_symbol` | write, always approved (except in a project the task created) | workspace.write |
+| `code.new_project` | write, always approved | workspace.write (`path`) |
+| `code.test`, `code.format`, `code.install` | irreversible, approved unless an allow rule covers the command (always, while a new project holds unreviewed changes) | terminal.run |
+| `process.start` | irreversible, as `code.test` | terminal.run (`cwd`) |
+| `process.stop` | write | terminal.run |
+| `process.list`, `process.logs` | read | none (only processes in folders where the run may run commands) |
 
 The file capabilities never follow a link they find while walking a folder (a
 symbolic link, or on Windows a junction): `filesystem.list` shows it as a
@@ -392,6 +402,10 @@ Workspace, and must stay inside the granted folders, symlinks included.
 - `terminal.run` runs one command and returns `CommandResult {exit_code, output, ...}`; its rules, environment and containers come from `[terminal]` and `[workspace]` (SECURITY.md, "The coding agent").
 - `git.status`, `git.diff` and `git.commit` run git with the repository's own programs turned off.
 - `preview.open` asks the desktop app to show `localhost`, `127.0.0.1` or `[::1]` in a preview tab, and refuses every other address.
+
+The `code.*` tools (other than `code.python`), the other `git.*` tools and `process.*` (M14) work on the same
+scopes, in `[workspace]` folders or in folders the person gives a task for code. They are described in
+[CODE.md](CODE.md): the code index, projects a task creates, language servers, processes and the coding eval.
 
 `document.extract_text` reads plain text, Markdown, HTML, PDF and the Office
 formats `.docx`, `.pptx` (one page per slide) and `.xlsx` (one page per sheet,

@@ -2,7 +2,7 @@
 // change; a run's live state is the engine's (runs.get and runs.watch, as on the run page).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskRequest, TasksInfo, TaskStart, Thread } from '../../../shared/tasks';
+import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskProcess, TaskRequest, TasksInfo, TaskStart, Thread } from '../../../shared/tasks';
 import { keys, unwrap } from './api';
 
 export const tasksKey = ['tasks'] as const;
@@ -113,6 +113,48 @@ export function useRunControl() {
     },
     onSuccess: (_, request) => changed(request.runId),
   });
+}
+
+const processesKey = (runId: string) => ['tasks', 'processes', runId] as const;
+
+/**
+ * The processes a run started (process.start): asked for again at each event of the run (`events`, their count)
+ * and every few seconds while one of them runs; `enabled` once the run used process tools, so other runs ask
+ * nothing.
+ */
+export function useRunProcesses(runId: string, enabled: boolean, events: number) {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: processesKey(runId),
+    queryFn: () => unwrap(window.ael.tasks.processes(runId)),
+    enabled,
+    refetchInterval: (q) => ((q.state.data ?? []).some((p: TaskProcess) => p.status === 'running') ? 3000 : false),
+  });
+  useEffect(() => {
+    if (enabled) void client.invalidateQueries({ queryKey: processesKey(runId), exact: true });
+  }, [client, runId, enabled, events]);
+  return query;
+}
+
+export function useProcessOutput(id: string, open: boolean, running: boolean) {
+  return useQuery({
+    queryKey: ['tasks', 'process-output', id],
+    queryFn: () => unwrap(window.ael.tasks.processOutput(id)),
+    enabled: open,
+    refetchInterval: open && running ? 2000 : false,
+  });
+}
+
+export function useStopProcess(runId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(window.ael.tasks.stopProcess(id)),
+    onSuccess: (stopped) => client.setQueryData<TaskProcess[]>(processesKey(runId), (list) => list?.map((p) => (p.id === stopped.id ? { ...stopped, output: p.output } : p))),
+  });
+}
+
+export function useOpenLocal() {
+  return useMutation({ mutationFn: (url: string) => unwrap(window.ael.tasks.openLocal(url)) });
 }
 
 export function usePickFiles() {

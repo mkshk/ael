@@ -1,7 +1,7 @@
 # The engine bundle
 
 The desktop app ships the engine as one relocatable folder: a standalone CPython 3.12 with
-`ael[serve,pdf,postgres,anthropic,computer]` installed into it. This page describes that folder, how it is built and
+`ael[serve,pdf,postgres,anthropic,computer,personal,code]` installed into it. This page describes that folder, how it is built and
 tested, what it costs in size, and what is left for M9. It is the result of the M1c packaging spike
 ([plan, M1c](plan/DESKTOP_PLAN.md)).
 
@@ -132,6 +132,11 @@ events (RRULE) with it; mail, the rest of calendars, contacts and notes use the 
 ([decision 0013](decisions/0013-personal-data.md)). Hashes from the lock, checked against PyPI's
 JSON API: `a8b2bc7b…7470427` (python_dateutil-2.9.0.post0-py2.py3-none-any.whl) and
 `4721f391…6c3274` (six-1.17.0-py2.py3-none-any.whl).
+
+The `code` extra (M14) adds tree-sitter 0.27.0 and twelve single-language grammars (Python, JavaScript,
+TypeScript and TSX, Go, Rust, Java, C, C++, C#, Ruby, PHP, Bash), all MIT, from PyPI: 2.1–3.1 MB of wheels by
+platform, 24.7 MB installed on Linux, most of it the compiled C# and C++ parsers. The code index reads symbols
+with them; nothing is fetched at run time ([decision 0023](decisions/0023-m14-coding-tools.md), item 4).
 
 **What is trimmed**, and why it is safe:
 

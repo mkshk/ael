@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "description": "Untrusted code, run in a sandbox: a fresh Docker container with no network, no host files, a read-only root and the policy's limits.",
+  "description": "Code: running Python in a sandbox, and the coding tools (M14): the code index (files hashed into a Merkle tree, tree-sitter symbols, a ranked repository map, ripgrep, optional semantic search), reading and changing source files under D9, project templates, and the project's own test, format and install commands. Paths are relative to the run's working folder.",
   "types": {
     "CodeResult": {
       "stdout": "String",
@@ -9,6 +9,189 @@
       "exit_code": "Int",
       "duration_ms": "Int",
       "truncated": "Bool"
+    },
+    "IndexStatus": {
+      "root": "String",
+      "files": "Int",
+      "parsed": "Int",
+      "symbols": "Int",
+      "languages": "Map<String, Int>",
+      "root_hash": "String",
+      "updated": "String",
+      "truncated": "Bool",
+      "changed": "Int",
+      "grammars": "Bool",
+      "language_servers": "List<String>",
+      "not_parsed": "List<String>"
+    },
+    "CodeMatch": {
+      "path": "String",
+      "line": "Int",
+      "text": "String",
+      "before": "List<String>",
+      "after": "List<String>"
+    },
+    "CodeSearch": {
+      "matches": "List<CodeMatch>",
+      "truncated": "Bool"
+    },
+    "CodeSymbol": {
+      "path": "String",
+      "name": "String",
+      "kind": "String",
+      "line": "Int",
+      "end_line": "Int",
+      "signature": "String"
+    },
+    "CodeLocation": {
+      "path": "String",
+      "line": "Int",
+      "column": "Int",
+      "text": "String"
+    },
+    "CodeDefinitions": {
+      "source": "String",
+      "definitions": "List<CodeLocation>"
+    },
+    "CodeReferences": {
+      "source": "String",
+      "references": "List<CodeLocation>",
+      "truncated": "Bool"
+    },
+    "OutlineItem": {
+      "name": "String",
+      "kind": "String",
+      "line": "Int",
+      "end_line": "Int",
+      "signature": "String",
+      "depth": "Int",
+      "parent": "String?"
+    },
+    "RepoMap": {
+      "root": "String",
+      "text": "String",
+      "files": "Int",
+      "other_files": "Int"
+    },
+    "CodeText": {
+      "path": "String",
+      "content": "String",
+      "start_line": "Int",
+      "end_line": "Int",
+      "total_lines": "Int",
+      "next_line": "Int?"
+    },
+    "CodeTree": {
+      "root": "String",
+      "text": "String",
+      "files": "Int",
+      "folders": "Int",
+      "truncated": "Bool"
+    },
+    "CodeFile": {
+      "path": "String",
+      "size": "Int",
+      "language": "String",
+      "lines": "Int"
+    },
+    "ProjectInfo": {
+      "root": "String",
+      "kinds": "List<String>",
+      "package_manager": "String",
+      "scripts": "Map<String, String>",
+      "test_command": "String",
+      "format_command": "String",
+      "lint_command": "String",
+      "dev_command": "String",
+      "install_command": "String",
+      "manifest": "String",
+      "git": "Bool"
+    },
+    "CodePackage": {
+      "name": "String",
+      "version": "String",
+      "kind": "String",
+      "manager": "String",
+      "file": "String"
+    },
+    "CodeDiagnostic": {
+      "path": "String",
+      "line": "Int",
+      "column": "Int",
+      "severity": "String",
+      "message": "String",
+      "source": "String"
+    },
+    "CodeDiagnostics": {
+      "diagnostics": "List<CodeDiagnostic>",
+      "errors": "Int",
+      "warnings": "Int",
+      "files": "Int",
+      "source": "String",
+      "truncated": "Bool"
+    },
+    "CodeChunk": {
+      "path": "String",
+      "start_line": "Int",
+      "end_line": "Int",
+      "symbol": "String",
+      "score": "Float",
+      "text": "String"
+    },
+    "ProjectTemplate": {
+      "id": "String",
+      "name": "String",
+      "description": "String",
+      "language": "String",
+      "needs": "String",
+      "network": "Bool",
+      "files": "List<String>",
+      "test_command": "String",
+      "dev_command": "String"
+    },
+    "CodeChange": {
+      "path": "String",
+      "created": "Bool",
+      "replacements": "Int",
+      "bytes": "Int"
+    },
+    "CodeMove": {
+      "from": "String",
+      "to": "String",
+      "files": "Int"
+    },
+    "CodeDelete": {
+      "path": "String",
+      "files": "Int"
+    },
+    "CodeRename": {
+      "name": "String",
+      "new_name": "String",
+      "files": "List<String>",
+      "lines": "Int"
+    },
+    "NewProject": {
+      "path": "String",
+      "template": "String",
+      "files": "List<String>",
+      "install_command": "String",
+      "test_command": "String",
+      "dev_command": "String",
+      "port": "Int"
+    },
+    "CodeReplacement": {
+      "old": "String",
+      "new": "String"
+    },
+    "CodeCommand": {
+      "command": "String",
+      "exit_code": "Int",
+      "passed": "Bool",
+      "output": "String",
+      "duration_ms": "Int",
+      "timed_out": "Bool",
+      "truncated": "Bool",
+      "where": "String"
     }
   },
   "capabilities": [
@@ -25,7 +208,9 @@
       "idempotent": true,
       "permissions": [{"scope": "code.python"}],
       "timeout": "10m",
-      "resources": ["sandbox"],
+      "resources": [
+        "sandbox"
+      ],
       "ui": {"display_name": "Run Python", "category": "code", "icon": "terminal", "summary": "Run Python code in an isolated container with no network"},
       "catalog": {
         "domain": "code",
@@ -64,6 +249,1084 @@
       },
       "requirements": {"modules": ["docker"]},
       "implementation": "ael.capabilities.impl.code:python"
+    },
+    {
+      "name": "code.index_status",
+      "version": "1.0.0",
+      "description": "Bring the code index of a folder up to date and say what it holds: files, parsed files, symbols, languages, the Merkle root hash of the folder's files, and whether language servers are installed.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"}
+      },
+      "output": "IndexStatus",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Code index status", "category": "code", "icon": "database", "summary": "Update and describe the code index of a project"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "code index",
+          "project",
+          "repository"
+        ],
+        "tags": [
+          "index",
+          "status",
+          "merkle",
+          "languages"
+        ],
+        "phrases": [
+          "how big is this repository",
+          "what languages is the project written in",
+          "update the code index"
+        ],
+        "use_when": "To see what a project holds before working on it, and whether its index is current.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:index_status"
+    },
+    {
+      "name": "code.search",
+      "version": "1.0.0",
+      "description": "Search a project's text files for a string, a whole word or a regular expression (ripgrep, skipping what .gitignore ignores and dependency folders), with lines of context around each match.",
+      "input": {
+        "query": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "regex": {"type": "Bool", "default": false},
+        "word": {"type": "Bool", "default": false, "description": "whole words only"},
+        "case_sensitive": {"type": "Bool", "default": false, "description": "else smart case"},
+        "glob": {"type": "String?", "description": "only files matching this glob, such as *.ts"},
+        "context": {"type": "Int", "default": 0, "description": "lines before and after each match, 0 to 5"},
+        "limit": {"type": "Int", "default": 50}
+      },
+      "output": "CodeSearch",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Search code", "category": "code", "icon": "search-code", "summary": "Search a project's files with ripgrep"},
+      "catalog": {
+        "domain": "code",
+        "verb": "search",
+        "objects": [
+          "code",
+          "source file",
+          "text"
+        ],
+        "tags": [
+          "grep",
+          "ripgrep",
+          "regex",
+          "find text"
+        ],
+        "phrases": [
+          "find where this string is used in the code",
+          "grep the repository for a pattern",
+          "search the source for TODO comments"
+        ],
+        "use_when": "To find text or a pattern in a project's source files.",
+        "avoid_when": "To find a function or class by name: code.symbols knows definitions.",
+        "examples": [
+          {
+            "args": {
+              "query": "TODO",
+              "glob": "*.py",
+              "context": 1
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:search"
+    },
+    {
+      "name": "code.symbols",
+      "version": "1.0.0",
+      "description": "Find definitions (functions, classes, methods, types, constants) in a project's code index by name: exact names first, then names starting with the text, then names containing it.",
+      "input": {
+        "query": {"type": "String", "description": "a name or part of one"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "kind": {"type": "String?", "description": "only this kind: function, class, method, interface, type, module, constant"},
+        "limit": {"type": "Int", "default": 30}
+      },
+      "output": "List<CodeSymbol>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Find symbols", "category": "code", "icon": "braces", "summary": "Find functions and classes by name in a project"},
+      "catalog": {
+        "domain": "code",
+        "verb": "search",
+        "objects": [
+          "symbol",
+          "function",
+          "class",
+          "method"
+        ],
+        "tags": [
+          "definition",
+          "identifier",
+          "tree-sitter",
+          "navigate"
+        ],
+        "phrases": [
+          "find the function named parse",
+          "where is the class UserService",
+          "list functions named like handler"
+        ],
+        "use_when": "To find where a function, class or type is defined by its name.",
+        "examples": [
+          {
+            "args": {
+              "query": "parse_config"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:symbols"
+    },
+    {
+      "name": "code.definition",
+      "version": "1.0.0",
+      "description": "Where a name is defined. With file and line (a place it is used), a language server answers from the types, when one is installed (Settings → Modules); otherwise the code index answers by name.",
+      "input": {
+        "name": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "file": {"type": "Path?", "description": "a file where the name is used"},
+        "line": {"type": "Int?", "description": "the line of file where it is used"}
+      },
+      "output": "CodeDefinitions",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Go to definition", "category": "code", "icon": "locate", "summary": "Find where a name is defined"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "definition",
+          "symbol",
+          "function"
+        ],
+        "tags": [
+          "go to definition",
+          "jump",
+          "navigate",
+          "lsp"
+        ],
+        "phrases": [
+          "go to the definition of this function",
+          "where is this variable defined",
+          "jump to the declaration"
+        ],
+        "use_when": "To find the definition of a name used in a file.",
+        "examples": [
+          {
+            "args": {
+              "name": "loadUser",
+              "file": "src/app.ts",
+              "line": 12
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:definition"
+    },
+    {
+      "name": "code.references",
+      "version": "1.0.0",
+      "description": "Where a name is used. With file and line, a language server answers from the types, when one is installed; otherwise the code index's references, or a whole-word search.",
+      "input": {
+        "name": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "file": {"type": "Path?"},
+        "line": {"type": "Int?"},
+        "limit": {"type": "Int", "default": 100}
+      },
+      "output": "CodeReferences",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Find references", "category": "code", "icon": "list-tree", "summary": "Find where a name is used"},
+      "catalog": {
+        "domain": "code",
+        "verb": "search",
+        "objects": [
+          "reference",
+          "usage",
+          "call site"
+        ],
+        "tags": [
+          "callers",
+          "uses",
+          "find usages",
+          "lsp"
+        ],
+        "phrases": [
+          "find the callers of this function",
+          "find every use of this class",
+          "where is this constant used"
+        ],
+        "use_when": "To find every place a function, class or variable is used before changing it.",
+        "examples": [
+          {
+            "args": {
+              "name": "loadUser"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:references"
+    },
+    {
+      "name": "code.outline",
+      "version": "1.0.0",
+      "description": "The definitions in one source file, in order and nested (a class's methods under it), with their lines and first lines.",
+      "input": {
+        "path": {"type": "Path", "description": "a source file"}
+      },
+      "output": "List<OutlineItem>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "File outline", "category": "code", "icon": "list", "summary": "List what a source file defines"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "source file",
+          "outline",
+          "structure"
+        ],
+        "tags": [
+          "symbols",
+          "functions",
+          "classes",
+          "overview"
+        ],
+        "phrases": [
+          "what does this file define",
+          "outline of the module",
+          "list the functions in this file"
+        ],
+        "use_when": "To see the structure of one source file before reading it.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/server.py"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:outline"
+    },
+    {
+      "name": "code.repo_map",
+      "version": "1.0.0",
+      "description": "A ranked map of a project: its most used definitions, file by file, with their first lines, within a size budget (PageRank over which files use which names). focus: files to centre it on; mention: identifiers that matter.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "focus": {"type": "List<Path>", "default": [], "description": "files the task is about"},
+        "mention": {"type": "List<String>", "default": [], "description": "names the task mentions"},
+        "budget": {"type": "Int", "default": 6000, "description": "characters of map"}
+      },
+      "output": "RepoMap",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Repository map", "category": "code", "icon": "map", "summary": "A ranked overview of a project's code"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "repository",
+          "project",
+          "codebase"
+        ],
+        "tags": [
+          "overview",
+          "architecture",
+          "map",
+          "pagerank"
+        ],
+        "phrases": [
+          "give me an overview of this codebase",
+          "what are the important parts of the project",
+          "map the repository"
+        ],
+        "use_when": "To understand a codebase before changing it: its central files and definitions.",
+        "examples": [
+          {
+            "args": {
+              "path": ".",
+              "mention": [
+                "checkout"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:repo_map"
+    },
+    {
+      "name": "code.read",
+      "version": "1.0.0",
+      "description": "Read lines of a source file (about 6000 characters at most), from start_line to end_line, or the whole of one definition by its name (symbol). next_line says where to continue.",
+      "input": {
+        "path": {"type": "Path", "description": "a source file"},
+        "start_line": {"type": "Int", "default": 1},
+        "end_line": {"type": "Int?"},
+        "symbol": {"type": "String?", "description": "a function or class the file defines"}
+      },
+      "output": "CodeText",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Read code", "category": "code", "icon": "file-code", "summary": "Read lines or one definition of a source file"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "source file",
+          "function",
+          "code"
+        ],
+        "tags": [
+          "lines",
+          "range",
+          "body",
+          "view"
+        ],
+        "phrases": [
+          "show me the function handle_request",
+          "read lines 40 to 90 of the file",
+          "open the class definition"
+        ],
+        "use_when": "To read part of a source file, or one function or class by name.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/cart.py",
+              "symbol": "Cart"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:read"
+    },
+    {
+      "name": "code.tree",
+      "version": "1.0.0",
+      "description": "The project's files as an indented tree (from the code index: what .gitignore ignores and dependency folders are left out), folders below depth summarised.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "depth": {"type": "Int", "default": 3},
+        "limit": {"type": "Int", "default": 400}
+      },
+      "output": "CodeTree",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Project tree", "category": "code", "icon": "folder-tree", "summary": "The files of a project as a tree"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "project",
+          "folder",
+          "file"
+        ],
+        "tags": [
+          "tree",
+          "layout",
+          "structure",
+          "files"
+        ],
+        "phrases": [
+          "show the project's file tree",
+          "how are the repository's folders arranged",
+          "list the source folders"
+        ],
+        "use_when": "To see how a project's files are arranged.",
+        "examples": [
+          {
+            "args": {
+              "path": ".",
+              "depth": 2
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:tree"
+    },
+    {
+      "name": "code.find_files",
+      "version": "1.0.0",
+      "description": "Find a project's files by a glob (such as *.test.ts) or by part of their path, from the code index.",
+      "input": {
+        "pattern": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "limit": {"type": "Int", "default": 100}
+      },
+      "output": "List<CodeFile>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Find project files", "category": "code", "icon": "file-search", "summary": "Find files of a project by name or glob"},
+      "catalog": {
+        "domain": "code",
+        "verb": "search",
+        "objects": [
+          "source file",
+          "project file"
+        ],
+        "tags": [
+          "glob",
+          "file name",
+          "locate"
+        ],
+        "phrases": [
+          "find the test files of the project",
+          "which source files match a pattern",
+          "list every tsx file"
+        ],
+        "use_when": "To find files of a project by name or pattern.",
+        "examples": [
+          {
+            "args": {
+              "pattern": "*.test.ts"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:find_files"
+    },
+    {
+      "name": "code.project",
+      "version": "1.0.0",
+      "description": "What kind of project a folder is (Node.js, Python, Go, Rust), its package manager and scripts, and how it is tested, formatted, linted, served and installed, read from its own files.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"}
+      },
+      "output": "ProjectInfo",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Project details", "category": "code", "icon": "package", "summary": "The kind of project and its commands"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "project",
+          "package.json",
+          "pyproject"
+        ],
+        "tags": [
+          "scripts",
+          "test script",
+          "build",
+          "setup"
+        ],
+        "phrases": [
+          "how do I run the tests of this project",
+          "what scripts does package.json have",
+          "which package manager does the project use"
+        ],
+        "use_when": "To learn how a project is tested, run and installed before running anything.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:project"
+    },
+    {
+      "name": "code.packages",
+      "version": "1.0.0",
+      "description": "The dependencies a project's manifests list (package.json, pyproject.toml, requirements.txt, go.mod, Cargo.toml), with versions.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"}
+      },
+      "output": "List<CodePackage>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Project packages", "category": "code", "icon": "boxes", "summary": "List a project's dependencies"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "dependency",
+          "npm package",
+          "python package"
+        ],
+        "tags": [
+          "npm",
+          "pip",
+          "versions",
+          "requirements"
+        ],
+        "phrases": [
+          "which packages does the project depend on",
+          "list the npm dependencies",
+          "what version of react is used"
+        ],
+        "use_when": "To see a project's dependencies and their versions.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:packages"
+    },
+    {
+      "name": "code.diagnostics",
+      "version": "1.0.0",
+      "description": "Errors and warnings in a file or a folder: from a language server (types, unknown names) when one is installed for the language, otherwise syntax errors from tree-sitter. Runs none of the project's code.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "limit": {"type": "Int", "default": 100}
+      },
+      "output": "CodeDiagnostics",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "300s",
+      "ui": {"display_name": "Check code", "category": "code", "icon": "circle-alert", "summary": "Errors and warnings in source files"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "type error",
+          "syntax",
+          "compiler"
+        ],
+        "tags": [
+          "lint",
+          "typecheck",
+          "syntax",
+          "problems"
+        ],
+        "phrases": [
+          "does this code compile",
+          "typecheck the source file",
+          "check the project for syntax problems"
+        ],
+        "use_when": "To check source files for errors after changing them, without running them.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/app.ts"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:diagnostics"
+    },
+    {
+      "name": "code.semantic_search",
+      "version": "1.0.0",
+      "description": "Find code by what it does, not its words: the project's definitions and text, embedded with the embedding model (the embed role) and compared with the query. Needs an embedding model; the first search of a project embeds it.",
+      "input": {
+        "query": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "limit": {"type": "Int", "default": 10}
+      },
+      "output": "List<CodeChunk>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "900s",
+      "ui": {"display_name": "Search code by meaning", "category": "code", "icon": "sparkles", "summary": "Find code by what it does"},
+      "catalog": {
+        "domain": "code",
+        "verb": "search",
+        "objects": [
+          "code",
+          "function",
+          "meaning"
+        ],
+        "tags": [
+          "semantic",
+          "embedding",
+          "similar",
+          "concept"
+        ],
+        "phrases": [
+          "find the code that handles payments",
+          "where does the app send emails",
+          "which function validates user input"
+        ],
+        "use_when": "To find code by what it does when its names are unknown.",
+        "examples": [
+          {
+            "args": {
+              "query": "where passwords are hashed"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:semantic_search"
+    },
+    {
+      "name": "code.templates",
+      "version": "1.0.0",
+      "description": "The project templates code.new_project can start from: what each is, what it needs and which commands test and serve it.",
+      "input": {},
+      "output": "List<ProjectTemplate>",
+      "effect": "read",
+      "permissions": [],
+      "timeout": "10s",
+      "ui": {"display_name": "Project templates", "category": "code", "icon": "layout-template", "summary": "The templates for new projects"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "template",
+          "project",
+          "scaffold"
+        ],
+        "tags": [
+          "starter",
+          "boilerplate",
+          "new site"
+        ],
+        "phrases": [
+          "what kinds of project can you create",
+          "list the project templates",
+          "which starter should I use"
+        ],
+        "use_when": "To choose a template before creating a new project.",
+        "examples": [
+          {
+            "args": {}
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:templates"
+    },
+    {
+      "name": "code.edit",
+      "version": "1.0.0",
+      "description": "Change a source file: edits, each replacing old text (which must occur exactly once; copy it exactly, with enough lines around it) with new text, or content, the whole new file. The person approves the diff, except in a project this task created.",
+      "input": {
+        "path": {"type": "Path", "description": "a source file"},
+        "edits": {"type": "List<CodeReplacement>?", "description": "replacements, applied in order"},
+        "content": {"type": "String?", "description": "the whole file, instead of edits"}
+      },
+      "output": "CodeChange",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Edit code", "category": "code", "icon": "file-pen", "summary": "Change a source file by exact replacements"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "source file",
+          "code",
+          "function"
+        ],
+        "tags": [
+          "patch",
+          "fix bug",
+          "refactor",
+          "change code"
+        ],
+        "phrases": [
+          "change this function",
+          "fix the bug in this function",
+          "replace this line of code"
+        ],
+        "use_when": "To change part of a source file by replacing exact text.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/cart.py",
+              "edits": [
+                {
+                  "old": "return total",
+                  "new": "return round(total, 2)"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:edit"
+    },
+    {
+      "name": "code.create",
+      "version": "1.0.0",
+      "description": "Create a new source file with its content (it must not exist yet). The person approves it, except in a project this task created.",
+      "input": {
+        "path": {"type": "Path", "description": "a source file"},
+        "content": {"type": "String"}
+      },
+      "output": "CodeChange",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Create a file", "category": "code", "icon": "file-plus", "summary": "Create a new source file"},
+      "catalog": {
+        "domain": "code",
+        "verb": "create",
+        "objects": [
+          "source file",
+          "module",
+          "component"
+        ],
+        "tags": [
+          "new file",
+          "add file",
+          "write"
+        ],
+        "phrases": [
+          "create a new component file",
+          "add a test file",
+          "write a new module"
+        ],
+        "use_when": "To add a new file to a project.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/utils/dates.ts",
+              "content": "export const DAY = 86400000;\n"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:create"
+    },
+    {
+      "name": "code.move",
+      "version": "1.0.0",
+      "description": "Move or rename a file or folder of a project (the destination must not exist). The person approves it, except in a project this task created.",
+      "input": {
+        "path": {"type": "Path"},
+        "to": {"type": "Path"}
+      },
+      "output": "CodeMove",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}, {"scope": "workspace.write", "target": "to"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Move a file", "category": "code", "icon": "file-symlink", "summary": "Move or rename a file or folder"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "rename",
+          "move",
+          "reorganise"
+        ],
+        "phrases": [
+          "rename this file",
+          "move the component into another folder"
+        ],
+        "use_when": "To rename or move files of a project; update imports with code.edit afterwards.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/old.ts",
+              "to": "src/new.ts"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:move"
+    },
+    {
+      "name": "code.delete",
+      "version": "1.0.0",
+      "description": "Delete a file or folder of a project (never one holding a git repository). The person approves it, except in a project this task created.",
+      "input": {
+        "path": {"type": "Path"}
+      },
+      "output": "CodeDelete",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "Delete a file", "category": "code", "icon": "file-x", "summary": "Delete a file or folder of a project"},
+      "catalog": {
+        "domain": "code",
+        "verb": "delete",
+        "objects": [
+          "file",
+          "folder"
+        ],
+        "tags": [
+          "remove",
+          "delete",
+          "clean up"
+        ],
+        "phrases": [
+          "delete this unused file",
+          "remove the old folder"
+        ],
+        "use_when": "To remove files from a project.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/unused.ts"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:delete"
+    },
+    {
+      "name": "code.rename_symbol",
+      "version": "1.0.0",
+      "description": "Rename a function, class or variable everywhere it is used. With file and line, a language server renames it exactly, when one is installed; otherwise every whole-word use in the files the code index links to it (check the diff). The person approves the diff, except in a project this task created.",
+      "input": {
+        "name": {"type": "String"},
+        "new_name": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "file": {"type": "Path?"},
+        "line": {"type": "Int?"}
+      },
+      "output": "CodeRename",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Rename a symbol", "category": "code", "icon": "text-cursor-input", "summary": "Rename a function or class everywhere"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "symbol",
+          "function",
+          "class",
+          "variable"
+        ],
+        "tags": [
+          "rename",
+          "refactor",
+          "lsp"
+        ],
+        "phrases": [
+          "rename this function everywhere",
+          "rename the class across the project"
+        ],
+        "use_when": "To rename a function, class or variable across a project.",
+        "examples": [
+          {
+            "args": {
+              "name": "getUsr",
+              "new_name": "getUser",
+              "file": "src/api.ts",
+              "line": 3
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:rename_symbol"
+    },
+    {
+      "name": "code.new_project",
+      "version": "1.0.0",
+      "description": "Create a new project from one of AEL's templates (code.templates) in a new folder (name) in path. The person approves it once; afterwards this task's writes in that project go in without a click, and each test, install or server run shows every change since the last one approved.",
+      "input": {
+        "template": {"type": "String", "description": "static-site, node-library, vite-react or python-package"},
+        "name": {"type": "String", "description": "the new folder, lower case, such as my-site"},
+        "path": {"type": "Path", "default": ".", "description": "the folder to create it in"},
+        "title": {"type": "String?", "description": "a title for its pages"}
+      },
+      "output": "NewProject",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "60s",
+      "ui": {"display_name": "New project", "category": "code", "icon": "folder-plus", "summary": "Create a project from a template"},
+      "catalog": {
+        "domain": "code",
+        "verb": "create",
+        "objects": [
+          "project",
+          "website",
+          "app",
+          "site"
+        ],
+        "tags": [
+          "scaffold",
+          "template",
+          "starter",
+          "new site",
+          "boilerplate"
+        ],
+        "phrases": [
+          "create a new website",
+          "start a new react app",
+          "scaffold a python package",
+          "make a landing page project"
+        ],
+        "use_when": "To start a new website, app or package from a template.",
+        "examples": [
+          {
+            "args": {
+              "template": "static-site",
+              "name": "my-site",
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:new_project"
+    },
+    {
+      "name": "code.test",
+      "version": "1.0.0",
+      "description": "Run a project's tests with its own test runner (npm test, pytest, go test ...: what code.project found), or the one given. Under D9: the person approves it unless one of their allow rules covers it.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "command": {"type": "String?", "description": "instead of the one found"},
+        "timeout_s": {"type": "Int", "default": 600}
+      },
+      "output": "CodeCommand",
+      "effect": "irreversible",
+      "idempotent": false,
+      "permissions": [{"scope": "terminal.run", "target": "path"}],
+      "timeout": "61m",
+      "ui": {"display_name": "Run tests", "category": "code", "icon": "flask-conical", "summary": "Run a project's tests"},
+      "catalog": {
+        "domain": "code",
+        "verb": "run",
+        "objects": [
+          "test",
+          "test suite",
+          "project"
+        ],
+        "tags": [
+          "pytest",
+          "npm test",
+          "unit tests",
+          "verify"
+        ],
+        "phrases": [
+          "run the tests",
+          "check that the tests pass",
+          "run the unit tests of the project"
+        ],
+        "use_when": "To run a project's tests after changing it.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:test"
+    },
+    {
+      "name": "code.format",
+      "version": "1.0.0",
+      "description": "Format a project's code with its own formatter (prettier, ruff, black, gofmt ...: what code.project found). Under D9, like code.test.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "command": {"type": "String?"},
+        "timeout_s": {"type": "Int", "default": 300}
+      },
+      "output": "CodeCommand",
+      "effect": "irreversible",
+      "idempotent": false,
+      "permissions": [{"scope": "terminal.run", "target": "path"}],
+      "timeout": "61m",
+      "ui": {"display_name": "Format code", "category": "code", "icon": "wand", "summary": "Format a project's code"},
+      "catalog": {
+        "domain": "code",
+        "verb": "run",
+        "objects": [
+          "code",
+          "project"
+        ],
+        "tags": [
+          "prettier",
+          "black",
+          "formatter",
+          "style"
+        ],
+        "phrases": [
+          "format the code",
+          "run the formatter on the project"
+        ],
+        "use_when": "To format a project's code with its own formatter.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:format"
+    },
+    {
+      "name": "code.install",
+      "version": "1.0.0",
+      "description": "Install a project's dependencies (npm install, uv sync ...), or add packages to it, with its package manager. Downloads from the package registry. Under D9, like code.test.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "the project's folder (or one inside it)"},
+        "packages": {"type": "List<String>", "default": [], "description": "packages to add, such as zod or requests==2.32"},
+        "dev": {"type": "Bool", "default": false, "description": "as development dependencies"},
+        "command": {"type": "String?"},
+        "timeout_s": {"type": "Int", "default": 900}
+      },
+      "output": "CodeCommand",
+      "effect": "irreversible",
+      "idempotent": false,
+      "permissions": [{"scope": "terminal.run", "target": "path"}],
+      "timeout": "61m",
+      "ui": {"display_name": "Install packages", "category": "code", "icon": "package-plus", "summary": "Install or add a project's packages"},
+      "catalog": {
+        "domain": "code",
+        "verb": "run",
+        "objects": [
+          "dependency",
+          "npm package"
+        ],
+        "tags": [
+          "npm install",
+          "pip install",
+          "add package",
+          "uv"
+        ],
+        "phrases": [
+          "install the dependencies",
+          "add the zod package",
+          "npm install the project"
+        ],
+        "use_when": "To install a project's dependencies or add a package to it.",
+        "examples": [
+          {
+            "args": {
+              "path": ".",
+              "packages": [
+                "zod"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.coding:install"
     }
   ]
 }

@@ -61,6 +61,26 @@ describe('checkedUrl', () => {
     }
   });
 
+  it('allows npm only for package tarballs (the language-server modules)', () => {
+    for (const ok of [
+      'https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz',
+      'https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.1.2.tgz',
+    ]) {
+      expect(checkedUrl(ok).hostname).toBe('registry.npmjs.org');
+    }
+    for (const bad of [
+      'https://registry.npmjs.org/pyright',
+      'https://registry.npmjs.org/pyright/1.1.414',
+      'https://registry.npmjs.org/-/v1/search?text=x',
+      'https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz/../../x',
+      'http://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz',
+      'https://registry.npmjs.org.evil.example/pyright/-/pyright-1.1.414.tgz',
+      'https://registry.yarnpkg.com/pyright/-/pyright-1.1.414.tgz',
+    ]) {
+      expect(() => checkedUrl(bad), bad).toThrow(DownloadError);
+    }
+  });
+
   it('allows Hugging Face only for files at a pinned commit, its download CDN, and GitHub source archives', () => {
     const pinned = `https://huggingface.co/Comfy-Org/z_image_turbo/resolve/${'0123456789abcdef'.repeat(2)}01234567/split_files/vae/ae.safetensors`;
     expect(checkedUrl(pinned).hostname).toBe('huggingface.co');

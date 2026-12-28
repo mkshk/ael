@@ -25,6 +25,7 @@ import { EmptyState } from '../components/states';
 import { PlanCard } from '../components/tasks/plan-card';
 import { RunCard, useDelivered } from '../components/tasks/run-card';
 import { Button } from '../components/ui/button';
+import { Tooltip } from '../components/ui/tooltip';
 import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
 import { t, type MessageKey } from '../i18n';
@@ -139,7 +140,7 @@ function AttachmentChips({ attachments }: { attachments: Attachments }): React.J
         <li key={f.path} title={f.path} className="flex items-center gap-1 rounded border border-line bg-canvas px-1.5 py-0.5">
           <Folder aria-hidden="true" className="size-3.5" />
           {baseName(f.path)}
-          <span className="text-fg-muted">· {t(f.write ? 'tasks.folder.write' : 'tasks.folder.read')}</span>
+          <span className="text-fg-muted">· {t(f.code ? 'tasks.folder.code' : f.write ? 'tasks.folder.write' : 'tasks.folder.read')}</span>
         </li>
       ))}
     </ul>
@@ -349,10 +350,16 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
               <li key={f.path} title={f.path} className="flex items-center gap-1.5 rounded border border-line bg-panel py-0.5 pr-0.5 pl-2">
                 <Folder aria-hidden="true" className="size-3.5" />
                 {baseName(f.path)}
-                <label className="flex items-center gap-1 text-xs text-fg-muted">
-                  <input type="checkbox" checked={f.write} onChange={(e) => setAttachments((a) => ({ ...a, folders: a.folders.map((x) => (x.path === f.path ? { ...x, write: e.target.checked } : x)) }))} className="size-3.5 accent-accent" data-testid="composer-folder-write" />
+                <label className={cn('flex items-center gap-1 text-xs text-fg-muted', f.code && 'opacity-60')}>
+                  <input type="checkbox" checked={f.write && !f.code} disabled={f.code === true} onChange={(e) => setAttachments((a) => ({ ...a, folders: a.folders.map((x) => (x.path === f.path ? { ...x, write: e.target.checked } : x)) }))} className="size-3.5 accent-accent" data-testid="composer-folder-write" />
                   {t('tasks.folder.mayWrite')}
                 </label>
+                <Tooltip content={t('tasks.folder.forCodeHelp')}>
+                  <label className="flex items-center gap-1 text-xs text-fg-muted">
+                    <input type="checkbox" checked={f.code === true} onChange={(e) => setAttachments((a) => ({ ...a, folders: a.folders.map((x) => (x.path === f.path ? { ...x, code: e.target.checked, write: e.target.checked ? false : x.write } : x)) }))} className="size-3.5 accent-accent" data-testid="composer-folder-code" />
+                    {t('tasks.folder.forCode')}
+                  </label>
+                </Tooltip>
                 <Button size="icon" variant="ghost" className="size-6" aria-label={t('tasks.detach', { name: baseName(f.path) })} onClick={() => setAttachments((a) => ({ ...a, folders: a.folders.filter((x) => x.path !== f.path) }))}>
                   <X aria-hidden="true" />
                 </Button>

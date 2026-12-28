@@ -40,6 +40,7 @@ import {
   type TaskCredential,
   type TaskEdit,
   type TaskMessage,
+  type TaskProcess,
   type TaskRequest,
   type TaskStart,
   type TasksInfo,
@@ -50,6 +51,7 @@ import { SseParser } from './engine/sse';
 import type { InvokeContext } from './ipc';
 import type { PresenceGate, PresenceGrant } from './presence';
 import { writePrivate } from './setup/fs-util';
+import { previewAddress } from './workspace/urls';
 
 /** What the planner is told in "Build a tool" mode, as the draft's context. */
 export const TOOL_CONTEXT = [
@@ -60,7 +62,7 @@ export const TOOL_CONTEXT = [
 
 export class TasksError extends Error {
   constructor(
-    readonly code: 'not_found' | 'busy' | 'bad_request' | 'presence_required' | 'full' | 'not_offered',
+    readonly code: 'not_found' | 'busy' | 'bad_request' | 'presence_required' | 'full' | 'not_offered' | 'not_local',
     message: string,
   ) {
     super(message);
@@ -89,7 +91,42 @@ export interface TasksDeps {
   /** Native pickers: the paths the person chose, or none. */
   pickFiles(options: PickFiles): Promise<string[]>;
   pickFolder(): Promise<string | null>;
+  /** The system browser, behind the link check (./external.ts): for a dev server's local address only. */
+  openExternal(url: string): Promise<void>;
   now?: () => Date;
+}
+
+const RawProcess = z.looseObject({
+  id: z.string(),
+  command: z.string(),
+  cwd: z.string(),
+  run_id: z.string(),
+  where: z.string(),
+  status: z.enum(['running', 'exited']),
+  exit_code: z.number().int().nullable(),
+  urls: z.array(z.string()),
+  started: z.string(),
+  stopped_by: z.string().nullish(),
+  lines: z.number().int(),
+  output: z.string().optional(),
+});
+
+function toProcess(raw: z.infer<typeof RawProcess>): TaskProcess {
+  return {
+    id: raw.id,
+    command: raw.command,
+    cwd: raw.cwd,
+    runId: raw.run_id,
+    where: raw.where,
+    status: raw.status,
+    exitCode: raw.exit_code,
+    // only addresses of this computer: what the engine read in a process's output is not trusted
+    urls: [...new Set(raw.urls.map((u) => previewAddress(u)).filter((u): u is string => u !== null))].slice(0, 10),
+    started: raw.started,
+    stoppedBy: raw.stopped_by ?? null,
+    lines: raw.lines,
+    ...(raw.output !== undefined ? { output: raw.output } : {}),
+  };
 }
 
 const FileSchema = z.object({ threads: z.array(z.unknown()) }).loose();
@@ -124,7 +161,9 @@ export function draftContext(request: RequestEntry): string | undefined {
     parts.push(`The person attached these files to the request; the run may read each of them: ${request.attachments.files.join(', ')}.`);
   }
   if (request.attachments.folders.length) {
-    const folders = request.attachments.folders.map((f) => `${f.path} (${f.write ? 'read and write' : 'read only'})`);
+    const folders = request.attachments.folders.map(
+      (f) => `${f.path} (${f.code ? "for code: the coding agent's tools (code.*, git.*, process.*, terminal.run) may work there, each change and command approved" : f.write ? 'read and write' : 'read only'})`,
+    );
     parts.push(`The person attached these folders; the run may work in them as said: ${folders.join(', ')}.`);
   }
   if (request.context) parts.push(request.context);
@@ -366,6 +405,9 @@ export class TasksManager {
     this.drafting.set(planId, controller);
     const body: Record<string, unknown> = { objective: request.text, policy_hint: true, repairs: 2 };
     if (plan.blocks) body.blocks = true;
+    // folders given for code: the block planner is shown the coding tools and told where they may work
+    const codeFolders = request.attachments.folders.filter((f) => f.code).map((f) => f.path);
+    if (plan.blocks && codeFolders.length) body.code_folders = codeFolders;
     const context = draftContext(request);
     if (context) body.context = context;
     if (plan.cloud) body.cloud = { model: plan.cloud };
@@ -581,6 +623,31 @@ export class TasksManager {
     this.deps.log.info('tasks', `stop ${runId} requested on the Tasks screen`);
   }
 
+  // ---------------------------------------------------------------- processes (process.start)
+
+  /** The processes a run started, the running ones first. */
+  async processes(runId: string): Promise<TaskProcess[]> {
+    const reply = z.looseObject({ processes: z.array(RawProcess) }).parse(await this.deps.client.request('GET', `/v1/processes?all=1&run_id=${encodeURIComponent(runId)}`));
+    return reply.processes.map(toProcess).sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'));
+  }
+
+  async processOutput(id: string): Promise<TaskProcess> {
+    return toProcess(RawProcess.parse(await this.deps.client.request('GET', `/v1/processes/${encodeURIComponent(id)}/logs?lines=400`)));
+  }
+
+  async stopProcess(id: string): Promise<TaskProcess> {
+    const stopped = toProcess(RawProcess.parse(await this.deps.client.request('POST', `/v1/processes/${encodeURIComponent(id)}/stop`)));
+    this.deps.log.info('tasks', `stopped process ${id} on the Tasks screen`);
+    return stopped;
+  }
+
+  /** A dev server's page in the browser: an address of this computer only. */
+  async openLocal(url: string): Promise<void> {
+    const local = previewAddress(url);
+    if (!local) throw new TasksError('not_local', 'Only pages of this computer open from here: localhost, 127.0.0.1 or [::1].');
+    await this.deps.openExternal(local);
+  }
+
   // ---------------------------------------------------------------- files and folders
 
   async pickFiles(options: PickFiles): Promise<string[]> {
@@ -680,6 +747,10 @@ export function tasksHandlers(tasks: TasksManager, presence: PresenceGate) {
     tasksPause: (_: InvokeContext, ref: { runId: string }) => guard(() => tasks.pause(ref.runId).then(() => null)),
     tasksContinue: (_: InvokeContext, ref: { runId: string; force: boolean }) => guard(() => tasks.continue(ref.runId, ref.force).then(() => null)),
     tasksStop: (_: InvokeContext, ref: { runId: string }) => guard(() => tasks.stop(ref.runId).then(() => null)),
+    tasksProcesses: (_: InvokeContext, ref: { runId: string }) => guard(() => tasks.processes(ref.runId)),
+    tasksProcessOutput: (_: InvokeContext, ref: { id: string }) => guard(() => tasks.processOutput(ref.id)),
+    tasksProcessStop: (_: InvokeContext, ref: { id: string }) => guard(() => tasks.stopProcess(ref.id)),
+    tasksOpenLocal: (_: InvokeContext, address: { url: string }) => guard(() => tasks.openLocal(address.url).then(() => null)),
     tasksPickFiles: (_: InvokeContext, options: PickFiles) => guard(() => tasks.pickFiles(options)),
     tasksPickFolder: () => guard(() => tasks.pickFolder()),
     tasksOffer: (_: InvokeContext, paths: string[]) => guard(() => tasks.offer(paths)),

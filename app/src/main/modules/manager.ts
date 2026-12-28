@@ -90,9 +90,11 @@ const EngineModule = z.object({
   capabilities: z.array(z.string()),
   components: z.array(z.object({ name: z.string(), licence: z.string(), url: z.string() })),
   fit: EngineFit,
-  runtime: z.enum(['job', 'server']),
+  runtime: z.enum(['job', 'server', 'lsp']),
   accelerator: z.string().nullable(),
   download_bytes: z.number().int().nonnegative(),
+  runtimes: z.array(z.literal('node')).default([]),
+  languages: z.array(z.string()).default([]),
   models: z.array(EngineModel),
   installed: EngineInstalled.nullable(),
   update: z.boolean(),
@@ -130,14 +132,19 @@ export const PlanSchema = z.object({
   accelerator: z.string(),
   source: z.string().nullable(),
   files: z.array(z.string()).min(1),
-  lock: z.object({
-    file: z.string(),
-    index: z.string().startsWith('https://'),
-    extra_index: z.array(z.string().startsWith('https://')),
-    download_bytes: z.number().int().nonnegative(),
-    packages: z.number().int().nonnegative(),
-  }),
+  /** null for a language server (runtime lsp): it installs no Python packages, only its archives. */
+  lock: z
+    .object({
+      file: z.string(),
+      index: z.string().startsWith('https://'),
+      extra_index: z.array(z.string().startsWith('https://')),
+      download_bytes: z.number().int().nonnegative(),
+      packages: z.number().int().nonnegative(),
+    })
+    .nullable(),
   archives: z.array(Pinned),
+  /** Runtimes for modules besides Python and uv: Node.js, for a language server that runs on it. */
+  runtimes: z.array(z.literal('node')).default([]),
   models: z.array(z.object({ id: z.string().regex(MODULE_ID), name: z.string(), files: z.array(Pinned), custom_nodes: z.array(Pinned) })),
   download_bytes: z.number().int().nonnegative(),
   remove: z.object({ models: z.array(z.string()), home: z.array(z.string()) }),
@@ -167,23 +174,23 @@ export function checkPlan(plan: Plan, catalogDir: string | null): string {
   if (!plan.source || path.resolve(plan.source) !== path.resolve(source)) {
     throw new ModulesError('bad_plan', `the install plan reads ${plan.id} from outside the app's catalogue`);
   }
-  for (const f of [...plan.files, plan.lock.file, ...plan.remove.models, ...plan.remove.home]) inside(source, f);
+  for (const f of [...plan.files, ...(plan.lock ? [plan.lock.file] : []), ...plan.remove.models, ...plan.remove.home]) inside(source, f);
   for (const p of [...plan.archives, ...plan.models.flatMap((m) => [...m.files, ...m.custom_nodes])]) inside(source, p.dest);
   for (const a of [...plan.archives, ...plan.models.flatMap((m) => m.custom_nodes)]) {
     if (!a.format) throw new ModulesError('bad_plan', `the archive for ${a.dest} has no format`);
   }
-  for (const index of [plan.lock.index, ...plan.lock.extra_index]) {
+  for (const index of plan.lock ? [plan.lock.index, ...plan.lock.extra_index] : []) {
     if (!INDEX_PREFIXES.some((prefix) => index.startsWith(prefix))) throw new ModulesError('bad_plan', `the lock names an unknown package index: ${index}`);
   }
   return source;
 }
 
 /** Bytes an install needs free: wheels in uv's cache and unpacked, archives unpacked, model files not there yet. */
-export function bytesNeeded(plan: Plan, present: (file: PinnedFile) => boolean): number {
-  const packages = plan.same_environment ? 0 : plan.lock.download_bytes * 3 + plan.archives.reduce((n, a) => n + a.size * 4, 0);
+export function bytesNeeded(plan: Plan, present: (file: PinnedFile) => boolean, runtimeBytes = 0): number {
+  const packages = plan.same_environment ? 0 : (plan.lock?.download_bytes ?? 0) * 3 + plan.archives.reduce((n, a) => n + a.size * 4, 0);
   const files = plan.models.flatMap((m) => m.files).filter((f) => !present(f)).reduce((n, f) => n + f.size, 0);
   const nodes = plan.models.flatMap((m) => m.custom_nodes).reduce((n, a) => n + a.size * 4, 0);
-  return packages + files + nodes + MARGIN_BYTES;
+  return packages + files + nodes + runtimeBytes * 4 + MARGIN_BYTES;
 }
 
 /** uv's lines while it installs: `Downloading torch (861.2MiB)` and ` Downloaded torch`. */
@@ -283,7 +290,7 @@ export class ModulesManager {
         ramGb: view.machine.ram_gb,
         freeDiskBytes: view.machine.free_disk_bytes,
       },
-      modules: view.modules.map(toModule),
+      modules: view.modules.map((m) => toModule(m, this.missingRuntimeBytes(m.runtimes))),
       errors: view.errors,
       jobs: [],
       failures: {},
@@ -413,10 +420,12 @@ export class ModulesManager {
     fs.mkdirSync(modelsDir, { recursive: true, mode: 0o700 });
     const verified = readVerified(modelsDir);
     const present = (f: PinnedFile) => isVerified(verified, modelsDir, f);
-    const fresh = !plan.same_environment || !fs.existsSync(venvPython(home, this.deps.platform));
+    const lock = plan.lock;
+    // a language server (no lock) has no Python environment: its version folder is what it installed
+    const fresh = !plan.same_environment || !fs.existsSync(lock ? venvPython(home, this.deps.platform) : path.join(home, 'module.json'));
 
     const free = this.deps.freeBytes(this.root);
-    const need = bytesNeeded({ ...plan, same_environment: !fresh }, present);
+    const need = bytesNeeded({ ...plan, same_environment: !fresh }, present, this.missingRuntimeBytes(plan.runtimes));
     if (free !== null && free < need) {
       throw new ModulesError('disk', `${plan.name} needs ${gb(need)} GB free on the disk with AEL's data, and ${gb(free)} GB are free`);
     }
@@ -424,10 +433,12 @@ export class ModulesManager {
     // Stop the module's server, if it runs, before its files change; refused while a run uses it.
     await this.release(plan.id);
 
-    let runtimes: { python: string; uv: string } | null = null;
+    let runtimes: Record<string, string> | null = null;
     if (fresh) {
-      this.step(job, 'runtime', 'Getting Python for modules');
-      runtimes = await this.ensureRuntimes(signal);
+      if (lock) {
+        this.step(job, 'runtime', 'Getting Python for modules');
+        runtimes = await this.ensureRuntimes(['python', 'uv'], signal);
+      }
       if (plan.installed && plan.installed.version === plan.version) fs.rmSync(path.join(base, 'installed.json'), { force: true });
       fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
       fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -439,9 +450,14 @@ export class ModulesManager {
       fs.mkdirSync(path.dirname(to), { recursive: true });
       fs.copyFileSync(inside(source, rel), to);
     }
-    if (runtimes) {
-      await this.installPackages(plan, job, { ...runtimes, home, lock: inside(source, plan.lock.file) });
+    if (fresh) {
+      if (lock && runtimes) await this.installPackages(plan, job, { python: runtimes.python!, uv: runtimes.uv!, home, lock: inside(source, lock.file) });
       for (const archive of plan.archives) await this.unpack(archive, home, job);
+    }
+    if (plan.runtimes.includes('node')) {
+      // Node.js for modules, apart from the Workspace's; the engine finds it there (ael.modules.modules_node)
+      this.step(job, 'runtime', 'Getting Node.js for modules');
+      await this.ensureRuntimes(['node'], signal);
     }
 
     // Model files and custom nodes: kept across versions, fetched only when missing or changed.
@@ -504,11 +520,26 @@ export class ModulesManager {
     await this.release(plan.id).catch(() => undefined); // the engine forgets what it cached about the old install
   }
 
-  private async ensureRuntimes(signal: AbortSignal): Promise<{ python: string; uv: string }> {
+  /** The bytes still to download for these runtimes for modules (none when they are there). */
+  missingRuntimeBytes(ids: readonly 'node'[]): number {
+    const target = this.deps.target;
+    if (!target) return 0;
+    let n = 0;
+    for (const id of ids) {
+      const entry = this.deps.runtimes[id];
+      const spec = entry.targets[target];
+      if (!spec) continue;
+      const dir = path.join(this.root, '.runtime', `${id}-${entry.version}`);
+      if (!runtimeMatches(dir, id, entry.version, spec.sha256) || !fs.existsSync(path.join(dir, ...spec.binary.split('/')))) n += spec.size_bytes;
+    }
+    return n;
+  }
+
+  private async ensureRuntimes(ids: readonly ('python' | 'uv' | 'node')[], signal: AbortSignal): Promise<Record<string, string>> {
     const target = this.deps.target;
     if (!target) throw new ModulesError('unavailable', 'modules are not available for this computer');
-    const out: Record<'python' | 'uv', string> = { python: '', uv: '' };
-    for (const id of ['python', 'uv'] as const) {
+    const out: Record<string, string> = {};
+    for (const id of ids) {
       const entry = this.deps.runtimes[id];
       const spec = entry.targets[target];
       if (!spec) throw new ModulesError('unavailable', `no ${id} for ${target}`);
@@ -534,6 +565,8 @@ export class ModulesManager {
   }
 
   private async installPackages(plan: Plan, job: Job, at: { python: string; uv: string; home: string; lock: string }): Promise<void> {
+    const lock = plan.lock;
+    if (!lock) return; // a language server: no Python packages
     const signal = job.controller.signal;
     const env = uvEnv(this.deps.env ?? process.env, path.join(this.root, '.cache', 'uv'));
     const run = this.deps.run ?? runCommand;
@@ -541,16 +574,16 @@ export class ModulesManager {
     this.step(job, 'packages', 'Creating its Python environment');
     let result = await run(at.uv, ['venv', '--no-config', '--quiet', '--python', at.python, venv], { env, signal, onLine: () => undefined });
     if (result.code !== 0) throw new ModulesError('failed', `uv could not create the environment (exit ${result.code}): ${result.tail}`);
-    const total = Math.max(plan.lock.download_bytes, 1);
+    const total = Math.max(lock.download_bytes, 1);
     let done = 0;
     const sizes = new Map<string, number>();
-    job.state.totalBytes = plan.lock.download_bytes;
+    job.state.totalBytes = lock.download_bytes;
     job.state.doneBytes = 0;
-    this.step(job, 'packages', `Downloading ${plan.lock.packages} Python packages`, 0);
+    this.step(job, 'packages', `Downloading ${lock.packages} Python packages`, 0);
     const args = [
       'pip', 'install', '--no-config', '--python', venvPython(at.home, this.deps.platform),
       '--require-hashes', '--no-deps', '--only-binary', ':all:',
-      '--index-url', plan.lock.index, ...plan.lock.extra_index.flatMap((i) => ['--extra-index-url', i]),
+      '--index-url', lock.index, ...lock.extra_index.flatMap((i) => ['--extra-index-url', i]),
       '--index-strategy', 'unsafe-best-match', '-r', at.lock,
     ];
     result = await run(at.uv, args, {
@@ -598,7 +631,7 @@ export class ModulesManager {
   }
 }
 
-function toModule(m: z.infer<typeof EngineModule>): ModuleInfo {
+function toModule(m: z.infer<typeof EngineModule>, runtimeBytes = 0): ModuleInfo {
   return {
     id: m.id,
     version: m.version,
@@ -611,6 +644,8 @@ function toModule(m: z.infer<typeof EngineModule>): ModuleInfo {
     runtime: m.runtime,
     accelerator: m.accelerator,
     downloadBytes: m.download_bytes,
+    languages: m.languages,
+    runtimeBytes,
     models: m.models.map((x) => ({
       id: x.id,
       name: x.name,

@@ -11,7 +11,8 @@
 //   for the optional modules (../modules/manager.ts), to a Hugging Face file at a pinned commit
 //   (huggingface.co/<owner>/<repo>/resolve/<40 hex>/...; it redirects to its *.hf.co CDN, or for a
 //   small file to /api/resolve-cache/models/<owner>/<repo>/<40 hex>/... on huggingface.co) or a
-//   GitHub source archive (github.com/.../archive/..., served by codeload.github.com).
+//   GitHub source archive (github.com/.../archive/..., served by codeload.github.com), or an npm
+//   package tarball (registry.npmjs.org/<package>/-/<file>.tgz) for the language-server modules.
 //   Nothing else is fetched (plan section 4: model and module downloads, verified by SHA-256).
 import { createHash, type Hash } from 'node:crypto';
 import fs from 'node:fs';
@@ -25,11 +26,14 @@ export const DOWNLOAD_HOSTS: ReadonlySet<string> = new Set([
   'nodejs.org',
   'huggingface.co',
   'codeload.github.com',
+  'registry.npmjs.org',
 ]);
 
 /** Hosts that serve downloads under one path only. */
 const HOST_PATHS: Readonly<Record<string, RegExp>> = {
   'nodejs.org': /^\/dist\//,
+  // a package's tarball (the language-server modules: TypeScript's native compiler, Pyright), never metadata
+  'registry.npmjs.org': /^\/(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*\/-\/[\w.-]+\.tgz$/,
   // a file of a model repository at a pinned commit, never a branch name; a small (non-LFS) file
   // redirects to the same commit under /api/resolve-cache/models/<owner>/<repo>/<commit>/
   'huggingface.co':
@@ -89,7 +93,7 @@ export function checkedUrl(raw: string, base?: string): URL {
   }
   const prefix = HOST_PATHS[url.hostname];
   if (url.protocol !== 'https:' || !allowedHost(url.hostname) || url.username || url.password || url.port || (prefix && !prefix.test(url.pathname))) {
-    throw new DownloadError('bad_host', `downloads come only from GitHub, Hugging Face (pinned files) and nodejs.org/dist over HTTPS, not ${url.protocol}//${url.hostname}${url.pathname}`);
+    throw new DownloadError('bad_host', `downloads come only from GitHub, Hugging Face (pinned files), nodejs.org/dist and npm package tarballs over HTTPS, not ${url.protocol}//${url.hostname}${url.pathname}`);
   }
   return url;
 }

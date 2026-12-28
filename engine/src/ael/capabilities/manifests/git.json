@@ -1,0 +1,641 @@
+{
+  "manifest_version": 1,
+  "description": "git for the coding agent, in a folder it may work in: status, diffs, history, branches, commits (each approved), stash, and remotes (clone, pull, push; push approved each time). A repository whose own config would make git run programs is refused (impl/git.py).",
+  "types": {
+    "GitChange": {
+      "path": "String",
+      "status": "String"
+    },
+    "GitStatus": {
+      "branch": "String",
+      "changes": "List<GitChange>",
+      "clean": "Bool",
+      "truncated": "Bool"
+    },
+    "GitDiff": {
+      "diff": "String",
+      "truncated": "Bool"
+    },
+    "GitCommit": {
+      "commit": "String",
+      "message": "String",
+      "files": "Int"
+    },
+    "GitLogEntry": {
+      "commit": "String",
+      "author": "String",
+      "date": "String",
+      "message": "String"
+    },
+    "GitShow": {
+      "rev": "String",
+      "text": "String",
+      "truncated": "Bool"
+    },
+    "GitBlameLine": {
+      "line": "Int",
+      "commit": "String",
+      "author": "String",
+      "date": "String",
+      "summary": "String",
+      "text": "String"
+    },
+    "GitBranch": {
+      "name": "String",
+      "current": "Bool",
+      "commit": "String",
+      "upstream": "String"
+    },
+    "GitBranches": {
+      "current": "String",
+      "branches": "List<GitBranch>"
+    },
+    "GitCheckout": {
+      "branch": "String",
+      "created": "Bool",
+      "commit": "String"
+    },
+    "GitStash": {
+      "action": "String",
+      "output": "String"
+    },
+    "GitInit": {
+      "path": "String",
+      "branch": "String"
+    },
+    "GitClone": {
+      "path": "String",
+      "url": "String",
+      "commit": "String"
+    },
+    "GitPush": {
+      "remote": "String",
+      "branch": "String",
+      "output": "String"
+    },
+    "GitPull": {
+      "remote": "String",
+      "output": "String",
+      "commit": "String"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "git.status",
+      "version": "1.0.0",
+      "description": "The workspace's git branch and its changed and untracked files.",
+      "input": {
+        "path": {"type": "Path", "default": "."}
+      },
+      "output": "GitStatus",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Git status", "category": "code", "icon": "git-branch", "summary": "Show the changed files of the workspace's repository"},
+      "catalog": {
+        "domain": "git",
+        "verb": "read",
+        "objects": [
+          "repository",
+          "change"
+        ],
+        "tags": [
+          "branch",
+          "modified",
+          "untracked"
+        ],
+        "phrases": [
+          "what changed in the repository",
+          "show the git status",
+          "which files are modified",
+          "which files have uncommitted changes"
+        ],
+        "use_when": "To see the branch and the changed and untracked files.",
+        "examples": [
+          {
+            "args": {}
+          }
+        ]
+      },
+      "requirements": {"modules": ["git"]},
+      "implementation": "ael.capabilities.impl.git:status"
+    },
+    {
+      "name": "git.diff",
+      "version": "1.0.0",
+      "description": "The uncommitted changes as a unified diff (staged: what is staged for the next commit).",
+      "input": {
+        "path": {"type": "Path", "default": "."},
+        "staged": {"type": "Bool", "default": false}
+      },
+      "output": "GitDiff",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Git diff", "category": "code", "icon": "file-diff", "summary": "Show the uncommitted changes in the workspace"},
+      "catalog": {
+        "domain": "git",
+        "verb": "read",
+        "objects": [
+          "change",
+          "diff"
+        ],
+        "tags": [
+          "patch",
+          "changes",
+          "uncommitted"
+        ],
+        "phrases": [
+          "show the uncommitted changes",
+          "get the git diff",
+          "what did I change",
+          "show my uncommitted changes"
+        ],
+        "use_when": "To see the uncommitted (or staged) changes as a unified diff.",
+        "examples": [
+          {
+            "args": {
+              "staged": false
+            }
+          }
+        ]
+      },
+      "requirements": {"modules": ["git"]},
+      "implementation": "ael.capabilities.impl.git:diff"
+    },
+    {
+      "name": "git.commit",
+      "version": "1.0.0",
+      "description": "Stage every change under path and commit it with the message. The person approves it first.",
+      "input": {
+        "message": {"type": "String"},
+        "path": {"type": "Path", "default": "."}
+      },
+      "output": "GitCommit",
+      "effect": "write",
+      "permissions": [{"scope": "git.commit", "target": "path"}],
+      "timeout": "120s",
+      "ui": {"display_name": "Git commit", "category": "code", "icon": "git-commit-horizontal", "summary": "Commit the workspace's changes, after you approve it"},
+      "catalog": {
+        "domain": "git",
+        "verb": "create",
+        "objects": [
+          "commit"
+        ],
+        "tags": [
+          "save",
+          "version",
+          "message"
+        ],
+        "phrases": [
+          "commit the changes",
+          "make a git commit with a message",
+          "save this version in git"
+        ],
+        "use_when": "To commit every change under a path, after the person approves it.",
+        "examples": [
+          {
+            "args": {
+              "message": "Add the pricing page"
+            }
+          }
+        ]
+      },
+      "requirements": {"modules": ["git"]},
+      "implementation": "ael.capabilities.impl.git:commit"
+    },
+    {
+      "name": "git.log",
+      "version": "1.0.0",
+      "description": "The latest commits of the repository (or of one file or folder in it): hash, author, date and message.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"},
+        "limit": {"type": "Int", "default": 20}
+      },
+      "output": "List<GitLogEntry>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Git history", "category": "code", "icon": "history", "summary": "The latest commits of a repository"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "commit",
+          "history",
+          "repository"
+        ],
+        "tags": [
+          "git log",
+          "changes",
+          "recent commits"
+        ],
+        "phrases": [
+          "show the recent commits",
+          "list the latest commits",
+          "git history of the project"
+        ],
+        "use_when": "To see the history of a repository or file.",
+        "examples": [
+          {
+            "args": {
+              "path": ".",
+              "limit": 10
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:log"
+    },
+    {
+      "name": "git.show",
+      "version": "1.0.0",
+      "description": "One commit (or tag or branch): its message and its diff, cut at about 7000 characters.",
+      "input": {
+        "rev": {"type": "String", "default": "HEAD"},
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"}
+      },
+      "output": "GitShow",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Show a commit", "category": "code", "icon": "git-commit-horizontal", "summary": "One commit's message and changes"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "commit",
+          "diff"
+        ],
+        "tags": [
+          "git show",
+          "changes",
+          "patch"
+        ],
+        "phrases": [
+          "show the diff of the last commit",
+          "show commit abc123"
+        ],
+        "use_when": "To read what one commit changed.",
+        "examples": [
+          {
+            "args": {
+              "rev": "HEAD~1"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:show"
+    },
+    {
+      "name": "git.blame",
+      "version": "1.0.0",
+      "description": "Who wrote each line of a file, and in which commit (at most 500 of them, from start_line).",
+      "input": {
+        "path": {"type": "Path", "description": "a source file"},
+        "start_line": {"type": "Int", "default": 1},
+        "end_line": {"type": "Int?"}
+      },
+      "output": "List<GitBlameLine>",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Git blame", "category": "code", "icon": "user-search", "summary": "Who last changed each line of a file"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "line",
+          "author",
+          "commit"
+        ],
+        "tags": [
+          "git blame",
+          "annotate",
+          "who wrote"
+        ],
+        "phrases": [
+          "who wrote this line",
+          "annotate the file with its authors"
+        ],
+        "use_when": "To see who last changed lines of a file and why.",
+        "examples": [
+          {
+            "args": {
+              "path": "src/app.py",
+              "start_line": 10,
+              "end_line": 30
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:blame"
+    },
+    {
+      "name": "git.branches",
+      "version": "1.0.0",
+      "description": "The repository's branches, which one is checked out, and their upstreams.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"}
+      },
+      "output": "GitBranches",
+      "effect": "read",
+      "permissions": [{"scope": "workspace.read", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Git branches", "category": "code", "icon": "git-branch", "summary": "The branches of a repository"},
+      "catalog": {
+        "domain": "code",
+        "verb": "read",
+        "objects": [
+          "branch",
+          "repository"
+        ],
+        "tags": [
+          "git branch",
+          "current branch",
+          "list branches"
+        ],
+        "phrases": [
+          "which branch am I on",
+          "list the branches"
+        ],
+        "use_when": "To see the branches of a repository.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:branches"
+    },
+    {
+      "name": "git.checkout",
+      "version": "1.0.0",
+      "description": "Switch to a branch, or create one (create, from a commit or branch) and switch to it. Git refuses when uncommitted changes would be lost.",
+      "input": {
+        "branch": {"type": "String"},
+        "create": {"type": "Bool", "default": false},
+        "from": {"type": "String?", "description": "with create: the commit or branch to start from"},
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"}
+      },
+      "output": "GitCheckout",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Switch branch", "category": "code", "icon": "git-branch-plus", "summary": "Switch to or create a branch"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "branch"
+        ],
+        "tags": [
+          "git switch",
+          "checkout",
+          "new branch"
+        ],
+        "phrases": [
+          "create a new branch for this feature",
+          "switch to the main branch"
+        ],
+        "use_when": "To start work on a new branch or switch branches.",
+        "examples": [
+          {
+            "args": {
+              "branch": "fix-login",
+              "create": true
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:checkout"
+    },
+    {
+      "name": "git.stash",
+      "version": "1.0.0",
+      "description": "Set uncommitted work aside (untracked files too), take the latest back, or list what is set aside.",
+      "input": {
+        "action": {"type": "String", "default": "list", "description": "push, pop or list"},
+        "message": {"type": "String?"},
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"}
+      },
+      "output": "GitStash",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Git stash", "category": "code", "icon": "archive", "summary": "Put changes aside and bring them back"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "change",
+          "working tree"
+        ],
+        "tags": [
+          "git stash",
+          "put aside",
+          "shelve"
+        ],
+        "phrases": [
+          "stash my changes",
+          "bring back the stashed changes"
+        ],
+        "use_when": "To put uncommitted changes aside for a moment.",
+        "examples": [
+          {
+            "args": {
+              "action": "push",
+              "message": "before refactor"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:stash"
+    },
+    {
+      "name": "git.init",
+      "version": "1.0.0",
+      "description": "Make a folder a new git repository (its first branch: main, or branch).",
+      "input": {
+        "path": {"type": "Path", "default": "."},
+        "branch": {"type": "String", "default": "main"}
+      },
+      "output": "GitInit",
+      "effect": "write",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "120s",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "New repository", "category": "code", "icon": "git-fork", "summary": "Make a folder a git repository"},
+      "catalog": {
+        "domain": "code",
+        "verb": "create",
+        "objects": [
+          "repository",
+          "project"
+        ],
+        "tags": [
+          "git init",
+          "version control"
+        ],
+        "phrases": [
+          "start version control for the project",
+          "initialise a git repository"
+        ],
+        "use_when": "To start version control in a project folder.",
+        "examples": [
+          {
+            "args": {
+              "path": "my-site"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:init"
+    },
+    {
+      "name": "git.clone",
+      "version": "1.0.0",
+      "description": "Copy a repository from an https:// (or ssh) address into a new folder in path, without its submodules. Fetches from the network: approved by default.",
+      "input": {
+        "url": {"type": "String"},
+        "path": {"type": "Path", "default": ".", "description": "the folder to clone into"},
+        "name": {"type": "String?", "description": "the new folder's name (else the repository's)"},
+        "branch": {"type": "String?"},
+        "depth": {"type": "Int?", "description": "only the latest commits"}
+      },
+      "output": "GitClone",
+      "effect": "external",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "16m",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Clone a repository", "category": "code", "icon": "download", "summary": "Copy a repository from an address"},
+      "catalog": {
+        "domain": "code",
+        "verb": "create",
+        "objects": [
+          "repository",
+          "project"
+        ],
+        "tags": [
+          "git clone",
+          "download code",
+          "github"
+        ],
+        "phrases": [
+          "clone this github repository",
+          "download the project's code from github"
+        ],
+        "use_when": "To get a copy of a repository from GitHub or another host.",
+        "examples": [
+          {
+            "args": {
+              "url": "https://github.com/example/project.git",
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:clone"
+    },
+    {
+      "name": "git.push",
+      "version": "1.0.0",
+      "description": "Send the branch's commits to the remote (origin). Never forced. The person approves each push.",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"},
+        "remote": {"type": "String", "default": "origin"},
+        "branch": {"type": "String?"}
+      },
+      "output": "GitPush",
+      "effect": "external",
+      "idempotent": false,
+      "permissions": [{"scope": "git.commit", "target": "path"}],
+      "timeout": "11m",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Push commits", "category": "code", "icon": "upload", "summary": "Send commits to the remote"},
+      "catalog": {
+        "domain": "code",
+        "verb": "send",
+        "objects": [
+          "commit",
+          "branch",
+          "remote"
+        ],
+        "tags": [
+          "git push",
+          "publish",
+          "upload code"
+        ],
+        "phrases": [
+          "push my commits",
+          "send the branch to github"
+        ],
+        "use_when": "To publish commits to the remote repository.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:push"
+    },
+    {
+      "name": "git.pull",
+      "version": "1.0.0",
+      "description": "Bring the remote's new commits into the current branch, only when that needs no merge (fast-forward).",
+      "input": {
+        "path": {"type": "Path", "default": ".", "description": "a folder of the repository (or a file in it)"},
+        "remote": {"type": "String", "default": "origin"},
+        "branch": {"type": "String?"}
+      },
+      "output": "GitPull",
+      "effect": "external",
+      "idempotent": false,
+      "permissions": [{"scope": "workspace.write", "target": "path"}],
+      "timeout": "11m",
+      "requirements": {"modules": ["git"]},
+      "ui": {"display_name": "Pull commits", "category": "code", "icon": "arrow-down-to-line", "summary": "Bring in the remote's new commits"},
+      "catalog": {
+        "domain": "code",
+        "verb": "update",
+        "objects": [
+          "commit",
+          "branch",
+          "remote"
+        ],
+        "tags": [
+          "git pull",
+          "update",
+          "sync"
+        ],
+        "phrases": [
+          "pull the latest changes",
+          "update the branch from origin"
+        ],
+        "use_when": "To bring a branch up to date with its remote.",
+        "examples": [
+          {
+            "args": {
+              "path": "."
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.git:pull"
+    }
+  ]
+}

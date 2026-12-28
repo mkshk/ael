@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "description": "The coding agent's tools, in the folder the person opened in the Workspace: list, read, search and edit files, run commands (decision D9: each one approved, or allowed by a rule the person wrote), git, and previews. Paths are relative to the run's working folder.",
+  "description": "The coding agent's tools, in the folder the person opened in the Workspace: list, read, search and edit files, run commands (decision D9: each one approved, or allowed by a rule the person wrote), and previews. Paths are relative to the run's working folder. The git tools are in git.json, the code index and project tools in code.json.",
   "types": {
     "WorkspaceEntry": {
       "path": "String",
@@ -42,25 +42,6 @@
       "timed_out": "Bool",
       "truncated": "Bool",
       "where": "String"
-    },
-    "GitChange": {
-      "path": "String",
-      "status": "String"
-    },
-    "GitStatus": {
-      "branch": "String",
-      "changes": "List<GitChange>",
-      "clean": "Bool",
-      "truncated": "Bool"
-    },
-    "GitDiff": {
-      "diff": "String",
-      "truncated": "Bool"
-    },
-    "GitCommit": {
-      "commit": "String",
-      "message": "String",
-      "files": "Int"
     },
     "PreviewRequest": {
       "url": "String"
@@ -302,128 +283,6 @@
         ]
       },
       "implementation": "ael.capabilities.impl.terminal:run"
-    },
-    {
-      "name": "git.status",
-      "version": "1.0.0",
-      "description": "The workspace's git branch and its changed and untracked files.",
-      "input": {
-        "path": {"type": "Path", "default": "."}
-      },
-      "output": "GitStatus",
-      "effect": "read",
-      "permissions": [{"scope": "workspace.read", "target": "path"}],
-      "timeout": "120s",
-      "ui": {"display_name": "Git status", "category": "code", "icon": "git-branch", "summary": "Show the changed files of the workspace's repository"},
-      "catalog": {
-        "domain": "git",
-        "verb": "read",
-        "objects": [
-          "repository",
-          "change"
-        ],
-        "tags": [
-          "branch",
-          "modified",
-          "untracked"
-        ],
-        "phrases": [
-          "what changed in the repository",
-          "show the git status",
-          "which files are modified"
-        ],
-        "use_when": "To see the branch and the changed and untracked files.",
-        "examples": [
-          {
-            "args": {}
-          }
-        ]
-      },
-      "requirements": {"modules": ["git"]},
-      "implementation": "ael.capabilities.impl.git:status"
-    },
-    {
-      "name": "git.diff",
-      "version": "1.0.0",
-      "description": "The uncommitted changes as a unified diff (staged: what is staged for the next commit).",
-      "input": {
-        "path": {"type": "Path", "default": "."},
-        "staged": {"type": "Bool", "default": false}
-      },
-      "output": "GitDiff",
-      "effect": "read",
-      "permissions": [{"scope": "workspace.read", "target": "path"}],
-      "timeout": "120s",
-      "ui": {"display_name": "Git diff", "category": "code", "icon": "file-diff", "summary": "Show the uncommitted changes in the workspace"},
-      "catalog": {
-        "domain": "git",
-        "verb": "read",
-        "objects": [
-          "change",
-          "diff"
-        ],
-        "tags": [
-          "patch",
-          "changes",
-          "uncommitted"
-        ],
-        "phrases": [
-          "show the uncommitted changes",
-          "get the git diff",
-          "what did I change"
-        ],
-        "use_when": "To see the uncommitted (or staged) changes as a unified diff.",
-        "examples": [
-          {
-            "args": {
-              "staged": false
-            }
-          }
-        ]
-      },
-      "requirements": {"modules": ["git"]},
-      "implementation": "ael.capabilities.impl.git:diff"
-    },
-    {
-      "name": "git.commit",
-      "version": "1.0.0",
-      "description": "Stage every change under path and commit it with the message. The person approves it first.",
-      "input": {
-        "message": {"type": "String"},
-        "path": {"type": "Path", "default": "."}
-      },
-      "output": "GitCommit",
-      "effect": "write",
-      "permissions": [{"scope": "git.commit", "target": "path"}],
-      "timeout": "120s",
-      "ui": {"display_name": "Git commit", "category": "code", "icon": "git-commit-horizontal", "summary": "Commit the workspace's changes, after you approve it"},
-      "catalog": {
-        "domain": "git",
-        "verb": "create",
-        "objects": [
-          "commit"
-        ],
-        "tags": [
-          "save",
-          "version",
-          "message"
-        ],
-        "phrases": [
-          "commit the changes",
-          "make a git commit with a message",
-          "save this version in git"
-        ],
-        "use_when": "To commit every change under a path, after the person approves it.",
-        "examples": [
-          {
-            "args": {
-              "message": "Add the pricing page"
-            }
-          }
-        ]
-      },
-      "requirements": {"modules": ["git"]},
-      "implementation": "ael.capabilities.impl.git:commit"
     },
     {
       "name": "preview.open",

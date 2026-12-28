@@ -25,6 +25,7 @@ const TONES: Record<string, EventTone> = {
   approval_requested: 'warning',
   approval_pending: 'warning',
   approval_granted: 'success',
+  approval_not_needed: 'info',
   approval_denied: 'danger',
   question_pending: 'warning',
   question_answered: 'success',

@@ -62,11 +62,17 @@ export const ModuleSchema = z
     capabilities: z.array(z.string()),
     components: z.array(ComponentSchema),
     fit: FitSchema,
-    runtime: z.enum(['job', 'server']),
+    /** job and server: Python modules; lsp: a language server for the code tools (no Python). */
+    runtime: z.enum(['job', 'server', 'lsp']),
     /** What the chosen variant runs on: nvidia, amd, apple or cpu; null when nothing fits. */
     accelerator: z.string().nullable(),
     /** The Python packages and source archives, without models. */
     downloadBytes: z.number().int().nonnegative(),
+    /** A language server's languages (typescript, tsx, javascript, python); empty for other modules. */
+    languages: z.array(z.string()),
+    /** Runtimes the install adds for modules besides Python and uv (Node.js for Pyright), not there yet: their
+     * download, once for every module that needs them. */
+    runtimeBytes: z.number().int().nonnegative(),
     models: z.array(ModuleModelSchema),
     installed: InstalledModuleSchema.nullable(),
     /** Installed, at another version than the app ships. */

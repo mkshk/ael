@@ -778,6 +778,7 @@ async function main(): Promise<void> {
       return answer.canceled ? [] : answer.filePaths.slice(0, 100);
     },
     pickFolder: () => chooseIn({ title: 'Choose a folder for the task', buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'] }),
+    openExternal: (url) => openExternal(url),
   });
   const tools = new ToolsClient({ client, log, saved: (from, name) => tasks.markTool(from, name) });
   // Settings → Backups (./data/backups.ts, docs/backups.md): a daily archive of the profile, Export and Restore.
@@ -1371,6 +1372,10 @@ async function main(): Promise<void> {
       [Invoke.tasksPause]: tasksIpc.tasksPause,
       [Invoke.tasksContinue]: tasksIpc.tasksContinue,
       [Invoke.tasksStop]: tasksIpc.tasksStop,
+      [Invoke.tasksProcesses]: tasksIpc.tasksProcesses,
+      [Invoke.tasksProcessOutput]: tasksIpc.tasksProcessOutput,
+      [Invoke.tasksProcessStop]: tasksIpc.tasksProcessStop,
+      [Invoke.tasksOpenLocal]: tasksIpc.tasksOpenLocal,
       [Invoke.tasksPickFiles]: tasksIpc.tasksPickFiles,
       [Invoke.tasksPickFolder]: tasksIpc.tasksPickFolder,
       [Invoke.tasksOffer]: tasksIpc.tasksOffer,

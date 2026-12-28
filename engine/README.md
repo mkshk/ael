@@ -55,6 +55,11 @@ This is v0.7, an early release. What exists:
   capabilities confined to the folders the policy grants, with every edit and commit, and every
   command no allow rule of yours covers, waiting for your approval. See
   [SECURITY.md](docs/SECURITY.md#the-coding-agent-decision-d9);
+- the coding tools (M14): a code index per project (file hashes in a Merkle tree, tree-sitter symbols
+  with `pip install 'ael[code]'`, a ranked repo map, ripgrep, optional semantic search), 25 `code.*` tools,
+  13 `git.*` tools, dev servers as processes (`process.*`), AEL's project templates, optional language
+  servers, and `ael eval --set coding`. A task may write without a click in a project it created, and
+  each command then shows those changes before it runs. See [CODE.md](docs/CODE.md);
 - MCP servers: `ael mcp sync` turns their tools into checked capabilities,
   with effects you decide and schemas pinned against drift. See
   [MCP.md](docs/MCP.md);
@@ -204,4 +209,6 @@ workflow summarize_documents {
 - [EVENTS.md](docs/EVENTS.md): the schema of run events, and how they stream over SSE.
 - [TOOLS.md](docs/TOOLS.md): the tool index, its search, the retrieval eval and the measurements.
 - [TASKS.md](docs/TASKS.md): loop agents, blocks and replanning, messages, pausing, the task eval set.
+- [CODE.md](docs/CODE.md): the code index, the code, git and process tools, projects a task creates, language
+  servers, the coding eval.
 - [PERSON.md](docs/PERSON.md): the `human.*` questions, answers and what they grant.
