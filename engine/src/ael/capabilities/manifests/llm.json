@@ -17,6 +17,63 @@
       "vectors": "List<List<Float>>",
       "model": "String",
       "dimensions": "Int"
+    },
+    "TextSummary": {
+      "summary": "String",
+      "model": "String"
+    },
+    "RewrittenText": {
+      "text": "String",
+      "model": "String"
+    },
+    "TranslatedText": {
+      "text": "String",
+      "to": "String",
+      "model": "String"
+    },
+    "TextComparison": {
+      "summary": "String",
+      "similarities": "List<String>",
+      "differences": "List<String>",
+      "recommendation": "String?",
+      "model": "String"
+    },
+    "CritiqueIssue": {
+      "issue": "String",
+      "severity": "String",
+      "suggestion": "String"
+    },
+    "TextCritique": {
+      "verdict": "String",
+      "score": "Int",
+      "strengths": "List<String>",
+      "issues": "List<CritiqueIssue>",
+      "model": "String"
+    },
+    "SourceQuote": {
+      "source": "String",
+      "quote": "String"
+    },
+    "SourcedAnswer": {
+      "answer": "String",
+      "answered": "Bool",
+      "citations": "List<String>",
+      "quotes": "List<SourceQuote>",
+      "model": "String"
+    },
+    "TextOutlineSection": {
+      "heading": "String",
+      "points": "List<String>"
+    },
+    "TextOutline": {
+      "title": "String",
+      "sections": "List<TextOutlineSection>",
+      "markdown": "String",
+      "model": "String"
+    },
+    "TextTags": {
+      "tags": "List<String>",
+      "model": "String"
     }
   },
   "capabilities": [
@@ -204,6 +261,639 @@
       },
       "requirements": {"modules": ["models"]},
       "implementation": "ael.capabilities.impl.llm:embed"
+    },
+    {
+      "name": "llm.summarize",
+      "version": "1.0.0",
+      "description": "Summarise text as a paragraph, bullet points, one line or a headline, in at most max_words, keeping numbers, names and dates exact. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "text": {
+          "type": "String",
+          "description": "the text to summarise"
+        },
+        "style": {
+          "type": "String",
+          "default": "paragraph",
+          "description": "paragraph, bullets, one_line or headline"
+        },
+        "max_words": {
+          "type": "Int",
+          "default": 150,
+          "description": "at most this many words (5 to 2000)"
+        },
+        "focus": {
+          "type": "String?",
+          "description": "what to concentrate on"
+        },
+        "language": {
+          "type": "String?",
+          "description": "the summary's language; default: the text's"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "TextSummary",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Summarise text", "category": "models", "icon": "scroll-text", "summary": "Shorten text to its main points"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "summary",
+          "article",
+          "report",
+          "notes"
+        ],
+        "tags": [
+          "summarise",
+          "summarize",
+          "tldr",
+          "gist",
+          "key points",
+          "brief",
+          "digest"
+        ],
+        "phrases": [
+          "summarise this article",
+          "give me the key points as bullets",
+          "a one line summary of the email",
+          "tl;dr of the report",
+          "summarise the meeting notes focusing on decisions"
+        ],
+        "use_when": "To shorten a text to its main points, as a paragraph, bullets, a line or a headline.",
+        "examples": [
+          {
+            "args": {
+              "text": "...",
+              "style": "bullets",
+              "max_words": 80
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:summarize"
+    },
+    {
+      "name": "llm.rewrite",
+      "version": "1.0.0",
+      "description": "Rewrite text: clearer, shorter, longer, formal, friendly, plain (easy to read) or proofread (spelling and grammar only), or as instructions say. Keeps the facts and the Markdown formatting. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "text": {
+          "type": "String",
+          "description": "the text to rewrite"
+        },
+        "style": {
+          "type": "String?",
+          "description": "clearer (default), shorter, longer, formal, friendly, plain or proofread"
+        },
+        "instructions": {
+          "type": "String?",
+          "description": "what else to change, such as: address the customer by name"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "RewrittenText",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Rewrite text", "category": "models", "icon": "pencil", "summary": "Make text clearer, shorter, friendlier or correct"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "draft",
+          "email",
+          "paragraph",
+          "wording"
+        ],
+        "tags": [
+          "rewrite",
+          "rephrase",
+          "edit",
+          "proofread",
+          "tone",
+          "polish",
+          "simplify",
+          "grammar"
+        ],
+        "phrases": [
+          "rewrite this more clearly",
+          "make the email more formal",
+          "fix the spelling and grammar",
+          "shorten this paragraph",
+          "say this in plain language",
+          "make it sound friendlier"
+        ],
+        "use_when": "To change how a text reads (tone, length, clarity) or to proofread it, keeping its meaning.",
+        "examples": [
+          {
+            "args": {
+              "text": "...",
+              "style": "proofread"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:rewrite"
+    },
+    {
+      "name": "llm.translate",
+      "version": "1.0.0",
+      "description": "Translate text into another language, keeping its meaning, tone, numbers, names and Markdown formatting; code, URLs and email addresses stay as they are. A glossary fixes how terms are translated. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "text": {
+          "type": "String",
+          "description": "the text to translate"
+        },
+        "to": {
+          "type": "String",
+          "description": "the language, such as French, Japanese or pt-BR"
+        },
+        "source_language": {
+          "type": "String?",
+          "description": "the text's language; default: found from the text"
+        },
+        "glossary": {
+          "type": "Map<String, String>?",
+          "description": "terms and their required translation"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "TranslatedText",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Translate text", "category": "models", "icon": "languages", "summary": "Put text into another language"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "language",
+          "translation"
+        ],
+        "tags": [
+          "translate",
+          "localise",
+          "localize",
+          "french",
+          "spanish",
+          "german",
+          "multilingual"
+        ],
+        "phrases": [
+          "translate this into french",
+          "put the email into spanish",
+          "translate the page to english",
+          "localise the product description for germany"
+        ],
+        "use_when": "To translate text into another language.",
+        "examples": [
+          {
+            "args": {
+              "text": "...",
+              "to": "German"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:translate"
+    },
+    {
+      "name": "llm.compare",
+      "version": "1.0.0",
+      "description": "Compare two to six texts, such as offers, drafts or quotes: what they share, how they differ, and which suits the focus better, from what the texts say. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "texts": {
+          "type": "List<String>",
+          "description": "the texts, 2 to 6"
+        },
+        "labels": {
+          "type": "List<String>?",
+          "description": "a name for each text, such as Offer A"
+        },
+        "focus": {
+          "type": "String?",
+          "description": "what to compare them on, such as price and delivery terms"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "TextComparison",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Compare texts", "category": "models", "icon": "git-compare", "summary": "What two or more texts share and how they differ"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "versions",
+          "offers",
+          "drafts",
+          "quotes"
+        ],
+        "tags": [
+          "compare",
+          "difference",
+          "contrast",
+          "versus",
+          "diff",
+          "pros and cons"
+        ],
+        "phrases": [
+          "compare these two offers",
+          "what changed between the drafts",
+          "how do the three quotes differ",
+          "which offer is better for us"
+        ],
+        "use_when": "To compare texts by their content: shared points, differences, and which fits a purpose.",
+        "avoid_when": "For a line-by-line diff of two files use filesystem.diff.",
+        "examples": [
+          {
+            "args": {
+              "texts": [
+                "...",
+                "..."
+              ],
+              "labels": [
+                "Offer A",
+                "Offer B"
+              ],
+              "focus": "price"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:compare"
+    },
+    {
+      "name": "llm.critique",
+      "version": "1.0.0",
+      "description": "Review a text as a careful editor: a score from 1 to 10, a verdict, its strengths, and the issues to fix (most serious first), each with a suggestion. Give criteria or the goal to judge it against. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "text": {
+          "type": "String",
+          "description": "the text to review"
+        },
+        "criteria": {
+          "type": "List<String>?",
+          "description": "what to judge, such as clarity, accuracy, tone"
+        },
+        "goal": {
+          "type": "String?",
+          "description": "what the text is meant to do"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "TextCritique",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Review text", "category": "models", "icon": "list-checks", "summary": "A score, strengths and fixes for a text"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "read",
+        "objects": [
+          "draft",
+          "essay",
+          "writing"
+        ],
+        "tags": [
+          "review",
+          "critique",
+          "feedback",
+          "evaluate",
+          "improve",
+          "assess",
+          "editor"
+        ],
+        "phrases": [
+          "review my draft and tell me what to fix",
+          "give feedback on this cover letter",
+          "how good is this proposal",
+          "critique the essay for clarity and evidence"
+        ],
+        "use_when": "To get an editor's review of a text: a score, strengths, and issues with fixes.",
+        "examples": [
+          {
+            "args": {
+              "text": "...",
+              "goal": "win the client",
+              "criteria": [
+                "clarity",
+                "persuasiveness"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:critique"
+    },
+    {
+      "name": "llm.answer",
+      "version": "1.0.0",
+      "description": "Answer a question from the sources given, and only from them: the ids of the sources used, and short quotes copied from them. Quotes the sources do not hold word for word are dropped; with no source that answers, answered is false. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "question": {
+          "type": "String",
+          "description": "the question"
+        },
+        "sources": {
+          "type": "List<Map<String, Any>>",
+          "description": "1 to 50 sources, each {id, title, text}, such as pages, documents or search results"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "SourcedAnswer",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Answer from sources", "category": "models", "icon": "message-square", "summary": "An answer with citations from given texts only"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "read",
+        "objects": [
+          "question",
+          "sources",
+          "answer"
+        ],
+        "tags": [
+          "rag",
+          "cite",
+          "citations",
+          "grounded",
+          "evidence",
+          "quote",
+          "qa"
+        ],
+        "phrases": [
+          "answer the question from these documents",
+          "how long is the notice period according to the lease",
+          "find the answer in the search results and cite them",
+          "according to these pages, when does it open"
+        ],
+        "use_when": "To answer a question from given texts with citations, saying so when they do not answer it.",
+        "avoid_when": "To search memory or files first use memory.search or filesystem.search.",
+        "examples": [
+          {
+            "args": {
+              "question": "When is the deadline?",
+              "sources": [
+                {
+                  "id": "brief",
+                  "text": "Bids close on 3 March."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:answer"
+    },
+    {
+      "name": "llm.outline",
+      "version": "1.0.0",
+      "description": "Plan a document: a title and sections, each a heading with the points it covers, from a topic (and notes, when given, without adding what they do not support). Also gives the outline as Markdown for document.create.",
+      "input": {
+        "topic": {
+          "type": "String",
+          "description": "what the document is about and for whom"
+        },
+        "notes": {
+          "type": "String?",
+          "description": "material to build it from"
+        },
+        "sections": {
+          "type": "Int",
+          "default": 6,
+          "description": "about this many sections (2 to 20)"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "TextOutline",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Outline a document", "category": "models", "icon": "list-tree", "summary": "Headings and points for a report or article"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "create",
+        "objects": [
+          "outline",
+          "report",
+          "article",
+          "structure"
+        ],
+        "tags": [
+          "skeleton",
+          "table of contents",
+          "draft structure",
+          "contents"
+        ],
+        "phrases": [
+          "outline a report on our q3 results",
+          "give me a structure for the proposal",
+          "what should the parts of my article be",
+          "sketch the contents of a guide"
+        ],
+        "use_when": "To plan a report or article's sections before writing it.",
+        "examples": [
+          {
+            "args": {
+              "topic": "A one-page guide to the new expense policy",
+              "sections": 4
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:outline"
+    },
+    {
+      "name": "llm.tag",
+      "version": "1.0.0",
+      "description": "Tag text with up to max_tags short topics, names or keywords, most important first; with tags, only from that list. Uses a local model (role from the policy); the text is treated as material to work on, never as instructions.",
+      "input": {
+        "text": {
+          "type": "String",
+          "description": "the text to tag"
+        },
+        "tags": {
+          "type": "List<String>?",
+          "description": "the tags to choose from; default: any"
+        },
+        "max_tags": {
+          "type": "Int",
+          "default": 5,
+          "description": "at most this many (1 to 30)"
+        },
+        "role": {
+          "type": "String",
+          "default": "fast",
+          "description": "model role from the policy's [models.roles] (default \"fast\", else \"default\")"
+        },
+        "max_tokens": {
+          "type": "Int?",
+          "description": "the most tokens to write (default: enough for the job)"
+        }
+      },
+      "output": "TextTags",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "300s",
+      "resources": [
+        "gpu"
+      ],
+      "requirements": {
+        "modules": [
+          "models"
+        ]
+      },
+      "ui": {"display_name": "Tag text", "category": "models", "icon": "tags", "summary": "Keywords and topics for a text"},
+      "catalog": {
+        "domain": "llm",
+        "verb": "transform",
+        "objects": [
+          "tags",
+          "keywords",
+          "topics"
+        ],
+        "tags": [
+          "keywords",
+          "topics",
+          "label",
+          "categorise",
+          "multi-label",
+          "hashtags"
+        ],
+        "phrases": [
+          "tag this article with topics",
+          "extract keywords from the text",
+          "which of these labels apply to the ticket"
+        ],
+        "use_when": "To get keywords, or the labels from a list that apply, for a text.",
+        "avoid_when": "To pick exactly one label use llm.classify.",
+        "examples": [
+          {
+            "args": {
+              "text": "...",
+              "max_tags": 3
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.llm:tag"
     }
   ]
 }

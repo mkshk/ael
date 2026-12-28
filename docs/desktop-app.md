@@ -91,6 +91,7 @@ loading, offline (the engine is not running) or failed.
 | Tools | `#/tools` | The engine's capabilities from `/v1/capabilities`, by category, with their effect, permissions, inputs and outputs, and whether each can run here now: Ready, Needs setup (with the reasons) or Not on this computer. A search ranks the tools in the engine's tool index (`/v1/capabilities/search`, [engine/docs/TOOLS.md](../engine/docs/TOOLS.md)) a moment after the last key press: **Best matches** first, then any other tool whose name or description holds the text, with a line saying whether the ranking used the words alone or their meaning too (when the profile has an embed model). A saved tool has **Versions**: the kept versions, each one's AEL, and Bring back ([below](#the-tasks-screen-and-the-tool-builder)) |
 | Packs | `#/packs` | The installed packs with what each was granted, their workflows (Dry run, Run), suggested automations and Test; the built-in packs; Import; trusted publishers. The **Tables** tab shows the packs' local tables: rows edited, copied or deleted, a table exported to CSV or emptied ([below](#packs-and-tables)). `?tab=tables&table=<name>` opens one |
 | Modules | `#/modules` | This computer (OS, accelerator, GPU and its memory, RAM) and the optional modules: speech to text, voice, images and video, and OCR on Linux. Each shows how well it runs here and why, its models with their sizes and licences, Install, Update, Apply changes, Remove, progress with Cancel, and Stop while its server runs ([below](#modules)) |
+| Documents | `#/docs` | AEL's documents: the list with search, New, Import and Delete, and one document open in the editor at `#/docs/<id>`, live while a task writes in it ([below](#documents)) |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
 | Automations | `#/automations` | Workflows that run on a schedule, for each new file in a folder, when a webhook is called, or for each new message: add, change, run now, turn off, pause all, confirm an edited workflow again, and "Start AEL when I log in" ([below](#automations)) |
 | Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), LinkedIn ([below](#linkedin)), the browser for tasks ([below](#browser-windows-for-tasks)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp`, `#linkedin`, `#computer` and `#policy` scroll to theirs |
@@ -391,7 +392,8 @@ The **Tasks** screen (`main/tasks.ts`, `screens/tasks.tsx`, `components/tasks/`;
 Assistant screen in M13.
 
 - **A thread** starts with a request: the person types what they want done, attaches files or folders
-  (Attach files, Attach a folder, or a drop on the window) and picks **Do a task** or **Build a tool**.
+  (Attach files, Attach a folder, or a drop on the window) or AEL's documents (Attach documents: a list
+  of the documents to tick, [below](#documents)) and picks **Do a task** or **Build a tool**.
   Enter sends; Shift+Enter is a new line. The request goes to the planner (`POST /v1/draft`, a stream of
   attempts): as a block outline for a task (`blocks: true`), as one reusable workflow for a tool. Each
   attempt shows as it ends, with "fixing" when the checker found problems; Stop ends the draft, and a
@@ -626,6 +628,42 @@ To try it by hand, `scripts/test-shop.py` serves the E2E tests' shop on `http://
 (standard library only; it prints the test sign-in). Ask a task to update the address there: the plan card
 lists `localhost:8765`, the run hands the window over at the sign-in, and Save asks.
 
+## Documents
+
+AEL keeps the person's documents itself ([decision 0025](decisions/0025-m16-documents-sheets-llm-tools.md);
+`main/docs.ts`, `screens/docs.tsx`, `screens/doc.tsx`, `docs/`). The engine holds them
+([engine/docs/SERVE.md](../engine/docs/SERVE.md), "Documents"); a task writes in them with the
+`document.*` tools ([engine/docs/CAPABILITIES.md](../engine/docs/CAPABILITIES.md), "AEL's documents").
+
+- **The list** (`#/docs`): every document, newest first, with who made it (you, or a task, with a link
+  to its run) and when it changed; a search by title; **New**, **Import** (a Markdown, text, HTML, Word
+  or PDF file, picked in the system's open dialog: the renderer never names a path) and **Delete**,
+  which asks first.
+- **The editor** (`#/docs/<id>`): Plate (platejs 53.6.4) bound to the engine's Yjs document with
+  `@slate-yjs/core`. Headings, paragraphs, bold, italic, underline, strikethrough, inline code, links,
+  bullet, numbered and check lists, quotes, code blocks, tables, rules, and pictures and charts (shown
+  as images; only `data:` pictures). The person and any number of tasks write at the same time:
+  typing merges with a task's edits character by character. Ctrl+Z (Cmd+Z) undoes only the person's
+  own edits. Every top-level block keeps the id the document tools use. The editor's code loads only
+  when a document is opened.
+- **While a task writes**, the block it is writing in is highlighted with a label, and the header says
+  "AEL is writing", until its run ends. When a task asks to change a document it did not create and that was not attached, the
+  request shows on the document too, with the change block by block, and Approve and Deny.
+- **Comments**: a task's comments (`document.comment`) and the person's, on their blocks, with
+  Resolve and "show resolved".
+- **History**: the runs that changed the document, each with how many blocks it changed and added, a
+  link to the run, and **Undo**, which puts back what that run changed. Undo and Delete need a click or
+  key press in the app just before (the presence token).
+- **Export**: HTML, Word (`.docx`), Markdown or PDF, saved where the person chooses in the system's
+  save dialog. A PDF is printed by the app, as below.
+- **From the Tasks screen**: Attach documents adds documents to a request; the plan card lists them,
+  and says the task may also write in the documents it creates. The run card links to the documents a
+  run created or changed.
+- **Live sync**: `main/docs.ts` relays the engine's live stream for each open document to the page
+  that opened it and reconnects after a break; the first message of each connection is the whole
+  document, which Yjs merges, so edits made while the stream was down are not lost. The person's edits
+  go to the engine as Yjs updates in small batches.
+
 ## Notifications and PDF printing
 
 `main/desktop.ts` follows the engine's desktop job stream (`GET /v1/desktop/jobs`,
@@ -640,6 +678,12 @@ lists `localhost:8765`, the run hands the window over at the sign-in, and Save a
   Printing gives up after 60 seconds. The printer holds the view until its page is closed: Electron
   destroys the page of a view that is garbage-collected, and a view in no window has no other holder.
   Without the app, `ael` writes HTML, DOCX and Markdown, not PDF.
+- **Charts in Word files:** a DOCX keeps a chart as SVG with a PNG copy, for programs that cannot show
+  SVG. The app draws the PNG from the SVG in a hidden, offscreen `BrowserWindow` in the same session,
+  with JavaScript off and the same Content-Security-Policy, and destroys the window after (a
+  `WebContentsView` in no window never paints). The print and picture windows are not app windows:
+  nothing else in the app reaches them. Without the app the PNG is blank and the chart's description
+  stands under it.
 
 ## Computer use
 
@@ -813,6 +857,15 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `runs:watch` | renderer → main | run id | a watch id; the run's events then arrive on `runs:stream` |
 | `runs:unwatch` | renderer → main | watch id | stops that stream |
 | `approvals:list` | renderer → main | none | every approval request, pending or decided |
+| `docs:list` | renderer → main | `{query?, run?}` | AEL's documents, newest first; with `run`, the ones that run created or changed |
+| `docs:create`, `docs:rename` | renderer → main | `{title}`; `{id, title}` | the document |
+| `docs:delete` | renderer → main | document id | deletes it (presence: a click or key press just before) |
+| `docs:import` | renderer → main | none | opens the system's open dialog and imports the file picked; `null` when cancelled |
+| `docs:export` | renderer → main | `{id, format}` | opens the system's save dialog and writes the file; `null` when cancelled |
+| `docs:history` | renderer → main | document id | the runs that changed it |
+| `docs:undo` | renderer → main | `{id, run}` | puts back what that run changed (presence) |
+| `docs:update` | renderer → main | `{id, update}` | the person's edit, a Yjs update in base64 |
+| `docs:watch`, `docs:unwatch` | renderer → main | document id; watch id | a watch id; the document's live messages then arrive on `docs:live` |
 | `approvals:decide` | renderer → main | run id, step path, `approve` or `deny`, the arguments' hash | the decision and whether the run resumed; `presence_required` without a real click ([below](#approvals-and-user-presence)) |
 | `capabilities:list` | renderer → main | none | the engine's capabilities with their display names, categories, effects, permissions, inputs and outputs |
 | `models:list` | renderer → main | none | the model roles, each checked against its model server |

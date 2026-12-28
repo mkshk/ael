@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "description": "Data transformation. Pure and deterministic except data.extract, which uses a local model.",
+  "description": "Data transformation: parsing and writing JSON and CSV, and rows of data (filter, sort, join, group, pivot, compute, chart). Pure and deterministic except data.extract, which uses a local model.",
   "types": {
     "Now": {
       "now": "String",
@@ -11,6 +11,25 @@
       "weekday": "String",
       "hour": "Int",
       "timezone": "String"
+    },
+    "ColumnSummary": {
+      "column": "String",
+      "type": "String",
+      "count": "Int",
+      "empty": "Int",
+      "distinct": "Int",
+      "top": "List<Map<String, Any>>",
+      "min": "Any?",
+      "max": "Any?",
+      "sum": "Float?",
+      "mean": "Float?",
+      "median": "Float?"
+    },
+    "DataChart": {
+      "svg": "String",
+      "description": "String",
+      "labels": "List<String>",
+      "series": "List<Map<String, Any>>"
     }
   },
   "capabilities": [
@@ -294,6 +313,1187 @@
         ]
       },
       "implementation": "ael.capabilities.impl.data:now"
+    },
+    {
+      "name": "data.filter",
+      "version": "1.0.0",
+      "description": "Keep the rows that meet the conditions (all of them, or any with match: any). Text matches ignore case unless case_sensitive; numbers written as text count as numbers, so \"12\" > 9.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "where": {
+          "type": "List<Map<String, Any>>",
+          "description": "each {column, op, value}; op: eq, ne, gt, gte, lt, lte, between ([low, high]), contains, not_contains, starts_with, ends_with, in, not_in (value: a list), empty, not_empty"
+        },
+        "match": {
+          "type": "String",
+          "default": "all",
+          "description": "all or any"
+        },
+        "case_sensitive": {
+          "type": "Bool",
+          "default": false,
+          "description": "text must match in case"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Filter rows", "category": "data", "icon": "funnel", "summary": "Keep the rows that meet conditions"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "data"
+        ],
+        "tags": [
+          "where",
+          "condition",
+          "subset",
+          "query"
+        ],
+        "phrases": [
+          "keep only the rows where sales are over 100",
+          "filter the table to the north region",
+          "rows where status is open or pending",
+          "drop the rows with an empty email"
+        ],
+        "use_when": "To keep the rows of a table that meet conditions on their columns.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "where": [
+                {
+                  "column": "sales",
+                  "op": "gt",
+                  "value": 100
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:filter_rows"
+    },
+    {
+      "name": "data.sort",
+      "version": "1.0.0",
+      "description": "Sort rows by one or more columns. Put - before a column to sort it from high to low (\"-sales\"). A column of numbers sorts by value, other columns as text; empty cells go last.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "by": {
+          "type": "List<String>",
+          "description": "the columns, most important first; -name for high to low"
+        },
+        "descending": {
+          "type": "Bool",
+          "default": false,
+          "description": "high to low for every column"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Sort rows", "category": "data", "icon": "arrow-up-down", "summary": "Order rows by columns"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows"
+        ],
+        "tags": [
+          "order",
+          "rank",
+          "top",
+          "ascending",
+          "descending"
+        ],
+        "phrases": [
+          "sort by date",
+          "order the rows by sales from high to low",
+          "rank the customers by revenue"
+        ],
+        "use_when": "To put rows in order by one or more columns.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "by": [
+                "-sales"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:sort_rows"
+    },
+    {
+      "name": "data.select",
+      "version": "1.0.0",
+      "description": "Keep, drop or rename columns. columns keeps those, in that order; drop removes some; rename maps old names to new ones.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "columns": {
+          "type": "List<String>?",
+          "description": "the columns to keep, in order"
+        },
+        "drop": {
+          "type": "List<String>?",
+          "description": "columns to remove"
+        },
+        "rename": {
+          "type": "Map<String, String>?",
+          "description": "old name to new name"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Pick columns", "category": "data", "icon": "columns-3", "summary": "Keep, drop or rename columns"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "columns",
+          "rows"
+        ],
+        "tags": [
+          "rename",
+          "drop",
+          "keep",
+          "reorder",
+          "fields"
+        ],
+        "phrases": [
+          "only the name and email columns",
+          "rename the column amt to amount",
+          "drop the id column"
+        ],
+        "use_when": "To keep, drop, reorder or rename the columns of rows.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "columns": [
+                "region"
+              ],
+              "rename": {
+                "region": "Region"
+              }
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:select"
+    },
+    {
+      "name": "data.join",
+      "version": "1.0.0",
+      "description": "Join two lists of rows on matching key columns, as a spreadsheet lookup or a database join does: inner (rows in both), left (every left row), right, or outer (all). Keys match as numbers when they are numbers, else as text without regard to case or surrounding spaces. A column named on the left and the right gets suffix on the right's copy.",
+      "input": {
+        "left": {
+          "type": "List<Map<String, Any>>",
+          "description": "the first rows"
+        },
+        "right": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows to match to them"
+        },
+        "on": {
+          "type": "List<String>?",
+          "description": "key columns both sides have"
+        },
+        "left_on": {
+          "type": "List<String>?",
+          "description": "or: the left's key columns"
+        },
+        "right_on": {
+          "type": "List<String>?",
+          "description": "and the right's, in the same order"
+        },
+        "how": {
+          "type": "String",
+          "default": "inner",
+          "description": "inner, left, right or outer"
+        },
+        "suffix": {
+          "type": "String",
+          "default": "_right",
+          "description": "added to the right's clashing columns"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Join rows", "category": "data", "icon": "merge", "summary": "Match two tables on key columns"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "tables"
+        ],
+        "tags": [
+          "merge",
+          "lookup",
+          "vlookup",
+          "combine",
+          "match",
+          "relate"
+        ],
+        "phrases": [
+          "join the orders to the customers by customer id",
+          "look up each product's price from the price list",
+          "merge two tables on the email column",
+          "combine the two sheets by id"
+        ],
+        "use_when": "To combine two tables by matching key columns, like VLOOKUP or a SQL join.",
+        "examples": [
+          {
+            "args": {
+              "left": [
+                {
+                  "id": 1,
+                  "qty": 2
+                }
+              ],
+              "right": [
+                {
+                  "id": 1,
+                  "name": "Pen"
+                }
+              ],
+              "on": [
+                "id"
+              ],
+              "how": "left"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:join"
+    },
+    {
+      "name": "data.group",
+      "version": "1.0.0",
+      "description": "Group rows by columns and summarise each group: count, sum, mean, median, min, max and more. With no by, the whole table is one group. Text groups without regard to case or surrounding spaces.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "by": {
+          "type": "List<String>?",
+          "description": "the columns to group by"
+        },
+        "aggregates": {
+          "type": "List<Map<String, Any>>?",
+          "description": "each {column, op, as}; op: count, count_distinct, sum, mean, median, min, max, first, last, list; default: count"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Group and total", "category": "data", "icon": "group", "summary": "Totals, counts and averages per group"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "totals"
+        ],
+        "tags": [
+          "aggregate",
+          "summarise",
+          "total",
+          "sum",
+          "count",
+          "average",
+          "subtotal",
+          "group by"
+        ],
+        "phrases": [
+          "total sales per region",
+          "count the orders by status",
+          "average price per category",
+          "sum the amounts by month",
+          "how many rows per customer"
+        ],
+        "use_when": "To total, count or average rows per group, like a pivot table's rows or SQL GROUP BY.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "by": [
+                "region"
+              ],
+              "aggregates": [
+                {
+                  "column": "sales",
+                  "op": "sum",
+                  "as": "total"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:group"
+    },
+    {
+      "name": "data.pivot",
+      "version": "1.0.0",
+      "description": "Make a pivot table: one row per index value, one column per value of columns, each cell values summed (or op). Cells with no rows get fill.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "index": {
+          "type": "List<String>?",
+          "description": "the columns that make each row"
+        },
+        "columns": {
+          "type": "String",
+          "description": "the column whose values become the new columns"
+        },
+        "values": {
+          "type": "String?",
+          "description": "the column to total in each cell; default: a count of rows"
+        },
+        "op": {
+          "type": "String?",
+          "description": "sum (default with values), count, mean, median, min, max, first, last"
+        },
+        "fill": {
+          "type": "Any?",
+          "description": "the value for a cell with no rows (default empty)"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Pivot table", "category": "data", "icon": "grid-3x3", "summary": "Cross-tabulate rows into a pivot table"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "pivot table"
+        ],
+        "tags": [
+          "crosstab",
+          "matrix",
+          "cross tab",
+          "summary table"
+        ],
+        "phrases": [
+          "make a pivot table of sales by region and month",
+          "cross tabulate status by owner",
+          "one column per month with the totals"
+        ],
+        "use_when": "To turn rows into a cross-tab: rows by one column, columns by another, totals in the cells.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "N",
+                  "month": "Jan",
+                  "sales": 5
+                }
+              ],
+              "index": [
+                "region"
+              ],
+              "columns": "month",
+              "values": "sales"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:pivot"
+    },
+    {
+      "name": "data.unpivot",
+      "version": "1.0.0",
+      "description": "Turn columns into rows (melt): each row becomes one row per column in columns (default: every column not kept), with the column's name and its value.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "keep": {
+          "type": "List<String>?",
+          "description": "columns that stay as they are"
+        },
+        "columns": {
+          "type": "List<String>?",
+          "description": "the columns to turn into rows; default: all others"
+        },
+        "name": {
+          "type": "String",
+          "default": "column",
+          "description": "the new column for the old column's name"
+        },
+        "value": {
+          "type": "String",
+          "default": "value",
+          "description": "the new column for its value"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Unpivot columns", "category": "data", "icon": "rows-3", "summary": "Turn month columns into rows"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "columns"
+        ],
+        "tags": [
+          "melt",
+          "long format",
+          "reshape",
+          "stack"
+        ],
+        "phrases": [
+          "turn the month columns into rows",
+          "reshape the table from wide to long"
+        ],
+        "use_when": "To reshape a wide table (a column per month) into a long one (a row per month).",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "N",
+                  "jan": 5,
+                  "feb": 7
+                }
+              ],
+              "keep": [
+                "region"
+              ],
+              "name": "month",
+              "value": "sales"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:unpivot"
+    },
+    {
+      "name": "data.describe",
+      "version": "1.0.0",
+      "description": "Profile the columns of rows: each column's type (number, date, text, bool or empty), how many values and empty cells, distinct values, the most common ones, and for numbers min, max, sum, mean and median.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "columns": {
+          "type": "List<String>?",
+          "description": "only these columns"
+        }
+      },
+      "output": "List<ColumnSummary>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Profile columns", "category": "data", "icon": "list-checks", "summary": "Types, counts, ranges and averages per column"},
+      "catalog": {
+        "domain": "data",
+        "verb": "read",
+        "objects": [
+          "rows",
+          "columns",
+          "statistics"
+        ],
+        "tags": [
+          "profile",
+          "summary statistics",
+          "stats",
+          "overview",
+          "mean",
+          "median",
+          "data quality"
+        ],
+        "phrases": [
+          "describe this data",
+          "what columns are there and what is in them",
+          "summary statistics for each column",
+          "find the empty values in each column"
+        ],
+        "use_when": "To get to know a table before working on it: types, ranges, empties and common values.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:describe"
+    },
+    {
+      "name": "data.dedupe",
+      "version": "1.0.0",
+      "description": "Remove duplicate rows: rows with the same values in columns (default: in every column), text compared without regard to case or surrounding spaces. Keeps the first of each, or the last.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "columns": {
+          "type": "List<String>?",
+          "description": "the columns that make rows the same"
+        },
+        "keep": {
+          "type": "String",
+          "default": "first",
+          "description": "first or last"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Remove duplicates", "category": "data", "icon": "copy-minus", "summary": "Drop repeated rows"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "duplicates"
+        ],
+        "tags": [
+          "unique",
+          "distinct",
+          "dedupe",
+          "deduplicate",
+          "repeated"
+        ],
+        "phrases": [
+          "remove duplicate rows",
+          "keep one row per email address",
+          "drop the repeated entries"
+        ],
+        "use_when": "To drop rows that repeat, judged on all columns or on some.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "columns": [
+                "region"
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:dedupe"
+    },
+    {
+      "name": "data.compute",
+      "version": "1.0.0",
+      "description": "Add a column (or replace one) computed from each row with a small formula: column names (bare, or [in brackets] when they have spaces), numbers, \"text\", + - * / %, & (joins text), comparisons, and, or, not, and the functions round, abs, min, max, sum, concat, lower, upper, trim, len, coalesce, if, empty, number, text, year, month, day, days_between. A sum with an empty or non-number cell, or a division by zero, is empty. Nothing else runs.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "column": {
+          "type": "String",
+          "description": "the new column's name"
+        },
+        "expression": {
+          "type": "String",
+          "description": "such as [Unit price] * qty, or if(sales > 100, \"high\", \"low\")"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Add a computed column", "category": "data", "icon": "sigma", "summary": "Work out a new column from a formula"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "column",
+          "rows",
+          "formula"
+        ],
+        "tags": [
+          "calculate",
+          "compute",
+          "derive",
+          "margin",
+          "ratio",
+          "expression",
+          "new column"
+        ],
+        "phrases": [
+          "add a column with price times quantity",
+          "work out the margin for each row",
+          "mark the rows over 100 as high",
+          "calculate days between order and delivery"
+        ],
+        "use_when": "To add a column worked out from the others, like a spreadsheet formula copied down.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "price": 2.5,
+                  "qty": 4
+                }
+              ],
+              "column": "total",
+              "expression": "price * qty"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:compute"
+    },
+    {
+      "name": "data.slice",
+      "version": "1.0.0",
+      "description": "Take some of the rows: count rows from start (negative start counts from the end, so start -5 is the last five).",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "start": {
+          "type": "Int",
+          "default": 0,
+          "description": "the first row, from 0; negative counts from the end"
+        },
+        "count": {
+          "type": "Int?",
+          "description": "how many rows; default: the rest"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Take rows", "category": "data", "icon": "scissors", "summary": "The first, last or some rows"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows"
+        ],
+        "tags": [
+          "head",
+          "tail",
+          "top",
+          "first",
+          "last",
+          "limit",
+          "page"
+        ],
+        "phrases": [
+          "take the first 10 rows",
+          "the last five entries",
+          "the top 3 after ordering by sales"
+        ],
+        "use_when": "To take the first, last or a range of rows, for example the top ten after a sort.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "count": 1
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:slice_rows"
+    },
+    {
+      "name": "data.union",
+      "version": "1.0.0",
+      "description": "Stack lists of rows into one (append), lining up their columns; a column one list lacks is empty in its rows.",
+      "input": {
+        "lists": {
+          "type": "List<List<Map<String, Any>>>",
+          "description": "the row lists, in order"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Stack row lists", "category": "data", "icon": "layers", "summary": "Append tables one after another"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "tables"
+        ],
+        "tags": [
+          "append",
+          "concatenate",
+          "stack",
+          "combine",
+          "union"
+        ],
+        "phrases": [
+          "append the march rows to the february rows",
+          "combine the sheets into one table"
+        ],
+        "use_when": "To put several tables with similar columns one after another.",
+        "examples": [
+          {
+            "args": {
+              "lists": [
+                [
+                  {
+                    "region": "North",
+                    "sales": 120
+                  },
+                  {
+                    "region": "South",
+                    "sales": 95
+                  }
+                ],
+                [
+                  {
+                    "region": "West",
+                    "sales": 70
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:union"
+    },
+    {
+      "name": "data.flatten",
+      "version": "1.0.0",
+      "description": "Turn JSON (an object, or a list of objects) into flat rows: nested fields become columns such as address.city, and lists of plain values are joined with commas. path picks a list inside the value first.",
+      "input": {
+        "value": {
+          "type": "Any",
+          "description": "the JSON value, such as from data.parse_json or web.fetch"
+        },
+        "path": {
+          "type": "String?",
+          "description": "the list to flatten, such as data.items"
+        },
+        "separator": {
+          "type": "String",
+          "default": ".",
+          "description": "between nested names"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Flatten JSON", "category": "data", "icon": "braces", "summary": "Turn nested JSON into table rows"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "json",
+          "rows",
+          "records"
+        ],
+        "tags": [
+          "nested",
+          "normalise",
+          "tabular",
+          "api response",
+          "unnest"
+        ],
+        "phrases": [
+          "turn this api response into a table",
+          "flatten the nested json into rows",
+          "make rows from the items list"
+        ],
+        "use_when": "To make table rows from nested JSON, such as an API's response.",
+        "examples": [
+          {
+            "args": {
+              "value": {
+                "items": [
+                  {
+                    "id": 1,
+                    "owner": {
+                      "name": "Ana"
+                    }
+                  }
+                ]
+              },
+              "path": "items"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:flatten"
+    },
+    {
+      "name": "data.get",
+      "version": "1.0.0",
+      "description": "Pick a value out of JSON by its path: a.b, items[0].name, items[-1], or items[*].price for every item's price (a list). Gives default when the path leads nowhere.",
+      "input": {
+        "value": {
+          "type": "Any",
+          "description": "the JSON value"
+        },
+        "path": {
+          "type": "String",
+          "description": "such as data.items[0].name or items[*].id"
+        },
+        "default": {
+          "type": "Any?",
+          "description": "the result when nothing is there"
+        }
+      },
+      "output": "Any",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Pick from JSON", "category": "data", "icon": "braces", "summary": "Get a field or list out of JSON by its path"},
+      "catalog": {
+        "domain": "data",
+        "verb": "read",
+        "objects": [
+          "json",
+          "field",
+          "value"
+        ],
+        "tags": [
+          "path",
+          "jsonpath",
+          "pluck",
+          "lookup",
+          "nested"
+        ],
+        "phrases": [
+          "get the price of the first item",
+          "pull every id out of the response",
+          "read data.total from the json"
+        ],
+        "use_when": "To read one field, or the same field of every item, out of JSON.",
+        "examples": [
+          {
+            "args": {
+              "value": {
+                "items": [
+                  {
+                    "id": 7
+                  }
+                ]
+              },
+              "path": "items[*].id"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:get"
+    },
+    {
+      "name": "data.convert",
+      "version": "1.0.0",
+      "description": "Change the type of columns: number, integer (rounded), text, bool (yes/no, true/false, 1/0) or date (ISO, or read with date_format such as %d/%m/%Y). A value that cannot be converted is left empty, and the step says how many.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "types": {
+          "type": "Map<String, String>",
+          "description": "column to number, integer, text, bool or date"
+        },
+        "date_format": {
+          "type": "String?",
+          "description": "how dates are written, such as %d/%m/%Y; default: ISO"
+        }
+      },
+      "output": "List<Map<String, Any>>",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Convert column types", "category": "data", "icon": "replace", "summary": "Make columns numbers, dates or text"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "columns",
+          "rows",
+          "types"
+        ],
+        "tags": [
+          "cast",
+          "parse dates",
+          "numbers",
+          "clean",
+          "format"
+        ],
+        "phrases": [
+          "turn the amount column into numbers",
+          "read the dates written as 31/12/2026",
+          "make the zip codes text"
+        ],
+        "use_when": "To fix column types, such as amounts read as text or dates in a local format.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "day": "31/12/2026"
+                }
+              ],
+              "types": {
+                "day": "date"
+              },
+              "date_format": "%d/%m/%Y"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:convert"
+    },
+    {
+      "name": "data.to_csv",
+      "version": "1.0.0",
+      "description": "Write rows as CSV text (to save with filesystem.write, or to send). Columns in the order given, else as the rows name them; text a spreadsheet would run as a formula gets a leading apostrophe unless protect_formulas is false.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows"
+        },
+        "columns": {
+          "type": "List<String>?",
+          "description": "the columns, in order"
+        },
+        "delimiter": {
+          "type": "String?",
+          "description": "one character; default ,"
+        },
+        "protect_formulas": {
+          "type": "Bool",
+          "default": true,
+          "description": "an apostrophe before text that starts with = + - or @"
+        }
+      },
+      "output": "String",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Rows to CSV", "category": "data", "icon": "sheet", "summary": "Turn rows into CSV text"},
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "rows",
+          "csv",
+          "text"
+        ],
+        "tags": [
+          "serialise",
+          "comma separated",
+          "export",
+          "tsv"
+        ],
+        "phrases": [
+          "turn the rows into csv",
+          "make csv text from the table"
+        ],
+        "use_when": "To get CSV text from rows, for example to attach to an email.",
+        "avoid_when": "To save a .csv or .xlsx file directly use sheet.write.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:to_csv"
+    },
+    {
+      "name": "data.chart",
+      "version": "1.0.0",
+      "description": "Draw rows as a chart: a bar, line or pie chart (SVG) with a label from column x and a series per column in y. Gives the picture, a description for people who cannot see it, and the labels and series that document.insert_chart takes.",
+      "input": {
+        "rows": {
+          "type": "List<Map<String, Any>>",
+          "description": "the rows, at most 60"
+        },
+        "x": {
+          "type": "String",
+          "description": "the column that names each bar, point or slice"
+        },
+        "y": {
+          "type": "List<String>",
+          "description": "the number columns, one series each (a pie chart has one)"
+        },
+        "kind": {
+          "type": "String",
+          "default": "bar",
+          "description": "bar, line or pie"
+        },
+        "title": {
+          "type": "String?",
+          "description": "the chart's title"
+        },
+        "y_label": {
+          "type": "String?",
+          "description": "what the values measure"
+        }
+      },
+      "output": "DataChart",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "30s",
+      "ui": {"display_name": "Chart rows", "category": "data", "icon": "chart-column", "summary": "Draw rows as a bar, line or pie chart"},
+      "catalog": {
+        "domain": "data",
+        "verb": "create",
+        "objects": [
+          "chart",
+          "rows",
+          "graph"
+        ],
+        "tags": [
+          "bar chart",
+          "line chart",
+          "pie chart",
+          "plot",
+          "visualise",
+          "svg"
+        ],
+        "phrases": [
+          "chart sales by region",
+          "make a line chart of the monthly totals",
+          "draw a pie chart of the shares",
+          "plot this table"
+        ],
+        "use_when": "To draw a chart from rows, as an SVG picture, or to get the labels and series for a document.",
+        "avoid_when": "To put a chart into one of AEL's documents use document.insert_chart.",
+        "examples": [
+          {
+            "args": {
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "x": "region",
+              "y": [
+                "sales"
+              ],
+              "title": "Sales by region"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:chart"
     }
   ]
 }

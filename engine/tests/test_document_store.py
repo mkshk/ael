@@ -224,7 +224,7 @@ def test_a_run_that_stops_is_no_longer_shown_writing(tmp_path):
     seen.clear()
     Documents.stopped_writing("aaaaaaaaaaaa")
     assert docs.open(one).presence == {} and list(docs.open(two).presence) == ["bbbbbbbbbbbb"]
-    assert sorted(seen) == [(one, "presence"), (two, "presence")]
+    assert sorted(seen) == sorted([(one, "presence"), (two, "presence")])
     seen.clear()
     Documents.stopped_writing("aaaaaaaaaaaa")  # nothing left to clear: no event
     assert seen == []

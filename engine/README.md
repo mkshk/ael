@@ -20,7 +20,8 @@ This is v0.7, an early release. What exists:
   with per-step checkpoints, so a failed or interrupted run can be resumed,
   approvals can wait, and a finished run can be replayed without side effects;
 - local models through capabilities (`llm.generate`, `llm.classify`,
-  `llm.embed`, `data.extract`, `vector.rank`), served by Ollama or an
+  `llm.embed`, `data.extract`, `vector.rank`, and text tools such as
+  `llm.summarize`, `llm.translate` and `llm.answer`), served by Ollama or an
   OpenAI-compatible local server. Models are mapped to roles by the policy, and
   only local or private servers are used by default. A role can opt in to
   Anthropic with your own key (`pip install 'ael[anthropic]'`). See
@@ -169,8 +170,9 @@ needs approval when nobody is at a terminal pauses the run (exit code 3) until
 `ael approve <run-id> <node>`.
 
 The core needs Python 3.11+ and nothing else. For PDF text,
-`pip install -e '.[pdf]'`; for a Postgres run store, `pip install -e '.[postgres]'`
-and `--store postgresql://...` (or `$AEL_STORE`).
+`pip install -e '.[pdf]'`; for AEL's documents (`document.create` and the other
+tools that edit them), `pip install -e '.[documents]'`; for a Postgres run store,
+`pip install -e '.[postgres]'` and `--store postgresql://...` (or `$AEL_STORE`).
 
 ## A taste
 

@@ -230,6 +230,46 @@ CAPABILITY_WORDS.update({
     "document.insert_chart": ("chart", "graph", "plot", "visuali"),
 })
 
+# Spreadsheets, table operations and the LLM tools of M16 (decision 0025): each only when the task speaks of what it
+# does, so a plain task's prompt stays as small as before; an agent finds them with search.
+SHEET_WORDS = ("spreadsheet", "excel", "xlsx", "workbook", "worksheet", "sheet", "csv", "tsv")
+CAPABILITY_WORDS.update({
+    "sheet.read": SHEET_WORDS,
+    "sheet.write": SHEET_WORDS,
+    "sheet.sheets": ("workbook", "worksheets", "sheets in", "tabs in", "which sheets", "what sheets"),
+    "data.filter": ("filter", "rows where", "only the rows", "keep only", "greater than", "less than", "more than",
+                    "at least", "above", "below"),
+    "data.sort": ("sort", "order by", "ordered by", "rank", "highest", "lowest", "top ", "biggest", "largest"),
+    "data.select": ("column",),
+    "data.join": ("join", "merge", "match each", "look up", "lookup", "vlookup", "combine the"),
+    "data.group": ("group", "per ", "total", "sum of", "average", "count of", "how many", "subtotal", "aggregat",
+                   "breakdown"),
+    "data.pivot": ("pivot", "crosstab", "cross-tab", "across the top"),
+    "data.unpivot": ("unpivot", "melt", "columns into rows", "wide to long"),
+    "data.describe": ("describe the data", "profile", "statistic", "data quality", "empty values", "missing values"),
+    "data.dedupe": ("dedup", "duplicate", "repeated", "unique"),
+    "data.compute": ("compute", "calculat", "formula", "new column", "add a column", "profit", "margin", "ratio",
+                     "percent"),
+    "data.slice": ("first few", "the first", "the last", "top ", "sample", "a few rows"),
+    "data.union": ("union", "stack", "append the", "combine the lists", "concatenat"),
+    "data.flatten": ("flatten", "nested", "api response"),
+    "data.get": ("nested", "field out", "value out of", "json path"),
+    "data.convert": ("convert", "as numbers", "as dates", "date format", "to numbers", "day first"),
+    "data.to_csv": ("csv", "comma separated", "comma-separated"),
+    "data.chart": ("chart", "graph", "plot", "visuali"),
+    "llm.summarize": ("summar", "condense", "gist", "tl;dr", "tldr", "key points", "recap", "digest"),
+    "llm.rewrite": ("rewrite", "reword", "rephrase", "proofread", "polish", "simplif", "shorten", "tone", "formal",
+                    "friendl", "plain english", "plain language", "spelling", "grammar"),
+    "llm.translate": ("translat", "language", "spanish", "french", "german", "italian", "portuguese", "dutch",
+                      "chinese", "japanese", "korean", "arabic", "polish"),
+    "llm.compare": ("compare", "comparison", "differ", "versus", " vs ", "which is better", "side by side"),
+    "llm.critique": ("critique", "review my", "review the draft", "review this", "feedback", "weak", "improve",
+                     "grade", "assess", "evaluat"),
+    "llm.answer": ("answer", "question", "cite", "citation", "according to", "from these", "based on"),
+    "llm.outline": ("outline", "structure", "plan the", "sections", "table of contents", "skeleton"),
+    "llm.tag": ("tag", "keyword", "topic", "label", "categor"),
+})
+
 # The personal capabilities, one service at a time: a task about mail sees mail.*, not the calendar's.
 SERVICE_WORDS = {
     "mail.": ("mail", "email", "inbox", "imap", "draft", "reply", "unsubscrib", "newsletter"),

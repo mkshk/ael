@@ -314,7 +314,9 @@ def test_capabilities(client):
     assert status == 200 and data["effect"] == "write" and data["ui"]["category"] == "files"
     assert client.get("/v1/capabilities/filesystem.nope")[0] == 404
     status, _, data = client.get("/v1/capabilities?category=models")
-    assert status == 200 and {c["name"] for c in data["capabilities"]} == {"llm.generate", "llm.classify", "llm.embed"}
+    assert status == 200 and {c["name"] for c in data["capabilities"]} == {
+        "llm.generate", "llm.classify", "llm.embed", "llm.summarize", "llm.rewrite", "llm.translate", "llm.compare",
+        "llm.critique", "llm.answer", "llm.outline", "llm.tag"}
     assert all(c["requirements"] == {"modules": ["models"]} for c in data["capabilities"])
     assert client.get("/v1/capabilities?category=tools")[2] == {"capabilities": []}
     status, _, data = client.get("/v1/capabilities?category=nope")

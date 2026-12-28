@@ -21,8 +21,8 @@ A backup holds the profile folder (`<data>/profiles/<profile>/`, see
 
 - the policy (`ael.toml`), saved tools, packs and their grants;
 - the editor's documents and drafts, the task threads and the Workspace's recent folders;
-- the runs' working files (`work/`, `runs/`), and in `.ael/` the packs' tables and the do-not-mail
-  list;
+- the runs' working files (`work/`, `runs/`), and in `.ael/` the packs' tables, AEL's documents
+  (`documents.sqlite3`, with each document's history) and the do-not-mail list;
 - the runs, their events and approvals, and the memory index.
 
 The runs and the memory go in as SQLite snapshots, whichever run store the profile uses. A
