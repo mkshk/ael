@@ -381,21 +381,31 @@ def export(args: dict, ctx) -> dict:
     path = ctx.resolve(shown)
     if os.path.isdir(path):
         raise CapabilityError(f"{shown} is a directory; give the file name", type="InvalidArgument", retryable=False)
+    hub = desktop.app_desktop()
     if doc_id is not None:
         from . import docstore
-        from ...documents import model
 
-        docs = docstore._store(ctx)
-        meta = docstore._call(docs.meta, doc_id)
-        nodes = docs.nodes(meta["id"])
-        blocks = model.to_blocks(nodes)
-        title = (args.get("title") or "").strip() or meta["title"]
-        markdown = model.to_markdown(nodes, ids=False)
+        data, title = docstore.export_bytes(docstore._store(ctx), doc_id, fmt, args.get("title"), args.get("page_size"))
     else:
-        blocks = exporting.parse(text)
-        title = exporting.title_of(blocks, args.get("title"))
-        markdown = text
-    hub = desktop.app_desktop()
+        data, title = _from_text(text, fmt, args, hub)
+    if os.path.exists(path) and not args.get("overwrite", False):
+        if fmt in ("html", "md") and _same_content(path, data):  # the same text again: nothing to do
+            return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
+        raise CapabilityError(f"{shown} already exists; pass overwrite: true to replace it", type="Exists",
+                              retryable=False)
+    _prepare_parent(path, shown, ctx)
+    _atomic_write(path, data)
+    ctx.log("exported", path=str(shown), format=fmt, bytes=len(data))
+    return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
+
+
+def _from_text(text: str, fmt: str, args: dict, hub) -> tuple[bytes, str]:
+    from ... import desktop
+    from ... import export as exporting
+
+    blocks = exporting.parse(text)
+    title = exporting.title_of(blocks, args.get("title"))
+    markdown = text
     if fmt == "md":
         data = markdown.encode("utf-8")
     elif fmt == "html":
@@ -411,12 +421,4 @@ def export(args: dict, ctx) -> dict:
             raise CapabilityError(f"page_size must be one of {', '.join(desktop.PAGE_SIZES)}", type="InputError",
                                   retryable=False)
         data = hub.pdf(exporting.to_html(blocks, title), page)
-    if os.path.exists(path) and not args.get("overwrite", False):
-        if fmt in ("html", "md") and _same_content(path, data):  # the same text again: nothing to do
-            return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
-        raise CapabilityError(f"{shown} already exists; pass overwrite: true to replace it", type="Exists",
-                              retryable=False)
-    _prepare_parent(path, shown, ctx)
-    _atomic_write(path, data)
-    ctx.log("exported", path=str(shown), format=fmt, bytes=len(data))
-    return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
+    return data, title

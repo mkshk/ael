@@ -347,13 +347,12 @@ def rename_preview(args: dict, ctx) -> dict:
 IMPORT_FORMATS = ("md", "markdown", "txt", "html", "htm", "docx", "pdf")
 
 
-def import_file(args: dict, ctx) -> dict:
-    """document.import: a Markdown, text, HTML, Word or PDF file into a new document of the run's."""
+def read_file(path: str, shown: str, ctx, max_pages: int = 200) -> tuple[list[dict], str]:
+    """A Markdown, text, HTML, Word or PDF file as document nodes, and a title for it (its first heading, else its
+    file name). `ctx` gives limits and log, as a call's context does. Raises CapabilityError."""
     from ...documents import convert, model
     from . import document as files
 
-    shown = args["path"]
-    path = ctx.resolve(shown)
     if not os.path.isfile(path):
         raise CapabilityError(f"file not found: {shown}", type="NotFound", retryable=False)
     size = os.path.getsize(path)
@@ -368,7 +367,6 @@ def import_file(args: dict, ctx) -> dict:
     if ext in ("md", "markdown", "txt"):
         with open(path, encoding="utf-8", errors="replace") as fh:
             text = fh.read()
-        blocks = None
         nodes = _call(model.parse_markdown, text) if ext != "txt" else model.blocks_to_nodes(convert.text_blocks(text))
     else:
         if ext in ("html", "htm"):
@@ -381,18 +379,56 @@ def import_file(args: dict, ctx) -> dict:
             finally:
                 pkg.close()
         else:
-            text = files._pdf(path, shown, int(args.get("max_pages") or 200), ctx)["content"]
-            blocks = convert.text_blocks(text)
+            blocks = convert.text_blocks(files._pdf(path, shown, max_pages, ctx)["content"])
         nodes = model.blocks_to_nodes(blocks)
     if not nodes:
         raise CapabilityError(f"{shown} holds no text to import", type="EmptyDocument", retryable=False)
     if len(nodes) > model.MAX_BLOCKS:
         raise CapabilityError(f"{shown} has more than {model.MAX_BLOCKS} blocks", type="TooLarge", retryable=False)
-    title = args.get("title") or _title(nodes) or os.path.splitext(os.path.basename(path))[0]
+    return nodes, (_title(nodes) or os.path.splitext(os.path.basename(path))[0] or "Imported")[:200]
+
+
+def import_file(args: dict, ctx) -> dict:
+    """document.import: a Markdown, text, HTML, Word or PDF file into a new document of the run's."""
+    shown = args["path"]
+    nodes, title = read_file(ctx.resolve(shown), shown, ctx, int(args.get("max_pages") or 200))
     docs = _store(ctx)
-    meta = _call(docs.create, title[:200], _by(ctx), nodes=nodes)
+    meta = _call(docs.create, (args.get("title") or title)[:200], _by(ctx), nodes=nodes)
     ctx.log("imported a document", document=meta["id"], path=str(shown), blocks=len(nodes))
     return {"document": meta["id"], "title": meta["title"], "blocks": len(nodes)}
+
+
+# ---------------------------------------------------------------- files out
+
+def export_bytes(docs, doc_id: str, fmt: str, title: str | None = None, page_size: str | None = None) -> tuple[bytes, str]:
+    """One of AEL's documents as a file's bytes (html, docx, md or pdf), and its title. PDF and the pictures of
+    charts in Word need the desktop app (ael.desktop). Raises CapabilityError."""
+    from ... import desktop
+    from ... import export as exporting
+    from ...documents import model
+
+    meta = _call(docs.meta, doc_id)
+    nodes = docs.nodes(meta["id"])
+    title = (title or "").strip() or meta["title"]
+    blocks = model.to_blocks(nodes)
+    hub = desktop.app_desktop()
+    if fmt == "md":
+        return model.to_markdown(nodes, ids=False).encode("utf-8"), title
+    if fmt == "html":
+        return exporting.to_html(blocks, title).encode("utf-8"), title
+    if fmt == "docx":
+        return exporting.to_docx(blocks, title, pictures=hub.png if hub is not None else None), title
+    if fmt != "pdf":
+        raise CapabilityError(f"format must be one of {', '.join(exporting.FORMATS)}", type="InputError",
+                              retryable=False)
+    if hub is None:
+        raise CapabilityError("PDF export needs the AEL desktop app, which prints it; export html or docx instead",
+                              type="DesktopUnavailable", retryable=False)
+    page = page_size or "A4"
+    if page not in desktop.PAGE_SIZES:
+        raise CapabilityError(f"page_size must be one of {', '.join(desktop.PAGE_SIZES)}", type="InputError",
+                              retryable=False)
+    return hub.pdf(exporting.to_html(blocks, title), page), title
 
 
 def _title(nodes: list[dict]) -> str | None:
