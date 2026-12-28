@@ -47,6 +47,7 @@ export const SETTINGS_FILES = [
   'updates.json',
   'computer.json',
   'background.json',
+  'browsing.json',
 ];
 const LOG_FILE = /^(app|engine|ollama|postgres|workspace|computer)\.log(\.\d+)?$/;
 

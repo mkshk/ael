@@ -34,6 +34,18 @@ const FILL = `workflow fill {
 }
 `;
 
+// decision 0024: an app opened by its name (a desktop entry, as a launcher lists it), and the clipboard,
+// which needs no session and asks for each read and write.
+const OPEN = `workflow opened {
+  permissions { computer.control: ["*"] }
+  step o { use computer.open_app  app: "AEL Invoice Target" }
+  step seen { use computer.observe  after: [o] }
+  step w { use computer.clipboard_write  text: "INV-2042"  after: [seen] }
+  step r { use computer.clipboard_read  after: [w] }
+  output { how = o.how  elements = seen.elements  clip = r.text }
+}
+`;
+
 interface Target {
   pid: number;
   events(): { type: string; id: string; trusted: boolean; key?: string; value?: string }[];
@@ -212,11 +224,81 @@ test('computer use: a session asked once, actions in another app, an irreversibl
   }
 });
 
+test('computer use: an app opened by its name from its desktop entry, and the clipboard asked each time', async () => {
+  test.setTimeout(180_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-apps-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-opened-'));
+  const electron = require('electron') as unknown as string;
+  const main = path.join(__dirname, 'fixtures', 'computer-target', 'main.js');
+  fs.mkdirSync(path.join(home, 'applications'));
+  fs.writeFileSync(
+    path.join(home, 'applications', 'ael-invoice-target.desktop'),
+    `[Desktop Entry]\nType=Application\nName=AEL Invoice Target\nExec=env TARGET_DIR="${dir}" "${electron}" "${main}" %U\n`,
+  );
+  let dataDir: string | undefined;
+  let passed = false;
+  try {
+    const python = baseEngineCommand()[0] as string;
+    const launched = await launchDemo({
+      policyEdit: (policy) => policy.replace('[permissions]\n', '[permissions]\n"computer.control" = ["*"]\n'),
+      env: { AEL_HANDS_COMMAND: JSON.stringify([python, '-I', '-m', 'ael.hands']), XDG_DATA_HOME: home },
+    });
+    const { app, page } = launched;
+    dataDir = launched.dataDir;
+    await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    await expect.poll(async () => ((await page.evaluate(() => window.ael.computer.info())) as any).value?.backend, { timeout: 30_000 }).toBe('x11');
+
+    const runId = await start(page, OPEN, 'opened');
+    await asked(page, runId, /^o@session1$/);
+    let approval = await openApproval(page, runId);
+    await approval.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByTestId('approval-outcome')).toHaveText('Approved. The run continues.');
+
+    // The helper started the app from its entry, without a shell, and brought its window to the front.
+    await asked(page, runId, /^w$/);
+    expect(fs.existsSync(path.join(dir, 'ready'))).toBe(true);
+    approval = await openApproval(page, runId);
+    const preview = approval.getByTestId('computer-preview');
+    await expect(preview).toHaveAttribute('data-action', 'clipboard_write');
+    await expect(preview).toContainText('INV-2042');
+    await screenshots(app, page, 'computer-clipboard');
+    await approval.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByTestId('approval-outcome')).toHaveText('Approved. The run continues.');
+
+    await asked(page, runId, /^r$/);
+    approval = await openApproval(page, runId);
+    await expect(approval.getByTestId('computer-preview')).toHaveAttribute('data-action', 'clipboard_read');
+    await approval.getByRole('button', { name: 'Approve' }).click();
+    const done = await until(page, runId, ['succeeded', 'failed']);
+    expect(done.status, JSON.stringify(done.error)).toBe('succeeded');
+    expect(done.outputs.how).toBe('launched');
+    expect((done.outputs.elements as { name: string | null }[]).some((e) => e.name === 'Save invoice'), JSON.stringify(done.outputs.elements)).toBe(true);
+    expect(done.outputs.clip).toBe('INV-2042');
+    const actions = fs.readFileSync(path.join(dataDir, 'logs', 'computer.log'), 'utf8');
+    expect(actions).toContain('open AEL Invoice Target: launched');
+    expect(actions).toContain('clipboard read (8 characters)');
+    expect(actions).not.toContain('INV-2042');
+    passed = true;
+  } finally {
+    const ready = path.join(dir, 'ready');
+    if (fs.existsSync(ready)) {
+      try {
+        process.kill(Number(fs.readFileSync(ready, 'utf8')));
+      } catch {
+        // gone already
+      }
+    }
+    if (!passed) keepLogs(dataDir, null);
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 /** After a failure: the app's logs (computer.log has each job and action, never typed text) and what the
  * target app saw, into test-results/, which CI uploads. */
-function keepLogs(dataDir: string | undefined, target: Target): void {
+function keepLogs(dataDir: string | undefined, target: Target | null): void {
   const out = path.join(__dirname, '..', '..', 'test-results', 'computer-logs');
   fs.mkdirSync(out, { recursive: true });
   if (dataDir && fs.existsSync(path.join(dataDir, 'logs'))) fs.cpSync(path.join(dataDir, 'logs'), path.join(out, 'logs'), { recursive: true });
-  fs.writeFileSync(path.join(out, 'target-events.json'), JSON.stringify(target.events(), null, 1));
+  if (target) fs.writeFileSync(path.join(out, 'target-events.json'), JSON.stringify(target.events(), null, 1));
 }

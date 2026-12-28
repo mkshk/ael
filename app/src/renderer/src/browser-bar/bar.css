@@ -1,0 +1,223 @@
+/* The bar of a task's browser window (../../browser-bar.html). The system font, no font files. While the agent
+   drives (body.agent) the page covers the window: the strip on top, and below it a clear shield with a coloured
+   frame, so the person sees that AEL has the window and their clicks do not reach the site. */
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f8;
+  --fg: #18181b;
+  --muted: #5b5b66;
+  --line: #d9d9de;
+  --field: #ffffff;
+  --agent: #6e56cf;
+  --person: #1f883d;
+  --primary: #1a7f37; /* white text on it reads in both schemes */
+  --danger: #b31d28;
+  --button: #ececf0;
+  --button-hover: #e1e1e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c20;
+    --fg: #f4f4f5;
+    --muted: #a1a1aa;
+    --line: #34343a;
+    --field: #27272c;
+    --agent: #9e8cfc;
+    --person: #3fb950;
+    --danger: #ff7b72;
+    --button: #2c2c32;
+    --button-hover: #37373e;
+  }
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--fg);
+  font: 13px/1.25 system-ui, -apple-system, 'Segoe UI', Ubuntu, sans-serif;
+}
+#bar {
+  height: 56px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 12px;
+  background: var(--bg);
+  border-bottom: 3px solid var(--agent);
+  user-select: none;
+}
+body.person #bar {
+  border-bottom-color: var(--person);
+}
+#who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 0 1 34%;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--agent);
+  flex: none;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+body.person .dot {
+  background: var(--person);
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#label {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#status {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#go {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+#address {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--fg);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+#address:read-only {
+  color: var(--muted);
+}
+#tabs {
+  font: inherit;
+  color: var(--fg);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 6px;
+  max-width: 180px;
+}
+button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--button);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+#address:focus-visible,
+#tabs:focus-visible {
+  outline: 2px solid var(--agent);
+  outline-offset: 1px;
+}
+#nav button {
+  padding: 6px 9px;
+}
+#actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+button.primary {
+  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--primary);
+  filter: brightness(1.08);
+}
+button.danger {
+  color: var(--danger);
+}
+body.agent #hand,
+body.person #take,
+body.agent #back,
+body.agent #reload {
+  display: none;
+}
+#shield {
+  position: fixed;
+  inset: 56px 0 0 0;
+  border: 3px solid var(--agent);
+  border-top: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 18px;
+  cursor: not-allowed;
+}
+body.person #shield {
+  display: none;
+}
+#shield span {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 14px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#shield.hint span {
+  opacity: 1;
+}
+/* Chrome or Edge (src/main/browsing/chrome.ts): the bar is a frameless window of its own, moved by its label. */
+body.external {
+  background: var(--bg);
+}
+body.external #nav,
+body.external #shield {
+  display: none;
+}
+body.external #who {
+  flex: 1 1 auto;
+  app-region: drag;
+}

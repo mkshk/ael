@@ -3,9 +3,12 @@ the app that started this process; without it macOS drops injected events silent
 from __future__ import annotations
 
 import ctypes
+import os
+import subprocess
 import time
 
-from .common import Refused, Target, clip, mac_bundle
+from . import apps as installed
+from .common import Refused, Target, clip, display_list, mac_bundle
 
 ROLES = {"AXButton": "button", "AXMenuButton": "button", "AXLink": "link", "AXTextField": "textbox",
          "AXTextArea": "textbox", "AXComboBox": "combobox", "AXPopUpButton": "combobox", "AXCheckBox": "checkbox",
@@ -15,6 +18,8 @@ ROLES = {"AXButton": "button", "AXMenuButton": "button", "AXLink": "link", "AXTe
          "AXIncrementor": "textbox", "AXTabGroup": "group", "AXDisclosureTriangle": "button"}
 INTERACTIVE = {"button", "link", "textbox", "password", "checkbox", "radio", "combobox", "menuitem", "tab",
                "listitem", "slider"}
+APPS_TTL_S = 30.0
+OPEN_WAIT_S = 10.0
 PERMISSION = ("macOS has not given AEL the Accessibility permission: System Settings → Privacy & Security → "
               "Accessibility, then turn AEL on")
 
@@ -61,6 +66,7 @@ class Mac:
             (cg, "CGEventPost", [u32, vp], None),
             (cg, "CGMainDisplayID", [], u32),
             (cg, "CGDisplayBounds", [u32], CGRect),
+            (cg, "CGGetActiveDisplayList", [u32, ctypes.POINTER(u32), ctypes.POINTER(u32)], i32),
             (cg, "CGPreflightScreenCaptureAccess", [], ctypes.c_bool),
             (cf, "CFRelease", [vp], None),
             (cf, "CFArrayGetCount", [vp], ctypes.c_long),
@@ -87,6 +93,7 @@ class Mac:
             f = getattr(lib, fn)
             f.argtypes, f.restype = args, res
         self.strings: dict[str, int] = {}
+        self.installed: tuple[float, list] | None = None
         self.wide = ax.AXUIElementCreateSystemWide()
         ax.AXUIElementSetMessagingTimeout(self.wide, 3.0)  # an app that hangs must not hang the helper
 
@@ -166,8 +173,16 @@ class Mac:
                 "accessibility_note": None if perms["accessibility"] else PERMISSION}
 
     def size(self) -> dict:
-        r = self.cg.CGDisplayBounds(self.cg.CGMainDisplayID())
-        return {"width": int(r.size.width), "height": int(r.size.height)}
+        main = self.cg.CGMainDisplayID()
+        r = self.cg.CGDisplayBounds(main)
+        ids, n = (ctypes.c_uint32 * 16)(), ctypes.c_uint32()
+        rects = []
+        if self.cg.CGGetActiveDisplayList(16, ids, ctypes.byref(n)) == 0:
+            for display in ids[:n.value]:
+                b = self.cg.CGDisplayBounds(display)  # points, from the main display's top left
+                rects.append((int(b.origin.x), int(b.origin.y), int(b.size.width), int(b.size.height), display == main))
+        return {"width": int(r.size.width), "height": int(r.size.height),
+                "displays": display_list(rects or [(0, 0, int(r.size.width), int(r.size.height), True)])}
 
     def _identity(self, pid: int | None) -> dict:
         if not pid:
@@ -245,6 +260,62 @@ class Mac:
             for ref in keep:
                 self.cf.CFRelease(ref)
         return {"pid": pid, "elements": out, "window": window}
+
+    # ------------------------------------------------------------ apps: finding, starting and focusing
+    def _installed(self) -> list:
+        now = time.monotonic()
+        if self.installed is None or now - self.installed[0] > APPS_TTL_S:
+            self.installed = (now, installed.mac_apps(os.path.expanduser("~")))
+        return self.installed[1]
+
+    def _own(self, protected: set[int]) -> set[str]:
+        """The bundle ids of AEL's own processes."""
+        out = set()
+        for pid in protected:
+            buf = ctypes.create_string_buffer(4096)
+            if self.libproc.proc_pidpath(pid, buf, 4096) > 0:
+                bundle, _ = mac_bundle(buf.value.decode("utf-8", "replace"))
+                if bundle:
+                    out.add(bundle)
+        return out
+
+    def apps(self, query: str, protected: set[int]) -> list[dict]:
+        own = self._own(protected)
+        return [{**app.as_dict(), "exact": exact, "protected": app.id in own}
+                for exact, app in installed.match(self._installed(), query)]
+
+    def find_app(self, app_id: str) -> installed.App | None:
+        return next((a for a in self._installed() if a.id == app_id), None)
+
+    def _front(self) -> int | None:
+        app = self._attr(self.wide, "AXFocusedApplication")
+        if not app:
+            return None
+        try:
+            return self._pid_of(app)
+        finally:
+            self.cf.CFRelease(app)
+
+    def open_app(self, app: installed.App, protected: set[int]) -> dict:
+        """`open -b`: starts the app, or brings it to the front when it runs."""
+        self._require_trust()
+        if app.id in self._own(protected):
+            raise Refused("protected", f"{app.name} is AEL itself, and AEL never acts on itself")
+        try:
+            done = subprocess.run(["/usr/bin/open", "-b", app.id], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30,
+                                  env=installed.child_env(dict(os.environ)))
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Refused("failed", f"{app.name} did not open: {exc}") from None
+        if done.returncode != 0:
+            raise Refused("failed", f"{app.name} did not open: {done.stderr.decode('utf-8', 'replace')[:200]}")
+        deadline = time.monotonic() + OPEN_WAIT_S
+        while time.monotonic() < deadline:
+            pid = self._front()
+            if pid and self._identity(pid).get("app") == app.id:
+                return {"how": "opened", "pid": pid}
+            time.sleep(0.25)
+        return {"how": "opened", "pid": None, "note": f"{app.name} opened, but is not in front yet"}
 
     # ------------------------------------------------------------ input
     def _post(self, ev):

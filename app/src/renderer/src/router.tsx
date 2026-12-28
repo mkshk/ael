@@ -21,6 +21,7 @@ import { useModulesEvents } from './lib/modules';
 import { usePacksEvents } from './lib/packs';
 import { useTasksEvents } from './lib/tasks';
 import { useLinkedInEvents } from './lib/linkedin';
+import { useBrowsingEvents } from './lib/browsing';
 import { useUpdatesEvents } from './lib/updates';
 import { useBackupsEvents } from './lib/backups';
 import { ModulesScreen } from './screens/modules';
@@ -92,6 +93,7 @@ function AppShell(): React.JSX.Element {
   useModulesEvents();
   useTasksEvents();
   useLinkedInEvents();
+  useBrowsingEvents();
   useUpdatesEvents();
   useBackupsEvents();
   return (

@@ -56,6 +56,8 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       memory: Object.keys(window.ael.memory).sort(),
       search: Object.keys(window.ael.search).sort(),
       computer: Object.keys(window.ael.computer).sort(),
+      browsing: Object.keys(window.ael.browsing).sort(),
+      bar: Object.keys(window.ael.bar).sort(),
       tasks: Object.keys(window.ael.tasks).sort(),
       accounts: Object.keys(window.ael.accounts).sort(),
       packs: Object.keys(window.ael.packs).sort(),
@@ -71,7 +73,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'bar', 'browsing', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
     app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'openNotices', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -142,7 +144,12 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     memory: ['addWatch', 'drop', 'edit', 'export', 'items', 'remove', 'removeWatch', 'search', 'view'],
     // Computer use: views, Stop (it only takes permission away) and the screenshot crop for an approval.
     // Sessions begin only from an approval decided in the app; there is no call that starts one.
-    computer: ['addModel', 'info', 'onChange', 'openPermission', 'setRetention', 'shot', 'stop'],
+    computer: ['addModel', 'info', 'onChange', 'openPermission', 'setRetention', 'setStopKey', 'shot', 'stop'],
+    // Task browser windows: which browser, and clearing sign-ins, which only takes them away; no URL or path from here.
+    browsing: ['clearAll', 'clearProfile', 'clearSite', 'info', 'onChange', 'setChoice', 'show'],
+    // The bar of a task's browser window: each call names its window by the sender, so from this
+    // window every one of them is refused.
+    bar: ['action', 'handBack', 'onChange', 'state', 'stop', 'takeOver'],
     // Accounts: passwords and sign-ins go in, never out. Saving, removing, the mail settings and
     // taking an address off the do-not-mail list each change the policy and need a click.
     accounts: ['cancelSignIn', 'chooseFolder', 'info', 'onChange', 'remove', 'save', 'setMail', 'signIn', 'signOut', 'unsuppress'],

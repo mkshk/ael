@@ -4,9 +4,11 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 import os
+import subprocess
 import time
 
-from .common import Refused, Target, clip
+from . import apps as installed
+from .common import Refused, Target, clip, display_list
 
 c_ulong, c_int, c_uint, c_void_p, POINTER, byref = (ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p,
                                                      ctypes.POINTER, ctypes.byref)
@@ -38,12 +40,34 @@ def role_of(number, name) -> str:
 INTERACTIVE = {"button", "link", "textbox", "password", "checkbox", "radio", "combobox", "menuitem", "tab",
                "listitem", "slider"}
 CONTAINERS = {"other", "document", "window", "menu"}  # what hit testing may stop at without naming a target
-FOCUSED, SHOWING = 12, 25  # AtspiStateType
+ACTIVE, FOCUSED, SHOWING = 1, 12, 25  # AtspiStateType
+SCREEN, WINDOW = 0, 1  # AtspiCoordType
 
 
 class XClassHint(ctypes.Structure):
     # c_void_p, not c_char_p: ctypes would hand back copies, and XFree needs Xlib's own pointers
     _fields_ = [("res_name", c_void_p), ("res_class", c_void_p)]
+
+
+class XRRMonitorInfo(ctypes.Structure):
+    _fields_ = [("name", c_ulong), ("primary", c_int), ("automatic", c_int), ("noutput", c_int), ("x", c_int),
+                ("y", c_int), ("width", c_int), ("height", c_int), ("mwidth", c_int), ("mheight", c_int),
+                ("outputs", POINTER(c_ulong))]
+
+
+class XClientMessageEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
+                ("window", c_ulong), ("message_type", c_ulong), ("format", c_int), ("l", ctypes.c_long * 5)]
+
+
+class XEvent(ctypes.Union):
+    _fields_ = [("xclient", XClientMessageEvent), ("pad", ctypes.c_long * 24)]
+
+
+# Xlib's default handler ends the process on any error, such as a window that closed between two calls: ignore them
+X_ERROR_HANDLER = ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)(lambda display, event: 0)
+APPS_TTL_S = 30.0  # how long the list of installed apps is kept
+OPEN_WAIT_S = 10.0  # how long an app that was started has to show a window
 
 
 class X11:
@@ -79,9 +103,22 @@ class X11:
             "XChangeKeyboardMapping": ([c_void_p, c_int, c_int, POINTER(c_ulong), c_int], c_int),
             "XDisplayKeycodes": ([c_void_p, POINTER(c_int), POINTER(c_int)], c_int),
             "XGetClassHint": ([c_void_p, c_ulong, POINTER(XClassHint)], c_int),
+            "XSendEvent": ([c_void_p, c_ulong, c_int, ctypes.c_long, POINTER(XEvent)], c_int),
+            "XRaiseWindow": ([c_void_p, c_ulong], c_int),
+            "XSetInputFocus": ([c_void_p, c_ulong, c_int, c_ulong], c_int),
+            "XSetErrorHandler": ([c_void_p], c_void_p),
         }
         for fn, (args, res) in sig.items():
             getattr(x, fn).argtypes, getattr(x, fn).restype = args, res
+        x.XSetErrorHandler(ctypes.cast(X_ERROR_HANDLER, c_void_p))
+        try:  # the monitors of the screen (RandR 1.5); without it, the screen is one display
+            self.xrr = ctypes.CDLL(ctypes.util.find_library("Xrandr") or "libXrandr.so.2")
+            self.xrr.XRRGetMonitors.argtypes = [c_void_p, c_ulong, c_int, POINTER(c_int)]
+            self.xrr.XRRGetMonitors.restype = POINTER(XRRMonitorInfo)
+            self.xrr.XRRFreeMonitors.argtypes = [POINTER(XRRMonitorInfo)]
+        except (OSError, AttributeError):
+            self.xrr = None
+        self.installed: tuple[float, list] | None = None
         xt.XTestFakeMotionEvent.argtypes = [c_void_p, c_int, c_int, c_int, c_ulong]
         xt.XTestFakeButtonEvent.argtypes = [c_void_p, c_uint, c_int, c_ulong]
         xt.XTestFakeKeyEvent.argtypes = [c_void_p, c_uint, c_int, c_ulong]
@@ -97,7 +134,22 @@ class X11:
                 "accessibility_note": Atspi.why_not}
 
     def size(self) -> dict:
-        return {"width": self.x.XDisplayWidth(self.d, 0), "height": self.x.XDisplayHeight(self.d, 0)}
+        width, height = self.x.XDisplayWidth(self.d, 0), self.x.XDisplayHeight(self.d, 0)
+        return {"width": width, "height": height, "displays": self.displays(width, height)}
+
+    def displays(self, width: int, height: int) -> list[dict]:
+        rects = []
+        if self.xrr is not None:
+            n = c_int()
+            monitors = self.xrr.XRRGetMonitors(self.d, self.root, 1, byref(n))
+            if monitors:
+                try:
+                    rects = [(m.x, m.y, m.width, m.height, bool(m.primary)) for m in monitors[:n.value]]
+                finally:
+                    self.xrr.XRRFreeMonitors(monitors)
+        if rects and not any(r[4] for r in rects):
+            rects[0] = (*rects[0][:4], True)
+        return display_list(rects or [(0, 0, width, height, True)])
 
     def _prop(self, window: int, name: bytes, kind: int = 0, long_len: int = 1024):
         atom = self.x.XInternAtom(self.d, name, 1)
@@ -195,6 +247,112 @@ class X11:
         if self.a11y is None:
             return {**out, "elements": [], "note": Atspi.why_not}
         return {**out, "elements": self.a11y.tree(pid, limit) if pid else []}
+
+    # ------------------------------------------------------------ apps: finding, starting and focusing
+    def _class(self, window: int) -> tuple[str | None, str | None]:
+        hint = XClassHint()
+        if not self.x.XGetClassHint(self.d, window, byref(hint)):
+            return None, None
+        out = []
+        for p in (hint.res_name, hint.res_class):
+            out.append(ctypes.string_at(p).decode("utf-8", "replace") if p else None)
+            if p:
+                self.x.XFree(p)
+        return out[0], out[1]
+
+    def _windows(self) -> list[int]:
+        """The top-level windows of apps: the window manager's list, else (no window manager) the root's children
+        that name their class."""
+        listed = self._prop(self.root, b"_NET_CLIENT_LIST", long_len=4096)
+        if isinstance(listed, list):
+            return [w for w in listed if w]
+        root, parent, kids, nk = c_ulong(), c_ulong(), POINTER(c_ulong)(), c_uint()
+        if not self.x.XQueryTree(self.d, self.root, byref(root), byref(parent), byref(kids), byref(nk)):
+            return []
+        try:
+            children = [kids[i] for i in range(nk.value)]
+        finally:
+            if kids:
+                self.x.XFree(kids)
+        return [w for w in children if self._class(w) != (None, None) and self._prop(w, b"_NET_WM_PID")]
+
+    def _app_windows(self, app: installed.App, pid: int | None = None) -> list[tuple[int, int | None]]:
+        """The windows (and their process ids) that belong to an app: by their class (never by the executable,
+        which a runtime such as electron or python shares), or by the process the helper just started."""
+        keys = installed.window_keys(app)
+        out = []
+        for window in self._windows():
+            wpid = (self._prop(window, b"_NET_WM_PID") or [None])[0]
+            names = {n.lower() for n in self._class(window) if n}
+            if (pid is not None and wpid == pid) or names & keys:
+                out.append((window, int(wpid) if wpid else None))
+        return out
+
+    def _installed(self) -> list:
+        now = time.monotonic()
+        if self.installed is None or now - self.installed[0] > APPS_TTL_S:
+            dirs = installed.desktop_dirs(dict(os.environ), os.path.expanduser("~"))
+            self.installed = (now, installed.desktop_apps(dirs))
+        return self.installed[1]
+
+    def apps(self, query: str, protected: set[int]) -> list[dict]:
+        out = []
+        for exact, app in installed.match(self._installed(), query):
+            windows = self._app_windows(app)
+            out.append({**app.as_dict(), "exact": exact, "running": bool(windows),
+                        "protected": any(p in protected for _, p in windows)})
+        return out
+
+    def find_app(self, app_id: str) -> installed.App | None:
+        return next((a for a in self._installed() if a.id == app_id), None)
+
+    def _activate(self, window: int) -> None:
+        """Bring a window to the front with the keyboard: through the window manager (_NET_ACTIVE_WINDOW, as a
+        pager asks), else directly."""
+        if self._prop(self.root, b"_NET_SUPPORTING_WM_CHECK"):
+            ev = XEvent()
+            ev.xclient.type, ev.xclient.send_event, ev.xclient.display = 33, 1, self.d  # ClientMessage
+            ev.xclient.window, ev.xclient.format = window, 32
+            ev.xclient.message_type = self.x.XInternAtom(self.d, b"_NET_ACTIVE_WINDOW", 0)
+            ev.xclient.l[0], ev.xclient.l[1] = 2, 0  # from a pager; CurrentTime
+            self.x.XSendEvent(self.d, self.root, 0, (1 << 20) | (1 << 19), byref(ev))
+        else:
+            self.x.XRaiseWindow(self.d, window)
+            self.x.XSetInputFocus(self.d, window, 2, 0)  # RevertToParent, CurrentTime
+        self.x.XSync(self.d, 0)
+
+    def open_app(self, app: installed.App, protected: set[int]) -> dict:
+        windows = self._app_windows(app)
+        if any(p in protected for _, p in windows):
+            raise Refused("protected", f"{app.name} is AEL itself, and AEL never acts on itself")
+        if windows:
+            self._activate(windows[0][0])
+            how, pid = "focused", windows[0][1]
+        else:
+            if not app.command:
+                raise Refused("failed", f"{app.name} has no command to start it")
+            try:
+                child = subprocess.Popen(app.command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True,
+                                         cwd=os.path.expanduser("~"), env=installed.child_env(dict(os.environ)))
+            except OSError as exc:
+                raise Refused("failed", f"{app.name} did not start: {exc.strerror or exc}") from None
+            how, pid = "launched", None
+            deadline = time.monotonic() + OPEN_WAIT_S
+            while time.monotonic() < deadline:
+                child.poll()  # reaps it if it hands over to a running instance and exits
+                found = self._app_windows(app, child.pid)
+                if found:
+                    if any(p in protected for _, p in found):
+                        raise Refused("protected", f"{app.name} is AEL itself, and AEL never acts on itself")
+                    self._activate(found[0][0])
+                    pid = found[0][1]
+                    break
+                time.sleep(0.25)
+            else:
+                return {"how": how, "pid": None, "note": f"{app.name} started, but shows no window yet"}
+        time.sleep(0.2)
+        return {"how": how, "pid": pid}
 
     # ------------------------------------------------------------ input
     def click(self, x, y, button="left", count=1):
@@ -295,6 +453,9 @@ class Atspi:
     def __init__(self, conn, new_method_call, address_type):
         self.conn, self.call_factory, self.Address = conn, new_method_call, address_type
         self.app_of: dict[int, tuple[str, str]] = {}
+        # Screen coordinates on X11. On Wayland an app does not know where its window is, so boxes and hit
+        # tests use the window's own coordinates there (ael.hands.wayland).
+        self.coords = SCREEN
 
     @classmethod
     def connect(cls):
@@ -358,7 +519,7 @@ class Atspi:
             role = role_of(None, self._call(name, path, "org.a11y.atspi.Accessible", "GetRoleName")[0])
         label = self._prop(name, path, "Name")
         try:
-            x, y, w, h = self._call(name, path, "org.a11y.atspi.Component", "GetExtents", "u", (0,))[0]
+            x, y, w, h = self._call(name, path, "org.a11y.atspi.Component", "GetExtents", "u", (self.coords,))[0]
         except Exception:
             x = y = w = h = 0
         states = self._call(name, path, "org.a11y.atspi.Accessible", "GetState")[0]
@@ -366,8 +527,45 @@ class Atspi:
         return {"role": role, "name": clip(label) or None, "box": [x, y, w, h], "password": role == "password",
                 "focused": bool(bits >> FOCUSED & 1), "showing": bool(bits >> SHOWING & 1)}
 
-    def tree(self, pid: int, limit: int) -> list[dict]:
-        app = self._app(pid)
+    def pid_of(self, name: str) -> int | None:
+        """The process behind an accessible app's bus name."""
+        try:
+            return int(self._call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                  "GetConnectionUnixProcessID", "s", (name,))[0])
+        except Exception:
+            return None
+
+    def active_frame(self) -> dict | None:
+        """The window that is active (in front, with the keyboard), from the toolkits' own state: {bus, path,
+        pid, app, title, size}. None when no app says it has one."""
+        apps = self._call("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root",
+                          "org.a11y.atspi.Accessible", "GetChildren")[0]
+        for name, path in apps:
+            try:
+                frames = self._call(name, path, "org.a11y.atspi.Accessible", "GetChildren")[0]
+            except Exception:
+                continue
+            for fname, fpath in frames:
+                try:
+                    states = self._call(fname, fpath, "org.a11y.atspi.Accessible", "GetState")[0]
+                except Exception:
+                    continue
+                if not (states[0] if states else 0) >> ACTIVE & 1:
+                    continue
+                try:
+                    app = self._prop(name, path, "Name")
+                    title = self._prop(fname, fpath, "Name")
+                    _, _, w, h = self._call(fname, fpath, "org.a11y.atspi.Component", "GetExtents", "u",
+                                            (self.coords,))[0]
+                except Exception:
+                    app, title, w, h = None, None, 0, 0
+                return {"bus": fname, "path": fpath, "pid": self.pid_of(fname), "app": clip(app) or None,
+                        "title": clip(title) or None, "size": (int(w), int(h))}
+        return None
+
+    def tree(self, pid: int, limit: int, root: tuple[str, str] | None = None) -> list[dict]:
+        """The elements of an app (or of one of its windows, `root`) that are showing, in reading order."""
+        app = root or self._app(pid)
         if app is None:
             return []
         out, stack, seen = [], [(app[0], app[1])], 0
@@ -387,20 +585,22 @@ class Atspi:
             stack.extend(reversed(kids))
         return out
 
-    def element_at(self, pid: int, x: int, y: int) -> dict | None:
+    def element_at(self, pid: int, x: int, y: int, root: tuple[str, str] | None = None) -> dict | None:
         """The element at a point: hit testing first; when that stops at a container (Chromium's does) or at
         something unnamed that cannot be acted on, the smallest element of the tree whose box holds the point,
-        interactive ones first."""
-        app = self._app(pid)
+        interactive ones first. `root`: only within that window (Wayland)."""
+        app = self._app(pid) if root is None else root
         if app is None:
             return None
         hit = None
-        for name, path in self._call(app[0], app[1], "org.a11y.atspi.Accessible", "GetChildren")[0]:
+        windows = [root] if root is not None else self._call(app[0], app[1], "org.a11y.atspi.Accessible",
+                                                             "GetChildren")[0]
+        for name, path in windows:
             current, found = (name, path), None
             for _ in range(64):
                 try:
                     child = self._call(current[0], current[1], "org.a11y.atspi.Component", "GetAccessibleAtPoint",
-                                       "iiu", (x, y, 0))[0]
+                                       "iiu", (x, y, self.coords))[0]
                 except Exception:
                     break
                 if not child or child[1] in ("/org/a11y/atspi/null", current[1]):
@@ -413,13 +613,13 @@ class Atspi:
         if hit and hit["role"] not in CONTAINERS and (hit.get("name") or hit["role"] in INTERACTIVE):
             return hit
         # a container, or an unnamed part of something (a button's text run): the tree names what is there
-        return smallest_at(self.tree(pid, 400), x, y) or hit
+        return smallest_at(self.tree(pid, 400, root), x, y) or hit
 
-    def focused(self, pid: int) -> dict | None:
+    def focused(self, pid: int, root: tuple[str, str] | None = None) -> dict | None:
         """The innermost focused element: a page and the field in it both say focused, and the walk
         meets the page first."""
         found = None
-        for el in self.tree(pid, 400):
+        for el in self.tree(pid, 400, root):
             if el.get("focused"):
                 found = el
         return found

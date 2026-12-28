@@ -101,7 +101,8 @@ import {
 } from './tasks';
 import { ModuleIdSchema, ModuleInstallSchema, ModuleLicenceSchema, ModulesInfoSchema } from './modules';
 import { UpdatesInfoSchema } from './updates';
-import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, ShotViewSchema } from './computer';
+import { ComputerInfoSchema, PermissionPaneSchema, RetentionSchema, ShotRequestSchema, StopKeySchema, ShotViewSchema } from './computer';
+import { BarActionSchema, BarStateSchema, BrowserChoiceSchema, BrowsingInfoSchema, HandBackSchema } from './browsing';
 import {
   CollectionNameSchema,
   MemoryDeleteSchema,
@@ -335,8 +336,23 @@ export const invokeContract = {
   [Invoke.computerStop]: { args: noArgs, result: resultOf(z.null()) },
   [Invoke.computerShot]: { args: z.tuple([ShotRequestSchema]), result: resultOf(ShotViewSchema.nullable()) },
   [Invoke.computerSetRetention]: { args: z.tuple([RetentionSchema]), result: resultOf(ComputerInfoSchema) },
+  [Invoke.computerSetStopKey]: { args: z.tuple([StopKeySchema]), result: resultOf(ComputerInfoSchema) },
   [Invoke.computerOpenPermission]: { args: z.tuple([PermissionPaneSchema]), result: resultOf(z.null()) },
   [Invoke.computerAddModel]: { args: noArgs, result: resultOf(ProgressSchema) },
+  // AEL's browser (main/browsing/manager.ts). Settings → Browser: the browser new task windows open in, and the
+  // sites its profile keeps sign-ins for. Clearing only takes away. The bar's calls are taken only from the bar of
+  // a task's window; Hand back answers the task's question, so it needs a click in that bar just before.
+  [Invoke.browsingInfo]: { args: noArgs, result: resultOf(BrowsingInfoSchema) },
+  [Invoke.browsingSetChoice]: { args: z.tuple([BrowserChoiceSchema]), result: resultOf(BrowsingInfoSchema) },
+  [Invoke.browsingClearSite]: { args: z.tuple([z.string().min(1).max(260)]), result: resultOf(BrowsingInfoSchema) },
+  [Invoke.browsingClearAll]: { args: noArgs, result: resultOf(BrowsingInfoSchema) },
+  [Invoke.browsingClearProfile]: { args: z.tuple([z.enum(['chrome', 'edge'])]), result: resultOf(BrowsingInfoSchema) },
+  [Invoke.browsingShow]: { args: z.tuple([z.string().min(1).max(64)]), result: resultOf(z.null()) },
+  [Invoke.barState]: { args: noArgs, result: resultOf(BarStateSchema) },
+  [Invoke.barTakeOver]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.barHandBack]: { args: z.tuple([HandBackSchema]), result: resultOf(z.null()) },
+  [Invoke.barStop]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.barAction]: { args: z.tuple([BarActionSchema]), result: resultOf(z.null()) },
   // Settings → API keys and MCP servers (main/integrations/manager.ts). Every policy change, sync, install
   // and sign-in needs a click or key press in the app just before. Keys go in; nothing secret comes back.
   [Invoke.integrationsInfo]: { args: noArgs, result: resultOf(IntegrationsInfoSchema) },

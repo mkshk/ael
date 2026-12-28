@@ -1,5 +1,5 @@
-// The overlay while computer use has a session (docs/decisions/0012): a coloured frame around the screen
-// and a banner with Stop, always on top, on every workspace. The frame lets mouse clicks through; the
+// The overlay while computer use has a session (docs/decisions/0012): a coloured frame around every display
+// (decision 0024) and a banner with Stop on the primary one, always on top, on every workspace. The frame lets mouse clicks through; the
 // banner takes them only for Stop. Both are kept out of screen captures where the OS allows it (macOS,
 // Windows); on Linux the helper sees them as AEL's own windows and never acts on them.
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle } from 'electron';
@@ -8,6 +8,8 @@ export interface OverlayDeps {
   create: (options: BrowserWindowConstructorOptions) => BrowserWindow;
   /** The primary display's bounds and work area. */
   display: () => { bounds: Rectangle; workArea: Rectangle };
+  /** Every display's bounds, for the frame; the primary display's alone when left out. */
+  displays?: () => { bounds: Rectangle }[];
   /** The banner page (overlay.html in the renderer build). */
   bannerUrl: string;
   preload: string;
@@ -58,7 +60,8 @@ export class Overlay {
       alwaysOnTop: true,
       show: false,
     };
-    for (const rect of frameRects(bounds)) {
+    const all = this.deps.displays?.().map((d) => d.bounds) ?? [];
+    for (const rect of (all.length > 0 ? all : [bounds]).flatMap((b) => frameRects(b))) {
       const win = this.deps.create({ ...common, ...rect, focusable: false, backgroundColor: COLOUR });
       this.raise(win);
       win.setIgnoreMouseEvents(true);

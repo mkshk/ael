@@ -18,7 +18,8 @@ same `Gate` for both renderers:
   (by Playwright only when the installed version can intercept them);
 - after loading, the final URL must still be granted.
 
-The result says how many requests were blocked. Limits: `[browser]` in the policy.
+The result says how many requests were blocked. Limits: `[browser]` in the policy, which also says when the
+`browser.*` tools ask (`approve = "risky"`, the default, or `"every"`; ael.browsing).
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from . import web
 from .appjobs import AppJobs
 from .runtime.errors import AELRuntimeError, CapabilityError, PermissionDenied
 
-KEYS = {"timeout", "max_bytes", "wait_until"}
+KEYS = {"timeout", "max_bytes", "wait_until", "approve"}
 WAITS = ("load", "domcontentloaded", "networkidle")
 INSTALL = "pip install 'ael[browser]' && playwright install chromium"
 
@@ -42,6 +43,7 @@ class BrowserConfig:
     timeout_ms: int = 30_000
     max_bytes: int = 2_000_000
     wait_until: str = "load"
+    approve: str = "risky"  # the browser.* tools (ael.browsing): "risky" steps ask, or "every" step does
 
     @classmethod
     def from_dict(cls, data: dict, where: str, duration: Callable[[Any, str], int]) -> "BrowserConfig":
@@ -61,6 +63,10 @@ class BrowserConfig:
             if data["wait_until"] not in WAITS:
                 raise ValueError(f"{where}: browser.wait_until must be one of {', '.join(WAITS)}")
             out["wait_until"] = data["wait_until"]
+        if "approve" in data:
+            if data["approve"] not in ("risky", "every"):
+                raise ValueError(f"{where}: browser.approve must be \"risky\" or \"every\"")
+            out["approve"] = data["approve"]
         return cls(**out)
 
 

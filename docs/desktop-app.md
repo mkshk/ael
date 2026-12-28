@@ -22,6 +22,7 @@ The layout follows the plan's section 5.1:
 | Renderer | `app/src/renderer/` | React UI. Sandboxed, context-isolated, no Node.js. Treated as untrusted by the main process |
 | Engine | `ael serve` ([engine/docs/SERVE.md](../engine/docs/SERVE.md)) | Child process of the main process, on `127.0.0.1` with a random port |
 | Page renderer | `app/src/main/browser/` | An offscreen view in no window, for `browser.fetch` pages. Untrusted web content, sandboxed, in its own in-memory session ([below](#rendering-pages-for-workflows)) |
+| Task browser windows | `app/src/main/browsing/` | A window per run for the `browser.*` tools: untrusted pages in `WebContentsView`s of the `persist:ael-browser` session, under the app's bar (`browser-bar.html`); or installed Chrome or Edge, a child process over a pipe, with AEL's bar beside it ([below](#browser-windows-for-tasks)) |
 | Computer-use helper | `python -I -m ael.hands`, run by `app/src/main/computer/helper.ts` | Child process of the main process, only while a computer-use session lasts. Injects input and reads accessibility trees; killed to stop ([below](#computer-use)) |
 | Overlay | `app/src/main/computer/overlay.ts`, `app/src/renderer/overlay.html` | Four red edge strips and a banner with Stop, always on top while a session lasts. The banner is a sandboxed renderer page with the same bridge |
 
@@ -92,7 +93,7 @@ loading, offline (the engine is not running) or failed.
 | Modules | `#/modules` | This computer (OS, accelerator, GPU and its memory, RAM) and the optional modules: speech to text, voice, images and video, and OCR on Linux. Each shows how well it runs here and why, its models with their sizes and licences, Install, Update, Apply changes, Remove, progress with Cancel, and Stop while its server runs ([below](#modules)) |
 | Memory | `#/memory` | Watched folders with their progress, and every collection, agents' memories included: search, read, edit or delete items, export or delete a collection ([below](#memory)). `?collection=<name>` selects one |
 | Automations | `#/automations` | Workflows that run on a schedule, for each new file in a folder, when a webhook is called, or for each new message: add, change, run now, turn off, pause all, confirm an edited workflow again, and "Start AEL when I log in" ([below](#automations)) |
-| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), LinkedIn ([below](#linkedin)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp`, `#linkedin`, `#computer` and `#policy` scroll to theirs |
+| Settings | `#/settings` | The account (when sign-in is on: email, whether the sign-in service was reached, Check now, Sign out, Delete account), appearance (theme, density), the engine (state, version, restart, logs), model roles with a live availability check, cloud providers with the person's own key ([below](#cloud-providers)), web search ([below](#web-search)), mail, calendar, contacts and notes accounts and the email limits ([below](#mail-calendars-contacts-and-notes)), API keys and MCP servers ([below](#api-keys-and-mcp-servers)), LinkedIn ([below](#linkedin)), the browser for tasks ([below](#browser-windows-for-tasks)), computer use ([below](#computer-use)), the policy (the engine's readable summary, and the file), the data folder, and About (versions, credits, third-party licences). `#/settings#account` scrolls to the account; `#engine`, `#setup`, `#cloud`, `#search`, `#accounts`, `#email`, `#keys`, `#mcp`, `#linkedin`, `#computer` and `#policy` scroll to theirs |
 | Sign in | (none) | Shown instead of every other screen while nobody is signed in, in builds with sign-in ([Accounts](#accounts)) |
 
 The left rail holds the screens, the Approvals count, and the engine's state. Below 960 px it
@@ -591,6 +592,40 @@ app's own Chromium, so nothing is downloaded for it (`main/browser/`;
   answer again (the final URL must be granted).
 - The log says how long each page took and how many requests the app refused, never the URL.
 
+## Browser windows for tasks
+
+The engine's other `browser.*` tools drive a real browser window for a run
+([decision 0024](decisions/0024-m15-browser-and-computer-use.md); [engine/docs/SECURITY.md](../engine/docs/SECURITY.md),
+"Browser windows for tasks"). The engine plans and asks; the app acts (`main/browsing/`), following
+`GET /v1/browsing/jobs` ([engine/docs/SERVE.md](../engine/docs/SERVE.md), "Browser windows in the desktop app").
+
+- **A window per run**, labelled with its task, with up to 8 tabs (a page's popup, such as a sign-in with
+  another site, opens as a tab of the same window). It opens at the run's first `browser.open` and closes
+  when the run ends; a paused run keeps it.
+- **AEL's browser** (the default) shows the pages in `WebContentsView`s of the `persist:ael-browser` session,
+  never the person's everyday browser. **Chrome or Edge**, as installed here, run with a profile in
+  `<electron data>/browser-profiles/<chrome|edge>/` (third-party cookies blocked, no password manager, no
+  autofill) and are driven over `--remote-debugging-pipe`; AEL's bar is then a small window beside Chrome's.
+- **The rules of the run.** Every request of the run's tabs goes through `main/browsing/rules.ts` with the
+  rules each job carries: only http and https, navigations asked of the engine's gate, private addresses only
+  where a site names them, LinkedIn never, cookies only to the run's sites. Chrome's and Edge's requests are
+  held and decided the same way (CDP `Fetch`).
+- **The bar** shows the task, who has the window, Take over, Hand back and Stop. While the agent drives, the
+  bar covers the page (in Chrome, the person's input is ignored over CDP), so the person's clicks and keys
+  do not reach it. Take over gives the page to the person and pauses the run; Hand back resumes it, or
+  answers `human.handoff` (a real click, the presence token); Stop cancels the run. Closing the window is
+  final for the run.
+- **Approval cards** for a step that may not be undone show the site, the action, the element as the page
+  names it, and for a form the fields and values (`approvals.browser.*`).
+- **Settings → Browser** picks AEL's browser, Chrome or Edge (those installed), lists the sites the profile
+  has sign-ins for, and clears one, all, or a Chrome or Edge profile.
+- **Downloads** are refused, except the one `browser.download` waits for, saved into a folder the engine
+  made; uploads take only the files the engine sends, after the person approved them.
+
+To try it by hand, `scripts/test-shop.py` serves the E2E tests' shop on `http://localhost:8765/account`
+(standard library only; it prints the test sign-in). Ask a task to update the address there: the plan card
+lists `localhost:8765`, the run hands the window over at the sign-in, and Save asks.
+
 ## Notifications and PDF printing
 
 `main/desktop.ts` follows the engine's desktop job stream (`GET /v1/desktop/jobs`,
@@ -625,7 +660,8 @@ with `AEL_APP_COMPUTER=1`, and the main process follows its job stream (`GET /v1
   Windows, `CGEventPost` and the AX API on macOS. The app gives it its own process ids, which it
   never acts on.
 - **Seeing.** `observe` asks the helper for the app in front and its accessibility tree, and takes a
-  screenshot of the primary display with `desktopCapturer`. Nothing is captured while AEL, a
+  screenshot of one display with `desktopCapturer`: the one the engine names, else the one with the
+  focused element, else the primary one, at its full resolution. Nothing is captured while AEL, a
   denied app or an app outside the grant has the keyboard. Screenshots are saved under
   `<data folder>/computer/shots/` (JPEG, owner-only) and sent to the engine scaled, only when it
   asks for the vision role.
@@ -635,24 +671,38 @@ with `AEL_APP_COMPUTER=1`, and the main process follows its job stream (`GET /v1
   ignores input, so injected clicks never count as the person's.
 - **Approval cards.** An action that asks shows why (it may not be undone, or AEL cannot tell
   where typing goes), the app and window, the element, the text to type, and a crop of the
-  screenshot with the target outlined (`computer:shot`, read from the saved file).
-- **The overlay and Stop.** While a session lasts, four red strips frame the screen and a banner
-  at the top says "AEL is controlling this computer", for how many runs and until when, with Stop. The windows are always on top,
+  screenshot with the target outlined (`computer:shot`, read from the saved file). An app to open
+  shows its name; a clipboard read says what it reads, and a write shows the text (its first
+  2,000 characters, and how many there are).
+- **Apps and the clipboard.** `apps` and `open` go to the helper, which finds installed apps itself
+  and never runs a command it was given. The clipboard is the main process's (Electron's
+  `clipboard`): a job needs no session, as the engine asks the person each time; it is refused after
+  Stop, a read is refused when a password manager marked the clipboard as secret, and the log has
+  the number of characters only.
+- **The overlay and Stop.** While a session lasts, four red strips frame every display and a banner
+  at the top of the primary one says "AEL is controlling this computer", for how many runs and until when, with Stop. The windows are always on top,
   never take focus, and are kept out of screenshots where the OS can (not on X11). Stop (the
-  banner, the global key `Ctrl+Alt+Shift+Escape`, `Control+Option+Shift+Escape` on macOS, or
-  Settings) kills the helper, ends every session and cancels their runs. The key is registered
-  only while a session lasts.
+  banner, the global stop key, or Settings) kills the helper, ends every session and cancels their
+  runs. The key is `Ctrl+Alt+Shift+Escape` (`Control+Option+Shift+Escape` on macOS) unless the
+  person picks another in Settings, and is registered only while a session lasts.
 - **Settings → Computer use** shows whether computer use works here (the helper's backend, and
   whether apps expose their accessibility trees), the macOS permissions with buttons to their
-  System Settings panes, the active sessions with Stop, the stop key, the model, and how long
+  System Settings panes, the active sessions with Stop, the stop key (one of five), the model, and how long
   screenshots are kept: 1, 7 or 30 days (default 7, in `<settings>/computer.json`). When
   computer use would run on the general vision role, the card offers `qwen3-vl:8b` (6.2 GB) as
   the `computer` role, through Setup.
 - **The log** `logs/computer.log` records sessions and each action with its result, never typed
   text (only its length).
-- On Linux, only X11 sessions are supported. Apps show their accessibility tree only if the
-  desktop's accessibility switch was on when they started, and Chromium-based apps rarely show
-  one; AEL then finds targets with the vision model.
+- On Linux, apps show their accessibility tree only if the desktop's accessibility switch was on
+  when they started, and Chromium-based apps rarely show one; AEL then finds targets by OCR or
+  with the vision model.
+- **Wayland** (decision 0024; not yet run on a real desktop). The helper's hello says `portal`.
+  At a session's first job the helper asks the desktop's RemoteDesktop portal to share one window;
+  the person picks it in the desktop's dialog, then clicks it. Screenshots are that window's
+  picture, which the helper reads from the stream (the `frame` op), never `desktopCapturer`. The
+  overlay stays down: the desktop's sharing indicator stands in for it, and its Stop stops computer
+  use in the app (`onDesktopStop`). Settings says so, and says when accessibility is off, which
+  Wayland needs.
 
 ## Memory
 
@@ -740,6 +790,7 @@ These protections are in place now. The "Tested by" column names the test.
 | Account passwords, refresh tokens and OAuth client secrets stay in the main process, in `account-secrets.json` encrypted with `safeStorage`, owner-only; the `accounts:` answers say only whether one is saved. Only passwords reach the engine, in its environment; access tokens go one at a time, over the engine's app-token stream | `main/accounts/manager.ts`, `shared/accounts.ts` | unit: `accounts.test.ts`; e2e: `accounts.spec.ts` |
 | The OAuth loopback listener answers only its own `Host`, only `/` with the sign-in's `state`, and once; another state is turned away without ending the wait | `main/accounts/oauth.ts` | unit: `accounts.test.ts` |
 | Saving or removing an account, starting a sign-in (it opens the browser), the mail settings and taking an address off the do-not-mail list each need a real click | `main/accounts/manager.ts` | unit: `accounts.test.ts` ("needs a click for every policy change") |
+| Task browser windows act only on the run's sites: every request is decided by the run's rules (navigations by the engine's gate), cookies go only to its sites, the person's input does not reach the page while the agent drives, Hand back needs a real click, downloads are refused but the one awaited | `main/browsing/` | unit: `browsing.test.ts`, `chrome.test.ts`; e2e: `browsing.spec.ts`, `browsing-chrome.spec.ts` |
 | Computer use acts only in a session approved in the app; injected input never counts as the person's (the presence gate holds during and 1.5 s after each action); the helper refuses AEL's own windows, denied apps, apps outside the grant and password fields; nothing is captured while those have the keyboard; typed text is never logged | `main/computer/`, `main/presence.ts`, `engine/src/ael/hands/` | unit: `computer.test.ts`, engine `test_hands.py`, `test_computer.py`; e2e: `computer.spec.ts` |
 | No policy exceptions: the build inlines no assets as `data:` URLs (fonts would be blocked), the editor's styles are constructed stylesheets, and any violation fails the end-to-end tests | `electron.vite.config.ts`, `renderer/src/editor/`, `tests/e2e/helpers.ts` | every e2e test |
 
@@ -835,6 +886,11 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `computer:stop` | renderer → main | none | Stop: kills the helper, ends every session, cancels their runs. Needs no click: it only takes permission away |
 | `computer:shot` | renderer → main | screenshot id and a box | a crop of that screenshot as a `data:` URL, with the box to outline |
 | `computer:set-retention` | renderer → main | 1, 7 or 30 | the new view; deletes older screenshots |
+| `computer:set-stop-key` | renderer → main | one of the five stop keys | the new view; a session's key is swapped at once |
+| `browsing:info` | renderer → main | none | the browser in use, Chrome and Edge as found here, the signed-in sites |
+| `browsing:set-choice`, `browsing:clear-site`, `browsing:clear-all`, `browsing:clear-profile` | renderer → main | the choice; a site's host; none; `chrome` or `edge` | the new view |
+| `browsing:show` | renderer → main | a run id | brings the run's window to the front |
+| `bar:state`, `bar:take-over`, `bar:hand-back`, `bar:stop`, `bar:action` | a window's bar → main | none; none; `{note}`; none; back, forward or reload | the bar's state, or done. The sender's own window only; Hand back needs a real click (presence) |
 | `computer:open-permission` | renderer → main | `accessibility` or `screen` | opens that macOS System Settings pane |
 | `computer:add-model` | renderer → main | none | adds `qwen3-vl:8b` as the `computer` role through Setup; `no_setup` before setup |
 | `app:copy` | renderer → main | text | copies it to the clipboard |
@@ -878,7 +934,7 @@ renderer sees them as `window.ael` (`app/src/shared/api.ts`).
 | `backups:inspect` | renderer → main | a backup's reference | what the backup holds: when and by which version it was made, its runs and memory items, its size, whether it is another account's |
 | `backups:restore` | renderer → main | a backup's reference | backs up the current state, then restores that backup (only after a real click) |
 | `backups:open-folder` | renderer → main | none | opens the profile's `backups/` folder in the system file manager |
-| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `packs:changed`, `tasks:changed`, `linkedin:changed`, `modules:changed`, `updates:changed`, `backups:changed` | main → renderer | | the matching view, on every change |
+| `workspace:changed`, `workspace:runtimes-changed`, `workspace:agent-changed`, `cloud:changed`, `search:changed`, `accounts:changed`, `integrations:changed`, `automations:changed`, `computer:changed`, `browsing:changed`, `bar:changed` (to a window's bar), `packs:changed`, `tasks:changed`, `linkedin:changed`, `modules:changed`, `updates:changed`, `backups:changed` | main → renderer | | the matching view, on every change |
 | `app:navigate` | main → renderer | | a screen the editor's AEL commands asked for, or the run an automation's notification opens |
 | `engine:status-changed` | main → renderer | | the engine status, on every change |
 | `runs:stream` | main → renderer | | a run event, `reconnecting`, or `end` with the run's status, tagged with the watch id |
@@ -1591,9 +1647,9 @@ instruct the agents working on this repository.
   and Microsoft 365, iCloud and Fastmail accounts, and real Google and Microsoft sign-ins, are not
   tried yet ([decision 0013](decisions/0013-personal-data.md)). Messages go without attachments,
   and CalDAV and CardDAV accounts take only a password (no OAuth).
-- In computer use: launching or focusing an app, the clipboard, more than one display, Wayland, a
-  configurable stop key, and end-to-end tests on Windows and macOS
-  ([decision 0012](decisions/0012-computer-use.md), "Not built yet").
+- In computer use: end-to-end tests on Windows and macOS, and a run on a real Wayland desktop
+  ([decision 0024](decisions/0024-m15-browser-and-computer-use.md), items 9 and 14); opening apps on
+  Wayland.
 - An OpenAI-compatible provider in Settings (the engine supports one through the policy), and a
   setting for the coding agent's containers.
 - A cloud role per workspace: a role switched to a cloud model serves every workspace and run of

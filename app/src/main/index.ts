@@ -26,7 +26,7 @@ import {
   Tray,
   webContents,
   WebContentsView,
-  type BaseWindow,
+  BaseWindow,
   type NativeImage,
   type Session,
 } from 'electron';
@@ -71,7 +71,12 @@ import { HandsHelper, HelperError, resolveHelperCommand } from './computer/helpe
 import { ComputerManager, computerHandlers } from './computer/manager';
 import { guardedOpenExternal } from './external';
 import { Overlay } from './computer/overlay';
+import type { HelperDisplay } from './computer/protocol';
 import { ComputerService } from './computer/service';
+import { BrowsingManager } from './browsing/manager';
+import { browsingHandlers } from './browsing/handlers';
+import { BROWSING_PARTITION, type WindowDeps } from './browsing/window';
+import { ChromeBrowsers, findBrowsers } from './browsing/chrome';
 import { SessionStore } from './computer/sessions';
 import { ShotStore, type Frame, type StoredImage } from './computer/shots';
 import { childEnv } from './engine/supervisor';
@@ -307,6 +312,7 @@ async function main(): Promise<void> {
       AEL_APP_COMPUTER: '1',
       AEL_APP_ACCOUNTS: '1',
       AEL_APP_DESKTOP: '1',
+      AEL_APP_BROWSING: '1',
     };
     try {
       const bundle = resolveEditorBundle({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(), env: process.env, platform: process.platform });
@@ -407,17 +413,44 @@ async function main(): Promise<void> {
     const image = nativeImage.createFromPath(file);
     return image.isEmpty() ? null : wrapImage(image);
   });
-  /** The primary display, at its full resolution. */
-  const grab = async (): Promise<Frame> => {
-    const display = screen.getPrimaryDisplay();
+  /** A display's rectangle in the helper's coordinates: points on macOS, physical pixels on Windows and X11. */
+  const helperRect = (d: Electron.Display): Electron.Rectangle => {
+    if (process.platform === 'darwin') return d.bounds;
+    if (process.platform === 'win32') return screen.dipToScreenRect(null, d.bounds);
+    const s = d.scaleFactor;
+    return { x: Math.round(d.bounds.x * s), y: Math.round(d.bounds.y * s), width: Math.round(d.bounds.width * s), height: Math.round(d.bounds.height * s) };
+  };
+  const overlap = (a: Electron.Rectangle, b: Electron.Rectangle): number =>
+    Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  /** One display, at its full resolution: the Electron display that covers most of the helper's (decision 0024). */
+  const grab = async (want: HelperDisplay, all: readonly HelperDisplay[]): Promise<Frame> => {
+    const display = screen.getAllDisplays().reduce((best, d) => (overlap(helperRect(d), want) > overlap(helperRect(best), want) ? d : best), screen.getPrimaryDisplay());
     const width = Math.round(display.size.width * display.scaleFactor);
     const height = Math.round(display.size.height * display.scaleFactor);
-    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
-    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    let sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
+    let source = sources.find((s) => s.display_id === String(display.id));
+    let part: Electron.Rectangle | null = null;
+    if (!source && sources.length === 1 && all.length > 1) {
+      // One capture of the whole desktop (X11 can give no display ids): this display's part of it.
+      const x0 = Math.min(...all.map((d) => d.x));
+      const y0 = Math.min(...all.map((d) => d.y));
+      const union = { width: Math.max(...all.map((d) => d.x + d.width)) - x0, height: Math.max(...all.map((d) => d.y + d.height)) - y0 };
+      sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: union });
+      source = sources[0];
+      const got = source?.thumbnail.getSize();
+      if (got && got.width > 0 && got.height > 0) {
+        const sx = got.width / union.width;
+        const sy = got.height / union.height;
+        part = { x: Math.round((want.x - x0) * sx), y: Math.round((want.y - y0) * sy), width: Math.round(want.width * sx), height: Math.round(want.height * sy) };
+      }
+    }
+    source ??= sources.length === 1 || all.length <= 1 ? sources[0] : undefined;
     if (!source || source.thumbnail.isEmpty()) {
       throw new HelperError('permission', process.platform === 'darwin' ? 'AEL may not record the screen: allow it in System Settings → Privacy & Security → Screen Recording' : 'the screen could not be captured');
     }
-    const image = source.thumbnail;
+    return frameOf(part ? source.thumbnail.crop(part) : source.thumbnail);
+  };
+  const frameOf = (image: NativeImage): Frame => {
     const size = image.getSize();
     return {
       width: size.width,
@@ -425,10 +458,29 @@ async function main(): Promise<void> {
       jpeg: (w, h, quality) => (w === size.width && h === size.height ? image : image.resize({ width: w, height: h, quality: 'good' })).toJPEG(quality),
     };
   };
-  const computerService = new ComputerService({ client, helper: hands, sessions, grab, shots, presence, log, actions: computerLog });
+  /** Wayland: the shared window's picture, which the helper reads from the desktop's stream. */
+  const decode = (png: Buffer): Frame | null => {
+    const image = nativeImage.createFromBuffer(png);
+    return image.isEmpty() ? null : frameOf(image);
+  };
+  let stopFromDesktop = (): void => {};
+  const computerService = new ComputerService({
+    client,
+    helper: hands,
+    sessions,
+    grab,
+    decode,
+    onDesktopStop: () => stopFromDesktop(),
+    shots,
+    presence,
+    log,
+    actions: computerLog,
+    clipboard,
+  });
   const overlay = new Overlay({
     create: (options) => new BrowserWindow(options),
     display: () => screen.getPrimaryDisplay(),
+    displays: () => screen.getAllDisplays(),
     bannerUrl: dev ? new URL('overlay.html', dev.url).href : `${APP_ORIGIN}/overlay.html`,
     preload: path.join(__dirname, '../preload/index.js'),
   });
@@ -451,6 +503,7 @@ async function main(): Promise<void> {
     },
     modelSize: (ref) => modelCatalog.models[ref]?.size_bytes ?? null,
   });
+  stopFromDesktop = () => void computer.stop('the desktop');
   const computerIpc = computerHandlers(computer);
   const engine = engineHandlers(client, presence, watches, log, workdirOf, computer);
   const editor = editorHandlers(documents, dialogsFor);
@@ -781,6 +834,57 @@ async function main(): Promise<void> {
     openExternal: (url) => openExternal(url),
   });
   const tools = new ToolsClient({ client, log, saved: (from, name) => tasks.markTool(from, name) });
+  // AEL's browser (./browsing/manager.ts, decision 0024): a window per task, in AEL's own browser profile.
+  const browserWindows: Omit<WindowDeps, 'changed' | 'closed'> = {
+    createWindow: (options) => new BaseWindow(options),
+    createView: (options) => new WebContentsView(options),
+    session: () => session.fromPartition(BROWSING_PARTITION),
+    barUrl: dev ? new URL('browser-bar.html', dev.url).href : `${APP_ORIGIN}/browser-bar.html`,
+    preload: path.join(__dirname, '../preload/index.js'),
+    icon: windowIcon,
+    platform: process.platform,
+    askPerson: async (win, kind, message, defaultPrompt) => {
+      const confirm = kind !== 'alert';
+      const answer = await dialog.showMessageBox(win, {
+        type: confirm ? 'question' : 'info',
+        title: 'The page asks',
+        message: message.slice(0, 2000) || 'The page asks you to confirm.',
+        buttons: confirm ? ['OK', 'Cancel'] : ['OK'],
+        defaultId: 0,
+        cancelId: confirm ? 1 : 0,
+        noLink: true,
+      });
+      return { accept: answer.response === 0, ...(kind === 'prompt' ? { text: defaultPrompt } : {}) };
+    },
+    barCreated: (contents) => {
+      const id = contents.id;
+      contents.on('input-event', (_event, input) => presence.noteInput(id, input));
+      contents.once('destroyed', () => presence.forget(id));
+    },
+  };
+  // Chrome or Edge as installed here, when the person picks one in Settings → Browser: AEL's own profile of it, in
+  // Electron's folder (Reset deletes it). An unpackaged build may also open the protocol on a port, for the tests.
+  const debugPort = !app.isPackaged && /^\d{4,5}$/.test(process.env.AEL_BROWSER_DEBUG_PORT ?? '') ? Number(process.env.AEL_BROWSER_DEBUG_PORT) : null;
+  const chrome = new ChromeBrowsers({
+    find: () => findBrowsers(process.platform, process.env, app.getPath('home')),
+    profileDir: (id) => path.join(paths.electronDir, 'browser-profiles', id),
+    downloadsDir: path.join(paths.electronDir, 'browser-downloads'),
+    bar: browserWindows,
+    log,
+    debugPort,
+  });
+  const browsing = new BrowsingManager({
+    client,
+    log,
+    session: () => session.fromPartition(BROWSING_PARTITION),
+    window: browserWindows,
+    chrome,
+    labelOf: (runId) => tasks.titleOfRun(runId),
+    sendBar: (contents, state) => contents.send(Events.barChanged, state),
+    broadcast: (info) => broadcast(Events.browsingChanged, info),
+    settingsFile: path.join(paths.settingsDir, 'browsing.json'),
+  });
+  const browsingIpc = browsingHandlers(browsing, presence);
   // Settings → Backups (./data/backups.ts, docs/backups.md): a daily archive of the profile, Export and Restore.
   const backupWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
   const backups = new BackupManager({
@@ -1116,7 +1220,13 @@ async function main(): Promise<void> {
   const harden = (s: Session): void => {
     if (hardened.has(s)) return;
     hardened.add(s);
-    hardenSession(s, appOrigins, log, (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url) || (s === updaterSession && updateRequestAllowed(url)));
+    hardenSession(
+      s,
+      appOrigins,
+      log,
+      (url) => workspaceView.allowsRequest(s, url) || previews.allowsRequest(s, url) || (s === updaterSession && updateRequestAllowed(url)),
+      (contents) => browsing.allowsDownload(contents),
+    );
   };
   app.on('session-created', harden);
   app.on('web-contents-created', (_event, contents) =>
@@ -1124,12 +1234,16 @@ async function main(): Promise<void> {
       contents,
       appOrigins,
       log,
-      (url, mainFrame) => workspaceView.allowsNavigation(contents, url) || previews.allowsNavigation(contents, url, mainFrame) || pages.allowsNavigation(contents, url),
+      (url, mainFrame) =>
+        workspaceView.allowsNavigation(contents, url) ||
+        previews.allowsNavigation(contents, url, mainFrame) ||
+        pages.allowsNavigation(contents, url) ||
+        browsing.allowsNavigation(contents, url, mainFrame),
     ),
   );
   // Electron offers a site that asks for a client certificate the first one in the store; a rendered page gets none.
   app.on('select-client-certificate', (event, contents, _url, _certificates, callback) => {
-    if (!pages.renders(contents)) return;
+    if (!pages.renders(contents) && !browsing.owns(contents)) return;
     event.preventDefault();
     callback();
   });
@@ -1151,6 +1265,7 @@ async function main(): Promise<void> {
 
   await app.whenReady();
   pages.start();
+  browsing.start();
   accounts.start();
   desktop.start();
   fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 });
@@ -1305,8 +1420,20 @@ async function main(): Promise<void> {
       [Invoke.computerStop]: computerIpc.computerStop,
       [Invoke.computerShot]: computerIpc.computerShot,
       [Invoke.computerSetRetention]: computerIpc.computerSetRetention,
+      [Invoke.computerSetStopKey]: computerIpc.computerSetStopKey,
       [Invoke.computerOpenPermission]: computerIpc.computerOpenPermission,
       [Invoke.computerAddModel]: computerIpc.computerAddModel,
+      [Invoke.browsingInfo]: browsingIpc.browsingInfo,
+      [Invoke.browsingSetChoice]: browsingIpc.browsingSetChoice,
+      [Invoke.browsingClearSite]: browsingIpc.browsingClearSite,
+      [Invoke.browsingClearAll]: browsingIpc.browsingClearAll,
+      [Invoke.browsingClearProfile]: browsingIpc.browsingClearProfile,
+      [Invoke.browsingShow]: browsingIpc.browsingShow,
+      [Invoke.barState]: browsingIpc.barState,
+      [Invoke.barTakeOver]: browsingIpc.barTakeOver,
+      [Invoke.barHandBack]: browsingIpc.barHandBack,
+      [Invoke.barStop]: browsingIpc.barStop,
+      [Invoke.barAction]: browsingIpc.barAction,
       [Invoke.accountsInfo]: accountsIpc.accountsInfo,
       [Invoke.accountsSave]: accountsIpc.accountsSave,
       [Invoke.accountsRemove]: accountsIpc.accountsRemove,
@@ -1551,6 +1678,7 @@ async function main(): Promise<void> {
     backups.stop();
     watches.stopAll();
     pages.stop();
+    browsing.stop();
     desktop.stop();
     tasks.stopAll();
     linkedin?.cancelSignIn();

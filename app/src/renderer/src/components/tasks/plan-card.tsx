@@ -4,7 +4,7 @@
 // key is saved and the task looks large, it offers to run this one task on the cloud model, with a banner.
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
-import { CircleCheck, CircleHelp, CircleX, ClipboardCopy, CloudUpload, FileCode, Hand, LoaderCircle, Play, RotateCcw, Save, Square, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleHelp, CircleX, ClipboardCopy, CloudUpload, FileCode, Globe, Hand, LoaderCircle, Play, RotateCcw, Save, Square, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { ToolNameSchema, toolNameOf, type ToolSave } from '../../../../shared/assistant';
 import { ANTHROPIC_MODELS, type CloudModel } from '../../../../shared/cloud';
@@ -280,6 +280,22 @@ function ReadyPlan({ thread, plan, request, compiled }: { thread: Thread; plan: 
             <StepRow key={step.id} step={step} index={i} attached={attached} />
           ))}
         </ol>
+      )}
+      {(workflow.sites?.length ?? 0) > 0 && (
+        <div className="border-t border-line px-4 py-3 text-sm" data-testid="plan-sites">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Globe aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+            {t('tasks.plan.sites')}
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label={t('tasks.plan.sites')}>
+            {workflow.sites!.map((site) => (
+              <li key={site} className="rounded-md border border-line bg-panel px-2 py-0.5 font-mono text-xs" data-testid="plan-site">
+                {site}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-fg-muted">{t('tasks.plan.sitesHelp')}</p>
+        </div>
       )}
       {missing && (
         <p className="flex items-start gap-1.5 border-t border-line px-4 py-3 text-sm text-warning" data-testid="plan-missing">

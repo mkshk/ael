@@ -90,6 +90,7 @@ class RunManager:
         self.background: set[asyncio.Task] = set()
         self._registry: tuple[tuple, Registry, dict[str, Tool]] | None = None
         self.computer = None  # ael.computer.AppComputer: a run that ends ends its computer-use session
+        self.browsing = None  # ael.browsing.AppBrowsing: a run that ends closes its browser window
         self.library = ToolLibrary(profile.tools_dir)
         self.packs = PackStore(profile.packs_dir)
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -293,10 +294,11 @@ class RunManager:
             exc = task.exception()
             log.error("run %s stopped with %s: %s", run_id, type(exc).__name__, exc)
         self.wake(run_id)
-        if self.computer is not None:
-            run = self.store.get_run(run_id)
-            if run is None or run["status"] != "waiting":  # a pause keeps the session; an end ends it
-                self.computer.end(run_id)
+        run = self.store.get_run(run_id) if self.computer is not None or self.browsing is not None else None
+        if run is None or run["status"] != "waiting":  # a pause keeps the session and the window; an end ends them
+            for hub in (self.computer, self.browsing):
+                if hub is not None:
+                    hub.end(run_id)
         if run_id in self.auto_resume:
             self.auto_resume.discard(run_id)
             run = self.store.get_run(run_id)
@@ -424,6 +426,9 @@ class RunManager:
 
     async def resume(self, run_id: str, force: bool = False) -> None:
         if run_id in self.tasks:
+            if self.control.paused(run_id):  # asked to pause, not yet paused: it just goes on
+                self.control.clear(run_id)
+                return
             raise ServeError(409, "active", f"run {run_id} is executing")
         run = self.get_run(run_id)
         if run["mode"] == "replay":
@@ -453,8 +458,9 @@ class RunManager:
                                   {"type": "Cancelled", "message": "cancelled while it waited"})
             log.info("run %s cancelled while it waited", run_id)
             self.wake(run_id)
-            if self.computer is not None:
-                self.computer.end(run_id)
+            for hub in (self.computer, self.browsing):
+                if hub is not None:
+                    hub.end(run_id)
             return "cancelled"
         if task is None:
             raise ServeError(409, "not_active", f"run {run_id} is not executing")

@@ -62,7 +62,8 @@ DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
 # created, its writes go in without a click and each command shows them instead: ael.code.rule, decision 0023).
 CODE_WRITES = frozenset({"workspace.edit", "code.edit", "code.create", "code.move", "code.delete",
                          "code.rename_symbol"})
-ALWAYS_APPROVED = CODE_WRITES | {"code.new_project", "git.commit", "git.push", "mail.send", "linkedin.post"}
+ALWAYS_APPROVED = CODE_WRITES | {"code.new_project", "git.commit", "git.push", "mail.send", "linkedin.post",
+                                 "computer.clipboard_read", "computer.clipboard_write"}
 COMMANDS = "terminal.run"
 # Commands under D9: each approved unless one of the person's allow rules covers the command line it runs.
 COMMAND_CAPABILITIES = frozenset({COMMANDS, "process.start", "code.test", "code.format", "code.install"})
@@ -79,6 +80,11 @@ D9_REASONS = {
     **{name: _COMMAND for name in COMMAND_CAPABILITIES},
     "mail.send": "Every email AEL sends waits for your approval.",  # decision 0013, item 6
     "linkedin.post": "Every LinkedIn post waits for your approval.",  # decision 0015, item 10
+    # decision 0024: what is copied can be a secret from another app, and a write replaces what you copied
+    "computer.clipboard_read": "Every read of your clipboard waits for your approval: it may hold something you "
+                               "copied from another app.",
+    "computer.clipboard_write": "Every write to your clipboard waits for your approval: it replaces what you "
+                                "copied.",
 }
 NEW_PROJECT_COMMAND = ("This task wrote to a project it created without asking you each time. This command could "
                        "run those changes, so it waits for your approval: every change since the last command you "

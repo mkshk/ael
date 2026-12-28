@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
-from .. import __version__, browser, computer, desktop, followup, person, readiness
+from .. import __version__, browser, browsing, computer, desktop, followup, person, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
 from ..code import lsp
@@ -27,11 +27,13 @@ from ..modules import servers as module_servers
 from ..parser import parse
 from ..personal import tokens as tokens_mod
 from ..personal.accounts import PERSONAL_SCOPES
-from ..plan import plan_steps, render_plan
+from ..plan import plan_sites, plan_steps, render_plan
+from ..permissions import PermissionSet
 from ..policy import Policy, PolicyError
 from ..tools import TOOL_NAME, Tool, ToolError
 from .accounts_api import accounts_routes
 from .browser_api import browser_routes
+from .browsing_api import browsing_routes
 from .computer_api import computer_routes
 from .mcp_api import mcp_routes
 from .modules_api import modules_routes
@@ -162,6 +164,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     renderer = browser.AppRenderer(expected=os.environ.get(browser.APP_ENV) == "1")
     hands = computer.AppComputer(expected=os.environ.get(computer.APP_ENV) == "1")
     manager.computer = hands
+    windows = browsing.AppBrowsing(expected=os.environ.get(browsing.APP_ENV) == "1")
+    manager.browsing = windows
     signins = tokens_mod.AppAccounts(expected=os.environ.get(tokens_mod.APP_ENV) == "1")
     desk = desktop.AppDesktop(expected=os.environ.get(desktop.APP_ENV) == "1")
     automations = Automations(manager, profile)
@@ -299,18 +303,27 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         if doc is None:
             raise ServeError(422, "invalid_source", "the source has errors", ok=False, diagnostics=diagnostics)
         plans = {name: render_plan(doc, name) for name in entry_workflows(doc)}
-        steps = {name: coverage(plan_steps(doc, name), roster_policy()) for name in entry_workflows(doc)}
-        return JSONResponse({"ok": True, "ir": doc, "plan": plans, "steps": steps, "diagnostics": diagnostics})
+        sites = {name: plan_sites(doc, name) for name in entry_workflows(doc)}
+        steps = {name: coverage(plan_steps(doc, name), roster_policy(), sites[name]) for name in entry_workflows(doc)}
+        return JSONResponse({"ok": True, "ir": doc, "plan": plans, "steps": steps, "sites": sites,
+                             "diagnostics": diagnostics})
 
-    def coverage(steps: list[dict], policy) -> list[dict]:
+    def coverage(steps: list[dict], policy, sites: list[str] = ()) -> list[dict]:
         """Marks each permission a step needs against the profile's policy: `granted`, `missing`, or `depends` (the
         target is computed while the run runs, and the policy grants the scope for some targets), and whether the
-        step will wait for an approval. With a broken policy every mark is null."""
+        step will wait for an approval. With a broken policy every mark is null. A site of the plan (web.act) counts
+        as granted: Start on the plan card grants the sites it lists (decision 0024)."""
         base = str(profile.workdir)
         for step in steps:
             for need in step["needs"]:
                 if policy is None:
                     need["granted"] = None
+                elif need["scope"] == browsing.SCOPE and sites and (
+                        need["target"] is None or (need["literal"] is not None and PermissionSet(
+                            {browsing.SCOPE: list(sites)}).allows(browsing.SCOPE, need["literal"], base))):
+                    need["granted"] = "granted"  # the step acts only within the sites Start grants
+                elif need["scope"] == browsing.SCOPE and sites and need["literal"] is None:
+                    need["granted"] = "depends"  # an address the run computes: it must be on one of the sites
                 elif not policy.permissions.has(need["scope"]):
                     need["granted"] = "missing"
                 elif need["target"] is None or need["literal"] is not None:
@@ -454,6 +467,11 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                                                 base=workdir or str(profile.workdir))
             except person.AnswerError as exc:
                 raise ServeError(422, "bad_grants", str(exc)) from None
+            listed = set(plan_sites(doc, workflow))
+            unlisted = [s for s in grants.get("sites") or [] if s not in listed]
+            if unlisted:  # Start grants what the plan card showed: the workflow's own web.act list
+                raise ServeError(422, "bad_grants", f"{', '.join(unlisted[:3])}: not among the sites the workflow "
+                                 "lists in its permissions (web.act)")
         cloud = manager.cloud_choice(request, data.get("cloud"))
         run_id = await manager.start(doc, workflow, inputs, mode, who, mocks, workdir, grants=grants, cloud=cloud)
         return JSONResponse({"run_id": run_id, "mode": mode, "workflow": workflow}, status_code=202)
@@ -728,6 +746,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         manager.loop = asyncio.get_running_loop()
         browser.install(renderer)
         computer.install(hands)
+        browsing.install(windows)
         tokens_mod.install(signins)
         desktop.install(desk)
         if ingest is not None:
@@ -740,6 +759,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         finally:
             browser.install(None, renderer)
             computer.install(None, hands)
+            browsing.install(None, windows)
             tokens_mod.install(None, signins)
             desktop.install(None, desk)
             await asyncio.to_thread(automations.stop)
@@ -788,6 +808,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *memory_routes(manager, ingest),
         *browser_routes(renderer),
         *computer_routes(hands),
+        *browsing_routes(windows),
         *accounts_routes(signins, profile),
         *mcp_routes(manager),
         *triggers_routes(automations),
@@ -802,9 +823,10 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
     guarded.manager = manager  # for tests and the CLI
     guarded.renderer = renderer  # for tests
     guarded.computer = hands  # for tests
+    guarded.browsing = windows  # for tests
     guarded.accounts = signins  # for tests
     guarded.automations = automations  # for tests
     guarded.desktop = desk  # for tests
     guarded.tool_search = tool_search  # for tests
-    guarded.on_stop = (renderer.close, hands.close, signins.close, desk.close)  # serve.server.Server calls these first when it stops
+    guarded.on_stop = (renderer.close, hands.close, windows.close, signins.close, desk.close)  # serve.server.Server calls these first when it stops
     return guarded

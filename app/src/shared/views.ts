@@ -84,7 +84,7 @@ export const DiffPreviewSchema = z
 export const ComputerPreviewSchema = z
   .object({
     kind: z.literal('computer'),
-    /** click, type, key, scroll, observe or look. */
+    /** click, type, key, scroll, observe, look, open (an app), clipboard_read or clipboard_write. */
     action: z.string(),
     /** The app at the target (its name, else its identifier), and its window's title. */
     app: z.string().nullable(),
@@ -105,11 +105,41 @@ export const ComputerPreviewSchema = z
     count: z.number().int().nullable(),
     scroll: z.object({ dy: z.number().int(), dx: z.number().int() }).strict().nullable(),
     question: z.string().nullable(),
+    /** A clipboard write: how many characters it puts there (`text` shows the first 2000). */
+    characters: z.number().int().nullable(),
     /** The saved screenshot and the target's box in it (screen coordinates), for the card's picture. */
     shot: z.object({ id: z.string(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]) }).strict().nullable(),
   })
   .strict();
 export type ComputerPreview = z.infer<typeof ComputerPreviewSchema>;
+
+/** A step in AEL's browser (docs/decisions/0024): on which site, which element, and why it asks. */
+export const BrowserPreviewSchema = z
+  .object({
+    kind: z.literal('browser'),
+    /** click, type, fill, select, check, press, hover, scroll, upload or download. */
+    action: z.string(),
+    site: z.string().nullable(),
+    url: z.string().nullable(),
+    title: z.string().nullable(),
+    /** The element, as "role 'name'"; null for a download from an address or a key press on the page. */
+    element: z.string().nullable(),
+    /** The address a link or a form goes to, when the element has one. */
+    target: z.string().nullable(),
+    /** Why the step asks: it submits a form, pays, deletes, posts, uploads files. Null when the run's settings ask for every step. */
+    risk: z.string().nullable(),
+    text: z.string().nullable(),
+    submit: z.boolean(),
+    values: z.array(z.string()).nullable(),
+    checked: z.boolean().nullable(),
+    keys: z.array(z.string()).nullable(),
+    files: z.array(z.string()).nullable(),
+    /** Where a download is saved. */
+    path: z.string().nullable(),
+    fields: z.array(z.object({ element: z.string(), value: z.string() }).strict()).nullable(),
+  })
+  .strict();
+export type BrowserPreview = z.infer<typeof BrowserPreviewSchema>;
 
 /** A run's computer-use session: these apps, for this long (docs/decisions/0012). */
 export const ComputerSessionPreviewSchema = z
@@ -237,6 +267,7 @@ export const ApprovalSchema = z
         DiffPreviewSchema,
         ComputerPreviewSchema,
         ComputerSessionPreviewSchema,
+        BrowserPreviewSchema,
         MailPreviewSchema,
         EventPreviewSchema,
         CommandPreviewSchema,

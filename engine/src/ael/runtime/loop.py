@@ -76,6 +76,9 @@ SEARCH_RULE = ("Many more tools exist than those listed: find them with tools.se
                "(\"zip files\", \"read a PDF\"). The tools it finds can then be called by name like the others.")
 ASK_RULE = ("When you cannot go on without the person (a choice only they can make, files, a folder, a key), ask "
             "with the human tools. Never ask for a password or key in human.ask: use human.request_credential.")
+HANDOFF_RULE = ("A site that wants a sign-in in the browser window: hand the window to the person with human.handoff, "
+                "who signs in themselves. It returns once they are done: the window is yours again, so take a new "
+                "snapshot and go on. human.request_credential is for API keys, never for a site's sign-in page.")
 
 
 class InternalTool:
@@ -233,6 +236,8 @@ class LoopAgent(AgentLoop):
             lines.append(SEARCH_RULE)
         if self.ask_on:
             lines.append(ASK_RULE)
+            if any(n.startswith("browser.") and n != "browser.fetch" for n in self.tools):  # the window's tools
+                lines.append(HANDOFF_RULE)
         lines += ["", "Tools:"]
         lines += [t.describe(self.types) for t in self.tools.values()]
         lines += [t.describe(self.types) for t in self.internal.values()]

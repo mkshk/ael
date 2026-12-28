@@ -117,8 +117,9 @@ def plan_steps(doc: dict, workflow: str | None = None) -> list[dict]:
         for q in n["requirements"]:
             target = n["args"].get(q["target"]) if q.get("target") else None
             literal = target["lit"] if isinstance(target, dict) and isinstance(target.get("lit"), str) else None
-            needs.append({"scope": q["scope"], "target": fmt(target) if target is not None else None,
-                          "literal": literal})
+            need = {"scope": q["scope"], "target": fmt(target) if target is not None else None, "literal": literal}
+            if need not in needs:  # an agent's tools often need the same scope: one line for it
+                needs.append(need)
         step = {"id": n["id"], "call": n["call"]["name"], "kind": n["call"]["type"], "effect": n["effect"],
                 "description": n.get("description"), "needs": needs}
         if n["call"]["type"] == "agent":
@@ -127,6 +128,15 @@ def plan_steps(doc: dict, workflow: str | None = None) -> list[dict]:
                 step["objective"] = objective["lit"] if isinstance(objective.get("lit"), str) else fmt(objective)
         out.append(step)
     return out
+
+
+def plan_sites(doc: dict, workflow: str | None = None) -> list[str]:
+    """The sites a workflow's browser tools may act on, as its permissions name them (web.act literals): the plan
+    card lists them, and Start grants them to the run (ael.person.start_grants, decision 0024)."""
+    wf = select(doc, workflow)
+    grants = ((wf.get("permissions") or {}).get("grants") or {}).get("web.act") or []
+    out = [g["lit"] for g in grants if isinstance(g, dict) and isinstance(g.get("lit"), str) and g["lit"] != "*"]
+    return list(dict.fromkeys(out))
 
 
 # ---------------------------------------------------------------- plan

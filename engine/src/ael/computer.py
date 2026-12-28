@@ -6,10 +6,12 @@ stop hotkey and the person's consent.
 
 The app follows `GET /v1/computer/jobs` (ael.appjobs) and answers each job:
 
-    {"op": "observe", "run_id", "scope", "tree": bool, "image": null | {"longest", "grid"}}
+    {"op": "observe", "run_id", "scope", "tree": bool, "image": null | {"longest", "grid"}, "display": null | n}
         the focused app and window, its accessibility tree (with `tree`), and a screenshot the app keeps
-        (`shot`); with `image`, the screenshot scaled too, for the vision role: its longest side at most
-        `longest`, both sides multiples of `grid`
+        (`shot`) of one display: `display` (from 1, as `displays` numbers them), else the one with the focused
+        element; with `image`, the screenshot scaled too, for the vision role: its longest side at most
+        `longest`, both sides multiples of `grid`. `screen` is that display (width, height, x, y in the
+        helper's coordinates, display), `displays` all of them
     {"op": "target", "run_id", "x", "y", "scope"}       who is at a point (x and y null: who has the keyboard)
     {"op": "act", "run_id", "action", "expect", "scope"}
         one click, typing, key combination or scroll; the app's helper refuses it when the window at the point
@@ -44,12 +46,16 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .appjobs import AppJobs
+from .risky import IRREVERSIBLE_WORDS
 from .runtime.errors import CapabilityError, PermissionDenied
 
 APP_ENV = "AEL_APP_COMPUTER"  # "1" when the desktop app starts `ael serve` and can act on the screen
 CAPABILITIES = ("computer.observe", "computer.look", "computer.click", "computer.type", "computer.key",
-                "computer.scroll")
-ACTIONS = ("computer.click", "computer.type", "computer.key", "computer.scroll")
+                "computer.scroll", "computer.open_app")
+ACTIONS = ("computer.click", "computer.type", "computer.key", "computer.scroll", "computer.open_app")
+# The clipboard needs no session: each read and each write asks the person (decision 0024).
+CLIPBOARD = ("computer.clipboard_read", "computer.clipboard_write")
+MAX_CLIPBOARD = 100_000  # characters one clipboard write may put, and one read returns
 SESSION = "computer.session"  # the capability name of a session's approval request
 SCOPE = "computer.control"
 APPROVE = ("irreversible", "every")
@@ -68,13 +74,13 @@ DENY_APPS = (
 DENY_TITLES = ("linkedin", "privacy & security", "security & privacy", "windows security", "user account control",
                "bank", "credit union", "brokerage")
 NEVER_LIFTED = ("linkedin",)  # no policy automates LinkedIn (desktop plan section 4; decision 0015, item 3)
-IRREVERSIBLE_WORDS = ("send", "submit", "delete", "remove", "purchase", "buy", "pay", "order", "confirm", "transfer",
-                      "publish", "post")
 IRREVERSIBLE = re.compile(r"\b(" + "|".join(IRREVERSIBLE_WORDS) + r")\b", re.IGNORECASE)
 TEXT_ROLES = {"textbox", "password", "combobox"}
 
 ACT_TIMEOUT_S = 30.0
 OBSERVE_TIMEOUT_S = 90.0  # Windows' accessibility tree takes seconds
+APPS_TIMEOUT_S = 90.0  # Windows lists its Start apps through PowerShell
+OPEN_TIMEOUT_S = 60.0  # the helper waits up to 15 seconds for an app's window
 ATTACH_WAIT_S = 10.0
 MAX_ELEMENTS = 400
 MAX_IMAGE_CHARS = 4_000_000  # base64 characters of one scaled screenshot (the app sends JPEG)
@@ -127,8 +133,10 @@ class ComputerConfig:
 # ---------------------------------------------------------------- who may be acted on
 
 def identities(target: dict) -> list[str]:
-    """The names an app goes by: identifier and name, lower case."""
-    return [str(v).lower() for v in (target.get("app"), target.get("name")) if v]
+    """The names an app goes by: identifier and name (and, for an installed app, its executable and window
+    class), lower case."""
+    aliases = target.get("aliases") if isinstance(target.get("aliases"), list) else []
+    return [str(v).lower() for v in (target.get("app"), target.get("name"), *aliases) if v]
 
 
 def denied(target: dict, config: ComputerConfig) -> str | None:
@@ -215,16 +223,20 @@ def session_state(approvals: list[dict], node: str, ended_at: datetime | None = 
     return "none", None
 
 
-def session_request(run_id: str, node: str, n: int, apps: list[str], config: ComputerConfig, capability: str
-                    ) -> dict:
+def session_request(run_id: str, node: str, n: int, apps: list[str], config: ComputerConfig, capability: str,
+                    backend: str | None = None) -> dict:
     from .store.base import args_hash
 
     args = {"apps": apps, "minutes": config.session_minutes}
     who = "any app except the denied ones" if "*" in apps else ", ".join(apps)
+    reason = (f"Computer use asks once per run: AEL controls the mouse and keyboard in {who}, for up to "
+              f"{config.session_minutes} minutes, with the overlay up and Stop at hand.")
+    if backend == "wayland":  # ael.hands.wayland: the desktop's own dialog, then one window only
+        reason = (f"Computer use asks once per run: AEL controls the mouse and keyboard in {who}, for up to "
+                  f"{config.session_minutes} minutes. Your desktop then asks you to share one window: pick it, "
+                  "then click it. AEL sees only that window, and Stop is on the desktop's sharing indicator too.")
     return {"run_id": run_id, "node": f"{node}@session{n}", "capability": SESSION, "effect": "external",
-            "args": args, "args_hash": args_hash(args),
-            "reason": f"Computer use asks once per run: AEL controls the mouse and keyboard in {who}, for up to "
-                      f"{config.session_minutes} minutes, with the overlay up and Stop at hand.",
+            "args": args, "args_hash": args_hash(args), "reason": reason,
             "preview": {"session": {**args, "first": capability}}}
 
 
@@ -239,6 +251,73 @@ def action_approval(capability: str, preview: dict, config: ComputerConfig) -> s
     if config.approve == "every":
         return "Your policy asks for every computer action (computer.approve = \"every\")."
     return None
+
+
+# ---------------------------------------------------------------- finding a target's text on the screen (OCR)
+
+OCR_LONGEST = 4096  # the screenshot OCR reads: full size, up to this longest side
+TARGET_WORDS = ("button", "link", "field", "tab", "menu", "menu item", "item", "icon", "option", "checkbox",
+                "check box", "label", "text", "entry", "box", "toggle")
+QUOTED = re.compile(r"[\"“”'‘’]([^\"“”'‘’]{1,120})[\"“”'‘’]")
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]+", " ", text.lower()).split())
+
+
+def ocr_query(description: str) -> str | None:
+    """The text a description names, for OCR to find: what it quotes, else the description without "the" and a
+    trailing role word ("the Save button": "save"). None when nothing is left."""
+    m = QUOTED.search(description)
+    text = m.group(1) if m else description
+    text = _plain(text)
+    text = re.sub(r"^(the|a|an)\s+", "", text)
+    if not m:
+        for word in sorted(TARGET_WORDS, key=len, reverse=True):
+            if text.endswith(" " + word):
+                text = text[:-len(word) - 1]
+                break
+    return text or None
+
+
+def ocr_matches(lines: list[dict], query: str) -> list[tuple[str, list[float]]]:
+    """Where the text is on the screen: lines that are exactly it, else runs of words that are, else lines it is
+    a whole-word part of (its box then a share of the line's, by characters). Only the first kind that finds any
+    counts. Each match is (the text found, its box as fractions of the screen)."""
+    exact = [(line["text"], line["box"]) for line in lines if _plain(line["text"]) == query]
+    if exact:
+        return exact
+    words = []
+    for line in lines:
+        ws = line.get("words") or []
+        plain = [_plain(w["text"]) for w in ws]
+        for i, j in ((i, j) for i in range(len(ws)) for j in range(i + 1, min(len(ws), i + 12) + 1)):
+            if " ".join(plain[i:j]) == query:  # "120.00" is one word that reads "120 00"
+                run = ws[i:j]
+                x0, y0 = min(w["box"][0] for w in run), min(w["box"][1] for w in run)
+                x1 = max(w["box"][0] + w["box"][2] for w in run)
+                y1 = max(w["box"][1] + w["box"][3] for w in run)
+                words.append((" ".join(w["text"] for w in run), [x0, y0, x1 - x0, y1 - y0]))
+    if words:
+        return words
+    part = []
+    pattern = re.compile(r"(?<!\w)" + re.escape(query) + r"(?!\w)")
+    for line in lines:
+        if line.get("words"):
+            continue  # the words were looked at above
+        text = _plain(line["text"])  # as the query is: "312.50" reads "312 50"
+        for m in pattern.finditer(text):
+            x, y, w, h = line["box"]
+            share = w / max(1, len(text))
+            part.append((text[m.start():m.end()], [x + share * m.start(), y, share * len(query), h]))
+    return part
+
+
+def ocr_box(box: list[float], screen: tuple[int, int], origin: tuple[int, int] = (0, 0)) -> list[int]:
+    """A box in fractions of the screenshot (of one display: its size and top left) in screen coordinates."""
+    x, y, w, h = box
+    return [origin[0] + int(x * screen[0]), origin[1] + int(y * screen[1]), max(1, round(w * screen[0])),
+            max(1, round(h * screen[1]))]
 
 
 # ---------------------------------------------------------------- grounding with the vision model
@@ -282,8 +361,10 @@ def image_size(width: int, height: int, coords: str, longest: int = 1288) -> tup
 POINT = re.compile(r"\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]")
 
 
-def parse_point(text: str, coords: str, image: tuple[int, int], screen: tuple[int, int]) -> tuple[int, int] | None:
-    """The model's point in screen pixels, or None when the answer holds none (or one outside the image)."""
+def parse_point(text: str, coords: str, image: tuple[int, int], screen: tuple[int, int],
+                origin: tuple[int, int] = (0, 0)) -> tuple[int, int] | None:
+    """The model's point in screen pixels, or None when the answer holds none (or one outside the image). The
+    image shows one display: `screen` is its size and `origin` its top left in the helper's coordinates."""
     m = POINT.search(text or "")
     if not m:
         return None
@@ -296,7 +377,8 @@ def parse_point(text: str, coords: str, image: tuple[int, int], screen: tuple[in
         if not (0 <= x <= image[0] and 0 <= y <= image[1]):
             return None
         fx, fy = x / image[0], y / image[1]
-    return min(screen[0] - 1, int(fx * screen[0])), min(screen[1] - 1, int(fy * screen[1]))
+    return (origin[0] + min(screen[0] - 1, int(fx * screen[0])),
+            origin[1] + min(screen[1] - 1, int(fy * screen[1])))
 
 
 def ask_point(role, models, image_b64: str, description: str, coords: str, size: tuple[int, int],
@@ -386,6 +468,36 @@ def clean_element(raw: Any) -> dict | None:
     name = raw.get("name") if isinstance(raw.get("name"), str) else None
     return {"role": role, "name": name[:300] if name else None, "box": box,
             "focused": raw.get("focused") is True, "password": raw.get("password") is True or role == "password"}
+
+
+def clean_app(raw: Any) -> dict | None:
+    """An installed app from the app's helper (`apps`), checked like any input."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not isinstance(raw.get("name"), str):
+        return None
+    if not raw["id"] or not raw["name"]:
+        return None
+    aliases = raw.get("aliases") if isinstance(raw.get("aliases"), list) else []
+    generic = raw.get("generic") if isinstance(raw.get("generic"), str) else None
+    return {"id": raw["id"][:500], "name": raw["name"][:300],
+            "aliases": [a[:300] for a in aliases[:8] if isinstance(a, str) and a],
+            "generic": generic[:300] if generic else None, "exact": raw.get("exact") is True,
+            "running": raw.get("running") is True, "protected": raw.get("protected") is True}
+
+
+def pick_app(apps: list[dict], name: str) -> dict:
+    """The one app a name picks: the only one it names exactly, else the only one that matched at all; else an
+    InputError lists the names to choose from."""
+    exact = [a for a in apps if a["exact"]]
+    if len(exact) == 1:
+        return exact[0]
+    if not exact and len(apps) == 1:
+        return apps[0]
+    if not apps:
+        raise CapabilityError(f"computer.open_app: no installed app is named {name!r}", type="TargetNotFound",
+                              retryable=False)
+    names = ", ".join(sorted({repr(a["name"]) for a in (exact or apps)})[:8])
+    raise CapabilityError(f"computer.open_app: {len(exact or apps)} apps match {name!r} ({names}): give the full "
+                          "name of one", type="InputError", retryable=False)
 
 
 def clean_target(raw: Any) -> dict:
@@ -531,11 +643,37 @@ def screen_of(answer: dict) -> tuple[int, int]:
     return w, h
 
 
+MAX_DISPLAYS = 16
+
+
+def origin_of(answer: dict) -> tuple[int, int]:
+    """The top left of the display an observe answer shows, in the helper's coordinates (0, 0 for one display)."""
+    screen = answer.get("screen") if isinstance(answer.get("screen"), dict) else {}
+    return _int(screen.get("x")) or 0, _int(screen.get("y")) or 0
+
+
+def displays_of(answer: dict) -> tuple[int, list[dict]]:
+    """The display an observe answer shows (its number), and every display, checked like any input."""
+    screen = answer.get("screen") if isinstance(answer.get("screen"), dict) else {}
+    raw = answer.get("displays") if isinstance(answer.get("displays"), list) else []
+    out = []
+    for d in raw[:MAX_DISPLAYS]:
+        if not isinstance(d, dict):
+            continue
+        values = [_int(d.get(k)) for k in ("id", "x", "y", "width", "height")]
+        if None in values or values[3] < 1 or values[4] < 1:
+            continue
+        out.append({"display": values[0], "x": values[1], "y": values[2], "width": values[3], "height": values[4],
+                    "primary": d.get("primary") is True})
+    return _int(screen.get("display")) or 1, out
+
+
 def summary(observation: dict) -> dict:
     """What `computer.observe` returns: text for the agent's model."""
     focus = observation["focus"]
     return {"app": focus.get("name") or focus.get("app"), "title": focus.get("title"),
             "width": observation["screen"][0], "height": observation["screen"][1],
+            "display": observation.get("display") or 1, "displays": observation.get("displays") or [],
             "elements": [{"id": f"e{i}", "role": e["role"], "name": e["name"], "box": e["box"],
                           "focused": e["focused"]} for i, e in enumerate(observation["elements"], 1)],
             "note": observation.get("note")}

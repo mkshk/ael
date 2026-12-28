@@ -78,6 +78,8 @@ export function hardenSession(
   appOrigins: ReadonlySet<string>,
   log: RotatingLog,
   alsoAllowed: (url: string) => boolean = () => false,
+  /** A download the app asked for itself (browser.download in AEL's browser, ./browsing/manager.ts). */
+  allowDownload: (contents: WebContents | null | undefined) => boolean = () => false,
 ): void {
   session.setPermissionRequestHandler((_contents, permission, callback) => {
     log.warn('security', `denied a permission request: ${permission}`);
@@ -86,7 +88,8 @@ export function hardenSession(
   session.setPermissionCheckHandler(() => false);
   session.setDevicePermissionHandler(() => false);
   session.setSpellCheckerEnabled(false);
-  session.on('will-download', (event, item) => {
+  session.on('will-download', (event, item, contents) => {
+    if (allowDownload(contents)) return;
     event.preventDefault();
     log.warn('security', `cancelled a download from ${describe(item.getURL())}`);
   });

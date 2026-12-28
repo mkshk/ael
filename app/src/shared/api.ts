@@ -14,7 +14,8 @@ import type { LinkedInInfo } from './linkedin';
 import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
 import type { UpdatesInfo } from './updates';
 import type { BackupExport, BackupRef, BackupsInfo, BackupSummary } from './backups';
-import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView } from './computer';
+import type { ComputerInfo, PermissionPane, Retention, ShotRequest, ShotView, StopKey } from './computer';
+import type { BarAction, BarState, BrowserChoice, BrowsingInfo } from './browsing';
 import type { MemoryDelete, MemoryEdit, MemoryExported, MemoryHit, MemoryItem, MemoryItems, MemoryItemsRequest, MemorySearch, MemoryView } from './memory';
 import type { CheckResult, CompileResult, DocumentContent, Draft, EditorDocument, StartedRun, StartRun } from './editor';
 import type { AppInfo, EngineStatus, IpcResult } from './ipc';
@@ -420,11 +421,41 @@ export interface AelApi {
     shot(request: ShotRequest): Promise<IpcResult<ShotView | null>>;
     /** How many days screenshots are kept. */
     setRetention(days: Retention): Promise<IpcResult<ComputerInfo>>;
+    /** The key that stops computer use in any app (one of STOP_KEYS). */
+    setStopKey(key: StopKey): Promise<IpcResult<ComputerInfo>>;
     /** macOS: opens the System Settings pane for a permission. */
     openPermission(pane: PermissionPane): Promise<IpcResult<null>>;
     /** Downloads the offered model for the computer role (setup's steps; then Apply in Setup). */
     addModel(): Promise<IpcResult<Progress>>;
     onChange(listener: (info: ComputerInfo) => void): () => void;
+  };
+  /** AEL's browser (docs/decisions/0024): Settings → Browser, and the Tasks screen's "Show the window". */
+  browsing: {
+    /** The browser new task windows open in, Chrome and Edge as installed, the signed-in sites, the open windows. */
+    info(): Promise<IpcResult<BrowsingInfo>>;
+    setChoice(choice: BrowserChoice): Promise<IpcResult<BrowsingInfo>>;
+    /** Forgets a site: its cookies and what its pages stored in AEL's browser. */
+    clearSite(host: string): Promise<IpcResult<BrowsingInfo>>;
+    /** Forgets everything AEL's browser kept. */
+    clearAll(): Promise<IpcResult<BrowsingInfo>>;
+    /** Deletes AEL's profile of Chrome or Edge: every sign-in made there. Refused while a task's window uses it. */
+    clearProfile(id: 'chrome' | 'edge'): Promise<IpcResult<BrowsingInfo>>;
+    /** Brings a task's window forward. */
+    show(runId: string): Promise<IpcResult<null>>;
+    onChange(listener: (info: BrowsingInfo) => void): () => void;
+  };
+  /** The bar of a task's browser window (browser-bar.html): refused from any other page. */
+  bar: {
+    state(): Promise<IpcResult<BarState>>;
+    /** The person takes the window; the task pauses at its next step. */
+    takeOver(): Promise<IpcResult<null>>;
+    /** Gives the window back: answers the task's question (a click on Hand back just before), or resumes it. */
+    handBack(request: { note: string | null }): Promise<IpcResult<null>>;
+    /** Cancels the task. */
+    stop(): Promise<IpcResult<null>>;
+    /** While the person has the window: open an address, go back, reload, or show another tab. */
+    action(action: BarAction): Promise<IpcResult<null>>;
+    onChange(listener: (state: BarState) => void): () => void;
   };
   /** First-run setup: models, Ollama and PostgreSQL (docs/desktop-app.md, "Setup"). */
   setup: {

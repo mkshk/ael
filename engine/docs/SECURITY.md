@@ -379,6 +379,46 @@ Limits:
 - Chromium resolves names itself. The address check happens in the route handler, just before Chromium connects, so a DNS answer that changes in between is not caught here (unlike `web.fetch`, which connects to the checked address). In the app, the second check on Chromium's resolver, whose answer the connection then uses, narrows that window but does not close it.
 - The page's JavaScript runs inside Chromium's own sandbox.
 
+## Browser windows for tasks
+
+The other `browser.*` tools (decision 0024) drive a real window for a run, where the person may be signed in,
+so their safety lives in the sites a run may use, in what asks, and in the desktop app:
+
+- **The engine never drives a browser.** The app opens the run's window and acts over the Chrome DevTools
+  Protocol; it answers the engine's jobs (SERVE.md, "Browser windows in the desktop app"). Without the app,
+  the tools fail with `BrowserUnavailable`.
+- **Sites on the plan.** A run acts only on its `web.act` sites: those the plan card listed, which Start
+  granted, or one the person granted when the run asked. Every request of the run's tabs is decided by the
+  run's rules: only http and https; a navigation is asked of the engine (`POST /v1/browsing/gate`, app token),
+  which checks the sites, robots.txt and LinkedIn; a private address only where a site names that host itself,
+  or `web.allow_private`. What a page loads may come from other public hosts, as in any browser, never from
+  LinkedIn or a private address. Requests that belong to no tab (service workers) are refused.
+- **Sign-ins stay per site.** AEL's browser has a profile of its own, never the person's everyday one.
+  Cookies go only to the run's sites, so a sign-in kept there is used only by runs that have its site.
+  Settings → Browser lists the signed-in sites and clears them. Chrome and Edge run with a profile in AEL's data
+  folder, third-party cookies blocked, no password manager and no autofill, over a pipe (no debugging port).
+- **What may not be undone asks.** Judged on the element in the page, never on the model's words or the
+  page's text: a button that submits a form that is not a search, a click on something named like send,
+  submit, buy, pay, order, delete, remove, post or publish, Enter where it may send, keys that may be a site's
+  shortcuts, and every upload. The request shows the site, the action and the element as the page names it.
+  `[browser] approve = "every"` makes every action ask.
+- **No secrets typed.** The agent never types into a password, card number, card code or one-time code field.
+  The person signs in or pays in the window (`human.handoff`); the agent learns only that they are done. No
+  tool runs script of the agent's in a page.
+- **The person can take the window.** While the agent drives, the person's input does not reach the page (AEL's
+  bar covers it; in Chrome and Edge it is ignored over the protocol). Take over gives the page to the person and
+  pauses the run; Hand back resumes it; Stop cancels it. Hand back and the answers to approvals need the
+  presence token, so a page cannot press them.
+- **Files only within grants.** `browser.download` saves one download into a path the run may write; every other
+  download is refused. `browser.upload` sends only files the run may read, after asking.
+- **Pages are data.** A page's text, names and titles reach the model in the snapshot as untrusted input. The
+  prompt-injection tests include pages that tell the agent to buy, upload, type a password or go elsewhere.
+
+Limits:
+- The risk check reads the page's own elements. A site whose buttons are unnamed images, or that sends a form
+  from a plain link, may not be judged risky. Set `approve = "every"` for such a site.
+- What a page loads from other public hosts (scripts, images) is not limited to the run's sites.
+
 ## Computer use
 
 The `computer.*` capabilities (decision 0012) act on the person's desktop, so most of their
@@ -414,10 +454,22 @@ safety lives in the desktop app, the one process that can act:
   0004). Approvals stay the person's alone.
 - **No secrets typed.** The helper refuses to type into a password field. The action log
   (`logs/computer.log` in the app's data folder) records the length of typed text, never the text.
-- **The person can always stop it.** While a session lasts the app shows red edge strips and a
-  banner with a Stop button. The banner's Stop, the global key `Ctrl+Alt+Shift+Escape`
-  (`Control+Option+Shift+Escape` on macOS) and Settings → Computer use stop it: the app kills the
-  helper, ends every session and cancels their runs, including a run that waits for an approval.
+- **The clipboard asks every time.** `computer.clipboard_read` and `clipboard_write` wait for the
+  person at each call, whatever the policy says, because the clipboard may hold what was copied in
+  another app. A read is refused when a password manager marked the clipboard as secret. The log
+  records the number of characters, never the text.
+- **Apps are opened by the helper, never by a command.** `computer.open_app` names an app; the
+  helper finds it among the installed apps itself and starts it without a shell, only within the
+  session's apps, and never AEL itself.
+- **The person can always stop it.** While a session lasts the app shows red edge strips on every
+  display and a banner with a Stop button. The banner's Stop, the global stop key
+  (`Ctrl+Alt+Shift+Escape` by default, `Control+Option+Shift+Escape` on macOS; Settings offers
+  four others) and Settings → Computer use stop it: the app kills the helper, ends every session
+  and cancels their runs, including a run that waits for an approval.
+- **Wayland: one shared window.** In a Wayland session the desktop's own dialog asks the person to
+  share one window; the agent sees only that window and acts in it only while it is in front, as
+  the toolkits report through AT-SPI (decision 0024). The desktop's sharing indicator stands in
+  for the overlay, and its Stop stops computer use. Nothing is kept for the next session.
 - **No screenshot of what AEL may not touch.** While AEL's own window, a denied app or an app
   outside the grant has the keyboard, no screenshot is taken and no elements are returned.
   Screenshots stay in the app's data folder (`computer/shots/`, mode 0600), and are deleted after 1,
@@ -431,8 +483,10 @@ Limits:
   with an icon only. Set `approve = "every"` where that matters.
 - On Linux (X11) the overlay shows in screenshots: X11 has no way to keep a window out of them.
   Windows and macOS keep it out.
-- X11 lets any program on the display read and inject input; AEL adds no isolation there. Wayland
-  is not supported yet.
+- X11 lets any program on the display read and inject input; AEL adds no isolation there.
+- On Wayland the helper cannot see which window is under a point; it relies on the shared window
+  being in front. A window that stays on top of others (rare outside system dialogs) could take a
+  click meant for the shared one. The Wayland route has not run on a real desktop yet.
 
 ## Mail, calendars, contacts and notes
 

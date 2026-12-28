@@ -2,7 +2,7 @@
 // per kind, and its approvals. A question's words come from the workflow or its agent, so they are shown as the
 // task's, set apart from the app's own. Answers go to the engine only after a click or a key press on the card's
 // button (the presence token); files and folders only as picked in the system's own dialog.
-import { Check, FileUp, FolderOpen, KeyRound, ShieldQuestion, X } from 'lucide-react';
+import { AppWindow, Check, FileUp, FolderOpen, Hand, KeyRound, ShieldQuestion, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { Approval, Question } from '../../../../shared/views';
 import { t, type MessageKey } from '../../i18n';
@@ -12,6 +12,7 @@ import { cn } from '../../lib/cn';
 import { needText } from '../../lib/scopes';
 import { fieldsOf, formAnswer } from '../../run/task-answers';
 import { CodePreview } from '../code-preview';
+import { BrowserActionPreview } from '../browser-preview';
 import { ComputerActionPreview, ComputerSessionCard } from '../computer-preview';
 import { DiffView } from '../diff-view';
 import { EffectBadge } from '../effect-badge';
@@ -431,6 +432,48 @@ function CredentialCard({ question }: { question: Question }): React.JSX.Element
   );
 }
 
+/** human.handoff: the task gives its browser window to the person (a sign-in, a payment, a check), who hands it back there. */
+function HandoffCard({ question }: { question: Question }): React.JSX.Element {
+  const id = useId();
+  const [error, setError] = useState<string | null>(null);
+  const url = str(question.request.url);
+  let site = '';
+  try {
+    site = url ? new URL(url).host : '';
+  } catch {
+    site = '';
+  }
+  const show = (): void => {
+    setError(null);
+    void window.ael.browsing.show(question.runId).then((result) => {
+      if (!result.ok) setError(result.error.message);
+    });
+  };
+  return (
+    <Shell question={question} icon={Hand} labelledBy={`${id}-q`}>
+      <Asked id={`${id}-q`} text={str(question.request.reason)} />
+      {site && (
+        <p className="text-sm" data-testid="question-site">
+          {t('tasks.q.handoff.site', { site })}
+        </p>
+      )}
+      <p className="text-sm text-fg-muted">{t('tasks.q.handoff.help')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" onClick={show} data-testid="question-show-window">
+          <AppWindow aria-hidden="true" />
+          {t('tasks.q.handoff.show')}
+        </Button>
+        <Decline question={question} disabled={false} />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger" data-testid="question-error">
+          {error}
+        </p>
+      )}
+    </Shell>
+  );
+}
+
 const CARDS: Record<string, (props: { question: Question }) => React.JSX.Element> = {
   'human.ask': AskCard,
   'human.choose': ChooseCard,
@@ -439,6 +482,7 @@ const CARDS: Record<string, (props: { question: Question }) => React.JSX.Element
   'human.request_folder': FolderCard,
   'human.request_permission': PermissionCard,
   'human.request_credential': CredentialCard,
+  'human.handoff': HandoffCard,
 };
 
 export function QuestionCard({ question }: { question: Question }): React.JSX.Element | null {
@@ -448,11 +492,12 @@ export function QuestionCard({ question }: { question: Question }): React.JSX.El
 
 /** An answered or declined question, in one line. */
 export function AnsweredQuestion({ question }: { question: Question }): React.JSX.Element {
-  const asked = str(question.request.question) || str(question.request.purpose) || str(question.request.service);
+  const asked = str(question.request.question) || str(question.request.purpose) || str(question.request.service) || str(question.request.reason);
   let answer = '';
   if (question.status === 'declined') answer = question.note ? t('tasks.q.declinedNote', { note: question.note }) : t('tasks.q.declined');
   else if (question.capability === 'human.request_credential') answer = t('tasks.q.keySaved');
   else if (question.capability === 'human.request_permission') answer = t(isGranted(question.answer) ? 'tasks.q.granted' : 'tasks.q.denied');
+  else if (question.capability === 'human.handoff') answer = t('tasks.q.handedBack');
   else if (Array.isArray(question.answer)) answer = question.answer.map((f) => baseName(typeof f === 'string' ? f : str((f as { path?: unknown }).path))).join(', ');
   else if (typeof question.answer === 'string') answer = question.answer;
   else if (question.answer && typeof question.answer === 'object' && 'path' in question.answer) answer = str((question.answer as { path: unknown }).path);
@@ -486,10 +531,11 @@ export function ApprovalCard({ approval }: { approval: Approval }): React.JSX.El
       {approval.preview?.kind === 'diff' && <DiffView diff={approval.preview.diff} path={approval.preview.path} />}
       {approval.preview?.kind === 'computer' && <ComputerActionPreview preview={approval.preview} />}
       {approval.preview?.kind === 'computer-session' && <ComputerSessionCard preview={approval.preview} />}
+      {approval.preview?.kind === 'browser' && <BrowserActionPreview preview={approval.preview} />}
       {approval.preview?.kind === 'mail' && <MailSendPreview preview={approval.preview} />}
       {approval.preview?.kind === 'event' && <EventCreatePreview preview={approval.preview} />}
       {(approval.preview?.kind === 'command' || approval.preview?.kind === 'new_project' || approval.preview?.kind === 'push') && <CodePreview preview={approval.preview} />}
-      {Object.keys(approval.args).length > 0 && (
+      {Object.keys(approval.args).length > 0 && approval.preview?.kind !== 'browser' && ( // the preview names the page's element; a ref means nothing to the person
         <div className="rounded-lg border border-line bg-canvas px-3">
           <ValueTable values={approval.args} label={t('approvals.args')} />
         </div>

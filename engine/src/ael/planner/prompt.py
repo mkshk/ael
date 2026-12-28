@@ -146,7 +146,8 @@ CATEGORY_WORDS = {
                "notes", "search", "find", "look up", "rag", "collection"),
     # not "search": searching notes is memory; "search the web", "online" and "internet" still say web
     "web": ("web", "url", "http", "site", "page", "link", "online", "internet", "fetch", "download", "google"),
-    "browser": ("browser", "javascript", "render", "screenshot", "page", "site"),
+    "browser": ("browser", "javascript", "render", "screenshot", "page", "site", "website", "sign in", "log in",
+                "login", "fill in", "fill out", "checkout", "portal", "my account"),
     "code": ("python", "code", "script", "comput", "calculat", "program"),
     "computer": ("computer", "desktop", "screen", "click", "app", "window"),
     "personal": (),  # by service: SERVICE_WORDS
@@ -191,8 +192,23 @@ CAPABILITY_WORDS = {
     "filesystem.replace_text": ("replace", "substitut", "find and replace", "typo"),
     "filesystem.disk_usage": ("disk", "space", "how big", "storage", "how much room"),
     "filesystem.duplicates": ("duplicate", "dedup", "same content", "copies of"),
+    # the clipboard (decision 0024): every read and write asks, so only when the task names it
+    "computer.clipboard_read": ("clipboard", "paste", "i copied", "what i copy", "copied text"),
+    "computer.clipboard_write": ("clipboard", "paste", "copy it to", "copy the text", "copy the result"),
 }
 
+# AEL's browser (decision 0024): its core tools when the task works on a site (signs in, fills in, clicks); the rest
+# only when the task names them, as an agent finds them with search. A task that reads a page sees browser.fetch.
+BROWSER_CORE = ("browser.open", "browser.snapshot", "browser.find", "browser.click", "browser.type", "browser.fill",
+                "browser.select", "browser.press", "browser.wait", "browser.read")
+BROWSER_WORDS = ("sign in", "signed in", "log in", "logged in", "login", "fill in", "fill out", "checkout", "my account",
+                 "portal", "click", "form", "submit", "book a", "order", "browser window")
+BROWSER_NAMED = ("browser.navigate", "browser.back", "browser.forward", "browser.reload", "browser.check",
+                 "browser.hover", "browser.scroll", "browser.look", "browser.tabs", "browser.switch_tab",
+                 "browser.close_tab", "browser.download", "browser.upload", "browser.close")
+CAPABILITY_WORDS.update({name: BROWSER_WORDS for name in BROWSER_CORE})
+CAPABILITY_WORDS.update({name: () for name in BROWSER_NAMED})
+CAPABILITY_WORDS["browser.screenshot"] = ("screenshot",)
 
 # The personal capabilities, one service at a time: a task about mail sees mail.*, not the calendar's.
 SERVICE_WORDS = {

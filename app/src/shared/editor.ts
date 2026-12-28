@@ -121,6 +121,8 @@ export const RunnableWorkflowSchema = z
     plan: z.string(),
     /** The same plan as data, for the Assistant's plan card. */
     steps: z.array(PlanStepSchema).optional(),
+    /** The sites the workflow acts on in AEL's browser (web.act): Start on the plan card grants them. */
+    sites: z.array(z.string()).optional(),
   })
   .strict();
 export type RunnableWorkflow = z.infer<typeof RunnableWorkflowSchema>;

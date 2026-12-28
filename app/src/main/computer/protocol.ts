@@ -5,7 +5,9 @@
 //   observe  the app with the keyboard, its accessibility tree (tree: true), and a screenshot the app keeps
 //            (`shot`); with `image`, that screenshot scaled for the vision model too
 //   target   who is at a point (x and y null: who has the keyboard)
-//   act      one click, typing, key combination or scroll; the helper checks the target again first
+//   act      one click, typing, key combination, scroll or app to open; the helper checks the target again first
+//   apps     the installed apps a name picks (computer.open_app's preview)
+//   clipboard  read or write the clipboard's text: no session, the engine asked the person for each one
 //   end      the run is over: so is its session (no answer)
 import { z } from 'zod';
 
@@ -32,7 +34,11 @@ export const ActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('type'), text: z.string().min(1).max(2000) }),
   z.object({ action: z.literal('key'), keys: z.array(z.string().min(1).max(20)).min(1).max(5) }),
   z.object({ action: z.literal('scroll'), x: Coord, y: Coord, dy: z.number().int().min(-50).max(50), dx: z.number().int().min(-50).max(50) }),
+  z.object({ action: z.literal('open'), app: z.string().min(1).max(500) }),
 ]);
+
+/** Characters one clipboard write may put, and one read returns (ael.computer.MAX_CLIPBOARD). */
+export const MAX_CLIPBOARD = 100_000;
 export type Action = z.infer<typeof ActionSchema>;
 
 export const ComputerJobSchema = z.discriminatedUnion('op', [
@@ -43,12 +49,42 @@ export const ComputerJobSchema = z.discriminatedUnion('op', [
     scope: ScopeSchema,
     tree: z.boolean().optional(),
     image: z.object({ longest: z.number().int().min(64).max(4096), grid: z.number().int().min(1).max(64) }).nullish(),
+    /** The display to show (from 1, as `displays` numbers them); else the one with the focused element. */
+    display: z.number().int().min(1).max(16).nullish(),
   }),
   z.object({ id: JobId, op: z.literal('target'), run_id: RunId, scope: ScopeSchema, x: Coord.nullable(), y: Coord.nullable() }),
   z.object({ id: JobId, op: z.literal('act'), run_id: RunId, scope: ScopeSchema, action: ActionSchema, expect: ExpectSchema }),
+  z.object({ id: JobId, op: z.literal('apps'), run_id: RunId, scope: ScopeSchema, query: z.string().min(1).max(200) }),
+  z.object({ id: JobId, op: z.literal('clipboard'), run_id: RunId, scope: ScopeSchema.optional(), action: z.enum(['read', 'write']), text: z.string().min(1).max(MAX_CLIPBOARD).optional() }),
   z.object({ id: JobId, op: z.literal('end'), run_id: RunId }),
 ]);
 export type ComputerJob = z.infer<typeof ComputerJobSchema>;
+
+/** A display in the helper's coordinates (ael.hands.common.display_list): physical pixels on Windows and X11, points on macOS. */
+export const DisplaySchema = z.object({
+  id: z.number().int().min(1).max(16),
+  x: z.number().int(),
+  y: z.number().int(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  primary: z.boolean(),
+});
+export type HelperDisplay = z.infer<typeof DisplaySchema>;
+
+/** The helper's displays from its `size` answer; one display of that size when it lists none. */
+export function displaysOf(size: Record<string, unknown>): HelperDisplay[] {
+  const listed = z.array(DisplaySchema).max(16).safeParse(size.displays);
+  if (listed.success && listed.data.length > 0) return listed.data;
+  const width = Number(size.width);
+  const height = Number(size.height);
+  return width > 0 && height > 0 ? [{ id: 1, x: 0, y: 0, width, height, primary: true }] : [];
+}
+
+/** The display a point is on, else the primary one. */
+export function displayAt(displays: readonly HelperDisplay[], point: { x: number; y: number } | null): HelperDisplay | undefined {
+  const on = point ? displays.find((d) => point.x >= d.x && point.x < d.x + d.width && point.y >= d.y && point.y < d.y + d.height) : undefined;
+  return on ?? displays.find((d) => d.primary) ?? displays[0];
+}
 
 /** Who would get an action at a point, and who has the keyboard (ael.hands.common.Target). */
 export interface HelperTarget {
@@ -78,8 +114,11 @@ export const HelloSchema = z.looseObject({
   accessibility_note: z.string().nullish(),
   permissions: z.record(z.string(), z.boolean()).nullish(),
   note: z.string().nullish(),
-  size: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
+  /** Left out on Wayland until the person shares a window. */
+  size: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).optional(),
   platform: z.string(),
+  /** Wayland: the desktop's portal shares one window, after a `begin` the desktop asks the person about. */
+  portal: z.boolean().optional(),
 });
 export type Hello = z.infer<typeof HelloSchema>;
 

@@ -51,8 +51,10 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: engine/pyproject.toml
+      # computer: jeepney on Linux, for the AT-SPI and Wayland portal tests (tests/test_hands_wayland.py runs a
+      # fake portal on a private dbus-daemon)
       - name: Install the engine
-        run: python -m pip install -e ".[test,pdf,serve,anthropic,personal,code]"
+        run: python -m pip install -e ".[test,pdf,serve,anthropic,personal,code,computer]"
       # OCR: macOS and Windows have their own (Vision, Windows OCR); Linux gets the RapidOCR module.
       - name: Install the OCR module
         if: runner.os == 'Linux' && matrix.python == '3.12'

@@ -2,7 +2,7 @@
 // helper, the sessions and the screenshots; this side reads what it shows and asks for Stop.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import type { Retention, ShotRequest } from '../../../shared/computer';
+import type { Retention, ShotRequest, StopKey } from '../../../shared/computer';
 import { unwrap } from './api';
 import { useEngineReady } from './engine';
 
@@ -37,6 +37,11 @@ export function useComputerStop() {
 export function useRetention() {
   const client = useQueryClient();
   return useMutation({ mutationFn: (days: Retention) => unwrap(window.ael.computer.setRetention(days)), onSettled: () => void client.invalidateQueries({ queryKey: computerKey }) });
+}
+
+export function useStopKey() {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: (key: StopKey) => unwrap(window.ael.computer.setStopKey(key)), onSettled: () => void client.invalidateQueries({ queryKey: computerKey }) });
 }
 
 export function useAddComputerModel() {

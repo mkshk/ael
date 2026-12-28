@@ -7,11 +7,13 @@ import ctypes
 import json
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
 
-from .common import Refused, Target, clip
+from . import apps as installed
+from .common import Refused, Target, clip, display_list
 
 ROLES = {"Button": "button", "SplitButton": "button", "Hyperlink": "link", "Edit": "textbox", "Document": "document",
          "CheckBox": "checkbox", "RadioButton": "radio", "ComboBox": "combobox", "MenuItem": "menuitem",
@@ -21,6 +23,8 @@ ROLES = {"Button": "button", "SplitButton": "button", "Hyperlink": "link", "Edit
 INTERACTIVE = {"button", "link", "textbox", "password", "checkbox", "radio", "combobox", "menuitem", "tab",
                "listitem", "slider"}
 CREATE_NO_WINDOW = 0x08000000
+APPS_TTL_S = 60.0  # Get-StartApps takes a second or two
+OPEN_WAIT_S = 15.0
 
 UIA_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
@@ -68,6 +72,10 @@ while ($true) {
         }
       } finally { $scope.Dispose() }
       $out = @{ ok = $true; elements = $list }
+    } elseif ($req.op -eq 'startapps') {
+      $list = New-Object System.Collections.ArrayList
+      foreach ($a in (Get-StartApps)) { [void]$list.Add(@{ name = $a.Name; id = $a.AppID }) }
+      $out = @{ ok = $true; apps = $list }
     } else { $out = @{ ok = $false; error = "unknown op" } }
   } catch { $out = @{ ok = $false; error = $_.Exception.Message } }
   [Console]::Out.WriteLine((ConvertTo-Json -InputObject $out -Depth 6 -Compress))
@@ -178,13 +186,44 @@ class Windows:
         self.k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
         self.k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
         self.k.CloseHandle.argtypes = [w.HANDLE]
+        self.WNDENUMPROC = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+        self.MONITORENUMPROC = ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
+        self.u.EnumDisplayMonitors.argtypes = [w.HDC, ctypes.c_void_p, self.MONITORENUMPROC, w.LPARAM]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", w.DWORD), ("rcMonitor", w.RECT), ("rcWork", w.RECT), ("dwFlags", w.DWORD)]
+
+        self.MONITORINFO = MONITORINFO
+        self.u.GetMonitorInfoW.argtypes = [w.HMONITOR, ctypes.POINTER(MONITORINFO)]
+        self.u.EnumWindows.argtypes = [self.WNDENUMPROC, w.LPARAM]
+        self.u.IsWindowVisible.argtypes = [w.HWND]
+        self.u.IsIconic.argtypes = [w.HWND]
+        self.u.GetWindow.argtypes = [w.HWND, w.UINT]
+        self.u.GetWindow.restype = w.HWND
+        self.u.GetWindowTextLengthW.argtypes = [w.HWND]
+        self.u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+        self.u.SetForegroundWindow.argtypes = [w.HWND]
+        self.u.BringWindowToTop.argtypes = [w.HWND]
         self.uia = Uia()
+        self.installed: tuple[float, list] | None = None
 
     def hello(self) -> dict:
         return {"backend": self.name, "accessibility": True, "accessibility_note": None}
 
     def size(self) -> dict:
-        return {"width": self.u.GetSystemMetrics(0), "height": self.u.GetSystemMetrics(1)}
+        width, height = self.u.GetSystemMetrics(0), self.u.GetSystemMetrics(1)
+        rects = []
+
+        def visit(monitor, _dc, _rect, _):
+            info = self.MONITORINFO()
+            info.cbSize = ctypes.sizeof(info)
+            if self.u.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                r = info.rcMonitor  # physical pixels of the virtual screen: the helper is per-monitor DPI aware
+                rects.append((r.left, r.top, r.right - r.left, r.bottom - r.top, bool(info.dwFlags & 1)))
+            return True
+
+        self.u.EnumDisplayMonitors(None, None, self.MONITORENUMPROC(visit), 0)
+        return {"width": width, "height": height, "displays": display_list(rects or [(0, 0, width, height, True)])}
 
     # ------------------------------------------------------------ who is where
     def _identity(self, hwnd) -> dict:
@@ -236,6 +275,92 @@ class Windows:
             if len(out) >= limit:
                 break
         return {"pid": pid, "elements": out, "window": window}
+
+    # ------------------------------------------------------------ apps: finding, starting and focusing
+    def _installed(self) -> list:
+        now = time.monotonic()
+        if self.installed is None or now - self.installed[0] > APPS_TTL_S:
+            try:
+                rows = self.uia.ask({"op": "startapps"}, timeout=60).get("apps") or []
+            except RuntimeError as exc:
+                raise Refused("unsupported", f"Windows did not list its Start apps: {exc}") from None
+            self.installed = (now, installed.start_apps(rows if isinstance(rows, list) else [rows]))
+        return self.installed[1]
+
+    def _windows(self) -> list:
+        """The visible top-level windows that have a title and no owner: the ones on the taskbar."""
+        found = []
+
+        def visit(hwnd, _):
+            if self.u.IsWindowVisible(hwnd) and self.u.GetWindowTextLengthW(hwnd) > 0 and \
+                    not self.u.GetWindow(hwnd, 4):  # GW_OWNER
+                found.append(hwnd)
+            return True
+
+        self.u.EnumWindows(self.WNDENUMPROC(visit), 0)
+        return found
+
+    def _app_windows(self, app: installed.App, protected: set[int] = frozenset()) -> list[tuple[int, dict]]:
+        """An app's windows: by its executable, else (a packaged app's window belongs to ApplicationFrameHost) by
+        its name in the window's title. A window of AEL's own counts only by its executable: its title is a page's
+        or a document's, which may hold any app's name."""
+        keys = {a.lower() for a in app.aliases}
+        word = re.compile(r"(?<![\w])" + re.escape(app.name) + r"(?![\w])", re.IGNORECASE)
+        out = []
+        for hwnd in self._windows():
+            ident = self._identity(hwnd)
+            if (ident.get("name") or "").lower() in keys or (ident.get("app") or "") in keys or \
+                    (ident.get("pid") not in protected and word.search(ident.get("title") or "")):
+                out.append((hwnd, ident))
+        return out
+
+    def apps(self, query: str, protected: set[int]) -> list[dict]:
+        out = []
+        for exact, app in installed.match(self._installed(), query):
+            windows = self._app_windows(app, protected)
+            out.append({**app.as_dict(), "exact": exact, "running": bool(windows),
+                        "protected": any(i.get("pid") in protected for _, i in windows)})
+        return out
+
+    def find_app(self, app_id: str) -> installed.App | None:
+        return next((a for a in self._installed() if a.id == app_id), None)
+
+    def _activate(self, hwnd) -> None:
+        if self.u.IsIconic(hwnd):
+            self.u.ShowWindow(hwnd, 9)  # SW_RESTORE
+        # Windows lets a process bring a window to the front only after input: an Alt press and release counts
+        self._send(self._key(0x12), self._key(0x12, flags=2))
+        self.u.SetForegroundWindow(hwnd)
+        self.u.BringWindowToTop(hwnd)
+
+    def open_app(self, app: installed.App, protected: set[int]) -> dict:
+        windows = self._app_windows(app, protected)
+        if any(i.get("pid") in protected for _, i in windows):
+            raise Refused("protected", f"{app.name} is AEL itself, and AEL never acts on itself")
+        if windows:
+            self._activate(windows[0][0])
+            time.sleep(0.2)
+            return {"how": "focused", "pid": windows[0][1].get("pid")}
+        before = set(self._windows())
+        explorer = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")
+        try:
+            subprocess.Popen([explorer, "shell:AppsFolder\\" + app.id], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+                             env=installed.child_env(dict(os.environ)))
+        except OSError as exc:
+            raise Refused("failed", f"{app.name} did not start: {exc.strerror or exc}") from None
+        deadline = time.monotonic() + OPEN_WAIT_S
+        while time.monotonic() < deadline:
+            time.sleep(0.3)
+            for hwnd, ident in self._app_windows(app, protected):
+                if hwnd in before:
+                    continue
+                if ident.get("pid") in protected:
+                    raise Refused("protected", f"{app.name} is AEL itself, and AEL never acts on itself")
+                self._activate(hwnd)
+                time.sleep(0.2)
+                return {"how": "launched", "pid": ident.get("pid")}
+        return {"how": "launched", "pid": None, "note": f"{app.name} started, but shows no window yet"}
 
     # ------------------------------------------------------------ input
     def _send(self, *inputs):

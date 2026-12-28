@@ -27,8 +27,8 @@ export interface StoredImage {
 export interface ShotMeta {
   width: number;
   height: number;
-  /** The screen in the helper's coordinates, which an action's box uses. */
-  screen: { width: number; height: number };
+  /** The display the shot shows, in the helper's coordinates, which an action's box uses (x and y: its top left, 0 when left out). */
+  screen: { width: number; height: number; x?: number; y?: number };
   runId: string;
   at: string;
 }
@@ -44,7 +44,9 @@ const MAX_CROP_WIDTH = 720;
 export function cropRect(meta: Pick<ShotMeta, 'width' | 'height' | 'screen'>, box: readonly number[]): { x: number; y: number; width: number; height: number } {
   const sx = meta.width / meta.screen.width;
   const sy = meta.height / meta.screen.height;
-  const [bx = 0, by = 0, bw = 0, bh = 0] = box;
+  const [gx = 0, gy = 0, bw = 0, bh = 0] = box;
+  const bx = gx - (meta.screen.x ?? 0);
+  const by = gy - (meta.screen.y ?? 0);
   const padX = Math.max(120, bw * 0.75);
   const padY = Math.max(80, bh * 0.75);
   const x0 = Math.max(0, Math.floor((bx - padX) * sx));
@@ -62,10 +64,10 @@ export class ShotStore {
   ) {}
 
   /** Saves a frame; its id. */
-  save(frame: Frame, screen: { width: number; height: number }, runId: string): string {
+  save(frame: Frame, screen: { width: number; height: number; x?: number; y?: number }, runId: string): string {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const id = randomBytes(12).toString('hex');
-    const meta: ShotMeta = { width: frame.width, height: frame.height, screen, runId, at: new Date(this.now()).toISOString() };
+    const meta: ShotMeta = { width: frame.width, height: frame.height, screen: { width: screen.width, height: screen.height, x: screen.x ?? 0, y: screen.y ?? 0 }, runId, at: new Date(this.now()).toISOString() };
     fs.writeFileSync(path.join(this.dir, `${id}.jpg`), frame.jpeg(frame.width, frame.height, 80), { mode: 0o600 });
     fs.writeFileSync(path.join(this.dir, `${id}.json`), JSON.stringify(meta), { mode: 0o600 });
     return id;
@@ -97,9 +99,11 @@ export class ShotStore {
     }
     const sx = (meta.width / meta.screen.width) * scale;
     const sy = (meta.height / meta.screen.height) * scale;
+    const left = (box[0] as number) - (meta.screen.x ?? 0);
+    const top = (box[1] as number) - (meta.screen.y ?? 0);
     const mark = {
-      x: Math.round(((box[0] as number) * meta.width) / meta.screen.width * scale - rect.x * scale),
-      y: Math.round(((box[1] as number) * meta.height) / meta.screen.height * scale - rect.y * scale),
+      x: Math.round(((left * meta.width) / meta.screen.width) * scale - rect.x * scale),
+      y: Math.round(((top * meta.height) / meta.screen.height) * scale - rect.y * scale),
       width: Math.max(2, Math.round((box[2] as number) * sx)),
       height: Math.max(2, Math.round((box[3] as number) * sy)),
     };

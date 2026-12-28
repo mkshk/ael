@@ -138,7 +138,7 @@ const RawBox = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 
 /** A computer-use action's preview (engine ael.computer.Resolved.preview); unknown fields are dropped. */
 const RawComputerPreview = z.looseObject({
-  action: z.enum(['click', 'type', 'key', 'scroll', 'observe', 'look']),
+  action: z.enum(['click', 'type', 'key', 'scroll', 'observe', 'look', 'open', 'clipboard_read', 'clipboard_write']),
   app: z.looseObject({ app: short(300), name: short(300), title: short(300) }).nullish(),
   element: z.looseObject({ role: short(40), name: short(300) }).nullish(),
   irreversible: short(500),
@@ -152,12 +152,45 @@ const RawComputerPreview = z.looseObject({
   dy: z.number().int().nullish(),
   dx: z.number().int().nullish(),
   question: short(2000),
+  characters: z.number().int().nonnegative().nullish(),
   shot: z.looseObject({ id: z.string().regex(/^[0-9a-f]{24}$/), box: RawBox }).nullish(),
 });
 
 const RawSessionPreview = z.looseObject({
   session: z.looseObject({ apps: z.array(z.string().max(300)).max(100), minutes: z.number().int().positive(), first: short(200) }),
 });
+
+/** A browser step's preview (engine capabilities/impl/browser.py, _preview and fill_preview). */
+const RawBrowserElement = z.looseObject({
+  role: short(60),
+  tag: short(40),
+  name: short(500),
+  href: short(2000),
+  form: z.looseObject({ method: short(16), action: short(2000) }).nullish(),
+});
+const RawBrowserPreview = z.looseObject({
+  kind: z.literal('browser'),
+  action: z.string().max(40),
+  site: short(260),
+  url: short(2000),
+  title: short(500),
+  element: RawBrowserElement.nullish(),
+  risk: short(500),
+  text: short(20_000),
+  submit: z.boolean().nullish(),
+  values: z.array(z.string().max(500)).max(50).nullish(),
+  checked: z.boolean().nullish(),
+  keys: z.array(z.string().max(40)).max(10).nullish(),
+  files: z.array(z.string().max(4096)).max(10).nullish(),
+  path: short(4096),
+  fields: z.array(z.looseObject({ value: z.string().max(20_000), element: RawBrowserElement.nullish() })).max(30).nullish(),
+});
+
+function browserElement(e: z.infer<typeof RawBrowserElement> | null | undefined): string | null {
+  if (!e) return null;
+  const what = e.role ?? e.tag ?? 'element';
+  return e.name ? `${what} '${e.name}'` : what;
+}
 
 const addresses = z.array(z.string().max(2000)).max(100);
 /** mail.send's preview (engine capabilities/impl/personal.py, send_preview). */
@@ -308,6 +341,29 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
     const s = session.data.session;
     return { kind: 'computer-session', apps: s.apps, minutes: s.minutes, first: s.first };
   }
+  if (name.startsWith('browser.')) {
+    const browser = RawBrowserPreview.safeParse(raw);
+    if (!browser.success) return undefined;
+    const b = browser.data;
+    return {
+      kind: 'browser',
+      action: b.action,
+      site: b.site ?? null,
+      url: b.url ?? null,
+      title: b.title ?? null,
+      element: browserElement(b.element),
+      target: b.element?.form?.action ?? b.element?.href ?? null,
+      risk: b.risk ?? null,
+      text: b.text ?? null,
+      submit: b.submit === true,
+      values: b.values ?? null,
+      checked: b.checked ?? null,
+      keys: b.keys ?? null,
+      files: b.files ?? null,
+      path: b.path ?? null,
+      fields: b.fields ? b.fields.map((f) => ({ element: browserElement(f.element) ?? 'field', value: f.value })) : null,
+    };
+  }
   if (!name.startsWith('computer.')) return undefined;
   const parsed = RawComputerPreview.safeParse(raw);
   if (!parsed.success) return undefined;
@@ -329,6 +385,7 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
     count: p.action === 'click' ? (p.count ?? 1) : null,
     scroll: p.action === 'scroll' ? { dy: p.dy ?? 0, dx: p.dx ?? 0 } : null,
     question: p.question,
+    characters: p.action === 'clipboard_write' ? (p.characters ?? p.text?.length ?? 0) : null,
     shot: p.shot ? { id: p.shot.id, box: p.shot.box } : null,
   };
 }
@@ -748,6 +805,7 @@ const RawCompiled = z.looseObject({
   }),
   plan: z.record(str, str),
   steps: z.record(str, z.array(z.unknown())).optional(),
+  sites: z.record(str, z.array(z.string().max(260)).max(20)).optional(),
   diagnostics: z.array(z.unknown()),
 });
 
@@ -809,6 +867,8 @@ export function toCompileResult(body: unknown): CompileResult {
     if (wf.description) workflow.description = wf.description;
     const steps = raw.steps?.[name];
     if (steps) workflow.steps = toPlanSteps(steps);
+    const sites = raw.sites?.[name];
+    if (sites?.length) workflow.sites = sites.slice(0, 20);
     return workflow;
   });
   return { ok: true, workflows, diagnostics: toDiagnostics(raw.diagnostics) };
