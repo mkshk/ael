@@ -29,11 +29,11 @@ test('starts the engine and shows it running', async () => {
   await expect(page).toHaveTitle('AEL');
   await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await nav(page).getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByTestId('engine-version')).toContainText('Engine 0.7.0, ael-ir/2');
+  await expect(page.getByTestId('engine-version')).toContainText('Engine 0.8.0, ael-ir/2');
   expect(page.url()).toMatch(APP_URL);
   expect(fs.existsSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'))).toBe(true);
   const appLog = fs.readFileSync(path.join(dataDir, 'logs', 'app.log'), 'utf8');
-  expect(appLog).toMatch(/\[engine\] ready: pid \d+, version 0\.7\.0/);
+  expect(appLog).toMatch(/\[engine\] ready: pid \d+, version 0\.8\.0/);
 });
 
 test('the renderer has no Node.js, only the ael bridge', async () => {

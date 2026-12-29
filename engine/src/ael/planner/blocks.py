@@ -30,13 +30,15 @@ from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models import ModelConfig, client
 from .fallback import NAME, _expr, _q, _type
 from .planner import Attempt, DraftResult, check
-from .prompt import BROWSER_CORE, CODING_AGENT, repair_prompt, task_prompt, wanted
+from .prompt import BROWSER_CORE, CODING_AGENT, SEND_WORDS, ranked_operations, repair_prompt, task_prompt, wanted
 
 MAX_BLOCKS = 8
 MAX_TURNS = 100
 # a loop agent's last turn only finishes: fewer than this leaves a block no turn to call a tool and look at
 # what it gave (in the first eval run the planner gave a block 1 turn, and it could only guess)
 MIN_TURNS = 3
+# a block's tools of one connector service at the start (for_connectors); the agent searches for the others
+CONNECTOR_START = 6
 PATTERN = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.\*$")
 CAPABILITY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 EXPR = {"type": "string", "description": "an AEL expression"}
@@ -163,9 +165,76 @@ DOCUMENTS = (
     "and writes it a section at a time with document.insert, so the person watches it appear; it reads a document "
     "with document.read and changes blocks by their ids. Give it `tools` [\"document.*\"] and the other tools it "
     "needs. Keep a document in ONE block: the block that makes it writes every section and puts in its charts with "
-    "document.insert_chart. document.export saves a document as a Word, PDF or HTML file when the person asks for a file. A task "
+    "document.insert_chart. document.export saves a document as a Word, PDF or HTML file when the person asks for "
+    "a file. When the person will send the document to someone (an auditor, a client), the block that writes it "
+    "also saves it as a PDF: it sets `ask`, asks where with human.request_folder (write true) and exports it "
+    "there. A task "
     "works freely in the documents it makes and the ones attached to the request; it asks before it changes any "
     "other.\n")
+# Connectors (decision 0026): a 9B model named the tools by their scope (`connector.github.*`) and granted the scope on
+# what the tools act on (`connector.github: ["octo/site"]`), which grants no account; for_connectors() corrects both.
+CONNECTORS = (
+    "\nA service's tools are named after the service ({examples}): give a block those names, or a pattern such as "
+    "{pattern}. The task's `permissions` grant each service as connector.SERVICE (connector.{service}), and its "
+    "resources are the person's accounts there: {accounts}. What the tools act on (a repository, a store, an "
+    "invoice) goes in the block's objective and the tools' inputs, never in `permissions`. Reads and ordinary "
+    "changes run freely; deletes, sends, payments and deploys ask the person each time.\n")
+# A site the task makes, put online (decision 0027): the coding block makes it, a later block deploys its folder.
+HOSTING = (
+    "\nTo put a site online, the block that makes the site returns its folder's path, and a block after it deploys "
+    "that folder with {deploy} (folder: that path; target: \"production\") and checks the address it returns with "
+    "web.fetch. Make such a site with the static-site template: its public folder holds the site, and that is "
+    "the folder to deploy. The person approves the deploy.\n")
+# Told to the planner (CODING_ASK), a coding block's objective still left the folder out: its model made the
+# project in "." and asked for a permission instead of a folder, turn after turn (decision 0027).
+ASK_CODE_FOLDER = (" Before making the project, ask the person for a folder for the code (human.request_folder with "
+                   "code true and write true), and make it in that folder.")
+# A deploy block's model gave the site's index.html as the folder, then deployed one empty file without a target.
+DEPLOY_CALL = (" Call {deploy} with folder: {source} (the folder itself, not a file in it) and target: "
+               "\"production\".")
+# A site's block told to give its folder as its result described the site instead, and the deploy block guessed
+# "/public" (decision 0027). Its result is a record now, which the loop checks before the block may finish.
+SITE = "SiteFolder"
+SITE_FIELDS = [{"name": "folder", "type": "Path",
+                "description": "the folder that holds the site's index.html (a static-site project's public folder)"},
+               {"name": "summary", "type": "String", "description": "what the block made"}]
+RETURN_FOLDER = (" Its result's folder is the path of the folder that holds the site's index.html (a static-site "
+                 "project's public folder), which the next block deploys.")
+# The deploy tools, with the hosts of the addresses they give a site (a block checks the site with web.fetch).
+DEPLOY_HOSTS = {"vercel.create_deployment": "*.vercel.app"}
+DEPLOY_TOOLS = tuple(DEPLOY_HOSTS)
+# A site for the person's store (decision 0027): its products come from the store, and Buy is a cart link, so the
+# site needs no storefront key.
+STOREFRONT = (
+    "\nA site for the person's store shows the store's products: a block before the site's lists them with "
+    "{products} (each with its title, price, image and cartUrl) and {shop} (its name and myshopifyDomain), and "
+    "the site's block uses that block's result. A product's Buy link is its cartUrl.\n")
+STORE_TOOLS = ("shopify.list_products", "shopify.get_shop")
+# A site's script that built the links from the products got them wrong (the store's name for its address, a slash
+# in the variant's number), and so did blocks that wrote them out, given a template (decision 0027). The connector
+# gives each product's cartUrl, and the block that reads them keeps it, in a record the loop checks.
+BUY_LINKS = (" Each product on the site has a Buy button linking to its cart link from the block before. Write each "
+             "product, its price, its image and its link into index.html itself, not with a script.")
+STORE = "StoreProducts"
+STORE_SCHEMAS = [
+    {"name": "StoreProduct", "fields": [
+        {"name": "title", "type": "String"},
+        {"name": "price", "type": "String", "description": "its price, with the currency"},
+        {"name": "image", "type": "String?", "description": "its image's address"},
+        {"name": "cart", "type": "String", "description": "its cartUrl, as shopify.list_products gives it"}]},
+    {"name": STORE, "fields": [
+        {"name": "store", "type": "String", "description": "the store's name"},
+        {"name": "domain", "type": "String", "description": "the store's myshopifyDomain (shopify.get_shop gives it)"},
+        {"name": "products", "type": "List<StoreProduct>"}]}]
+STORE_RESULT = " Its result is the store and its products, each with its cartUrl, for the site."
+# A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
+# report then had no categories (decision 0027).
+KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
+# A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
+# it exported to no folder with no document id (decision 0027).
+SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
+             "true) and save it there with document.export (document: the \"document\" document.create returned; "
+             "path: a .pdf file in that folder).")
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
 
@@ -175,8 +244,10 @@ def about_code(task: str | None) -> bool:
     return bool(BUILD.search(text)) or any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", text) for w in CODE_WORDS)
 
 
-def system_prompt(registry: Registry, task: str | None = None, code_folders: list[str] | None = None) -> str:
-    names = [n for n in wanted(registry, task) if not n.startswith("human.")
+def system_prompt(registry: Registry, task: str | None = None, code_folders: list[str] | None = None,
+                  accounts: dict[str, list[str]] | None = None) -> str:
+    """`accounts`: the policy's connector account names by service (ael.connectors.accounts.by_service)."""
+    names = [n for n in wanted(registry, task, frozenset(accounts or {})) if not n.startswith("human.")
              and (not n.startswith("browser.") or n in BROWSER_SHOWN)]
     coding = bool(code_folders) or about_code(task)
     if coding:
@@ -194,8 +265,23 @@ def system_prompt(registry: Registry, task: str | None = None, code_folders: lis
         note = CODING_ASK
     if any(n in BROWSER_CORE for n in names):
         note += BROWSING
+    deploy = next((n for n in DEPLOY_TOOLS if n in names), None)
+    if deploy and coding:
+        note += HOSTING.format(deploy=deploy)
+    if coding and all(n in names for n in STORE_TOOLS):
+        note += STOREFRONT.format(products=STORE_TOOLS[0], shop=STORE_TOOLS[1])
     if "document.create" in names or "document.insert" in names:
         note += DOCUMENTS
+    shown_services = list(dict.fromkeys(n.split(".")[0] for n in names
+                                        if (registry.resolve(n).ui or {}).get("category") == "connectors"))
+    if shown_services:
+        first = shown_services[0]
+        examples = ", ".join(next(n for n in names if n.startswith(f"{svc}.")) for svc in shown_services[:2])
+        known = [f"{svc}: {', '.join(f'{chr(34)}{a}{chr(34)}' for a in (accounts or {}).get(svc, []))}"
+                 for svc in shown_services if (accounts or {}).get(svc)]
+        said = ("; ".join(known) + ", or [\"*\"] for whichever the person connected") if known else \
+            "[\"*\"], for whichever the person connected"
+        note += CONNECTORS.format(examples=examples, pattern=f"{first}.*", service=first, accounts=said)
     return (f"{SYSTEM}{note}\nPermission scopes: {scopes}\n\nTools:\n" + "\n".join(lines) + "\n")
 
 
@@ -216,11 +302,15 @@ def _scopes(registry: Registry | None, names: list[str], patterns: list[str]) ->
     """The scopes the block's tools need, or None when that cannot be known (no registry)."""
     if registry is None:
         return None
+    from ..connectors.spec import FOLDER_SCOPES, reads_folder
+
     out: set[str] = set()
     for name in names:
         spec = registry.resolve(name)
         if spec is not None:
             out |= {p.scope for p in spec.permissions}
+            if reads_folder(name):  # checked at the call, on the folder it is given
+                out |= set(FOLDER_SCOPES)
     for pat in patterns:
         prefix = pat[:-1]
         for name in registry.names():
@@ -315,13 +405,14 @@ def render(outline: dict, registry: Registry | None = None) -> str:
 def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: str = "default", max_repairs: int = 2,
                  policy_hint: str | None = None, max_tokens: int = 2048, think: bool | None = None,
                  on_attempt: Callable[[Attempt], None] | None = None,
-                 code_folders: list[str] | None = None) -> DraftResult:
+                 code_folders: list[str] | None = None, accounts: dict[str, list[str]] | None = None) -> DraftResult:
     """A block outline for `task`, rendered and checked, with up to `max_repairs` repairs. `code_folders`: the
-    folders the person gave the task for code (decision 0023, item 2), which the planner is told about."""
+    folders the person gave the task for code (decision 0023, item 2), which the planner is told about.
+    `accounts`: the policy's connector account names by service, which the planner may name in its grants."""
     if not task.strip():
         raise ValueError("the task is empty")
     spec = models.role(role)
-    system = system_prompt(registry, task, code_folders)
+    system = system_prompt(registry, task, code_folders, accounts)
     user = task_prompt(task, policy_hint)
     result = DraftResult(task, False, None, model=spec.model)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -339,9 +430,10 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                 if isinstance(block, dict):
                     for key in [k for k in block if str(k).startswith("_")]:
                         del block[key]
-            outline = plain_references(outline)
+            outline = for_connectors(plain_references(outline), accounts, task.split("\n\nContext:\n", 1)[0])
             if code_folders or about_code(task):  # the person's words: serve's task is the objective, then context
                 outline = for_code(outline, registry, code_folders or [], task.split("\n\nContext:\n", 1)[0])
+            outline = for_hosting(outline)
             if any(_browsing(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
                 outline = for_browser(outline, task.split("\n\nContext:\n", 1)[0])
             if any(_documents(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
@@ -405,8 +497,11 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
     - a coding block has at least MIN_CODING_TURNS turns, and the person's request as its context: a small
       model's objective leaves out parts of it ("check it works, then start it");
     - the task's filesystem write permissions go when no block has a tool that needs them, and it gets
-      workspace.read, workspace.write and terminal.run on each folder for code. With none given (a task about
-      code whose block asks for its folder), the permissions the model wrote are all it has."""
+      workspace.read, workspace.write and terminal.run on each folder for code. With none given, the coding block
+      asks the person for its folder (CODING_ASK, and its objective says so: ASK_CODE_FOLDER), so it sets `ask`,
+      and the task has the coding scopes its tools
+      need on `"*"`: only the folder the person picks is granted. A 9B model planning a site among other work
+      (decision 0027) left them out in three repairs of three."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     writes = set()
@@ -422,8 +517,8 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
             if b.get("turns") is not None:
                 b["turns"] = max(MIN_CODING_TURNS, min(MAX_TURNS, int(b["turns"])))
             b["search"] = True
-            if asked:
-                b["_context"] = f"The person asked for this task, in their words: {asked}"
+            if asked:  # a site's block, given "host it on Vercel" too, set up the deploy as well (decision 0027)
+                b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, blocks, 160)
     out["blocks"] = blocks
     needed = set()
     if registry is not None:
@@ -442,6 +537,14 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
             perms.append({"scope": scope, "resources": list(code_folders)})
         else:
             have["resources"] = list(dict.fromkeys(list(have.get("resources") or []) + list(code_folders)))
+    if not code_folders and any(_coding(b) for b in blocks):
+        for b in blocks:
+            if _coding(b):
+                b["ask"] = True
+                _tell(b, ASK_CODE_FOLDER)
+        for scope in (s for s in CODING_SCOPES if s in needed):
+            if not any(p.get("scope") == scope for p in perms):
+                perms.append({"scope": scope, "resources": ["*"]})
     out["permissions"] = perms
     return out
 
@@ -544,7 +647,10 @@ def for_documents(outline: dict, request: str = "") -> dict:
     small model splits one document over blocks (write the report, then add its chart), so a document block that
     only the next document block uses is joined to it, even when an output names it (that output then names the
     joined block). A document block that is not joined is told what the task's other document blocks do: given
-    the whole request, each would otherwise write all of it."""
+    the whole request, each would otherwise write all of it. When the person will send the document to someone
+    (SEND_WORDS), a block that can export it sets `ask`, to ask where to save the file, and the task has
+    filesystem.write on "*": only the folder the person picks is granted (decision 0027). A block that a document
+    block comes after, and that is neither, is told to keep every figure it read in its result."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     outputs = [o for o in out.get("outputs") or [] if isinstance(o, dict)]
@@ -556,17 +662,37 @@ def for_documents(outline: dict, request: str = "") -> dict:
 
     _join(blocks, "", _documents, lambda tools: list(dict.fromkeys(str(t) for t in tools)), renamed)
     out["blocks"] = blocks
+    if any(w in " ".join(str(request or "").lower().split()) for w in SEND_WORDS):  # it goes to someone as a file
+        exporting = [b for b in blocks if _documents(b) and
+                     any(str(t) in ("document.export", "document.*") for t in b.get("tools") or [])]
+        for b in exporting:
+            b["ask"] = True  # asks where to save it: only the folder the person picks is granted
+            _tell(b, SAVE_FILE)
+        perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
+        if exporting and not any(p.get("scope") == "filesystem.write" for p in perms):
+            out["permissions"] = perms + [{"scope": "filesystem.write", "resources": ["*"]}]
     asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
     writers = [b for b in blocks if _documents(b)]
+    named = {b["name"]: b for b in blocks}
+    for b in writers:  # what it is written from keeps its figures
+        for source in (named.get(a) for a in b.get("after") or []):
+            if source and not _documents(source) and not _coding(source):
+                _tell(source, KEEP_FIGURES)
     for b in writers:
         if not asked or b.get("_context"):
             continue
-        b["_context"] = f"The person asked for this task, in their words: {asked}"
-        others = [f"{o['name']}: {' '.join(str(o.get('objective') or '').split())[:300]}" for o in writers if o is not b]
-        if others:
-            b["_context"] += (" Other blocks of this task do their own part of it; do only yours, as your objective "
-                              "says, and leave theirs to them. " + " ".join(others))
+        b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, writers)
     return out
+
+
+def _theirs(block: dict, others: list[dict], chars: int = 300) -> str:
+    """For a block given the whole request as its context: what the task's other blocks do, so that it does only
+    its own part (given the whole request, a block did the others' too)."""
+    parts = [f"{o['name']}: {' '.join(str(o.get('objective') or '').split())[:chars]}" for o in others if o is not block]
+    if not parts:
+        return ""
+    return (" Other blocks of this task do their own part of it; do only yours, as your objective says, and leave "
+            "theirs to them. " + " ".join(parts))
 
 
 def _outputs(outline: dict) -> str:
@@ -599,6 +725,131 @@ def _join(blocks: list[dict], outputs: str, kind, tools, joined_into=None) -> No
             blocks.remove(a)
             joined = True
             break
+
+
+def for_hosting(outline: dict) -> dict:
+    """An outline whose block deploys a folder (DEPLOY_HOSTS), with what that block needs and a small model leaves
+    out: reading the folder (workspace.read, on "*" when the task has none: the folder given for code, or the one
+    the person picks), for its web.fetch check of the site web.fetch on the host's addresses, how to call the
+    deploy (the folder itself, for production), and the coding block it comes after giving the site's folder in
+    its result, a SiteFolder record. A coding block that comes after the store's
+    products (shopify.list_products) is told that each product has a Buy link to the store's cart, which the block
+    that read them works out into a StoreProducts record: the site then needs no storefront key (decision 0027)."""
+    from ..connectors.spec import FOLDER_SCOPES
+
+    out = json.loads(json.dumps(outline))
+    perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
+
+    def grant(scope: str, resource: str) -> None:
+        have = next((p for p in perms if p.get("scope") == scope), None)
+        if have is None:
+            perms.append({"scope": scope, "resources": [resource]})
+        elif resource != "*" and "*" not in (have.get("resources") or []):
+            have["resources"] = list(dict.fromkeys(list(have.get("resources") or []) + [resource]))
+
+    blocks = {b["name"]: b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")}
+    for b in blocks.values():
+        tools = [str(t) for t in b.get("tools") or []]
+        for tool in (t for t in tools if t in DEPLOY_HOSTS):
+            makers = [m for m in (blocks.get(a) for a in b.get("after") or []) if m and _coding(m)]
+            for maker in makers:  # it gives where the site is
+                _tell(maker, RETURN_FOLDER)
+                maker["output"] = SITE
+                if not any(isinstance(sc, dict) and sc.get("name") == SITE for sc in out.get("schemas") or []):
+                    out["schemas"] = [*(out.get("schemas") or []), {"name": SITE, "fields": SITE_FIELDS}]
+            source = f"{makers[0]['name']}.folder" if makers else "the folder the block before gives"
+            _tell(b, DEPLOY_CALL.format(deploy=tool, source=source))
+            if not any(p.get("scope") in FOLDER_SCOPES for p in perms):
+                grant("workspace.read", "*")
+            if "web.fetch" in tools or "web.*" in tools:
+                grant("web.fetch", DEPLOY_HOSTS[tool])
+    for b in blocks.values():  # a site for the store sells its products
+        sources = [s for s in (blocks.get(a) for a in b.get("after") or [])
+                   if s and STORE_TOOLS[0] in (s.get("tools") or []) and not _coding(s)]
+        if _coding(b) and sources:
+            _tell(b, BUY_LINKS)
+            for source in sources:  # it works out each product's cart link
+                _tell(source, STORE_RESULT)
+                source["output"] = STORE
+                have = {sc.get("name") for sc in out.get("schemas") or [] if isinstance(sc, dict)}
+                out["schemas"] = [*(out.get("schemas") or []),
+                                  *(json.loads(json.dumps(sc)) for sc in STORE_SCHEMAS if sc["name"] not in have)]
+    out["permissions"] = perms
+    return out
+
+
+def _tell(block: dict, sentence: str) -> None:
+    """Add a sentence to a block's objective, once."""
+    if sentence not in str(block.get("objective", "")):
+        block["objective"] = str(block.get("objective", "")).rstrip() + sentence
+
+
+def for_connectors(outline: dict, accounts: dict[str, list[str]] | None = None, request: str = "") -> dict:
+    """An outline that uses connector tools (decision 0026), as a 9B model writes it, made what it meant:
+
+    - a tool named by its scope (`connector.github.list_issues`, `connector.github.*`, `connector.github`) is the
+      tool (`github.list_issues`) or the service's pattern (`github.*`);
+    - a block starts with at most CONNECTOR_START of a service's tools, as a browser block starts with the browser's
+      core: the ones the model named, then for `github.*` those its objective and the request speak of first
+      (GitHub's 45 described take 48,000 characters, twice what a local model's role takes), and it searches for
+      the others;
+    - a `connector.SERVICE` grant names accounts. A resource that is one of the policy's accounts for the service
+      (`accounts`, by service) stays; anything else (`octo/site`, what the tools act on) grants no account, so a
+      grant left with none is `*`: whichever accounts the policy grants. Without `accounts`, a resource that is
+      an account name in form stays;
+    - a block that uses a service's tools, in a task that grants that service nothing, makes the task grant it `*`;
+    - a block with no tools at all, whose name or objective names a connected service (`accounts`), gets that
+      service's tools: a 9B model planned "Query QuickBooks for financial data" with none, and its agent gave up
+      (decision 0027).
+
+    None of this grants anything: the task's permissions are what it asks for, the person sees each service on
+    the plan card as "Use your GitHub account" before it starts, and the policy decides which accounts it gets."""
+    from ..connectors.accounts import ACCOUNT
+    from ..connectors.spec import SCOPE_PREFIX, as_tool, services
+
+    out = json.loads(json.dumps(outline))
+    shipped = services()
+    used: list[str] = []
+    for b in out.get("blocks") or []:
+        if isinstance(b, dict) and not b.get("tools") and accounts:  # a block with nothing to work with
+            said = f" {b.get('name') or ''} {b.get('objective') or ''} ".lower().replace("_", " ")
+            b["tools"] = [f"{svc}.*" for svc in accounts if svc in shipped and re.search(
+                rf"\b({re.escape(svc)}|{re.escape(shipped[svc].title.lower())})\b", said)]
+        if not isinstance(b, dict) or not isinstance(b.get("tools"), list):
+            continue
+        tools = list(dict.fromkeys(as_tool(t.strip()) or t.strip() if isinstance(t, str) else t for t in b["tools"]))
+        for svc in dict.fromkeys(str(t).split(".")[0] for t in tools if "." in str(t)):
+            if svc not in shipped:
+                continue
+            used.append(svc) if svc not in used else None
+            mine = [t for t in tools if str(t).startswith(f"{svc}.")]
+            named = [t for t in mine if t != f"{svc}.*"]
+            start = named[:CONNECTOR_START]
+            if f"{svc}.*" in mine:
+                said = f"{b.get('objective') or ''} {request}"
+                start += [n for n in ranked_operations(svc, said) if n not in start][:CONNECTOR_START - len(start)]
+            if start != mine:  # the rest of the service's tools, by search
+                b["search"] = True
+            at = tools.index(mine[0])
+            tools = [t for t in tools[:at] if t not in mine] + start + [t for t in tools[at:] if t not in mine]
+        b["tools"] = tools
+    perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
+    granted = set()
+    for p in perms:
+        scope = p.get("scope")
+        if not (isinstance(scope, str) and scope.startswith(SCOPE_PREFIX) and scope[len(SCOPE_PREFIX):] in shipped):
+            continue
+        svc = scope[len(SCOPE_PREFIX):]
+        granted.add(svc)
+        names = [str(r).strip().strip('"\'') for r in p.get("resources") or [] if isinstance(r, str)]
+        keep = [n for n in names if (n in accounts.get(svc, []) if accounts is not None else bool(ACCOUNT.fullmatch(n)))]
+        p["resources"] = list(dict.fromkeys(keep)) if keep and "*" not in names else ["*"]
+    for svc in used:
+        if svc not in granted:
+            perms.append({"scope": f"{SCOPE_PREFIX}{svc}", "resources": ["*"]})
+    if perms or "permissions" in out:
+        out["permissions"] = perms + [p for p in out.get("permissions") or [] if not isinstance(p, dict)]
+    return out
 
 
 def _documents(block: dict) -> bool:
@@ -673,5 +924,5 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
     return _expr(text, known)
 
 
-__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_documents", "outline_problems", "plain_references", "render",
+__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_connectors", "for_documents", "for_hosting", "outline_problems", "plain_references", "render",
            "system_prompt"]

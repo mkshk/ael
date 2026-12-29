@@ -82,7 +82,43 @@ Every operation takes an optional `account` input, which is also the target of i
 Without it, the call uses the service's only account. With two or more connected it fails with `InputError`, and
 says to name one. The workflow's permissions and the policy's grant must both allow the account, as for any scope.
 
+A `connector.<service>` grant names accounts, or `"*"` for whichever accounts the policy grants. What the
+operations act on (a repository, a store, an invoice) goes in their inputs: a grant such as
+`connector.github: ["octo/site"]` grants no account, and the checker refuses it (E0308) with that hint.
+
+The planner sees a service's operations when the request names the service ("my GitHub repository octo/site"),
+or when the person has an account with it and the request speaks of its domain ("look at my financials" with
+QuickBooks connected: accounting), and is told how they and their grants are named. The block planner then corrects what a local model still writes
+([TASKS.md](TASKS.md), "Planning blocks"):
+
+- a tool named by its scope (`connector.github.*`, `connector.github.list_issues`) is the tool (`github.*`,
+  `github.list_issues`);
+- a grant on what the tools act on is one on `"*"`; one of the policy's accounts for the service stays;
+- a block whose tools are a service's, in a task that grants that service nothing, makes the task ask for it
+  with `"*"`. The person sees each service on the plan card ("Use your GitHub account") before the task starts;
+- a block starts with at most 6 of a service's operations: those the model named, then, for a pattern such as
+  `github.*`, those its objective and the request speak of, reads first unless the request asks for a change.
+  It searches for the others. GitHub's 45 operations take about 48,000 characters to describe to an agent, twice
+  what a local model's role accepts.
+
 `ael capabilities list` shows every operation, and `ael capabilities describe github.create_issue` one of them.
+
+### A site's folder
+
+`vercel.create_deployment` takes `folder`, a folder of the site's files, which AEL reads into the deployment's
+`files` (a model cannot write a site's files out in its arguments). The task must be able to read the folder:
+`workspace.read` (a folder given for code, or the project it made) or `filesystem.read` on it. At most 200 files
+and 8 MB; hidden files, `node_modules` and anything that is not a regular file are left out. The approval card
+shows each file's name and size, not its content. Given a file, the call fails and names the folder that holds
+it. Given a project whose site is in `public/` (the static-site template) and that has no `index.html` of its
+own, it sends `public/`. `target` is `production` unless the call gives another (`staging`, or a custom environment's id), and the
+approval card shows it: Vercel makes a preview, which it may keep behind a sign-in, only when the target is left
+out, and a local model told to pass `production` left it out. This operation makes no previews.
+
+A static-site project's site is its `public` folder ([CODE.md](CODE.md), "Projects a task creates"). A site for
+a Shopify store reads the products with `shopify.list_products` (title, price, image and the first variant) and
+links each to the store's cart, `https://<store>.myshopify.com/cart/<variant number>:1`, so it needs no
+Storefront API token (decision 0027).
 
 ## 3. What asks
 
@@ -168,6 +204,12 @@ the account's fields and auth, the hosts, and the operations AEL offers. Each op
 Where a service publishes no description, or uses GraphQL (Shopify, Linear), the selection defines the operations
 itself, from the service's reference pages. A description is pinned by its SHA-256: a changed one fails `fetch`
 until the selection is reviewed again.
+
+A selection may also give a param's `default` (sent when the call leaves it out, shown in the tool's inputs: a
+Vercel deploy's target is `production`) and an operation's `links`, fields added to each item of its result from
+the item's values and the account's fields that are not secret. Shopify's `list_products` gives each product a
+`cartUrl` (`https://<shop>.myshopify.com/cart/<its first variant's number>:1`), which a store's site links its Buy
+buttons to: a local model given the form wrote it wrong (decision 0027).
 
 ## 8. Recorded answers
 

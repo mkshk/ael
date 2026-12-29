@@ -183,6 +183,9 @@ settings:
 
 overrides:
   supports-color: 8.1.1
+  react-tooltip>uuid: 11.1.1
+  opfs-worker>minimatch: 11.0.21
+  '@tootallnate/once': 2.0.1
 
 importers:
 
@@ -2833,9 +2836,9 @@ packages:
   '@theia/workspace@1.78.1':
     resolution: {integrity: sha512-SHqo/ufWU1yltrpdTxaYSjtJqQXJ+d2aMVSXfn2nPRjmOgec9G87YQjMBMPnLn3dNo/+a253XpVB/K7D5bK3aA==}
 
-  '@tootallnate/once@1.1.2':
-    resolution: {integrity: sha512-RbzJvlNzmRq5c3O09UipeuXno4tA1FE6ikOjxZK0tuxVv3412l64l5t1W5pj4+rJq9vpkm/kwiR07aZXnsKPxw==}
-    engines: {node: '>= 6'}
+  '@tootallnate/once@2.0.1':
+    resolution: {integrity: sha512-HqmEUIGRJ5fSXchkVgR5F7qn48bDBzv0kWj/Kfu5e6uci4UlEeng4331LnBkWffb++Ei3FOVLxo8JJWMFBDMeQ==}
+    engines: {node: '>= 10'}
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -6514,13 +6517,12 @@ packages:
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
-  uuid@14.0.3:
-    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
+  uuid@11.1.1:
+    resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
-  uuid@7.0.3:
-    resolution: {integrity: sha512-DPSke0pXhTZgoF/d+WSt2QaKMCFSfx7QegxEWT+JOuHF5aWrKEn0G+ztjuJg/gG8/ItK+rbPCD/yNv8yyih6Cg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+  uuid@14.0.3:
+    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
   v8-to-istanbul@1.2.1:
@@ -9961,7 +9963,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@tootallnate/once@1.1.2': {}
+  '@tootallnate/once@2.0.1': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:
@@ -10270,7 +10272,7 @@ snapshots:
 
   '@vscode/proxy-agent@0.13.2(supports-color@8.1.1)':
     dependencies:
-      '@tootallnate/once': 1.1.2
+      '@tootallnate/once': 2.0.1
       agent-base: 6.0.2(supports-color@8.1.1)
       debug: 4.4.3(supports-color@8.1.1)
       http-proxy-agent: 4.0.1(supports-color@8.1.1)
@@ -11777,7 +11779,7 @@ snapshots:
 
   http-proxy-agent@4.0.1(supports-color@8.1.1):
     dependencies:
-      '@tootallnate/once': 1.1.2
+      '@tootallnate/once': 2.0.1
       agent-base: 6.0.2(supports-color@8.1.1)
       debug: 4.4.3(supports-color@8.1.1)
     transitivePeerDependencies:
@@ -12596,7 +12598,7 @@ snapshots:
   opfs-worker@2.3.1(typescript@7.1.2):
     dependencies:
       comlink: 4.4.2
-      minimatch: 10.2.6
+      minimatch: 11.0.21
       typescript: 7.1.2
 
   optics-ts@2.4.1: {}
@@ -13040,7 +13042,7 @@ snapshots:
       prop-types: 15.8.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      uuid: 7.0.3
+      uuid: 11.1.1
 
   react-tracked@1.7.14(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(scheduler@0.28.0):
     dependencies:
@@ -13985,9 +13987,9 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  uuid@14.0.3: {}
+  uuid@11.1.1: {}
 
-  uuid@7.0.3: {}
+  uuid@14.0.3: {}
 
   v8-to-istanbul@1.2.1: {}
 

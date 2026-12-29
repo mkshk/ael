@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { artifactName, FUSES, PUBLISH, signingPlan, TARGETS } from '../../scripts/package.mjs';
 import { parseUpdateYaml } from '../../scripts/check-installers.mjs';
 import { downloadedComponents, lockPackages, missingTexts, parseViteLicences, readmeLicence, renderNotices, renderSbom, type Component } from '../../scripts/notices.mjs';
-import { checksums, expectedInstallers, mergeMacYaml, releaseNotes } from '../../scripts/release.mjs';
+import { changesFile, checksums, expectedInstallers, mergeMacYaml, releaseNotes } from '../../scripts/release.mjs';
 import os from 'node:os';
 
 const packaging = path.resolve(import.meta.dirname, '../../packaging');
@@ -247,6 +247,17 @@ describe('the draft release (scripts/release.mjs)', () => {
     expect(signedNotes).toContain('notarised by Apple');
     expect(signedNotes).toContain('the installer and the app are signed');
     expect(signedNotes).not.toContain('Open Anyway');
+    expect(signedNotes).not.toContain('## What is new');
+  });
+
+  it('puts what the version changes first, from docs/releases', () => {
+    const builds = { 'linux-x64': { engine: '0.8.0', signing: { mac: null, notarized: false, win: null } } };
+    const notes = releaseNotes({ version: '0.2.0', builds, changes: '- Tasks across your accounts.\n' });
+    const at = notes.indexOf('## What is new\n\n- Tasks across your accounts.');
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(notes.indexOf('## Downloads'));
+    expect(changesFile('0.2.0')).toBe(path.resolve(import.meta.dirname, '../../../docs/releases/v0.2.0.md'));
+    expect(fs.existsSync(changesFile(JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf8')).version))).toBe(true);
   });
 });
 

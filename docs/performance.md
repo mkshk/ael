@@ -78,6 +78,31 @@ count once on Linux and once for each process elsewhere.
 On every system the browser (main) process and the renderer take the most: about 150 to 215 MB and
 120 to 155 MB of resident memory.
 
+## Measured in M18
+
+With M18's 1,074 tools, AEL's documents and the connectors, on the development machine (Linux, WSL2, 16 threads),
+three runs of the test on 29 December 2026:
+
+| Run | First screen | Engine ready | Memory at idle (PSS) | Resident sizes added up | Of which the engine |
+|---|---|---|---|---|---|
+| The first after a build | 4.2 s | 4.3 s | 346 MB | 651 MB | 49 MB |
+| Then | 1.8 s, 2.3 s | 1.9 s, 2.3 s | 345–346 MB | 651–653 MB | 49 MB |
+
+The first run, with the file cache cold after a build and a local model's run before it, was over the 4 s budget
+for the first screen; the next two were within it. Both times are about three times M10's 0.7 s. The engine
+alone is ready 0.3 to 0.4 s after it starts (`ael serve` on a new data folder, loading the 1,074 tools in
+0.25 s), so the rest is the app's own start: the window shows the rail once the main process has said whether
+sign-in is on, and the first screen came 20 to 100 ms before the engine was ready. Where that time goes was not
+measured further in M18. On the Windows runner the M17 merge measured 1.4 s to the first screen, within M10's
+0.8–1.9 s.
+
+The engine takes 49 MB at idle (38 MB in M10), and everything AEL started 345 MB, against the 800 MB budget.
+
+A planned task's time is mostly the model's. On the same machine with `qwen3.5:9b`, planning the example task of
+[AGENT_PLAN.md](plan/AGENT_PLAN.md) section 1 took 23 to 76 s (41 s on average), and running its five blocks 8 to
+15 minutes ([decision 0027](decisions/0027-m18-multi-domain-tasks-and-beta-2.md), "Results"). The GPU ran hot
+in these runs, and throttles past 90 °C (the M12 figures in [engine/docs/TASKS.md](../engine/docs/TASKS.md)).
+
 ## The GPU
 
 Models, the vision model behind computer use, and the media modules share the GPU. Built in M8

@@ -24,6 +24,10 @@ implementation (ael.capabilities.impl.connector) that sends the request (ael.con
   token at `token_url`), `oauth` (the desktop app holds the person's sign-in and gives access tokens) or `none`.
 - An operation's `effect` is reviewed: reads are `read`, ordinary changes `write`, deletes `irreversible`, and
   what sends, pays, deploys or publishes `external` (decision 0026, item 1: only those and deletes ask).
+- A param may have a `default` (an optional query or body param, one value), sent when the call leaves it out
+  and shown in the tool's inputs. An operation's `links` add a field to each item of its result, from a
+  template of the item's values and the account's fields that are not secret: a Shopify product's `cartUrl`
+  (decision 0027).
 """
 from __future__ import annotations
 
@@ -41,9 +45,17 @@ SERVICE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 OPERATION = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 FIELD = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 PLACE = re.compile(r"\{([a-z][a-z0-9_]*)\}")
+LINK_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,40}")
+LINK_PART = re.compile(r"\{(account|item):([A-Za-z0-9_.]+)(\|last)?\}")
 FIELD_PLACE = re.compile(r"\{field:([a-z][a-z0-9_]*)\}")  # in a path: the account's value (Cloudflare's account id)
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
-CONVERSIONS = ("adf",)
+# adf: plain text as an Atlassian document. folder: a Path the engine reads into the inlined files a deploy takes
+# (Vercel's `files`), within the task's read grants (ael.capabilities.impl.connector)
+CONVERSIONS = ("adf", "folder")
+# A folder an operation reads (convert = "folder", a deploy's files): where the task may read, as a folder given for
+# code or one granted to read. Checked at the call (ael.capabilities.impl.connector), as every resource a capability
+# touches.
+FOLDER_SCOPES = ("workspace.read", "filesystem.read")
 WHERE = ("path", "query", "body", "header", "engine")  # engine: read by the engine, never sent (Resend's marketing)
 BODIES = ("json", "form", "bytes")  # bytes: one text input sent as it is, application/octet-stream
 AUTH_KINDS = ("header", "basic", "client_credentials", "oauth", "none")
@@ -101,6 +113,9 @@ class Param:
     slashes: bool = False  # a path param that is itself a path (a file in a repository): its / are kept
     # text the engine turns into the API's rich-text form before sending: "adf" (Atlassian Document Format)
     convert: str | None = None
+    # what an optional param is sent as when the call leaves it out, shown in its contract: a site deployed from
+    # its folder goes to production, not to a preview Vercel may keep behind a sign-in (decision 0027)
+    default: str | int | float | bool | None = None
 
     @property
     def required(self) -> bool:
@@ -116,6 +131,8 @@ class Param:
             out["slashes"] = True
         if self.convert:
             out["convert"] = self.convert
+        if self.default is not None:
+            out["default"] = self.default
         return out
 
 
@@ -140,6 +157,10 @@ class Operation:
     phrases: tuple[str, ...] = ()
     # fixed body fields, by (dotted) wire: Confluence's body.representation = "storage"
     constants: tuple[tuple[str, Any], ...] = ()
+    # fields added to each item of the result, (each, name, template): a template of the item's values
+    # ({item:path}, {item:path|last} for the part after the last /) and the account's settings that are not
+    # secret ({account:field}). A Shopify product's cart link: a local model wrote it wrong (decision 0027).
+    links: tuple[tuple[str, str, str], ...] = ()
 
     def to_dict(self) -> dict:
         out: dict[str, Any] = {"name": self.name, "title": self.title, "description": self.description,
@@ -152,6 +173,8 @@ class Operation:
             out["phrases"] = list(self.phrases)
         if self.constants:
             out["constants"] = dict(self.constants)
+        if self.links:
+            out["links"] = [{"each": e, "name": n, "template": t} for e, n, t in self.links]
         if self.params:
             out["params"] = [p.to_dict() for p in self.params]
         for key in ("body", "graphql", "result"):
@@ -305,7 +328,7 @@ def _field(raw: Any, where: str) -> Field:
 def _param(raw: Any, where: str) -> Param:
     if not isinstance(raw, dict):
         raise _err(where, "a param must be an object")
-    unknown = set(raw) - {"name", "wire", "in", "type", "description", "slashes", "convert"}
+    unknown = set(raw) - {"name", "wire", "in", "type", "description", "slashes", "convert", "default"}
     if unknown:
         raise _err(where, f"unknown param keys {', '.join(sorted(unknown))}")
     name = _str(raw, "name", where)
@@ -325,8 +348,14 @@ def _param(raw: Any, where: str) -> Param:
     convert = raw.get("convert")
     if convert is not None and convert not in CONVERSIONS:
         raise _err(where, f"param {name}: convert must be one of {', '.join(CONVERSIONS)}")
+    if convert == "folder" and (place != "body" or str(raw.get("type")) not in ("Path", "Path?")):
+        raise _err(where, f"param {name}: a folder is a Path in the body")
+    default = raw.get("default")
+    if default is not None and (not isinstance(default, (str, int, float, bool)) or
+                                not str(raw.get("type", "")).endswith("?") or place in ("path", "header")):
+        raise _err(where, f"param {name}: a default is one value, for an optional query or body param")
     return Param(name, wire, place, _str(raw, "type", where, limit=200), _str(raw, "description", where, "", 400),
-                 bool(raw.get("slashes")), convert)
+                 bool(raw.get("slashes")), convert, default)
 
 
 def _operation(raw: Any, where: str, service: str) -> Operation:
@@ -334,7 +363,7 @@ def _operation(raw: Any, where: str, service: str) -> Operation:
         raise _err(where, "an operation must be an object")
     unknown = set(raw) - {"name", "title", "description", "method", "path", "effect", "verb", "params", "objects",
                           "tags", "phrases", "body", "graphql", "result", "headers", "query", "outbound_mail",
-                          "constants"}
+                          "constants", "links"}
     if unknown:
         raise _err(where, f"unknown operation keys {', '.join(sorted(unknown))}")
     name = _str(raw, "name", where)
@@ -387,11 +416,21 @@ def _operation(raw: Any, where: str, service: str) -> Operation:
         if copied and not any(p.name == copied.group(1) for p in params):
             raise _err(at, f"constant {wire} copies {copied.group(1)}, which is not an input")
     constants = tuple(sorted(constants.items()))
+    links = []
+    for link in raw.get("links") or []:
+        if not isinstance(link, dict) or set(link) != {"each", "name", "template"} or \
+                not all(isinstance(link[k], str) for k in link) or not LINK_NAME.fullmatch(link["name"]):
+            raise _err(at, "a link is {each, name, template}: strings, its name a plain name")
+        braces = re.findall(r"\{[^}]*\}", link["template"])
+        if not braces or not all(LINK_PART.fullmatch(b) for b in braces):
+            raise _err(at, f"link {link['name']}: its template takes {{item:path}} and {{account:field}} only")
+        links.append((link["each"], link["name"], link["template"]))
     return Operation(name, _str(raw, "title", at, limit=80), _str(raw, "description", at, limit=600), method, path,
                      effect, verb, params, _strings(raw.get("objects"), at, "objects"),
                      _strings(raw.get("tags"), at, "tags"), body, graphql, raw.get("result"),
                      _pairs(raw.get("headers"), at, "headers"), _pairs(raw.get("query"), at, "query"),
-                     bool(raw.get("outbound_mail")), _strings(raw.get("phrases"), at, "phrases"), constants)
+                     bool(raw.get("outbound_mail")), _strings(raw.get("phrases"), at, "phrases"), constants,
+                     tuple(links))
 
 
 def parse(data: Any, source: str = "connector") -> Service:
@@ -452,6 +491,12 @@ def parse(data: Any, source: str = "connector") -> Service:
             f = next((f for f in fields if f.name == place), None)
             if f is None or f.secret or not (f.pattern or f.choices):
                 raise _err(where, f"{op.name}: {{field:{place}}} must name a field that is not secret and has a pattern")
+        for _each, link, template in op.links:  # a result never carries a secret
+            for kind, place, _last in LINK_PART.findall(template):
+                f = next((f for f in fields if f.name == place), None) if kind == "account" else None
+                if kind == "account" and (f is None or f.secret or not (f.pattern or f.choices)):
+                    raise _err(where, f"{op.name}: link {link}: {{account:{place}}} must name a field that is not "
+                                      "secret and has a pattern")
     if not ops:
         raise _err(where, "a connector has operations")
     if len({op.name for op in ops}) != len(ops):
@@ -516,11 +561,32 @@ def capability_name(service: str, operation: str) -> str:
     return f"{service}.{operation}"
 
 
+def reads_folder(name: str) -> bool:
+    """Whether the connector tool `<service>.<operation>` reads a folder on this computer (FOLDER_SCOPES)."""
+    svc_name, _, op_name = name.partition(".")
+    svc = services().get(svc_name)
+    op = next((o for o in svc.operations if o.name == op_name), None) if svc else None
+    return op is not None and any(p.convert == "folder" for p in op.params)
+
+
+def as_tool(name: str) -> str | None:
+    """A tool written with its permission scope's prefix, as a planner model does: `connector.github.list_issues`
+    is `github.list_issues`, and `connector.github.*` or the scope `connector.github` is the pattern `github.*`.
+    None when `name` is not such a name for a shipped service."""
+    if not name.startswith(SCOPE_PREFIX):
+        return None
+    svc, _, rest = name[len(SCOPE_PREFIX):].partition(".")
+    if svc not in services():
+        return None
+    return f"{svc}.{rest}" if rest and rest != "*" else f"{svc}.*"
+
+
 def contract(svc: Service, op: Operation) -> dict:
     """The capability contract of one operation, in manifest form (ael.capabilities.contract)."""
     inputs: dict[str, dict] = {}
     for p in op.params:
-        inputs[p.name] = {"type": p.type, **({"description": p.description} if p.description else {})}
+        inputs[p.name] = {"type": p.type, **({"description": p.description} if p.description else {}),
+                          **({"default": p.default} if p.default is not None else {})}
     inputs[ACCOUNT_INPUT] = {"type": "String?", "description": f"which connected {svc.title} account; needed only "
                                                               "when more than one is connected"}
     read = op.effect == "read"

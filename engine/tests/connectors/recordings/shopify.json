@@ -57,7 +57,7 @@
     "method": "POST",
     "url": "https://example-shop.myshopify.com/admin/api/2026-10/graphql.json",
     "body": {
-     "query": "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } } } }",
+     "query": "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt onlineStoreUrl description(truncateAt: 300) featuredMedia { preview { image { url altText } } } priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } variants(first: 1) { nodes { id price } } } } }",
      "variables": {
       "first": 10
      }
@@ -83,6 +83,16 @@
          "productType": "Mugs",
          "totalInventory": 24,
          "updatedAt": "2026-12-20T10:00:00Z",
+         "onlineStoreUrl": "https://example-shop.myshopify.com/products/blue-mug",
+         "description": "A sturdy stoneware mug.",
+         "featuredMedia": {
+          "preview": {
+           "image": {
+            "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/blue-mug.jpg",
+            "altText": "A blue mug"
+           }
+          }
+         },
          "priceRangeV2": {
           "minVariantPrice": {
            "amount": "12.0",
@@ -92,6 +102,14 @@
            "amount": "14.0",
            "currencyCode": "GBP"
           }
+         },
+         "variants": {
+          "nodes": [
+           {
+            "id": "gid://shopify/ProductVariant/2016",
+            "price": "12.0"
+           }
+          ]
          }
         }
        ]

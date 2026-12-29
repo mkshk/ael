@@ -213,7 +213,8 @@ function rig(answer: (sent: Sent) => { status: number; body: unknown } = () => (
     emit: (info) => emitted.push(info),
     openExternal: async (url) => {
       opened.push(url);
-      if (browser) void browser(url);
+      // a real browser shows an error page when the redirect fails; the tests check what the manager did
+      if (browser) browser(url).catch(() => undefined);
     },
     fetch: fetcher,
     now: () => now,

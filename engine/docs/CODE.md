@@ -131,7 +131,7 @@ that lists the files it will write:
 
 | Template | What it is | Needs | Tests | Serves |
 |---|---|---|---|---|
-| `static-site` | HTML, CSS and JavaScript with a small Node.js server, no packages | Node.js 20 | `npm test` (`node --test`) | `npm run dev` (port 4173, or `npm run dev -- <port>`) |
+| `static-site` | HTML, CSS and JavaScript in `public/` (the folder to deploy) with a small Node.js server, no packages | Node.js 20 | `npm test` (`node --test`) | `npm run dev` (port 4173, or `npm run dev -- <port>`) |
 | `node-library` | a JavaScript module, no packages | Node.js 20 | `npm test` (`node --test`) | none |
 | `vite-react` | a React 19 app in TypeScript with Vite and Vitest | Node.js 22.12, and the network for `npm install` (about 60 MB of packages) | `npm test` | `npm run dev` (port 5173) |
 | `python-package` | a Python package, no packages | Python 3.10 | `python -m unittest discover -s tests` | none |

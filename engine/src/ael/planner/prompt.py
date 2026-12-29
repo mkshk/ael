@@ -163,9 +163,11 @@ CATEGORY_WORDS = {
 
 # Capabilities that are shown only when the task says one of these words (or names them), whatever their group:
 # rarely needed ones of the core groups, and the parts of a service most tasks do not need.
+# A document the person will send someone goes as a file too (decision 0027).
+SEND_WORDS = ("auditor", "accountant", "send it to", "send to my", "i will send", "i'll send", "to send to")
 CAPABILITY_WORDS = {
     "document.export": ("export", "docx", "word document", "pdf", "html", "ebook", "e-book", "checklist", "guide",
-                        "lead magnet", "whitepaper", "brochure"),
+                        "lead magnet", "whitepaper", "brochure", *SEND_WORDS),
     "data.parse_csv": ("csv", "spreadsheet", "comma", "tsv"),
     "time.now": ("today", "yesterday", "tomorrow", "date", "time", "daily", "morning", "evening", "week", "briefing",
                  "digest", "deadline", "remind", "overdue", "days"),
@@ -215,7 +217,8 @@ CAPABILITY_WORDS["browser.screenshot"] = ("screenshot",)
 DOCUMENT_CORE = ("document.create", "document.list", "document.read", "document.outline", "document.insert",
                  "document.update_block", "document.replace_section")
 DOCUMENT_WORDS = ("document", "my doc", "the doc", "a doc", "docs", "write a report", "write up a", "draft a",
-                  "memo", "proposal", "meeting notes")
+                  "memo", "proposal", "meeting notes", "spend report", "expense report", "sales report",
+                  "financial report", "status report", "report for", "report that", "report to send")
 CAPABILITY_WORDS.update({name: DOCUMENT_WORDS for name in DOCUMENT_CORE})
 CAPABILITY_WORDS.update({
     "document.find": ("find in the doc", "search the doc", "where the doc", "in the document where"),
@@ -284,27 +287,90 @@ SERVICE_WORDS = {
 CONNECTOR_TOOLS = 10
 
 
-def named_connector_tools(registry: Registry, text: str) -> set[str]:
+# The words that ask for a change of each kind: without one, a service's reads come before its changes, so a task
+# that lists issues does not start with create_issue (an ordinary change runs without asking, decision 0026).
+CHANGE_WORDS = {
+    "create": ("create", "add", "new", "make", "open a ", "open an ", "file a ", "file an ", "post", "write", "draft",
+               "upload", "invite"),
+    "update": ("update", "change", "edit", "rename", "set", "close", "label", "assign", "move", "mark", "fix"),
+    "delete": ("delete", "remove", "archive", "void", "cancel", "clean"),
+    "send": ("send", "mail", "email", "message", "notify", "invite", "reply"),
+    "run": ("run", "deploy", "trigger", "merge", "publish", "release", "launch", "host", "go live", "refund",
+            "charge"),  # not "build": "build me a site" makes one
+}
+
+
+def ranked_operations(service: str, text: str) -> list[str]:
+    """A service's operations as tool names, those `text` speaks of first (by their objects and title words); a
+    change only as high as a read when `text` asks for that kind of change; deletes after; then manifest order."""
+    from ..connectors.spec import services
+
+    svc = services()[service]
+    words = re.findall(r"[a-z]+", text.lower())
+    stems = {w[:5] for w in words if len(w) > 3}
+    spaced = f" {' '.join(words)} "  # a phrase ("open an ") is matched in the words; a word starts one of them
+    asked = {verb for verb, said in CHANGE_WORDS.items()
+             if any((" " in s and f" {s}" in spaced) or (" " not in s and any(w.startswith(s) for w in words))
+                    for s in said)}
+
+    def score(op) -> tuple:
+        said = sum(1 for o in op.objects if o.split()[0][:5] in stems) * 3 + \
+            sum(1 for w in re.findall(r"[a-z]+", op.title.lower()) if len(w) > 3 and w[:5] in stems)
+        unasked = op.effect != "read" and op.verb in CHANGE_WORDS and op.verb not in asked
+        return (-said + 4 * unasked + 2 * (op.effect == "irreversible"), op.effect != "read",
+                svc.operations.index(op))
+
+    return [f"{service}.{op.name}" for op in sorted(svc.operations, key=score)]
+
+
+# A service the person connected is also shown when the task speaks of its domain rather than its name ("look at my
+# financials" with QuickBooks connected): the stems of each domain's words (decision 0027).
+DOMAIN_WORDS = {
+    "accounting": ("financ", "books", "bookkeep", "accounting", "accountant", "expens", "spend", "spent", "invoice",
+                   "bill", "profit", "p&l", "balance sheet", "ledger", "vendor", "supplier", "receipt", "tax", "vat",
+                   "audit", "cash flow"),
+    "commerce": ("store", "shop", "product", "order", "inventory", "storefront", "catalog", "sku"),
+    "payments": ("payment", "charge", "refund", "payout", "subscription", "revenue", "sales"),
+    "hosting": ("host", "deploy", "domain", "dns", "go live", "live site", "publish the site", "put it online"),
+    "code": (" repo", "repos", "pull request", "commit", "branch"),  # " repo": the word, not the start of "report"
+    "projects": ("ticket", "issue", "sprint", "backlog", "task board"),
+    "knowledge": ("wiki", "knowledge base"),
+    "chat": ("channel", "chat", "team message"),
+    "crm": ("crm", "deal", "lead", "pipeline"),
+    "marketing": ("newsletter", "campaign", "audience", "subscriber", "mailing list"),
+    "storage": ("cloud drive", "shared folder", "cloud storage"),
+    "analytics": ("traffic", "visitor", "pageview", "analytics"),
+    "databases": ("database", "sql", "postgres"),
+    "design": ("design file", "mockup"),
+}
+
+
+def spoken_domains(text: str) -> set[str]:
+    words = re.findall(r"[a-z&]+", text.lower())
+    spaced = f" {' '.join(words)} "
+    return {domain for domain, said in DOMAIN_WORDS.items()
+            if any((" " in s and f" {s.strip()} " in spaced) or (" " not in s and any(w.startswith(s) for w in words))
+                   for s in said)}
+
+
+def named_connector_tools(registry: Registry, text: str, connected: set[str] | frozenset = frozenset()) -> set[str]:
+    """The connector tools to show for `text`: those of each service it names, and of each service in `connected`
+    (the person's accounts) whose domain it speaks of; the ones it speaks of first, CONNECTOR_TOOLS of each."""
     from ..connectors.spec import named, services
 
-    words = set(re.findall(r"[a-z]+", text.lower()))
-    stems = {w[:5] for w in words if len(w) > 3}
+    shipped = services()
+    domains = spoken_domains(text) if connected else set()
+    chosen = list(dict.fromkeys(named(text) + sorted(s for s in connected if s in shipped
+                                                     and shipped[s].domain in domains)))
     out: set[str] = set()
-    for name in named(text):
-        svc = services()[name]
-
-        def score(op) -> tuple:
-            said = sum(1 for o in op.objects if o.split()[0][:5] in stems) * 3 + \
-                sum(1 for w in re.findall(r"[a-z]+", op.title.lower()) if len(w) > 3 and w[:5] in stems)
-            return (-said + 2 * (op.effect == "irreversible"), op.effect != "read", svc.operations.index(op))
-
-        ranked = sorted(svc.operations, key=score)
-        out |= {f"{name}.{op.name}" for op in ranked[:CONNECTOR_TOOLS] if registry.resolve(f"{name}.{op.name}")}
+    for name in chosen:
+        out |= {n for n in ranked_operations(name, text)[:CONNECTOR_TOOLS] if registry.resolve(n)}
     return out
 
 
-def wanted(registry: Registry, task: str | None) -> list[str]:
-    """The capabilities to show for `task`; all of them without a task."""
+def wanted(registry: Registry, task: str | None, connected: set[str] | frozenset = frozenset()) -> list[str]:
+    """The capabilities to show for `task`; all of them without a task. `connected`: the services the person has
+    an account with (named_connector_tools)."""
     names = planner_names(registry)
     if task is None:
         return names
@@ -320,7 +386,7 @@ def wanted(registry: Registry, task: str | None) -> list[str]:
         return prefix is not None and any((" " in w and w in text + " ") or says(w) for w in SERVICE_WORDS[prefix])
 
     out = []
-    connectors = named_connector_tools(registry, text)
+    connectors = named_connector_tools(registry, text, connected)
     for name in names:
         if (registry.resolve(name).ui or {}).get("category") == "connectors":
             if name in connectors or name in found:
@@ -337,12 +403,16 @@ def wanted(registry: Registry, task: str | None) -> list[str]:
     return out
 
 
-def system_prompt(registry: Registry, task: str | None = None) -> str:
-    names = wanted(registry, task)
+def system_prompt(registry: Registry, task: str | None = None, connected: set[str] | frozenset = frozenset()) -> str:
+    names = wanted(registry, task, connected)
     # the scopes of the capabilities shown: the prompt stays small however many capabilities there are
     shown = {p.scope for n in names for p in registry.resolve(n).permissions}
     scopes = ", ".join(sorted(s for s in shown if not s.startswith(CODING_AGENT)))
-    return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n\n"
+    connector = sorted(s for s in shown if s.startswith("connector."))
+    note = (f"\nA connector scope ({connector[0]}) is granted on the person's account names, or [\"*\"] for whichever "
+            "account they connected; what its capabilities act on (a repository, a store) goes in their arguments, "
+            "never in `permissions`.\n") if connector else ""
+    return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n{note}\n"
             f"Capabilities:\n{catalog(registry, names)}\n\n{builtins_line()}\n")
 
 

@@ -81,6 +81,11 @@ def test_the_demo_manifest_parses():
     (manifest(aliases=["X"]), "aliases"),
     (manifest(query={"team": "{nope}"}), "nope"),
     (manifest(auth={"kind": "magic"}), "auth.kind"),
+    (op_changed("list_items", links=[{"each": "", "name": "url", "template": "https://x/{account:token}"}]),
+     "not secret"),
+    (op_changed("list_items", links=[{"each": "", "name": "url", "template": "https://x/{input:id}"}]),
+     "takes {item:path}"),
+    (op_changed("list_items", links=[{"each": "", "name": "url"}]), "a link is"),
 ])
 def test_a_manifest_that_breaks_a_rule_is_refused(data, message):
     with pytest.raises(ConnectorError, match=message):
@@ -232,3 +237,26 @@ def test_a_request_names_a_service_by_name_title_or_alias():
     assert named("open the Google Doc") == ["google_drive"] and named("what is in my google drive") == ["google_drive"]
     assert named("qbo invoices") == ["quickbooks"] and named("drive to the office") == []
     assert named("the stripes on the flag") == []
+
+
+def test_a_link_is_added_to_each_item_from_its_values_and_the_account(demo):
+    # a Shopify product's cart link: a local model wrote it wrong, given how (decision 0027)
+    svc = demo(op_changed("list_items", links=[{"each": "nodes", "name": "cartUrl",
+                                                 "template": "https://{account:site}.example.com/cart/"
+                                                             "{item:variants.0.id|last}:1"}]))
+    op = svc.operation("list_items")
+    assert parse(json.loads(json.dumps(svc.to_dict()))).operation("list_items").links == op.links
+    result = {"nodes": [{"title": "Mug", "variants": [{"id": "gid://demo/Variant/1001"}]},
+                        {"title": "No variant", "variants": []}, "not an item",
+                        {"title": "Odd", "variants": [{"id": "a b/c d"}]}]}
+    out = connector_call._links(op, account(), result)
+    assert out["nodes"][0]["cartUrl"] == "https://acme.example.com/cart/1001:1"
+    assert "cartUrl" not in out["nodes"][1] and out["nodes"][2] == "not an item"
+    assert out["nodes"][3]["cartUrl"] == "https://acme.example.com/cart/c%20d:1"  # an item's value is quoted
+
+
+def test_shopify_products_carry_their_cart_link():
+    op = SERVICES["shopify"].operation("list_products")
+    result = {"nodes": [{"title": "Teapot", "variants": {"nodes": [{"id": "gid://shopify/ProductVariant/1002"}]}}]}
+    out = connector_call._links(op, Account("shop", "shopify", (("shop", "ael-test-store"),)), result)
+    assert out["nodes"][0]["cartUrl"] == "https://ael-test-store.myshopify.com/cart/1002:1"

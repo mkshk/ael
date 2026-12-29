@@ -94,6 +94,14 @@ def check_value(f: Field, value: str, where: str) -> str:
     return value
 
 
+def by_service(accounts: dict[str, "Account"] | None) -> dict[str, list[str]]:
+    """The policy's account names for each service, sorted: what a planner may name in a `connector.*` grant."""
+    out: dict[str, list[str]] = {}
+    for account in (accounts or {}).values():
+        out.setdefault(account.service, []).append(account.name)
+    return {svc: sorted(names) for svc, names in sorted(out.items())}
+
+
 def parse_accounts(data: object, where: str, known: dict[str, Service] | None = None) -> dict[str, Account]:
     known = services() if known is None else known
     if not isinstance(data, dict):

@@ -562,7 +562,9 @@ These came with the packs (decision 0015).
   100, default 20). Summaries are plain text. It fetches as `web.fetch` does, under a
   `web.fetch` grant, with robots.txt and the per-host pace.
 - `document.export` writes one of AEL's documents (`document`, its id) or Markdown (`text`) as
-  `html` (one page with a print style), `docx`, `md` or `pdf`. The format comes from the file
+  `html` (one page with a print style), `docx`, `md` or `pdf`. With neither, it writes the one
+  document the task made; a task that made several is told their ids, and one that made none to
+  give the text (a local model left the id out again and again: decision 0027). The format comes from the file
   name unless `format` says. Headings, paragraphs, lists (bullets, numbers, checkboxes), quotes,
   code, tables, links, pictures and charts are kept; raw HTML in the Markdown is shown as text. It
   refuses to replace a file unless `overwrite` is true. A PDF is printed by the desktop app

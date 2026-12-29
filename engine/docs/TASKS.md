@@ -55,7 +55,7 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   A failure or a denial goes back to the model as the call's result.
 - **A turn that repeats the turn before is refused**: the same calls with the same arguments, when the person
   has not written in between. The model is told the result is already above and to take the next step or
-  finish; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
+  finish, or, when the call failed, to change what its error says; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
   the same file again and again, and each write would have asked for its own approval.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
@@ -91,8 +91,10 @@ index, keyword search alone when there is no `embed` role; `ael serve` uses the 
   memory and rebuilt from the steps' checkpoints when a run resumes.
 - When the conversation grows past `budget.context` characters, the oldest turns are **compacted** to one line
   each (what was said, which tools were called, whether they worked; `agent_compacted` event). The latest 4
-  turns stay whole. The digest is made by the runtime, not by a model, so it costs nothing and is the same on
-  resume.
+  turns stay whole, unless the conversation is then still more than the role takes in
+  (`models.max_input_chars`): then they are compacted too, all but the last (a coding agent's last four turns,
+  each a whole file it read or wrote, once came to more). The digest is made by the runtime, not by a model,
+  so it costs nothing and is the same on resume.
 
 ### Messages from the person
 
@@ -185,7 +187,27 @@ errors back for up to two repairs. In the rendered source:
   uses is joined to it, as coding blocks are, even when an output names it (the output then names the joined
   block): a small model wrote the report in one block and its chart in the next, and given the whole request
   each put in the chart. Document blocks that stay apart (neither waits for the other) are each told what the
-  others do.
+  others do;
+- a block that uses a connector's tools names them as they are named, grants accounts rather than what the tools
+  act on, and starts with at most 6 of a service's operations, searching for the others; a block with no tools
+  whose objective names a connected service gets its tools ([CONNECTORS.md](CONNECTORS.md), "Use it in a
+  workflow");
+- the planner is shown a connected service's tools when the request names the service, and also when it speaks
+  of the service's domain: "look at my financials" with a QuickBooks account connected shows QuickBooks' reports
+  (`DOMAIN_WORDS` in `ael.planner.prompt`, decision 0027);
+- a block that deploys a folder (`vercel.create_deployment`) gets what it needs and a small model leaves out:
+  `workspace.read` on `"*"` when the task has no read grant (the folder given for code, or the one the person
+  picks), for its check of the new site `web.fetch` on `*.vercel.app`, and how to call the deploy (the folder
+  itself, `target: "production"`); the coding block it comes after gives the site's folder in its result, a
+  `SiteFolder` record (`folder`, `summary`) that the loop checks before the block may finish (`for_hosting`);
+- a coding block with no folder for code is told to ask the person for one (`human.request_folder`) before it
+  makes the project;
+- a coding block that comes after the store's products (`shopify.list_products`) writes each product with a Buy
+  link to the store's cart into its page, and the block that read them gives each link in a `StoreProducts`
+  record, so the site needs no storefront key;
+- when the person will send the document to someone ("my auditor", "I'll send it to"), a block that can export
+  it sets `ask`, to ask where to save the file, and the task gets `filesystem.write` on `"*"`: only the folder
+  the person picks is granted.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
@@ -200,18 +222,52 @@ Until the policy names them, each falls back to `default` ([MODELS.md](MODELS.md
 
 ## The task eval set
 
-`ael eval --set tasks` runs 42 tasks for real, each in a folder of its own made from its fixture files, on
-the configured model: files (11), documents (7), data (8), the person with scripted answers (7), messages
-(2), outlines of several blocks with replanning (4), and tasks the planner splits into blocks itself (3). A
-task passes when its checks pass: the result's value, the files it should have written, the person tools it
-should have called. Tools are searched by keyword only, so only the chat model is needed. `--only` picks
+`ael eval --set tasks` runs 51 tasks for real, each in a folder of its own made from its fixture files, on
+the configured model: files (11), documents (8), data (8), the person with scripted answers (7), messages
+(2), outlines of several blocks with replanning (4), tasks the planner splits into blocks itself (4),
+connectors (6) and the example task of AGENT_PLAN section 1 (1). A task passes when its checks pass: the
+result's value, the files it should have written, the person tools it should have called, the connector
+operations it should and should not have called, the ones that should have asked, what one call of an
+operation should have sent (a deploy's `index.html` and its target), and the AEL documents it should have
+written.
+
+A task with connector accounts (`connectors`) runs with them in its policy, granted. Its calls are built and
+checked as real ones are (the account, the hosts, the permissions, a deploy's folder), then answered from the
+task's own answers (`services`, by operation), and nothing leaves the machine: a call it has no answer for
+gets a 404. A task with `pages` has `web.fetch` answer from them, under its grants. The eval approves every
+approval and notes it, but never a command on this computer: its policy has no allow rules, so each command
+asks, and one outside a container is refused (D9). `human.request_folder+code` and `+write` in `answers`
+answer a folder request that asked for that. Tools are searched by keyword only, so only the chat model is needed. `--only` picks
 tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report. The set is
 `src/ael/task_eval.json`; the runner is `ael.taskeval`.
 
 ### Results on the dev box
 
-Measured 2026-12-27 with `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192, no thinking), on an RTX 3070
-Laptop GPU (8 GB, 32 of 33 layers on the GPU):
+Measured 2026-12-29 (M18) with the same model and machine as below, all 51 tasks: **45 of 51 passed**, 3.5 turns a
+task on average, 33 minutes in all.
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 4/8 |
+| data | 8/8 |
+| the person | 6/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 6/6 |
+| the example task | 0/1 |
+| **all** | **45/51** |
+
+Two failures are the counting tasks below, again. The spend report (it left out the total) and the example task
+(it deployed the project's folder; such a project now deploys its `public/`) passed when run again. The HTML
+export and a folder request failed again; each run twice more passed 1 of 2 and 2 of 2, and on M17's code 0 of 2
+and 2 of 2. The example task alone passed 3 of 15 runs while M18 was built, each failure a different step
+([decision 0027](../../docs/decisions/0027-m18-multi-domain-tasks-and-beta-2.md), "Results"). The nine tasks
+added since M12 are the ones M18 was built against, so they are not an independent measure.
+
+Measured 2026-12-27 (M12) with `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192, no thinking), on an RTX 3070
+Laptop GPU (8 GB, 32 of 33 layers on the GPU), the 42 tasks of then:
 
 | Category | Passed |
 |---|---|
@@ -243,8 +299,5 @@ most of the run (210–1,290 MHz of 2,100), so these times are slower than a coo
 
 ## Not built yet
 
-- Keys as environment variables for terminal commands (not in M14; proposed for M17 in decision 0023).
-- Connectors that the example task needs (M16–M17). The code tools are M14's ([CODE.md](CODE.md)); the
-  browser tools and `human.handoff` are M15's (CAPABILITIES.md, "AEL's browser for tasks").
 - Allowing an action for one task on its plan card, so that it does not wait for approval each time
   (AGENT_PLAN 4.9), and revisions that add blocks or need more permissions.

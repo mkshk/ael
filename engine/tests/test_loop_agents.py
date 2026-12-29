@@ -230,6 +230,18 @@ def test_a_turn_that_repeats_the_last_one_is_refused_unless_the_person_wrote(ser
     assert report.matches, report.differences
 
 
+def test_a_failed_call_sent_again_is_refused_with_its_error_to_change(server, folder):
+    # a 9B model sent a failed export again, twice, then said it was done (decision 0027)
+    read = call(("filesystem.read", {"path": str(folder / "nowhere.txt")}))
+    model = Model(server, [read, read, finish(5)])
+    r = go(agent_doc(tools="filesystem.read"), server, folder)
+    assert r.ok, r.error
+    _, second, _ = events(r, "agent_turn")
+    assert second["problem"].endswith("and it failed (the error is above): change what the error says, or do it "
+                                      "another way")
+    assert "filesystem.read failed" in model.last(1)
+
+
 def test_after_two_refused_repeats_a_turn_offers_only_finish(server, folder):
     write = call(("filesystem.write", {"path": str(folder / "c.txt"), "content": "c", "overwrite": True}))
     model = Model(server, [write, write, write, write, finish(6)])
@@ -253,6 +265,22 @@ def test_old_turns_are_compacted_to_a_line_each(server, folder):
     late = model.bodies[-1]["messages"]
     assert "Earlier turns, in short" in late[1]["content"] and "turn 1: read 0 — filesystem.read(" in late[1]["content"]
     assert sum(1 for m in late if m["role"] == "assistant") == 4  # the latest turns stay whole
+
+
+def test_the_latest_turns_are_compacted_too_rather_than_send_more_than_the_role_takes_in(server, folder):
+    # a coding agent's last four turns each carried a whole file it wrote: more than the role took in, and the
+    # block failed with LimitExceeded (decision 0027)
+    writes = [call(("filesystem.write", {"path": str(folder / f"page{i}.html"), "content": f"<p>{i}</p>" * 400}),
+                   say=f"write {i}") for i in range(6)]
+    model = Model(server, writes + [finish()])
+    pol = policy(server, folder, models={"url": server.url, "max_input_chars": 14000, "roles": {"default": "chat:1"}})
+    r = go(agent_doc(tools="filesystem.write"), server, folder, policy=pol)
+    assert r.ok, r.error
+    sizes = [sum(len(m["content"]) for m in body["messages"]) for body in model.bodies]
+    assert max(sizes) <= 14000 and len(sizes) == 7, sizes
+    late = model.bodies[-1]["messages"]
+    assert 1 <= sum(1 for m in late if m["role"] == "assistant") < 4  # fewer than the 4 kept whole
+    assert "turn 1: write 0 — filesystem.write(" in late[1]["content"]
 
 
 def test_the_persons_messages_reach_the_next_turn(server, folder, store):

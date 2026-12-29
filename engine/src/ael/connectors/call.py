@@ -28,7 +28,7 @@ from .. import redact
 from ..permissions import URLPattern
 from ..runtime.errors import CapabilityError, PermissionDenied
 from .accounts import Account, of_service
-from .spec import ACCOUNT_INPUT, FIELD_PLACE, PLACE, Operation, Service
+from .spec import ACCOUNT_INPUT, FIELD_PLACE, LINK_PART, PLACE, Operation, Service
 
 TIMEOUT_MS = 60_000
 MAX_ERROR_TEXT = 400
@@ -249,7 +249,8 @@ def to_adf(value: Any) -> Any:
 
 def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[str, dict, bytes | None]:
     """(url, headers without credentials, body) for one call."""
-    given = {p.name: args.get(p.name) for p in op.params if args.get(p.name) is not None}
+    given = {p.name: args.get(p.name) if args.get(p.name) is not None else p.default for p in op.params
+             if args.get(p.name) is not None or p.default is not None}
     missing = [p.name for p in op.params if p.required and p.name not in given]
     if missing:
         raise CapabilityError(f"{svc.name}.{op.name} needs {', '.join(missing)}", type="InputError", retryable=False)
@@ -303,6 +304,11 @@ def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[st
         elif isinstance(body, dict):
             if p.convert == "adf":
                 value = to_adf(value)
+            elif p.convert == "folder" and not isinstance(value, list):  # read by the binding (folder_files)
+                raise CapabilityError(f"{p.name}: the folder was not read", type="InternalError", retryable=False)
+            if p.convert == "folder" and body.get(p.wire) is not None:
+                raise CapabilityError(f"give {p.name} or the files themselves, not both", type="InputError",
+                                      retryable=False)
             _put(body, p.wire, value, p.name)
         else:
             raise CapabilityError(f"{p.name} cannot be given with a list body", type="InputError", retryable=False)
@@ -333,6 +339,69 @@ def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[st
     return url, headers, data
 
 
+# A folder sent as a deploy's files (convert = "folder"): its regular files, hidden ones and node_modules left out,
+# links not followed (decision 0018: links are never followed in the person's folders).
+FOLDER_FILES = 200
+FOLDER_BYTES = 8 * 1024 * 1024
+FOLDER_SKIP = ("node_modules",)
+
+
+def _plain_dir(path: str) -> bool:
+    import os
+    import stat
+
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def folder_files(root: str) -> list[dict]:
+    """The files under `root` as a deploy's inlined files: `{"file": "css/site.css", "data": <base64>, "encoding":
+    "base64"}`, in name order. At most FOLDER_FILES files and FOLDER_BYTES bytes, or an InputError."""
+    import os
+    import stat
+
+    try:
+        top = os.lstat(root)
+    except OSError as exc:
+        raise CapabilityError(f"cannot read the folder {root}: {exc.strerror}", type="InputError", retryable=False)
+    if stat.S_ISREG(top.st_mode):  # a model gave the site's index.html (decision 0027)
+        raise CapabilityError(f"{root} is a file: give the folder that holds it, {os.path.dirname(root)}",
+                              type="InputError", retryable=False)
+    if not stat.S_ISDIR(top.st_mode):
+        raise CapabilityError(f"{root} is not a folder", type="InputError", retryable=False)
+    # A project whose site is in public/ (the static-site template), given whole: its site is what goes. A model
+    # gave the project's folder for its public one (decision 0027). public/ itself is no link, so it stays inside.
+    site = os.path.join(root, "public")
+    if not os.path.lexists(os.path.join(root, "index.html")) and _plain_dir(site) and \
+            os.path.isfile(os.path.join(site, "index.html")) and not os.path.islink(os.path.join(site, "index.html")):
+        root = site
+    found: list[tuple[str, str]] = []
+    total = 0
+    for here, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in FOLDER_SKIP
+                         and not os.path.islink(os.path.join(here, d)))
+        for name in sorted(files):
+            full = os.path.join(here, name)
+            info = os.lstat(full)
+            if name.startswith(".") or not stat.S_ISREG(info.st_mode):
+                continue
+            total += info.st_size
+            found.append((os.path.relpath(full, root).replace(os.sep, "/"), full))
+            if len(found) > FOLDER_FILES or total > FOLDER_BYTES:
+                raise CapabilityError(f"{root} holds more than {FOLDER_FILES} files or {FOLDER_BYTES // 1048576} MB: "
+                                      "deploy the built site's folder (dist, build or out)", type="InputError",
+                                      retryable=False)
+    if not found:
+        raise CapabilityError(f"{root} has no files to deploy", type="InputError", retryable=False)
+    out = []
+    for rel, full in sorted(found):
+        with open(full, "rb") as f:
+            out.append({"file": rel, "data": base64.b64encode(f.read()).decode(), "encoding": "base64"})
+    return out
+
+
 PREVIEW_BODY = 20_000
 
 
@@ -353,7 +422,13 @@ def preview(svc: Service, op: Operation, account: Account, args: dict) -> dict:
         text = data.decode("utf-8", "replace")
         if op.body == "json" or op.graphql is not None:
             try:
-                text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
+                sent = json.loads(text)
+                for p in op.params:  # a folder's files: their names and sizes, not their content
+                    files = sent.get(p.wire) if p.convert == "folder" and isinstance(sent, dict) else None
+                    for f in files if isinstance(files, list) else []:
+                        if isinstance(f, dict) and isinstance(f.get("data"), str):
+                            f["data"] = f"({len(base64.b64decode(f['data']))} bytes)"
+                text = json.dumps(sent, ensure_ascii=False, indent=2)
             except ValueError:
                 pass
         body = redact.text(text[:PREVIEW_BODY]) + ("\n\u2026" if len(text) > PREVIEW_BODY else "")
@@ -519,7 +594,35 @@ def call(svc: Service, op: Operation, account: Account, args: dict, policy, log:
     if mail is not None:
         state, recipients = mail
         state.count(f"{svc.name}:{account.name}", len(recipients))
-    return _dig(result, op.result)
+    return _links(op, account, _dig(result, op.result))
+
+
+def _links(op: Operation, account: Account, result: Any) -> Any:
+    """The fields an operation adds to each item of its result (Operation.links), from the item's values, each
+    quoted for an address, and the account's settings that are not secret (the manifest is checked for that). An
+    item without one of the values gets no link."""
+    for each, name, template in op.links:
+        items = _dig(result, each) if each else result
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict) or name in item:
+                continue
+
+            def one(match: re.Match, item: dict = item) -> str:
+                kind, place, last = match.groups()
+                if kind == "account":
+                    f = account.spec.field(place)
+                    value = account.value(place) if f is not None and not f.secret else None
+                else:
+                    value = _dig(item, place)
+                if value is None or isinstance(value, (dict, list, bool)):
+                    raise LookupError(place)
+                text = str(value).rsplit("/", 1)[-1] if last else str(value)
+                return text if kind == "account" else quote(text, safe="")
+            try:
+                item[name] = LINK_PART.sub(one, template)
+            except LookupError:
+                continue
+    return result
 
 
 __all__ = ["TRANSPORT", "auth_headers", "build", "call", "fill", "pick_account"]
