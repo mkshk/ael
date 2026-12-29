@@ -169,20 +169,70 @@ in 24 to 33 turns. Each failure below changed AEL before the next run; the check
 | 11 | fail | 24 | 632 s | a cart link made up (`/buy/1002`): the connector's `cartUrl` (item 8) |
 | 12 | fail | 30 | 555 s | the financials block planned with no tools: a connected service's tools (item 5) |
 | 13 | fail | 30 | 662 s | the report saved in the task's folder without asking where (no change) |
+| 14 | fail | 17 | 519 s | in the whole eval: the deploy given the project's folder, which holds the page in `public/`: such a project deploys `public/` (item 6) |
+| 15 | pass | 23 | 615 s | |
 
-Planning took 23 to 76 s (41 s on average over runs 5 to 13), with no repair. In run 13, the latest, the site
-had the three products with their exact cart links, the deploy asked and went to production, the profit and loss
-was read, and the report had every category; only the question of where to save the report was left out.
+Planning took 23 to 76 s (41 s on average over runs 5 to 13; 64 s in run 15), with no repair. Run 15, the
+latest, passed every check: the site had the three products with their exact cart links (`/cart/1001:1`,
+`/cart/1002:1`, `/cart/1003:1`), `code.new_project` and the deploy asked, the deploy sent `index.html` to
+production, the profit and loss was read, and the report, with every category and the total, was saved as
+`out/spend_report.html`. Three passes in 15 runs (one of them, run 10, with links the check of then missed), and
+a different step failing each time, say how far the local model is from doing this task reliably: the release
+notes say so.
 
-(The task eval's results follow.)
+### The task eval
+
+`ael eval --set tasks`, all 51 tasks, on the same machine and model on 29 December 2026: **45 of 51 passed**,
+3.5 turns a task on average, 33 minutes in all (39 s a task).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 4/8 |
+| data | 8/8 |
+| the person | 6/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 6/6 |
+| the example task | 0/1 |
+
+The six failures, and the four tasks run again with `--only` after the fix of run 14:
+
+- `doc-count-sections` and `doc-word-count`: the model counting by eye, as in M12 (5 headings for 4, 6 words for
+  7).
+- `doc-spend-report`: the report lacked the total. It passed when run again.
+- `example-store-site`: run 14 above. It passed when run again (run 15).
+- `doc-export-html` and `person-request-file` failed again. Each was then run twice more on this branch and twice
+  on `main` (M17): `doc-export-html` passed 1 of 2 here and 0 of 2 on `main`; `person-request-file` passed 2 of 2
+  on both. Neither is worse than M17's; the first is often wrong with this model on either.
+
+M12's eval passed 40 of 42 on the same machine. The nine tasks added since (six connector tasks, a
+planner-drafted task, the spend report and the example task) are the ones M18 built for, so they are not an
+independent measure.
+
+### Performance
+
+The test of the first screen and memory ([docs/performance.md](../performance.md), "Measured in M18"): the first
+screen at 1.8 and 2.3 s in two runs, and 4.2 s in the first run after a build, over the 4 s budget; 345 MB at
+idle against the 800 MB budget. The engine alone is ready in 0.3 to 0.4 s, so the time since M10's 0.7 s is in
+the app's start; where, M18 did not find out.
+
+### Advisories
+
+With the overrides of item 12, `pnpm audit --prod` finds no known vulnerabilities.
 
 ## Not built
 
-- Recordings from the owner's test accounts (decision 0026, item 12).
+- Recordings from the owner's test accounts (decision 0026, item 12): `~/ael-sandboxes.env` was not on the dev
+  box when this PR was opened, so the example task's eval answers are written by hand from each service's
+  documentation.
 - AEL's own registered OAuth apps (decision 0026, item 2).
 - A plan of the example task by a cloud model: the owner chose the local model (item 3).
 
 ## Not verified
 
 - Any live call to Shopify, QuickBooks or Vercel.
+- The example task run in the desktop app, on test accounts.
+- Why the first screen takes 1.8 to 2.3 s, against M10's 0.7 s.
 - An arm64 Mac.

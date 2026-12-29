@@ -1,5 +1,6 @@
 // The Memory screen's main-process side (main/memory.ts): the engine's answers as views, watched
 // folders as [[memory.watch]] tables written with the presence token, and exports.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,7 +38,7 @@ class FakeEngine {
     for (const block of this.text.split('[[memory.watch]]').slice(1)) {
       const folder = JSON.parse(/folder = (".*")/.exec(block)?.[1] ?? '""') as string;
       const collection = JSON.parse(/collection = (".*")/.exec(block)?.[1] ?? '""') as string;
-      out.push({ written: folder, folder, collection, pattern: '*', recursive: !block.includes('recursive = false'), key: (collection + '0'.repeat(16)).slice(0, 16).replace(/[^0-9a-f]/g, 'a') });
+      out.push({ written: folder, folder, collection, pattern: '*', recursive: !block.includes('recursive = false'), key: createHash('sha256').update(folder).digest('hex').slice(0, 16) });
     }
     return out;
   }

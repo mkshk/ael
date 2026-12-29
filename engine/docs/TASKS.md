@@ -243,8 +243,31 @@ tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` wr
 
 ### Results on the dev box
 
-Measured 2026-12-27 with `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192, no thinking), on an RTX 3070
-Laptop GPU (8 GB, 32 of 33 layers on the GPU):
+Measured 2026-12-29 (M18) with the same model and machine as below, all 51 tasks: **45 of 51 passed**, 3.5 turns a
+task on average, 33 minutes in all.
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 4/8 |
+| data | 8/8 |
+| the person | 6/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 6/6 |
+| the example task | 0/1 |
+| **all** | **45/51** |
+
+Two failures are the counting tasks below, again. The spend report (it left out the total) and the example task
+(it deployed the project's folder; such a project now deploys its `public/`) passed when run again. The HTML
+export and a folder request failed again; each run twice more passed 1 of 2 and 2 of 2, and on M17's code 0 of 2
+and 2 of 2. The example task alone passed 3 of 15 runs while M18 was built, each failure a different step
+([decision 0027](../../docs/decisions/0027-m18-multi-domain-tasks-and-beta-2.md), "Results"). The nine tasks
+added since M12 are the ones M18 was built against, so they are not an independent measure.
+
+Measured 2026-12-27 (M12) with `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192, no thinking), on an RTX 3070
+Laptop GPU (8 GB, 32 of 33 layers on the GPU), the 42 tasks of then:
 
 | Category | Passed |
 |---|---|
