@@ -77,7 +77,7 @@
     "products in my Shopify store",
     "which products are low on stock"
    ],
-   "graphql": "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } } } }",
+   "graphql": "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt onlineStoreUrl description(truncateAt: 300) featuredMedia { preview { image { url altText } } } priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } variants(first: 1) { nodes { id price } } } } }",
    "params": [
     {
      "name": "first",

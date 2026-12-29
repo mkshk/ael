@@ -303,6 +303,11 @@ def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[st
         elif isinstance(body, dict):
             if p.convert == "adf":
                 value = to_adf(value)
+            elif p.convert == "folder" and not isinstance(value, list):  # read by the binding (folder_files)
+                raise CapabilityError(f"{p.name}: the folder was not read", type="InternalError", retryable=False)
+            if p.convert == "folder" and body.get(p.wire) is not None:
+                raise CapabilityError(f"give {p.name} or the files themselves, not both", type="InputError",
+                                      retryable=False)
             _put(body, p.wire, value, p.name)
         else:
             raise CapabilityError(f"{p.name} cannot be given with a list body", type="InputError", retryable=False)
@@ -333,6 +338,50 @@ def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[st
     return url, headers, data
 
 
+# A folder sent as a deploy's files (convert = "folder"): its regular files, hidden ones and node_modules left out,
+# links not followed (decision 0018: links are never followed in the person's folders).
+FOLDER_FILES = 200
+FOLDER_BYTES = 8 * 1024 * 1024
+FOLDER_SKIP = ("node_modules",)
+
+
+def folder_files(root: str) -> list[dict]:
+    """The files under `root` as a deploy's inlined files: `{"file": "css/site.css", "data": <base64>, "encoding":
+    "base64"}`, in name order. At most FOLDER_FILES files and FOLDER_BYTES bytes, or an InputError."""
+    import os
+    import stat
+
+    try:
+        top = os.lstat(root)
+    except OSError as exc:
+        raise CapabilityError(f"cannot read the folder {root}: {exc.strerror}", type="InputError", retryable=False)
+    if not stat.S_ISDIR(top.st_mode):
+        raise CapabilityError(f"{root} is not a folder", type="InputError", retryable=False)
+    found: list[tuple[str, str]] = []
+    total = 0
+    for here, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in FOLDER_SKIP
+                         and not os.path.islink(os.path.join(here, d)))
+        for name in sorted(files):
+            full = os.path.join(here, name)
+            info = os.lstat(full)
+            if name.startswith(".") or not stat.S_ISREG(info.st_mode):
+                continue
+            total += info.st_size
+            found.append((os.path.relpath(full, root).replace(os.sep, "/"), full))
+            if len(found) > FOLDER_FILES or total > FOLDER_BYTES:
+                raise CapabilityError(f"{root} holds more than {FOLDER_FILES} files or {FOLDER_BYTES // 1048576} MB: "
+                                      "deploy the built site's folder (dist, build or out)", type="InputError",
+                                      retryable=False)
+    if not found:
+        raise CapabilityError(f"{root} has no files to deploy", type="InputError", retryable=False)
+    out = []
+    for rel, full in sorted(found):
+        with open(full, "rb") as f:
+            out.append({"file": rel, "data": base64.b64encode(f.read()).decode(), "encoding": "base64"})
+    return out
+
+
 PREVIEW_BODY = 20_000
 
 
@@ -353,7 +402,13 @@ def preview(svc: Service, op: Operation, account: Account, args: dict) -> dict:
         text = data.decode("utf-8", "replace")
         if op.body == "json" or op.graphql is not None:
             try:
-                text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
+                sent = json.loads(text)
+                for p in op.params:  # a folder's files: their names and sizes, not their content
+                    files = sent.get(p.wire) if p.convert == "folder" and isinstance(sent, dict) else None
+                    for f in files if isinstance(files, list) else []:
+                        if isinstance(f, dict) and isinstance(f.get("data"), str):
+                            f["data"] = f"({len(base64.b64decode(f['data']))} bytes)"
+                text = json.dumps(sent, ensure_ascii=False, indent=2)
             except ValueError:
                 pass
         body = redact.text(text[:PREVIEW_BODY]) + ("\n\u2026" if len(text) > PREVIEW_BODY else "")

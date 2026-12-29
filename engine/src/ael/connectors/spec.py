@@ -43,7 +43,9 @@ FIELD = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 PLACE = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 FIELD_PLACE = re.compile(r"\{field:([a-z][a-z0-9_]*)\}")  # in a path: the account's value (Cloudflare's account id)
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
-CONVERSIONS = ("adf",)
+# adf: plain text as an Atlassian document. folder: a Path the engine reads into the inlined files a deploy takes
+# (Vercel's `files`), within the task's read grants (ael.capabilities.impl.connector)
+CONVERSIONS = ("adf", "folder")
 WHERE = ("path", "query", "body", "header", "engine")  # engine: read by the engine, never sent (Resend's marketing)
 BODIES = ("json", "form", "bytes")  # bytes: one text input sent as it is, application/octet-stream
 AUTH_KINDS = ("header", "basic", "client_credentials", "oauth", "none")
@@ -325,6 +327,8 @@ def _param(raw: Any, where: str) -> Param:
     convert = raw.get("convert")
     if convert is not None and convert not in CONVERSIONS:
         raise _err(where, f"param {name}: convert must be one of {', '.join(CONVERSIONS)}")
+    if convert == "folder" and (place != "body" or str(raw.get("type")) not in ("Path", "Path?")):
+        raise _err(where, f"param {name}: a folder is a Path in the body")
     return Param(name, wire, place, _str(raw, "type", where, limit=200), _str(raw, "description", where, "", 400),
                  bool(raw.get("slashes")), convert)
 

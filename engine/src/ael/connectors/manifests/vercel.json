@@ -479,11 +479,13 @@
    "objects": [
     "deployment",
     "deploy",
-    "site"
+    "site",
+    "folder"
    ],
    "phrases": [
     "deploy my site to Vercel",
-    "publish to Vercel"
+    "publish to Vercel",
+    "deploy this folder to Vercel"
    ],
    "params": [
     {
@@ -543,6 +545,14 @@
      "type": "Any?",
      "wire": "forceNew",
      "description": "Forces a new deployment even if there is a previous similar deployment. Set to 1 to bypass deployment deduplication and always trigger a fresh build. One of: 0, 1."
+    },
+    {
+     "name": "folder",
+     "wire": "files",
+     "in": "body",
+     "type": "Path?",
+     "convert": "folder",
+     "description": "A folder of the site's files (its index.html at the top, such as the built dist folder), sent as the deployment's files: read where the task may read, at most 200 files and 8 MB, hidden files and node_modules left out."
     }
    ],
    "body": "json"

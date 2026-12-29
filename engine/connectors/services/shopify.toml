@@ -60,7 +60,7 @@ title = "List or search products"
 result = "data.products"
 objects = ["product", "inventory", "catalog"]
 phrases = ["products in my Shopify store", "which products are low on stock"]
-graphql = "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } } } }"
+graphql = "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt onlineStoreUrl description(truncateAt: 300) featuredMedia { preview { image { url altText } } } priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } variants(first: 1) { nodes { id price } } } } }"
 params = [
   { name = "first", in = "body", type = "Int", description = "How many, up to 250." },
   { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor: the last answer's pageInfo.endCursor." },

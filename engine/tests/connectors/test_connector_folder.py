@@ -1,0 +1,114 @@
+"""A deploy that sends a folder's files (convert = "folder", decision 0027): Vercel's Deploy takes the site's folder,
+AEL reads it where the task may read, and the approval card shows each file's name and size, not its content."""
+from __future__ import annotations
+
+import base64
+import json
+import os
+
+import pytest
+
+from ael.capabilities import Registry
+from ael.checker import check_source
+from ael.connectors import call as connector_call
+from ael.ir import lower
+from ael.policy import Policy
+from ael.runtime import Bindings, RunOptions, Runtime
+
+REG = Registry.default()
+TOKEN = "vercelFolderTest0000000000000000"
+
+SOURCE = """workflow ship {
+  input { site: Path }
+  permissions { connector.vercel: ["*"]  GRANT }
+  step deployed {
+    use vercel.create_deployment
+      name: "shop-site"
+      target: "production"
+      folder: input.site
+  }
+  output { url = deployed.url }
+}"""
+
+
+@pytest.fixture
+def site(tmp_path):
+    d = tmp_path / "site"
+    (d / "css").mkdir(parents=True)
+    (d / "index.html").write_text("<h1>Candles</h1>", encoding="utf-8")
+    (d / "css" / "site.css").write_text("h1 { color: teal }", encoding="utf-8")
+    (d / ".env").write_text("SECRET=1", encoding="utf-8")
+    (d / "node_modules").mkdir()
+    (d / "node_modules" / "x.js").write_text("x", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not the site's", encoding="utf-8")
+    try:
+        os.symlink(outside, d / "linked.txt")
+    except (OSError, NotImplementedError):
+        pass  # Windows without the right to make links: nothing to leave out
+    return d
+
+
+def run(site, tmp_path, monkeypatch, grant, approver):
+    monkeypatch.setenv("AEL_CONNECTOR_VERCEL__TOKEN", TOKEN)
+    sent = []
+
+    def transport(url, config, max_bytes, headers=None, method="GET", body=None, shown=None):
+        sent.append((method, url, json.loads(body)))
+        return 200, {"content-type": "application/json"}, json.dumps({"url": "shop-site.vercel.app"}).encode(), False
+
+    monkeypatch.setattr(connector_call, "TRANSPORT", [transport])
+    pol = Policy.from_dict({"permissions": {"connector.vercel": ["vercel"], "filesystem.read": [str(tmp_path)],
+                                            "workspace.read": [str(tmp_path)]},
+                            "connectors": {"vercel": {"service": "vercel"}}}, base=str(tmp_path))
+    source = SOURCE.replace("GRANT", grant)
+    result = check_source(source, REG)
+    assert result.ok, result.diagnostics
+    doc = lower(result, source, "ship.ael")
+    bindings = Bindings()
+    bindings.bind_contracts(doc["capabilities"])
+    out = Runtime(doc, bindings, RunOptions(policy=pol, approver=approver, workdir=str(tmp_path))).run_sync(
+        "ship", {"site": str(site)})
+    return out, sent
+
+
+def test_the_card_shows_the_files_and_the_deploy_sends_them(site, tmp_path, monkeypatch):
+    asked = []
+    out, sent = run(site, tmp_path, monkeypatch, "filesystem.read: [input.site]",
+                    lambda request: asked.append(request) or True)
+    assert out.status == "succeeded", out.error
+    assert out.outputs["url"] == "shop-site.vercel.app"
+    card = json.loads(asked[0]["preview"]["body"])
+    assert card["files"] == [{"file": "css/site.css", "data": "(18 bytes)", "encoding": "base64"},
+                             {"file": "index.html", "data": "(16 bytes)", "encoding": "base64"}]
+    (method, url, body), = sent
+    assert (method, url) == ("POST", "https://api.vercel.com/v13/deployments")
+    assert body["name"] == "shop-site" and body["target"] == "production"
+    assert [(f["file"], base64.b64decode(f["data"]).decode()) for f in body["files"]] == [
+        ("css/site.css", "h1 { color: teal }"), ("index.html", "<h1>Candles</h1>")]
+    assert TOKEN not in json.dumps(asked)
+
+
+def test_a_folder_given_for_code_may_be_deployed(site, tmp_path, monkeypatch):
+    out, sent = run(site, tmp_path, monkeypatch, "workspace.read: [input.site]", lambda request: True)
+    assert out.status == "succeeded", out.error and len(sent) == 1
+
+
+def test_a_folder_the_task_may_not_read_is_not_read(site, tmp_path, monkeypatch):
+    out, sent = run(site, tmp_path, monkeypatch, 'filesystem.read: ["/nowhere"]', lambda request: True)
+    assert out.status == "failed" and out.error["type"] == "PermissionDenied"
+    assert "workspace.read or filesystem.read" in out.error["message"] and sent == []
+
+
+def test_a_folder_too_big_or_empty_says_so(tmp_path, monkeypatch):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(Exception, match="has no files to deploy"):
+        connector_call.folder_files(str(empty))
+    monkeypatch.setattr(connector_call, "FOLDER_FILES", 1)
+    two = tmp_path / "two"
+    two.mkdir()
+    (two / "a.html").write_text("a")
+    (two / "b.html").write_text("b")
+    with pytest.raises(Exception, match="deploy the built site's folder"):
+        connector_call.folder_files(str(two))
