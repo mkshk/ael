@@ -8,8 +8,12 @@ made from the task's fixture files. It passes when its checks pass, not when it 
 - files the task should have written: `{"path", "contains": [...]}` or `{"path", "exists": false}`;
 - `asked`: the person tools it should have called (`human.ask|human.choose` for either);
 - connector calls (decision 0027): `called` (operations it should have called, `a|b` for either), `not_called`,
-  and `approvals`, the set of capabilities that should have asked (the eval approves each);
+  and `approvals`, the capabilities that should have asked (the eval approves each, but never a command on this
+  computer); `[]`: nothing should have asked;
 - `documents`: AEL documents it should have written, `{"title": <part of it>, "contains": [...]}`.
+
+A task with `pages` ({url: html}) has web.fetch answer from them, under its grants, and nothing else; `grants`
+({scope: [resources]}) are granted to it as well.
 
 A task with `connectors` (accounts, as the policy's `[connectors]` tables) has them in its policy, granted, and its
 calls answered by `services` ({"github.list_issues": <the service's answer>}): each call is built and checked as a
@@ -21,8 +25,8 @@ A task is one of:
 - `draft`: the planner writes the blocks for `objective` first (ael.planner.blocks.draft_blocks), then they run.
 
 `{dir}` in an objective, an outline, an answer or a check is the task's folder. The person is scripted:
-`answers` maps a human.* tool to its answer (`{"decline": true}` declines), and `messages` are written to the
-task before it starts. Tools are searched by keyword only (no embedding model), so the eval needs only the
+`answers` maps a human.* tool to its answer (`{"decline": true}` declines; `human.request_folder+code` and
+`+write` answer a request that asked for that first), and `messages` are written to the task before it starts. Tools are searched by keyword only (no embedding model), so the eval needs only the
 chat model. Nothing outside the task's folder is touched: its permissions name only that folder.
 """
 from __future__ import annotations
@@ -97,6 +101,8 @@ def agent_source(task: dict) -> str:
     if task.get("write"):
         grants.append("filesystem.write: [input.dir]")
     grants += [f'{scope}: ["*"]' for scope in _connector_scopes(task)]  # whichever account the policy connects
+    grants += [f"{scope}: [{', '.join(json.dumps(r) for r in granted)}]"
+               for scope, granted in (task.get("grants") or {}).items()]
     lines += [f"  permissions {{ {'  '.join(grants)} }}", "  step answer { use agent.task dir: input.dir }",
               "  output { result = answer }", "}"]
     return "\n".join(lines) + "\n"
@@ -182,6 +188,8 @@ def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[s
             failed.append(f"result.{key} is {json.dumps(got)[:100]}, not {json.dumps(want)}")
     for f in task.get("files") or []:
         path = folder / f["path"]
+        if any(c in f["path"] for c in "*?["):  # a name the task chooses: the first file that matches
+            path = next(iter(sorted(p for p in folder.glob(f["path"]) if p.is_file())), path)
         if f.get("exists") is False:
             if path.exists():
                 failed.append(f"{f['path']} should not exist")
@@ -200,8 +208,10 @@ def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[s
         if not any(c in want.split("|") for c in calls):
             failed.append(f"{want} was not called")
     failed += [f"{name} was called" for name in task.get("not_called") or [] if name in calls]
-    if "approvals" in task and sorted(set(approvals)) != sorted(set(task["approvals"])):
-        failed.append(f"asked to approve {sorted(set(approvals))}, not {sorted(set(task['approvals']))}")
+    if task.get("approvals") == [] and approvals:
+        failed.append(f"asked to approve {', '.join(sorted(set(approvals)))}, and nothing should have asked")
+    failed += [f"{want} did not ask to be approved" for want in task.get("approvals") or []
+               if not any(a in want.split("|") for a in approvals)]
     if task.get("documents"):
         from .documents.store import Documents
 
@@ -216,6 +226,25 @@ def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[s
             if missing:
                 failed.append(f"the document {found[0]['title']!r} lacks {', '.join(missing)}")
     return failed
+
+
+def _pages(pages: dict[str, str]) -> Callable[..., dict]:
+    """ael.web.fetch for a task with `pages` ({url: html}): the grants are checked as for a real fetch, and a page
+    the task does not have answers 404."""
+    from . import web
+    from .runtime.errors import CapabilityError, PermissionDenied
+
+    def fetch(url, config, allowed, max_bytes=None, log=lambda *a, **k: None, **_):
+        web.refuse_denied(url)
+        if not allowed(url):
+            raise PermissionDenied(f"web.fetch needs a grant covering {url}")
+        page = pages.get(url, pages.get(url.rstrip("/"), pages.get(url.rstrip("/") + "/")))
+        if page is None:
+            raise CapabilityError(f"{url} answered HTTP 404", type="HTTPError", retryable=False)
+        text, title = web.html_text(page)
+        return {"url": url, "final_url": url, "status": 200, "content_type": "text/html", "title": title,
+                "text": text, "bytes": len(page.encode()), "truncated": False}
+    return fetch
 
 
 class ServiceAnswers:
@@ -253,11 +282,23 @@ class ServiceAnswers:
         return 404, {"content-type": "application/json"}, json.dumps(missing).encode(), False
 
 
+def approve(request: dict, approvals: list[str]) -> bool:
+    """The eval's answer to an approval: yes, noted in `approvals`, except a command on this computer, which is
+    refused (D9: only the person approves a command here; ael.codeeval runs them in a container)."""
+    approvals.append(str(request.get("capability", "")).split("@")[0])
+    preview = request.get("preview") or {}
+    if isinstance(preview, dict) and preview.get("kind") == "command":
+        return str(preview.get("where", "")).startswith("container")
+    return True
+
+
 def _asker(task: dict, folder: str) -> Callable[[dict], dict]:
     answers = _fill(task.get("answers") or {}, folder)
 
     def ask(request: dict) -> dict:
-        reply = answers.get(request["capability"])
+        args = request.get("args") or {}
+        flags = [f"{request['capability']}+{flag}" for flag in ("code", "write") if args.get(flag)]
+        reply = next((answers[k] for k in flags if k in answers), answers.get(request["capability"]))
         if reply is None:
             return {"decline": True, "note": "the eval has no answer for this question"}
         return reply if isinstance(reply, dict) and ("decline" in reply or "answer" in reply) else {"answer": reply}
@@ -297,6 +338,11 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
             connector_call.call = answers.call(connector_call.call)
             for acct in accounts.values():
                 stack.enter_context(Playing(acct.spec, acct))
+        if task.get("pages") is not None:  # web.fetch answers from the task's pages
+            from . import web
+
+            stack.callback(setattr, web, "fetch", web.fetch)
+            web.fetch = _pages(_fill(task["pages"], d))
         if task.get("draft"):
             from .connectors.accounts import by_service
 
@@ -326,7 +372,13 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
             grants["filesystem.write"] = [d]
         for account, acct in accounts.items():
             grants.setdefault(acct.spec.scope, []).append(account)
-        changes: dict[str, Any] = {"permissions": PermissionSet.from_values(grants, d)}
+        for scope, granted in (task.get("grants") or {}).items():
+            grants.setdefault(scope, []).extend(granted)
+        from .terminal import TerminalConfig
+
+        # no allow rule: every command is asked, and approve() refuses one on this computer
+        changes: dict[str, Any] = {"permissions": PermissionSet.from_values(grants, d), "terminal": TerminalConfig(),
+                                   "workspace_allow": []}
         if accounts or task.get("documents") or task.get("draft"):  # its documents in its own folder
             changes.update(connectors=accounts, base=d)
         run_policy = dataclasses.replace(policy, **changes)
@@ -344,12 +396,8 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
                 if on_event is not None:
                     on_event(ev)
 
-            def approve(request: dict) -> bool:
-                r.approvals.append(str(request.get("capability", "")).split("@")[0])
-                return True
-
             opts = RunOptions(policy=run_policy, workdir=d, store=store, asker=_asker(task, d), tools=finder,
-                              approver=approve, on_event=events)
+                              approver=lambda request: approve(request, r.approvals), on_event=events)
             run = Runtime(doc, bindings, opts).run_sync(name, inputs)
         finally:
             store.close()

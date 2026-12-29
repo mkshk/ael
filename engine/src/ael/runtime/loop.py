@@ -47,7 +47,8 @@ INLINE_CHARS = 2500  # a result longer than this becomes an artifact
 PREVIEW_CHARS = 1200  # what is shown of an artifact at first
 READ_CHARS = 4000  # the most artifact.read returns at once
 CONTEXT_CHARS = 20_000  # default budget.context: the conversation is compacted beyond this
-KEEP_EXCHANGES = 4  # the latest turns are never compacted
+KEEP_EXCHANGES = 4  # the latest turns are compacted only when the conversation is more than the role takes in
+NOTE_ROOM = 200  # for the note added to the last message after compacting ("This is your last turn")
 PLAN_STEPS = 20
 STEP_CHARS = 200
 NOTES_CHARS = 4000
@@ -304,13 +305,28 @@ class LoopAgent(AgentLoop):
         return messages
 
     def compact(self, turn: int) -> None:
-        """Compact the oldest turns until the conversation fits budget.context, keeping the latest ones whole."""
+        """Compact the oldest turns until the conversation fits budget.context, keeping the latest ones whole; and
+        while it is still more than the role takes in (models.max_input_chars), the latest ones too, all but the
+        last: a coding agent's last four turns, each a whole file it read or wrote, once came to more than that."""
         before = self.compacted
-        while len(self.exchanges) - self.compacted > KEEP_EXCHANGES and \
-                sum(len(m["content"]) for m in self.request(turn)) > self.context_chars:
+        size = lambda: sum(len(m["content"]) for m in self.request(turn))  # noqa: E731
+        while len(self.exchanges) - self.compacted > KEEP_EXCHANGES and size() > self.context_chars:
+            self.compacted += 1
+        limit = self.input_limit()
+        while limit is not None and len(self.exchanges) - self.compacted > 1 and size() > limit - NOTE_ROOM:
             self.compacted += 1
         if self.compacted != before:
             self.run.emit("agent_compacted", {"node": self.path, "turns": self.compacted})
+
+    def input_limit(self) -> int | None:
+        """The most characters the agent's role takes in, or None without a model configured for it."""
+        config = self.run.policy.models
+        if config is None:
+            return None
+        try:
+            return config.role(self.role_name).max_input_chars
+        except CapabilityError:
+            return None
 
     def schema(self, can_call: bool) -> dict:
         say = {"type": "string", "maxLength": SAY_CHARS}

@@ -87,7 +87,8 @@ operations act on (a repository, a store, an invoice) goes in their inputs: a gr
 `connector.github: ["octo/site"]` grants no account, and the checker refuses it (E0308) with that hint.
 
 The planner sees a service's operations when the request names the service ("my GitHub repository octo/site"),
-and is told how they and their grants are named. The block planner then corrects what a local model still writes
+or when the person has an account with it and the request speaks of its domain ("look at my financials" with
+QuickBooks connected: accounting), and is told how they and their grants are named. The block planner then corrects what a local model still writes
 ([TASKS.md](TASKS.md), "Planning blocks"):
 
 - a tool named by its scope (`connector.github.*`, `connector.github.list_issues`) is the tool (`github.*`,
@@ -101,6 +102,20 @@ and is told how they and their grants are named. The block planner then corrects
   what a local model's role accepts.
 
 `ael capabilities list` shows every operation, and `ael capabilities describe github.create_issue` one of them.
+
+### A site's folder
+
+`vercel.create_deployment` takes `folder`, a folder of the site's files, which AEL reads into the deployment's
+`files` (a model cannot write a site's files out in its arguments). The task must be able to read the folder:
+`workspace.read` (a folder given for code, or the project it made) or `filesystem.read` on it. At most 200 files
+and 8 MB; hidden files, `node_modules` and anything that is not a regular file are left out. The approval card
+shows each file's name and size, not its content. Pass `target: "production"` for the site's live address:
+without it the deployment is a preview, which Vercel may keep behind a sign-in.
+
+A static-site project's site is its `public` folder ([CODE.md](CODE.md), "Projects a task creates"). A site for
+a Shopify store reads the products with `shopify.list_products` (title, price, image and the first variant) and
+links each to the store's cart, `https://<store>.myshopify.com/cart/<variant number>:1`, so it needs no
+Storefront API token (decision 0027).
 
 ## 3. What asks
 

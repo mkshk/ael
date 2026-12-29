@@ -1,6 +1,6 @@
 # AEL agent platform plan (M11–M18)
 
-Status: a plan. Nothing in it is built yet. The **Milestone status** table in
+Status: a plan, built one milestone at a time (M11–M17 done, M18 in review). The **Milestone status** table in
 [DESKTOP_PLAN.md](DESKTOP_PLAN.md) says what is built; this plan adds rows M11–M18 there.
 Written: 2026-12-27, after M10. The owner's direction and answers of that day are in section 3;
 the choices that are the agent's proposals are in [decision 0019](../decisions/0019-agent-platform.md),

@@ -1,0 +1,124 @@
+# 0027. Multi-domain tasks and beta 2 (M18)
+
+- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–16 are proposed by the agent in M18, for the
+  owner to confirm. They follow the plan's M18 ([AGENT_PLAN.md](../plan/AGENT_PLAN.md), sections 1 and 7) and
+  decisions 0018, 0022, 0023, 0025 and 0026.
+- Date: 2026-12-29
+
+## Context
+
+M18 asks for the example task of AGENT_PLAN section 1 end to end with test accounts, the eval across domains,
+performance, docs and a release. It is done when the example task's run is in the PR and the release is built.
+The example task is:
+
+> Build me a 10K website for my Shopify store and host it on Vercel, look at my financials, and build me a spend
+> report that I will send to my external auditor.
+
+Facts that shaped the work:
+
+- On the owner's Mac, a task that the local model planned with GitHub's tools failed to compile: the model named
+  the tools by their scope (`connector.github.*`), and the checker answered E0244 ("uses the tool pattern
+  connector.github.*, so it must declare its permissions"). On the dev box the same model also granted the scope
+  on what the tools act on (`connector.github: ["octo/site"]`), which grants no account.
+- GitHub's 45 operations take about 48,000 characters to describe to a loop agent, twice what a local model's
+  role accepts (24,000).
+- The request names Shopify and Vercel, but not QuickBooks: "my financials" names a domain.
+- Shopify's Storefront API needs its own token. The Admin API, which the Shopify connector already uses, lists a
+  store's products with their images, prices and variants, and a cart link
+  (`https://<store>.myshopify.com/cart/<variant id>:1`) adds a product to the store's own checkout.
+- A Vercel deployment from files carries every file's content in the request. A loop agent cannot write a site
+  out in its arguments.
+- A Vercel deployment without `target` is a preview, which Vercel may keep behind a sign-in.
+- PDF export prints the document in the desktop app (decision 0025). From `ael` on the command line it fails and
+  says to export HTML or Word instead.
+- The owner's test-account file was not in place while M18 was built.
+
+## Owner's decisions (2026-12-29)
+
+1. **Storefront: a static site on Vercel**, not Hydrogen on Oxygen. The agent's refinement, told to the owner: the
+   site reads the products through the Admin API when it is made, and each Buy button is a cart link, so no
+   Storefront token is needed.
+2. **Test accounts: the owner makes them now**, and puts their tokens in a file on the dev box, outside the
+   checkout (as in decision 0026, item 3).
+3. **Model: the local model only** for the example task and the eval (`qwen3.5:9b` on the dev box).
+4. **Release: v0.2.0, unsigned.** After the merge the agent pushes the tag `v0.2.0`; CI builds the installers and
+   drafts the release; the owner publishes it.
+
+## The agent's proposals (for the owner to confirm)
+
+5. **A connector's tools in a planned task.** The block planner corrects the outline a local model writes
+   (`for_connectors`):
+   - a tool named by its scope (`connector.github.*`, `connector.github.list_issues`) is the tool (`github.*`,
+     `github.list_issues`);
+   - a grant on what the tools act on becomes one on `"*"`, whichever account the policy grants; a grant that
+     names one of the policy's accounts stays;
+   - a block whose tools are a service's, in a task that grants that service nothing, makes the task ask for it
+     on `"*"`;
+   - a block starts with at most 6 of a service's operations (those it named, then those its objective and the
+     request speak of, reads first unless the request asks for a change) and searches for the others.
+
+   The checker says what is wrong when an outline gets past this: a pattern that matches nothing is E0245 with
+   the hint that a connector's tools are named after the service, and a connector grant whose resource is
+   neither `"*"` nor an account name is E0308.
+6. **A connected service by its domain.** The planner is shown a service's tools when the request names it, and
+   also when the person has an account with it and the request speaks of its domain: "look at my financials"
+   with QuickBooks connected (`DOMAIN_WORDS`, 14 domains). A service that is not connected is never shown for its
+   domain alone.
+7. **A site's folder, deployed.** `vercel.create_deployment` takes `folder`, which AEL reads into the deployment's
+   files: where the task may read (`workspace.read` or `filesystem.read`), at most 200 files and 8 MB, hidden
+   files and `node_modules` left out. The approval card shows the files' names and sizes, not their contents.
+8. **A store's site.** The products come from `shopify.list_products`, which now returns each product's
+   description, image, store address and first variant. When the planner is shown the store's tools for a task
+   about code, it is told how a store's site shows the products and links them to the cart.
+9. **What the planner adds to a site, a deploy and a report** (`for_code`, `for_hosting`, `for_documents`). A local
+   model left each of these out in at least one plan of the example task:
+   - a coding block with no folder for code asks the person for one, and the task has the coding scopes it needs
+     on `"*"`: only the folder the person picks is granted (three repairs of three failed without it);
+   - a block that deploys a folder gets `workspace.read` on `"*"` when the task has no read grant, and
+     `web.fetch` on `*.vercel.app` for its check of the new site; the coding block it comes after is told that
+     its result is the folder that holds the site's `index.html`;
+   - a coding block that comes after the store's products is told that each product has a Buy link to the cart;
+   - when the person will send the document to someone ("my auditor", "I'll send it to"), the block that writes
+     it also saves it as a file: it asks where (`human.request_folder`, write) and the task gets
+     `filesystem.write` on `"*"`, of which only the folder the person picks is granted;
+   - a block that a document block comes after keeps every figure it read in its result (a profit and loss read
+     as its totals alone gave a spend report without categories).
+10. **The eval across domains.** `ael eval --set tasks` gains connector tasks, an AEL document task, a planned
+    task that names no service, and the example task: 51 tasks. A task's connector calls are built and checked as
+    real ones are (account, hosts, permissions, a deploy's folder), then answered from the task's own answers,
+    and nothing leaves the machine; `web.fetch` answers from the task's pages, under its grants. The checks add
+    the operations called and not called, the ones that asked, and the AEL documents written.
+11. **No command on this computer in the eval.** The eval approves each approval, so its policy has no allow
+    rules, and it refuses every command that would run outside a container (D9). Before M18 it would have
+    approved them too, but no task in its set named a command tool; the example task's site block has them.
+12. **Known advisories, moved to fixed versions.** `pnpm audit --prod` found four in the Workspace editor's tree
+    (one low, three moderate): uuid 7.0.3 under react-tooltip 4, minimatch 10.2.6 under opfs-worker, and
+    @tootallnate/once 1.1.2 under @vscode/proxy-agent. Theia 1.78.1, the newest, still pulls them in, so
+    `pnpm-workspace.yaml` overrides them (uuid 11.1.1, minimatch 11.0.21, @tootallnate/once 2.0.1), versions
+    whose exports are the ones these packages use.
+13. **Versions.** The app is 0.2.0. The engine is 0.8.0: it changed in every milestone since 0.7.0 (M10), and
+    RELEASING.md gives it a new version when it changes. Its tag `engine-v0.8.0` is the owner's to push.
+14. **What a version changes, in its release notes.** `docs/releases/v<version>.md`, written by hand, goes first
+    in the draft release's notes ("What is new"). `docs/releases/v0.2.0.md` covers M10 to M18.
+
+## Where M18 differs from the plan
+
+- The plan runs the example task with test accounts. The owner's test-account file was not in place, so the run
+  in this PR is the eval's, with the services' answers on this machine (item 10). The run with the owner's
+  accounts is a step of the Mac check.
+- The plan's storefront is the owner's choice (item 1), not Hydrogen.
+
+## Results
+
+(Filled in from the runs.)
+
+## Not built
+
+- Recordings from the owner's test accounts (decision 0026, item 12).
+- AEL's own registered OAuth apps (decision 0026, item 2).
+- A plan of the example task by a cloud model: the owner chose the local model (item 3).
+
+## Not verified
+
+- Any live call to Shopify, QuickBooks or Vercel.
+- An arm64 Mac.

@@ -6,8 +6,8 @@ from __future__ import annotations
 from ael.capabilities import Registry
 from ael.connectors.spec import reads_folder
 from ael.planner import check
-from ael.planner.blocks import (RETURN_FOLDER, for_code, for_connectors, for_documents, for_hosting, render,
-                                system_prompt)
+from ael.planner.blocks import (BUY_LINKS, KEEP_FIGURES, RETURN_FOLDER, for_code, for_connectors, for_documents,
+                                for_hosting, render, system_prompt)
 from ael.planner.prompt import named_connector_tools, ranked_operations, spoken_domains, wanted
 
 REG = Registry.default()
@@ -70,6 +70,9 @@ def test_a_coding_block_without_a_folder_asks_for_one_and_the_task_grants_the_co
     out = corrected()
     blocks = {b["name"]: b for b in out["blocks"]}
     assert blocks["build_site"]["ask"] is True
+    told = blocks["build_site"]["_context"]  # given the whole request, it set up the deploy as well
+    assert told.startswith("The person asked for this task, in their words: Build me a 10K website")
+    assert "do only yours" in told and "deploy: Put the site online on Vercel" in told
     assert {s: perms(out)[s] for s in ("workspace.read", "workspace.write", "terminal.run")} == {
         "workspace.read": ["*"], "workspace.write": ["*"], "terminal.run": ["*"]}
 
@@ -78,16 +81,19 @@ def test_the_deploy_block_reads_the_site_s_folder_and_checks_the_address():
     out = corrected()
     blocks = {b["name"]: b for b in out["blocks"]}
     assert perms(out)["web.fetch"] == ["*.vercel.app"]
-    assert blocks["build_site"]["objective"].endswith(RETURN_FOLDER)
+    assert blocks["build_site"]["objective"] == "Make the store's website" + RETURN_FOLDER + BUY_LINKS
     assert for_hosting(out) == out  # once is enough
     given = corrected(folders=["/home/me/site"])  # a folder given for code: the deploy reads that one
     assert perms(given)["workspace.read"] == ["/home/me/site"]
     assert "ask" not in {b["name"]: b for b in given["blocks"]}["build_site"]
 
 
-def test_a_report_the_person_will_send_is_saved_where_they_say():
+def test_a_report_the_person_will_send_is_saved_where_they_say_with_every_figure():
     out = corrected()
-    assert {b["name"]: b for b in out["blocks"]}["report"]["ask"] is True
+    blocks = {b["name"]: b for b in out["blocks"]}
+    assert blocks["report"]["ask"] is True
+    assert blocks["financials"]["objective"] == "Read the profit and loss" + KEEP_FIGURES  # not only the totals
+    assert KEEP_FIGURES not in blocks["products"]["objective"]  # the site's source, not the report's
     assert perms(out)["filesystem.write"] == ["*"]
     kept = for_documents(for_connectors(OUTLINE, ACCOUNTS, "Write a spend report"), "Write a spend report")
     assert "ask" not in {b["name"]: b for b in kept["blocks"]}["report"] and "filesystem.write" not in perms(kept)

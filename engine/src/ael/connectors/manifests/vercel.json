@@ -506,7 +506,7 @@
      "name": "target",
      "in": "body",
      "type": "String?",
-     "description": "Either not defined, staging, production, or a custom environment identifier. If staging, a staging alias in the format <project>-<team>.vercel.app will be assigned."
+     "description": "production for the site's live address. Without it the deployment is a preview, which Vercel may keep behind a sign-in."
     },
     {
      "name": "git_source",

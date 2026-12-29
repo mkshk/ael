@@ -91,8 +91,10 @@ index, keyword search alone when there is no `embed` role; `ael serve` uses the 
   memory and rebuilt from the steps' checkpoints when a run resumes.
 - When the conversation grows past `budget.context` characters, the oldest turns are **compacted** to one line
   each (what was said, which tools were called, whether they worked; `agent_compacted` event). The latest 4
-  turns stay whole. The digest is made by the runtime, not by a model, so it costs nothing and is the same on
-  resume.
+  turns stay whole, unless the conversation is then still more than the role takes in
+  (`models.max_input_chars`): then they are compacted too, all but the last (a coding agent's last four turns,
+  each a whole file it read or wrote, once came to more). The digest is made by the runtime, not by a model,
+  so it costs nothing and is the same on resume.
 
 ### Messages from the person
 
@@ -188,7 +190,17 @@ errors back for up to two repairs. In the rendered source:
   others do;
 - a block that uses a connector's tools names them as they are named, grants accounts rather than what the tools
   act on, and starts with at most 6 of a service's operations, searching for the others
-  ([CONNECTORS.md](CONNECTORS.md), "Use it in a workflow").
+  ([CONNECTORS.md](CONNECTORS.md), "Use it in a workflow");
+- the planner is shown a connected service's tools when the request names the service, and also when it speaks
+  of the service's domain: "look at my financials" with a QuickBooks account connected shows QuickBooks' reports
+  (`DOMAIN_WORDS` in `ael.planner.prompt`, decision 0027);
+- a block that deploys a folder (`vercel.create_deployment`) gets what it needs and a small model leaves out:
+  `workspace.read` on `"*"` when the task has no read grant (the folder given for code, or the one the person
+  picks), and for its check of the new site `web.fetch` on `*.vercel.app`; the coding block it comes after is
+  told that its result is the site's folder (`for_hosting`);
+- when the person will send the document to someone ("my auditor", "I'll send it to"), a block that can export
+  it sets `ask`, to ask where to save the file, and the task gets `filesystem.write` on `"*"`: only the folder
+  the person picks is granted.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
@@ -203,11 +215,21 @@ Until the policy names them, each falls back to `default` ([MODELS.md](MODELS.md
 
 ## The task eval set
 
-`ael eval --set tasks` runs 42 tasks for real, each in a folder of its own made from its fixture files, on
-the configured model: files (11), documents (7), data (8), the person with scripted answers (7), messages
-(2), outlines of several blocks with replanning (4), and tasks the planner splits into blocks itself (3). A
-task passes when its checks pass: the result's value, the files it should have written, the person tools it
-should have called. Tools are searched by keyword only, so only the chat model is needed. `--only` picks
+`ael eval --set tasks` runs 51 tasks for real, each in a folder of its own made from its fixture files, on
+the configured model: files (11), documents (8), data (8), the person with scripted answers (7), messages
+(2), outlines of several blocks with replanning (4), tasks the planner splits into blocks itself (4),
+connectors (6) and the example task of AGENT_PLAN section 1 (1). A task passes when its checks pass: the
+result's value, the files it should have written, the person tools it should have called, the connector
+operations it should and should not have called, the ones that should have asked, and the AEL documents it
+should have written.
+
+A task with connector accounts (`connectors`) runs with them in its policy, granted. Its calls are built and
+checked as real ones are (the account, the hosts, the permissions, a deploy's folder), then answered from the
+task's own answers (`services`, by operation), and nothing leaves the machine: a call it has no answer for
+gets a 404. A task with `pages` has `web.fetch` answer from them, under its grants. The eval approves every
+approval and notes it, but never a command on this computer: its policy has no allow rules, so each command
+asks, and one outside a container is refused (D9). `human.request_folder+code` and `+write` in `answers`
+answer a folder request that asked for that. Tools are searched by keyword only, so only the chat model is needed. `--only` picks
 tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report. The set is
 `src/ael/task_eval.json`; the runner is `ael.taskeval`.
 
@@ -246,8 +268,5 @@ most of the run (210–1,290 MHz of 2,100), so these times are slower than a coo
 
 ## Not built yet
 
-- Keys as environment variables for terminal commands (not in M14; proposed for M17 in decision 0023).
-- Connectors that the example task needs (M16–M17). The code tools are M14's ([CODE.md](CODE.md)); the
-  browser tools and `human.handoff` are M15's (CAPABILITIES.md, "AEL's browser for tasks").
 - Allowing an action for one task on its plan card, so that it does not wait for approval each time
   (AGENT_PLAN 4.9), and revisions that add blocks or need more permissions.

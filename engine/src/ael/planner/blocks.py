@@ -183,9 +183,10 @@ CONNECTORS = (
 HOSTING = (
     "\nTo put a site online, the block that makes the site returns its folder's path, and a block after it deploys "
     "that folder with {deploy} (folder: that path; target: \"production\") and checks the address it returns with "
-    "web.fetch. Make such a site with the static-site template, whose folder is the site itself. The person "
-    "approves the deploy.\n")
-RETURN_FOLDER = " Its result is the path of the site's folder, which the next block deploys."
+    "web.fetch. Make such a site with the static-site template: its public folder holds the site, and that is "
+    "the folder to deploy. The person approves the deploy.\n")
+RETURN_FOLDER = (" Its result is the path of the folder that holds the site's index.html (a static-site project's "
+                 "public folder), which the next block deploys.")
 # The deploy tools, with the hosts of the addresses they give a site (a block checks the site with web.fetch).
 DEPLOY_HOSTS = {"vercel.create_deployment": "*.vercel.app"}
 DEPLOY_TOOLS = tuple(DEPLOY_HOSTS)
@@ -197,6 +198,11 @@ STOREFRONT = (
     "the site's block uses that block's result. A product's Buy link is https://<myshopifyDomain>/cart/<the number "
     "at the end of the variant id>:1.\n")
 STORE_TOOLS = ("shopify.list_products", "shopify.get_shop")
+BUY_LINKS = (" Each product on the site has a Buy link to the store's cart: https://<the store's myshopifyDomain>/cart/"
+             "<the number at the end of its first variant's id>:1.")
+# A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
+# report then had no categories (decision 0027).
+KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
 
@@ -478,8 +484,8 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
             if b.get("turns") is not None:
                 b["turns"] = max(MIN_CODING_TURNS, min(MAX_TURNS, int(b["turns"])))
             b["search"] = True
-            if asked:
-                b["_context"] = f"The person asked for this task, in their words: {asked}"
+            if asked:  # a site's block, given "host it on Vercel" too, set up the deploy as well (decision 0027)
+                b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, blocks, 160)
     out["blocks"] = blocks
     needed = set()
     if registry is not None:
@@ -609,7 +615,8 @@ def for_documents(outline: dict, request: str = "") -> dict:
     joined block). A document block that is not joined is told what the task's other document blocks do: given
     the whole request, each would otherwise write all of it. When the person will send the document to someone
     (SEND_WORDS), a block that can export it sets `ask`, to ask where to save the file, and the task has
-    filesystem.write on "*": only the folder the person picks is granted (decision 0027)."""
+    filesystem.write on "*": only the folder the person picks is granted (decision 0027). A block that a document
+    block comes after, and that is neither, is told to keep every figure it read in its result."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     outputs = [o for o in out.get("outputs") or [] if isinstance(o, dict)]
@@ -631,15 +638,26 @@ def for_documents(outline: dict, request: str = "") -> dict:
             out["permissions"] = perms + [{"scope": "filesystem.write", "resources": ["*"]}]
     asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
     writers = [b for b in blocks if _documents(b)]
+    named = {b["name"]: b for b in blocks}
+    for b in writers:  # what it is written from keeps its figures
+        for source in (named.get(a) for a in b.get("after") or []):
+            if source and not _documents(source) and not _coding(source):
+                _tell(source, KEEP_FIGURES)
     for b in writers:
         if not asked or b.get("_context"):
             continue
-        b["_context"] = f"The person asked for this task, in their words: {asked}"
-        others = [f"{o['name']}: {' '.join(str(o.get('objective') or '').split())[:300]}" for o in writers if o is not b]
-        if others:
-            b["_context"] += (" Other blocks of this task do their own part of it; do only yours, as your objective "
-                              "says, and leave theirs to them. " + " ".join(others))
+        b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, writers)
     return out
+
+
+def _theirs(block: dict, others: list[dict], chars: int = 300) -> str:
+    """For a block given the whole request as its context: what the task's other blocks do, so that it does only
+    its own part (given the whole request, a block did the others' too)."""
+    parts = [f"{o['name']}: {' '.join(str(o.get('objective') or '').split())[:chars]}" for o in others if o is not block]
+    if not parts:
+        return ""
+    return (" Other blocks of this task do their own part of it; do only yours, as your objective says, and leave "
+            "theirs to them. " + " ".join(parts))
 
 
 def _outputs(outline: dict) -> str:
@@ -678,7 +696,9 @@ def for_hosting(outline: dict) -> dict:
     """An outline whose block deploys a folder (DEPLOY_HOSTS), with what that block needs and a small model leaves
     out: reading the folder (workspace.read, on "*" when the task has none: the folder given for code, or the one
     the person picks), for its web.fetch check of the site web.fetch on the host's addresses, and the coding block
-    it comes after saying that its result is the site's folder."""
+    it comes after saying that its result is the site's folder. A coding block that comes after the store's
+    products (shopify.list_products) is told that each product has a Buy link to the store's cart: the site then
+    needs no storefront key (decision 0027)."""
     from ..connectors.spec import FOLDER_SCOPES
 
     out = json.loads(json.dumps(outline))
@@ -700,10 +720,20 @@ def for_hosting(outline: dict) -> dict:
             if "web.fetch" in tools or "web.*" in tools:
                 grant("web.fetch", DEPLOY_HOSTS[tool])
             for maker in (blocks.get(a) for a in b.get("after") or []):  # it says where the site is
-                if maker and _coding(maker) and RETURN_FOLDER not in str(maker.get("objective", "")):
-                    maker["objective"] = str(maker.get("objective", "")).rstrip() + RETURN_FOLDER
+                if maker and _coding(maker):
+                    _tell(maker, RETURN_FOLDER)
+    for b in blocks.values():  # a site for the store sells its products
+        sources = [blocks.get(a) for a in b.get("after") or []]
+        if _coding(b) and any(s and STORE_TOOLS[0] in (s.get("tools") or []) for s in sources):
+            _tell(b, BUY_LINKS)
     out["permissions"] = perms
     return out
+
+
+def _tell(block: dict, sentence: str) -> None:
+    """Add a sentence to a block's objective, once."""
+    if sentence not in str(block.get("objective", "")):
+        block["objective"] = str(block.get("objective", "")).rstrip() + sentence
 
 
 def for_connectors(outline: dict, accounts: dict[str, list[str]] | None = None, request: str = "") -> dict:

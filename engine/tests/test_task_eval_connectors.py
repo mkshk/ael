@@ -93,21 +93,55 @@ def test_a_client_credentials_service_gets_a_test_token(server, tmp_path):
     assert r["calls"] == ["shopify.list_products"]  # the token request is not an operation
 
 
-def test_a_deploy_asks_and_sends_the_folder(server, tmp_path):
-    task = {"id": "deploy", "category": "connectors", "objective": "Put the site in {dir}/site online on Vercel.",
-            "fixture": {"site/index.html": "<h1>Mugs</h1>\n"},
-            "connectors": {"host": {"service": "vercel"}},
-            "services": {"vercel.create_deployment": {"id": "dpl_1", "url": "mugs-abc.vercel.app",
-                                                      "readyState": "READY"}},
-            "tools": ["vercel.create_deployment"], "output": "String", "check": {"contains": ["mugs-abc.vercel.app"]},
-            "called": ["vercel.create_deployment"], "approvals": ["vercel.create_deployment"]}
+DEPLOY = {"id": "deploy", "category": "connectors", "objective": "Put the site in {dir}/site online on Vercel.",
+          "fixture": {"site/index.html": "<h1>Mugs</h1>\n"},
+          "connectors": {"host": {"service": "vercel"}},
+          "services": {"vercel.create_deployment": {"id": "dpl_1", "url": "mugs-abc.vercel.app", "readyState": "READY"}},
+          "pages": {"https://mugs-abc.vercel.app": "<html><title>Mugs</title><h1>Mugs</h1></html>"},
+          "grants": {"web.fetch": ["*.vercel.app"]},
+          "tools": ["vercel.create_deployment", "web.fetch"], "output": "String", "check": {"contains": ["Mugs"]},
+          "called": ["vercel.create_deployment"], "approvals": ["vercel.create_deployment"]}
+
+
+def test_a_deploy_asks_sends_the_folder_and_its_page_is_the_task_s(server, tmp_path, monkeypatch):
+    from ael import web
+
+    def refuse(*a, **k):
+        raise AssertionError("a page was fetched from the web")
+
+    monkeypatch.setattr(web, "request", refuse)
     folder = tmp_path / "eval" / "deploy"
-    model(server, [call("vercel.create_deployment", {"name": "mugs", "folder": str(folder / "site"),
-                                                     "target": "production"}),
-                   finish("https://mugs-abc.vercel.app")])
-    (r,) = taskeval.run_eval([task], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
+    sent = model(server, [call("vercel.create_deployment", {"name": "mugs", "folder": str(folder / "site"),
+                                                            "target": "production"}),
+                          call("web.fetch", {"url": "https://mugs-abc.vercel.app"}),
+                          call("web.fetch", {"url": "https://example.com/"}),  # not granted
+                          finish("Mugs")])
+    (r,) = taskeval.run_eval([DEPLOY], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
     assert r["passed"], r
     assert r["approvals"] == ["vercel.create_deployment"]
+    told = json.dumps([m["messages"][-1]["content"] for m in sent])
+    assert '\\"title\\": \\"Mugs\\"' in told  # the task's page
+    assert "needs web.fetch on https://example.com/, which is not granted (granted: *.vercel.app)" in told
+    assert 'web.fetch: ["*.vercel.app"]' in r["source"]
+    assert web.fetch.__name__ == "fetch" and web.fetch.__module__ == "ael.web"  # put back
+
+
+def test_a_deploy_that_did_not_ask_and_a_file_that_was_not_written_fail(server, tmp_path):
+    task = {**DEPLOY, "id": "no-deploy", "approvals": ["vercel.create_deployment"], "files": [{"path": "out/*.pdf"}]}
+    model(server, [finish("Mugs")])
+    (r,) = taskeval.run_eval([task], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
+    assert r["failed_checks"] == ["out/*.pdf was not written", "vercel.create_deployment was not called",
+                                  "vercel.create_deployment did not ask to be approved"], r
+
+
+def test_a_folder_request_is_answered_by_what_it_asks_for():
+    ask = taskeval._asker({"answers": {"human.request_folder+code": "{dir}/site", "human.request_folder": "{dir}/out"}},
+                          "/t")
+    folder = {"capability": "human.request_folder"}
+    assert ask({**folder, "args": {"purpose": "the site", "code": True}}) == {"answer": "/t/site"}
+    assert ask({**folder, "args": {"purpose": "where to save it", "write": True}}) == {"answer": "/t/out"}
+    assert ask({**folder, "args": {}}) == {"answer": "/t/out"}
+    assert ask({"capability": "human.ask", "args": {}})["decline"] is True
 
 
 def test_the_documents_check_reads_the_task_s_own_documents(server, tmp_path):
@@ -132,3 +166,14 @@ def test_the_checks_say_what_was_called_that_should_not_have_been(server, tmp_pa
     assert not r["passed"]
     assert r["calls"] == ["github.create_issue"]  # an ordinary edit: it does not ask (decision 0026)
     assert r["failed_checks"] == ["github.list_issues was not called", "github.create_issue was called"], r
+
+
+def test_the_eval_never_approves_a_command_on_this_computer():
+    asked = []
+    host = {"capability": "terminal.run@1", "preview": {"kind": "command", "command": "npm install", "where": "host"}}
+    assert taskeval.approve(host, asked) is False
+    assert taskeval.approve({**host, "preview": {"kind": "command", "command": "ls"}}, asked) is False  # where unknown
+    boxed = {**host, "preview": {"kind": "command", "command": "ls", "where": "container node:22"}}
+    assert taskeval.approve(boxed, asked) is True
+    assert taskeval.approve({"capability": "vercel.create_deployment@1"}, asked) is True
+    assert asked == ["terminal.run"] * 3 + ["vercel.create_deployment"]
