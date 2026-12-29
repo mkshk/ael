@@ -31,8 +31,9 @@ import json
 from typing import TYPE_CHECKING, Any, Callable
 
 from .. import types as ty
+from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models.schema import fit, json_schema
-from .agent import (TURN_TOKENS, AgentLoop, Tool, brief, dumps, type_text)
+from .agent import (DOCUMENTS_LINE, TURN_TOKENS, AgentLoop, Tool, brief, dumps, type_text)
 from .errors import AELRuntimeError, CapabilityError, LimitExceeded, StepFailed
 from .evaluator import OUTCOME
 from .values import conforms
@@ -272,6 +273,9 @@ class LoopAgent(AgentLoop):
             lines.append(f"Scratchpad: {self.notes}" if self.notes else "Scratchpad: (empty)")
         if self.loaded:
             lines.append("Tools you found: " + ", ".join(self.loaded))
+        documents = self.documents([*self.tools, *self.loaded])
+        if documents:  # as they are now: an earlier block's, and the ones this block made
+            lines.append(DOCUMENTS_LINE + "; ".join(f"{i} {dumps(t[:80])} ({why})" for i, t, why in documents))
         left = f"Turn {turn} of {self.max_turns}"
         if self.max_tool_calls is not None:
             left += f"; tool calls left: {max(0, self.max_tool_calls - self.tool_calls)}"
@@ -659,7 +663,9 @@ class LoopAgent(AgentLoop):
         if not spec.implementation or any(p.type == ty.SCHEMA for p in spec.inputs.values()):
             return False  # no implementation to bind, or an argument only a workflow can give (a schema name)
         grants = self.run.person_grants
-        return all(self.perms.has(p.scope) or grants.has(p.scope) for p in spec.permissions)
+        # document scopes are checked at each call (the run's own and attached documents; others ask)
+        return all(self.perms.has(p.scope) or grants.has(p.scope) or p.scope in DOCUMENT_SCOPES
+                   for p in spec.permissions)
 
 
 def _short(args: dict) -> str:

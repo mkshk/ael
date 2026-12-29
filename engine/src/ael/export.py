@@ -6,19 +6,24 @@ and links. That is parsed here into blocks, and the blocks are written:
 
 - HTML: one self-contained page with a print style sheet. Text is escaped; links keep only http, https and
   mailto targets, so nothing in the text can run script.
-- DOCX: AEL's own minimal WordprocessingML (styles, numbering, hyperlinks, tables), standard library only.
+- DOCX: AEL's own minimal WordprocessingML (styles, numbering, hyperlinks, tables, pictures), standard library
+  only. An SVG picture (a chart) goes in as SVG with a PNG for programs that cannot show SVG: the desktop app
+  draws that PNG when it is there (`pictures`), else the chart's description stands under a blank picture.
 - PDF: the HTML, printed by the desktop app's Chromium with scripts and the network off (ael.desktop).
 
 Standard library only.
 """
 from __future__ import annotations
 
+import base64
 import html as htmllib
 import io
 import re
+import struct
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Callable
 from xml.sax.saxutils import escape as xml_escape
 
 FORMATS = ("html", "docx", "pdf", "md")
@@ -40,7 +45,7 @@ class Run:
 
 @dataclass
 class Block:
-    kind: str  # heading, paragraph, item, code, quote, rule, table
+    kind: str  # heading, paragraph, item, code, quote, rule, table, image (from a document: text is a data URL)
     runs: list[Run] = field(default_factory=list)
     level: int = 0  # heading level (1-6), or the list depth (0-2)
     ordered: bool = False  # items: a numbered list
@@ -50,6 +55,7 @@ class Block:
     rows: list[list[list[Run]]] = field(default_factory=list)  # table: the first row is the header
 
 
+PICTURE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$")
 INLINE = re.compile(r"(`+)(.+?)\1|\*\*(.+?)\*\*|__(.+?)__|\*(?!\s)(.+?)(?<!\s)\*|(?<![\w])_(?!\s)(.+?)(?<!\s)_(?![\w])"
                     r"|\[([^\]]+)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 ESCAPED = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|>~])")
@@ -223,6 +229,7 @@ pre code { background: none; padding: 0; }
 table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid #d0d7de; padding: 0.4em 0.6em;
   text-align: left; vertical-align: top; } th { background: #f6f8fa; }
 hr { border: 0; border-top: 1px solid #d0d7de; margin: 2em 0; }
+figure { margin: 0 0 1em; break-inside: avoid; } figure img { max-width: 100%; height: auto; }
 a { color: #0969da; }
 @page { margin: 2cm; }
 @media print { body { margin: 0; max-width: none; } a { color: inherit; } }
@@ -267,6 +274,10 @@ def to_html(blocks: list[Block], title: str) -> str:
             body.append(f"<pre><code>{htmllib.escape(b.text, quote=False)}</code></pre>")
         elif b.kind == "rule":
             body.append("<hr>")
+        elif b.kind == "image":
+            if PICTURE.match(b.text):
+                alt = htmllib.escape(plain(b.runs), quote=True)
+                body.append(f'<figure><img src="{b.text}" alt="{alt}"></figure>')
         elif b.kind == "table":
             head, *rows = b.rows
             cells = "".join(f"<th>{_html_runs(c)}</th>" for c in head)
@@ -336,9 +347,108 @@ def _para(style: str | None, content: str, extra: str = "") -> str:
     return f"<w:p><w:pPr>{ppr}{extra}</w:pPr>{content}</w:p>"
 
 
-def _document_xml(blocks: list[Block], links: list[str], nums: list[tuple[int, bool]]) -> str:
+# ---------------------------------------------------------------- DOCX pictures
+
+WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+DML = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+SVG_EXT = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
+ASVG = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
+EMU_PER_PX = 9525  # at 96 dots an inch
+MAX_WIDTH_EMU = 6_120_000  # the text width of an A4 page with AEL's margins
+# a 1x1 white PNG: what a program that cannot show SVG shows when nothing drew the chart for it
+BLANK_PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=")
+DOCX_PICTURES = {"png": "png", "jpeg": "jpeg", "gif": "gif"}
+
+
+def picture_size(kind: str, data: bytes) -> tuple[int, int] | None:
+    """A picture's width and height in pixels, from its header; None when it cannot be read."""
+    try:
+        if kind == "png" and data[:8] == b"\x89PNG\r\n\x1a\n":
+            return struct.unpack(">II", data[16:24])
+        if kind == "gif" and data[:3] == b"GIF":
+            return struct.unpack("<HH", data[6:10])
+        if kind == "jpeg" and data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(data):
+                if data[i] != 0xFF:
+                    return None
+                marker, length = data[i + 1], struct.unpack(">H", data[i + 2:i + 4])[0]
+                if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                    return w, h
+                i += 2 + length
+        if kind == "svg+xml":
+            head = data[:4096].decode("utf-8", "replace")
+            w = re.search(r'<svg[^>]*\swidth="(\d+(?:\.\d+)?)(?:px)?"', head)
+            h = re.search(r'<svg[^>]*\sheight="(\d+(?:\.\d+)?)(?:px)?"', head)
+            if w and h:
+                return round(float(w.group(1))), round(float(h.group(1)))
+            return 720, 400
+    except (struct.error, ValueError, IndexError):
+        return None
+    return None
+
+
+class _Media:
+    """The pictures of a DOCX: word/media files and their relationships."""
+
+    def __init__(self, pictures: Callable[[str, int, int], bytes | None] | None):
+        self.files: list[tuple[str, str, bytes]] = []  # (relationship id, part name, data)
+        self.pictures = pictures
+        self.count = 0
+
+    def add(self, ext: str, data: bytes) -> str:
+        rid = f"rIdImg{len(self.files) + 1}"
+        self.files.append((rid, f"media/image{len(self.files) + 1}.{ext}", data))
+        return rid
+
+    def drawing(self, b: Block) -> str | None:
+        m = PICTURE.match(b.text)
+        if not m:
+            return None
+        kind = m.group(1)
+        data = base64.b64decode(b.text.split(",", 1)[1])
+        size = picture_size(kind, data)
+        if size is None or kind == "webp":
+            return None  # Word shows no WebP: the picture's text stands instead
+        w, h = max(1, size[0]), max(1, size[1])
+        cx, cy = w * EMU_PER_PX, h * EMU_PER_PX
+        if cx > MAX_WIDTH_EMU:
+            cx, cy = MAX_WIDTH_EMU, round(cy * MAX_WIDTH_EMU / cx)
+        if kind == "svg+xml":
+            png = None
+            if self.pictures is not None:
+                try:
+                    png = self.pictures(data.decode("utf-8", "replace"), w, h)
+                except Exception:  # noqa: BLE001 (the blank fallback below)
+                    png = None
+            fallback = self.add("png", png or BLANK_PNG)
+            svg = self.add("svg", data)
+            ext = (f'<a:extLst><a:ext uri="{SVG_EXT}"><asvg:svgBlip xmlns:asvg="{ASVG}" r:embed="{svg}"/></a:ext>'
+                   "</a:extLst>")
+            blip = f'<a:blip r:embed="{fallback}">{ext}</a:blip>'
+        else:
+            blip = f'<a:blip r:embed="{self.add(DOCX_PICTURES[kind], data)}"/>'
+        self.count += 1
+        n = self.count
+        alt = _x(plain(b.runs))[:500].replace('"', "&quot;")
+        return (f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="{WP}">'
+                f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{n}" name="Picture {n}" descr="{alt}"/>'
+                f'<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="{DML}" noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+                f'<a:graphic xmlns:a="{DML}"><a:graphicData uri="{PIC}"><pic:pic xmlns:pic="{PIC}">'
+                f'<pic:nvPicPr><pic:cNvPr id="{n}" name="Picture {n}" descr="{alt}"/><pic:cNvPicPr/></pic:nvPicPr>'
+                f'<pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+                f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+                "</wp:inline></w:drawing></w:r>")
+
+
+def _document_xml(blocks: list[Block], links: list[str], nums: list[tuple[int, bool]],
+                  media: _Media | None = None) -> str:
     body: list[str] = []
     list_nums: dict[int, int] = {}
+    media = media or _Media(None)
     for b in blocks:
         if b.kind == "heading":
             body.append(_para(f"Heading{min(b.level, 4)}", _docx_runs(b.runs, links)))
@@ -348,9 +458,15 @@ def _document_xml(blocks: list[Block], links: list[str], nums: list[tuple[int, b
             body.append(_para("Quote", _docx_runs(b.runs, links)))
         elif b.kind == "code":
             lines = b.text.split("\n") or [""]
-            runs = "".join((f"<w:r><w:br/></w:r>" if n else "") + f'<w:r><w:t xml:space="preserve">{_x(line)}</w:t></w:r>'
+            runs = "".join(("<w:r><w:br/></w:r>" if n else "") + f'<w:r><w:t xml:space="preserve">{_x(line)}</w:t></w:r>'
                            for n, line in enumerate(lines))
             body.append(_para("Code", runs))
+        elif b.kind == "image":
+            drawing = media.drawing(b)
+            if drawing is not None:
+                body.append(_para(None, drawing, '<w:keepNext/>' if b.runs else ""))
+            if b.runs:  # the picture's description, as its caption
+                body.append(_para("Caption", _docx_runs(b.runs, links)))
         elif b.kind == "rule":
             body.append(_para(None, "", '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="D0D7DE"/></w:pBdr>'))
         elif b.kind == "item":
@@ -424,22 +540,30 @@ STYLES = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="567"/><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="D0D7DE"/></w:pBdr></w:pPr><w:rPr><w:i/><w:color w:val="59636E"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F6F8FA"/><w:spacing w:after="160" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="19"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="60"/><w:contextualSpacing/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="200"/></w:pPr><w:rPr><w:i/><w:color w:val="59636E"/><w:sz w:val="18"/></w:rPr></w:style>
 <w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0969DA"/><w:u w:val="single"/></w:rPr></w:style>
 </w:styles>"""
 
 
-def to_docx(blocks: list[Block], title: str, now: datetime | None = None) -> bytes:
+def to_docx(blocks: list[Block], title: str, now: datetime | None = None,
+            pictures: Callable[[str, int, int], bytes | None] | None = None) -> bytes:
+    """`pictures(svg, width, height)`: a PNG of an SVG picture, for programs that cannot show SVG (the desktop app
+    draws it); None or a failure leaves a blank one."""
     links: list[str] = []
     nums: list[tuple[int, bool]] = []
-    document = _document_xml(blocks, links, nums)
+    media = _Media(pictures)
+    document = _document_xml(blocks, links, nums, media)
     when = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     rels = "".join(f'<Relationship Id="rIdLink{n}" Type="{R}/hyperlink" Target="{xml_escape(url, {chr(34): "&quot;"})}" '
                    'TargetMode="External"/>' for n, url in enumerate(links, start=1))
+    rels += "".join(f'<Relationship Id="{rid}" Type="{R}/image" Target="{name}"/>' for rid, name, _ in media.files)
+    kinds = sorted({name.rsplit(".", 1)[1] for _, name, _ in media.files})
+    defaults = "".join(f'<Default Extension="{k}" ContentType="image/{"svg+xml" if k == "svg" else k}"/>' for k in kinds)
     files = {
         "[Content_Types].xml": (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-            '<Default Extension="xml" ContentType="application/xml"/>'
+            f'<Default Extension="xml" ContentType="application/xml"/>{defaults}'
             '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
             '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
@@ -472,12 +596,15 @@ def to_docx(blocks: list[Block], title: str, now: datetime | None = None) -> byt
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties '
             'xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>AEL</Application></Properties>'),
     }
+    parts: dict[str, bytes] = {name: text.encode("utf-8") for name, text in files.items()}
+    for _, name, data in media.files:
+        parts[f"word/{name}"] = data
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, text in files.items():
+        for name, data in parts.items():
             info = zipfile.ZipInfo(name, FIXED_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, text.encode("utf-8"))
+            z.writestr(info, data)
     return buffer.getvalue()
 
 

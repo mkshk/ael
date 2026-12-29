@@ -28,6 +28,9 @@ ocr = ["rapidocr>=3.10.1,<4", "onnxruntime>=1.32,<2", "pypdfium2>=5.16,<6", "pyp
 # only for computer use on Linux: the accessibility tree over AT-SPI2 (D-Bus), and on Wayland the desktop's portal.
 # X11 input and the macOS and Windows backends use ctypes alone. See src/ael/hands/ and docs/decisions/0012 and 0024
 computer = ["jeepney>=0.9,<1; sys_platform == 'linux'"]
+# AEL's document store (decision 0025): Yjs documents the app's editor and the tools edit live. pycrdt is
+# y-crdt's Python binding (MIT), abi3 wheels for every target.
+documents = ["pycrdt>=0.14.13,<0.15"]
 # only for calendars: repeating events (RRULE) in calendar.events, and on Windows the time-zone database for
 # events in a named zone. The rest of mail, calendars, contacts and notes uses the standard library.
 # See docs/decisions/0013-personal-data.md

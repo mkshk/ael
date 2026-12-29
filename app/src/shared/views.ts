@@ -236,6 +236,31 @@ export const PushPreviewSchema = z
 export type PushPreview = z.infer<typeof PushPreviewSchema>;
 
 /** An event calendar.create would add. */
+/**
+ * A document tool's request (decision 0025): the task did not create the document and the person did not attach
+ * it. What would change, block by block (Markdown before and after; null: added or removed), and what approving
+ * lets the task do in this run (`grants`: the documents it may then read and change without asking).
+ */
+export const DocPreviewSchema = z
+  .object({
+    kind: z.literal('document'),
+    document: z.string().nullable(),
+    title: z.string().nullable(),
+    /** The tool's action: insert, update_block, delete_blocks, replace_section, move_blocks, comment, insert_chart, rename, delete, read, ... */
+    action: z.string(),
+    changes: z.array(z.object({ block: z.string(), before: z.string().nullable(), after: z.string().nullable() }).strict()),
+    /** How many blocks change in all (changes shows the first ones). */
+    total: z.number().int(),
+    moved: z.array(z.string()),
+    rename: z.object({ before: z.string(), after: z.string() }).strict().nullable(),
+    comment: z.object({ block: z.string(), text: z.string() }).strict().nullable(),
+    /** Deleting the document: how many blocks it has, and how it starts. */
+    deleted: z.object({ blocks: z.number().int(), start: z.string() }).strict().nullable(),
+    grants: z.object({ read: z.array(z.string()), write: z.array(z.string()) }).strict(),
+  })
+  .strict();
+export type DocPreview = z.infer<typeof DocPreviewSchema>;
+
 export const EventPreviewSchema = z
   .object({
     kind: z.literal('event'),
@@ -273,6 +298,7 @@ export const ApprovalSchema = z
         CommandPreviewSchema,
         NewProjectPreviewSchema,
         PushPreviewSchema,
+        DocPreviewSchema,
       ])
       .optional(),
   })

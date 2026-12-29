@@ -283,17 +283,19 @@ def packs_routes(manager, profile, desktop) -> list[Route]:
         job_id = request.path_params["job_id"]
         if not JOB_ID.fullmatch(job_id):
             raise ServeError(404, "no_job", "no desktop job is waiting for this answer")
-        data = await body(request, {"pdf", "error"})
+        data = await body(request, {"pdf", "png", "error"})
         error = field(data, "error", dict)
         if error is not None:
             if not isinstance(error.get("code"), str) or not isinstance(error.get("message", ""), str):
                 raise ServeError(400, "bad_field", "error must be {code, message}")
             result = {"error": {"code": error["code"][:40], "message": error.get("message", "")[:1000]}}
         else:
-            pdf = field(data, "pdf", str)
-            if pdf is None:
-                raise ServeError(400, "bad_field", "an answer is {pdf} (base64) or {error}")
-            result = {"pdf": pdf}
+            # A printed page answers {pdf}; a drawn picture answers {png} (both base64).
+            answers = {name: field(data, name, str) for name in ("pdf", "png")}
+            given = {name: value for name, value in answers.items() if value is not None}
+            if len(given) != 1:
+                raise ServeError(400, "bad_field", "an answer is {pdf} or {png} (base64), or {error}")
+            result = given
         if not desktop.complete(job_id, result):
             raise ServeError(404, "no_job", "no desktop job is waiting for this answer")
         return JSONResponse({"ok": True})

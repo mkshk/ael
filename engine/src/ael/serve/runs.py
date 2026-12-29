@@ -290,6 +290,7 @@ class RunManager:
         if self.tasks.get(run_id) is task:
             del self.tasks[run_id]
         self.control.clear(run_id)
+        self._stopped_writing(run_id)
         if not task.cancelled() and task.exception() is not None:
             exc = task.exception()
             log.error("run %s stopped with %s: %s", run_id, type(exc).__name__, exc)
@@ -306,6 +307,18 @@ class RunManager:
                 follow_up = self.loop.create_task(self._resume_quietly(run_id))
                 self.background.add(follow_up)
                 follow_up.add_done_callback(self.background.discard)
+
+    @staticmethod
+    def _stopped_writing(run_id: str) -> None:
+        """Its task is over: the documents it was writing no longer show it writing (ael.documents)."""
+        try:
+            from ..documents.store import Documents
+        except ImportError:  # no pycrdt: no documents
+            return
+        try:
+            Documents.stopped_writing(run_id)
+        except Exception:  # noqa: BLE001 (presence is a courtesy)
+            log.exception("could not clear run %s from the documents it wrote", run_id)
 
     async def _resume_quietly(self, run_id: str) -> None:
         try:

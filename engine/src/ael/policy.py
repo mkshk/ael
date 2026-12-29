@@ -63,7 +63,7 @@ DEFAULT_APPROVAL_EFFECTS = ("irreversible", "external")
 CODE_WRITES = frozenset({"workspace.edit", "code.edit", "code.create", "code.move", "code.delete",
                          "code.rename_symbol"})
 ALWAYS_APPROVED = CODE_WRITES | {"code.new_project", "git.commit", "git.push", "mail.send", "linkedin.post",
-                                 "computer.clipboard_read", "computer.clipboard_write"}
+                                 "computer.clipboard_read", "computer.clipboard_write", "document.delete"}
 COMMANDS = "terminal.run"
 # Commands under D9: each approved unless one of the person's allow rules covers the command line it runs.
 COMMAND_CAPABILITIES = frozenset({COMMANDS, "process.start", "code.test", "code.format", "code.install"})
@@ -85,6 +85,8 @@ D9_REASONS = {
                                "copied from another app.",
     "computer.clipboard_write": "Every write to your clipboard waits for your approval: it replaces what you "
                                 "copied.",
+    # decision 0025, item 3: a task's edits can be undone from the document's history; a delete cannot
+    "document.delete": "Deleting a document always waits for your approval: it cannot be undone.",
 }
 NEW_PROJECT_COMMAND = ("This task wrote to a project it created without asking you each time. This command could "
                        "run those changes, so it waits for your approval: every change since the last command you "

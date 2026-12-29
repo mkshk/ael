@@ -102,6 +102,15 @@ def test_a_personal_task_sees_only_the_services_it_names():
     assert "- notes.write(" in system_prompt(REG, "Add a note to my Obsidian vault")
 
 
+def test_the_spreadsheet_and_text_tools_show_when_the_task_speaks_of_them():
+    sheet = wanted(REG, "Read sales.xlsx, total the revenue per region and chart it")
+    assert {"sheet.read", "data.group", "data.chart"} <= set(sheet) and "llm.translate" not in sheet
+    assert {"llm.translate", "llm.summarize"} <= set(wanted(REG, "Summarise the letter and translate it into German"))
+    plain = wanted(REG, "Use code.python to add the numbers")
+    assert not [n for n in plain if n.startswith("sheet.") or n in ("data.join", "data.pivot", "llm.rewrite")]
+    assert "llm.critique" not in wanted(REG, "Search the web for reviews of a laptop")
+
+
 def test_the_reference_example_compiles():
     from ael.planner.prompt import REFERENCE
 

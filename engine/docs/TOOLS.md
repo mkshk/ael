@@ -96,7 +96,7 @@ background thread; after a failure it tries again after five minutes, or when th
 
 `ael tools eval` measures two sets (`src/ael/tool_search_eval.json`, `toolindex_eval.py`):
 
-- **116 labelled requests**, each with the tools that would do it. Recall at k is the share of requests with
+- **157 labelled requests** (116 when the first table below was measured), each with the tools that would do it. Recall at k is the share of requests with
   an expected tool in the top k; MRR is the mean of 1 / the rank of the first expected tool.
 - **30 held-out tasks**: the 12 planner eval tasks and the 18 pack workflows, which were written before the
   catalogs. A task needs several tools; coverage at k is the share of them in the top k.
@@ -128,6 +128,27 @@ With M15's browser, handoff, app and clipboard tools (157 in all) and four more 
 app, switching windows, reading and writing the clipboard), by words alone on 28 December 2026: recall@1
 0.625, @5 0.875, @10 0.917, MRR 0.731, tasks coverage@10 0.663 and @20 0.774. The margins over the gate stay
 small (recall@5 0.005, MRR 0.011, coverage@20 0.024). The fused ranking was not measured again.
+
+With M16's document tools (173 in all) and nine more requests (129) about AEL's documents, by words alone on
+28 December 2026: recall@1 0.643, @5 0.876, @10 0.915, MRR 0.742, tasks coverage@10 0.648 and @20 0.755.
+
+With M16's spreadsheet, table and text tools (201 in all; decision 0025), by words alone on 28 December 2026:
+
+| Requests | recall@1 | recall@5 | recall@10 | MRR | tasks coverage@10 | coverage@20 |
+|---|---|---|---|---|---|---|
+| the 129 from before, as labelled before, 173 tools | 0.643 | 0.876 | 0.915 | 0.742 | 0.648 | 0.755 |
+| the same 129 with the 201 tools | 0.605 | 0.861 | 0.915 | 0.711 | 0.574 | 0.755 |
+| all 157 (shipped: 28 new, 4 relabelled) | 0.637 | 0.885 | 0.936 | 0.743 | 0.574 | 0.755 |
+
+More tools crowd the old requests: on those alone recall@5 and MRR fall below the gate. Three things were
+done, and are counted here. The new tools' catalogs lost words that pulled unrelated requests ("table",
+"keep", "score", headings and plans in `llm.outline`). Four requests now also accept the new tool that does
+them: `llm.summarize` for "condense this article to three bullet points", `llm.translate` for "translate
+the letter into Spanish", `sheet.read` for "the first few lines of a huge CSV", and `sheet.sheets` and
+`sheet.read` for "count the rows in a spreadsheet". And 28 requests for the new tools were added, written in
+other words than their catalogs. The margins over the gate are small: recall@5 0.015, MRR 0.023,
+coverage@20 0.005. Coverage@10 fell from 0.648 to 0.574: the table and text tools now share the top 10 of
+the pack tasks that work on rows. The fused ranking was not measured again.
 
 What it shows: on single requests, meaning finds more than words, and the fused ranking with a lower weight
 for words keeps most of that. For whole tasks, about a quarter of the tools a task needs are not in its top 10:

@@ -19,6 +19,7 @@ from starlette.routing import Route
 from .. import __version__, browser, browsing, computer, desktop, followup, person, readiness
 from ..capabilities.contract import CATEGORIES, TOOL_PREFIX
 from ..checker import Checker
+from ..documents import grants as doc_grants
 from ..code import lsp
 from ..code.processes import PROCESSES
 from ..ir import IR_VERSION, entry_workflows, lower, validate
@@ -34,6 +35,7 @@ from ..tools import TOOL_NAME, Tool, ToolError
 from .accounts_api import accounts_routes
 from .browser_api import browser_routes
 from .browsing_api import browsing_routes
+from .documents_api import documents_routes
 from .computer_api import computer_routes
 from .mcp_api import mcp_routes
 from .modules_api import modules_routes
@@ -312,12 +314,16 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         """Marks each permission a step needs against the profile's policy: `granted`, `missing`, or `depends` (the
         target is computed while the run runs, and the policy grants the scope for some targets), and whether the
         step will wait for an approval. With a broken policy every mark is null. A site of the plan (web.act) counts
-        as granted: Start on the plan card grants the sites it lists (decision 0024)."""
+        as granted: Start on the plan card grants the sites it lists (decision 0024). So do the document scopes: a
+        task works freely in the documents it creates and the ones attached, and asks for any other (decision
+        0025)."""
         base = str(profile.workdir)
         for step in steps:
             for need in step["needs"]:
                 if policy is None:
                     need["granted"] = None
+                elif need["scope"] in doc_grants.SCOPES:
+                    need["granted"] = "granted"
                 elif need["scope"] == browsing.SCOPE and sites and (
                         need["target"] is None or (need["literal"] is not None and PermissionSet(
                             {browsing.SCOPE: list(sites)}).allows(browsing.SCOPE, need["literal"], base))):
@@ -467,6 +473,9 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                                                 base=workdir or str(profile.workdir))
             except person.AnswerError as exc:
                 raise ServeError(422, "bad_grants", str(exc)) from None
+            missing = [d for d in grants.get("documents") or [] if not doc_grants.exists(profile.root, d)]
+            if missing:
+                raise ServeError(422, "bad_grants", f"no document {missing[0]}")
             listed = set(plan_sites(doc, workflow))
             unlisted = [s for s in grants.get("sites") or [] if s not in listed]
             if unlisted:  # Start grants what the plan card showed: the workflow's own web.act list
@@ -816,6 +825,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *modules_routes(),
         *keys_routes(manager),
         *processes_routes(),
+        *documents_routes(profile, manager.policy),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={ServeError: on_serve_error, HTTPException: on_http_error})

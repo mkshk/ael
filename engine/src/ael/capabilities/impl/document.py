@@ -360,14 +360,18 @@ def chunk(args: dict, ctx) -> list[dict]:
 
 
 def export(args: dict, ctx) -> dict:
-    """document.export: Markdown text into an HTML, DOCX, Markdown or PDF file (ael.export)."""
+    """document.export: Markdown text, or a document of the store, into an HTML, DOCX, Markdown or PDF file
+    (ael.export). The engine has checked document.read on the document, as on any document tool."""
     from ... import desktop
     from ... import export as exporting
     from .filesystem import _atomic_write, _prepare_parent, _same_content
 
     shown = args["path"]
-    text = args["text"]
-    if len(text) > exporting.MAX_TEXT:
+    text, doc_id = args.get("text"), args.get("document")
+    if (text is None) == (doc_id is None):
+        raise CapabilityError("give the text to export, or the document's id (not both)", type="InputError",
+                              retryable=False)
+    if text is not None and len(text) > exporting.MAX_TEXT:
         raise CapabilityError(f"the text is longer than {exporting.MAX_TEXT} characters", type="InputError",
                               retryable=False)
     try:
@@ -377,24 +381,13 @@ def export(args: dict, ctx) -> dict:
     path = ctx.resolve(shown)
     if os.path.isdir(path):
         raise CapabilityError(f"{shown} is a directory; give the file name", type="InvalidArgument", retryable=False)
-    blocks = exporting.parse(text)
-    title = exporting.title_of(blocks, args.get("title"))
-    if fmt == "md":
-        data = text.encode("utf-8")
-    elif fmt == "html":
-        data = exporting.to_html(blocks, title).encode("utf-8")
-    elif fmt == "docx":
-        data = exporting.to_docx(blocks, title)
+    hub = desktop.app_desktop()
+    if doc_id is not None:
+        from . import docstore
+
+        data, title = docstore.export_bytes(docstore._store(ctx), doc_id, fmt, args.get("title"), args.get("page_size"))
     else:
-        hub = desktop.app_desktop()
-        if hub is None:
-            raise CapabilityError("PDF export needs the AEL desktop app, which prints it; export html or docx instead",
-                                  type="DesktopUnavailable", retryable=False)
-        page = args.get("page_size") or "A4"
-        if page not in desktop.PAGE_SIZES:
-            raise CapabilityError(f"page_size must be one of {', '.join(desktop.PAGE_SIZES)}", type="InputError",
-                                  retryable=False)
-        data = hub.pdf(exporting.to_html(blocks, title), page)
+        data, title = _from_text(text, fmt, args, hub)
     if os.path.exists(path) and not args.get("overwrite", False):
         if fmt in ("html", "md") and _same_content(path, data):  # the same text again: nothing to do
             return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
@@ -404,3 +397,28 @@ def export(args: dict, ctx) -> dict:
     _atomic_write(path, data)
     ctx.log("exported", path=str(shown), format=fmt, bytes=len(data))
     return {"path": shown, "format": fmt, "bytes": len(data), "title": title}
+
+
+def _from_text(text: str, fmt: str, args: dict, hub) -> tuple[bytes, str]:
+    from ... import desktop
+    from ... import export as exporting
+
+    blocks = exporting.parse(text)
+    title = exporting.title_of(blocks, args.get("title"))
+    markdown = text
+    if fmt == "md":
+        data = markdown.encode("utf-8")
+    elif fmt == "html":
+        data = exporting.to_html(blocks, title).encode("utf-8")
+    elif fmt == "docx":
+        data = exporting.to_docx(blocks, title, pictures=hub.png if hub is not None else None)
+    else:
+        if hub is None:
+            raise CapabilityError("PDF export needs the AEL desktop app, which prints it; export html or docx instead",
+                                  type="DesktopUnavailable", retryable=False)
+        page = args.get("page_size") or "A4"
+        if page not in desktop.PAGE_SIZES:
+            raise CapabilityError(f"page_size must be one of {', '.join(desktop.PAGE_SIZES)}", type="InputError",
+                                  retryable=False)
+        data = hub.pdf(exporting.to_html(blocks, title), page)
+    return data, title

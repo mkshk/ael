@@ -1,7 +1,7 @@
 // Routes, with hash history (the app is served from app://ael/index.html, so the path stays
 // fixed and only the hash changes; in-page navigation never reaches the main process's
 // navigation guard).
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, redirect, useNavigate, useRouterState } from '@tanstack/react-router';
+import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { z } from 'zod';
 import { DocumentIdSchema } from '../../shared/editor';
@@ -43,6 +43,7 @@ import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
 import { t } from './i18n';
 import { MemoryScreen } from './screens/memory';
+import { DocsScreen } from './screens/docs';
 import { ToolsScreen } from './screens/tools';
 import { WorkspaceScreen } from './screens/workspace';
 import { useWorkspaceEvents } from './lib/workspace';
@@ -171,6 +172,22 @@ const memoryRoute = createRoute({
   component: MemoryScreen,
 });
 
+const docsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/docs', component: DocsScreen });
+
+const docRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/docs/$docId',
+  params: {
+    parse: ({ docId }) => {
+      if (!/^d[0-9a-z]{10}$/.test(docId)) throw redirect({ to: '/docs' });
+      return { docId };
+    },
+    stringify: ({ docId }) => ({ docId }),
+  },
+  // Plate and Yjs load with the first document opened, not with the app.
+  component: lazyRouteComponent(() => import('./screens/doc'), 'DocScreen'),
+});
+
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsScreen });
 
 const automationsRoute = createRoute({
@@ -219,7 +236,7 @@ const assistantRoute = createRoute({
 
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupScreen });
 
-const routeTree = rootRoute.addChildren([homeRoute, tasksRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, modulesRoute, memoryRoute, automationsRoute, settingsRoute, setupRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, tasksRoute, assistantRoute, editorRoute, workspaceRoute, runsRoute, runRoute, approvalsRoute, toolsRoute, packsRoute, modulesRoute, memoryRoute, docsRoute, docRoute, automationsRoute, settingsRoute, setupRoute]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), scrollRestoration: false });
 

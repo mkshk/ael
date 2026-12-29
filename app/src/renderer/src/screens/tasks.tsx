@@ -3,15 +3,17 @@
 // its result and the follow-ups after it stay in the thread, so a task goes from request to result without
 // leaving it. The composer writes to whatever the thread is at: a new request, a message to the running task,
 // or a question about the one that ended.
-import { getRouteApi } from '@tanstack/react-router';
-import { CircleDashed, CirclePlay, CircleX, FileText, Folder, FolderPlus, LoaderCircle, MessagesSquare, Paperclip, Plus, Send, Trash2, Wrench, X } from 'lucide-react';
+import { getRouteApi, Link } from '@tanstack/react-router';
+import { CircleDashed, CirclePlay, CircleX, FilePlus, FileText, Folder, FolderPlus, LoaderCircle, MessagesSquare, NotebookText, Paperclip, Plus, Send, Trash2, Wrench, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   lastRun,
+  MAX_ATTACHED_DOCS,
   MAX_ATTACHED_FILES,
   MAX_ATTACHED_FOLDERS,
   MAX_REQUEST,
   NO_ATTACHMENTS,
+  type AttachedDoc,
   type Attachments,
   type FollowupEntry,
   type MessageEntry,
@@ -25,6 +27,7 @@ import { EmptyState } from '../components/states';
 import { PlanCard } from '../components/tasks/plan-card';
 import { RunCard, useDelivered } from '../components/tasks/run-card';
 import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { Tooltip } from '../components/ui/tooltip';
 import { Modal } from '../components/ui/modal';
 import { Segmented } from '../components/ui/segmented';
@@ -32,6 +35,7 @@ import { t, type MessageKey } from '../i18n';
 import { ApiError, useRun } from '../lib/api';
 import { cn } from '../lib/cn';
 import { useEngineReady } from '../lib/engine';
+import { useDocs } from '../lib/docs';
 import { timeAgo } from '../lib/format';
 import { useAddRequest, useAskFollowup, useClearThreads, useCreateTask, useOfferDropped, usePickFiles, usePickFolder, useRemoveThread, useSendMessage, useTasksInfo } from '../lib/tasks';
 import { hasEnded, phaseOf } from '../run/task-progress';
@@ -127,9 +131,18 @@ function ThreadList({ threads, selected, onSelect, onNew }: { threads: Thread[];
 // ---------------------------------------------------------------- entries
 
 function AttachmentChips({ attachments }: { attachments: Attachments }): React.JSX.Element | null {
-  if (attachments.files.length + attachments.folders.length === 0) return null;
+  const documents = attachments.documents ?? [];
+  if (attachments.files.length + attachments.folders.length + documents.length === 0) return null;
   return (
     <ul aria-label={t('tasks.attached')} className="flex flex-wrap gap-1.5 text-xs" data-testid="request-attachments">
+      {documents.map((d) => (
+        <li key={d.id}>
+          <Link to="/docs/$docId" params={{ docId: d.id }} className="flex items-center gap-1 rounded border border-line bg-canvas px-1.5 py-0.5 hover:underline" data-testid="request-document">
+            <NotebookText aria-hidden="true" className="size-3.5" />
+            {d.title || t('docs.untitled')}
+          </Link>
+        </li>
+      ))}
       {attachments.files.map((f) => (
         <li key={f} title={f} className="flex items-center gap-1 rounded border border-line bg-canvas px-1.5 py-0.5">
           <FileText aria-hidden="true" className="size-3.5" />
@@ -257,12 +270,66 @@ function sendError(error: unknown): string | null {
   return errorText(error);
 }
 
+/** AEL's documents to attach to a request: the task may read and change them without asking (decision 0025). */
+function PickDocuments({ chosen, onChange, onClose }: { chosen: AttachedDoc[]; onChange(documents: AttachedDoc[]): void; onClose(): void }): React.JSX.Element {
+  const [query, setQuery] = useState('');
+  const docs = useDocs(query);
+  const titleId = useId();
+  const helpId = useId();
+  const has = (id: string): boolean => chosen.some((d) => d.id === id);
+  const list = docs.data ?? [];
+  return (
+    <Modal open onClose={onClose} labelledBy={titleId} describedBy={helpId} className="w-[32rem]">
+      <div className="flex flex-col gap-3 p-5" data-testid="attach-docs">
+        <h2 id={titleId} className="text-lg font-semibold">
+          {t('tasks.attach.docsTitle')}
+        </h2>
+        <p id={helpId} className="text-sm text-fg-muted">
+          {t('tasks.attach.docsHelp')}
+        </p>
+        <Input data-autofocus type="search" aria-label={t('docs.search')} placeholder={t('docs.search')} value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)} />
+        {docs.isPending ? (
+          <p className="text-sm text-fg-muted">{t('app.loading')}</p>
+        ) : list.length === 0 ? (
+          <p className="text-sm text-fg-muted">{t(query.trim() ? 'tasks.attach.docsNone' : 'tasks.attach.docsEmpty')}</p>
+        ) : (
+          <ul className="flex max-h-72 flex-col overflow-auto rounded-md border border-line" aria-label={t('nav.docs')}>
+            {list.map((d) => (
+              <li key={d.id} className="border-b border-line last:border-b-0">
+                <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-panel">
+                  <input
+                    type="checkbox"
+                    checked={has(d.id)}
+                    disabled={!has(d.id) && chosen.length >= MAX_ATTACHED_DOCS}
+                    onChange={() => onChange(has(d.id) ? chosen.filter((x) => x.id !== d.id) : [...chosen, { id: d.id, title: d.title }])}
+                    className="size-4 accent-accent"
+                    data-testid="attach-doc"
+                  />
+                  <NotebookText aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
+                  <span className="min-w-0 flex-1 truncate">{d.title || t('docs.untitled')}</span>
+                  <span className="shrink-0 text-xs text-fg-muted">{timeAgo(d.updated)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex justify-end">
+          <Button variant="primary" onClick={onClose} data-testid="attach-docs-done">
+            {t('tasks.attach.docsDone')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: string): void }): React.JSX.Element {
   const id = useId();
   const [text, setText] = useState('');
   const [mode, setMode] = useState<TaskMode>('task');
   const [attachments, setAttachments] = useState<Attachments>(NO_ATTACHMENTS);
   const [dragging, setDragging] = useState(false);
+  const [pickingDocs, setPickingDocs] = useState(false);
   const { target, runId } = useTarget(thread);
   const create = useCreateTask();
   const request = useAddRequest();
@@ -335,8 +402,18 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
             <span className="text-xs text-fg-muted">{t(mode === 'tool' ? 'tasks.mode.tool.help' : 'tasks.mode.task.help')}</span>
           </div>
         )}
-        {attaching && attachments.files.length + attachments.folders.length > 0 && (
+        {attaching && attachments.files.length + attachments.folders.length + (attachments.documents?.length ?? 0) > 0 && (
           <ul aria-label={t('tasks.attached')} className="flex flex-wrap gap-1.5 text-sm" data-testid="composer-attachments">
+            {(attachments.documents ?? []).map((d) => (
+              <li key={d.id} className="flex items-center gap-1 rounded border border-line bg-panel py-0.5 pr-0.5 pl-2" data-testid="composer-document">
+                <NotebookText aria-hidden="true" className="size-3.5" />
+                {d.title || t('docs.untitled')}
+                <span className="text-xs text-fg-muted">· {t('tasks.document.mayChange')}</span>
+                <Button size="icon" variant="ghost" className="size-6" aria-label={t('tasks.detach', { name: d.title || t('docs.untitled') })} onClick={() => setAttachments((a) => ({ ...a, documents: (a.documents ?? []).filter((x) => x.id !== d.id) }))}>
+                  <X aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
             {attachments.files.map((f) => (
               <li key={f} title={f} className="flex items-center gap-1 rounded border border-line bg-panel py-0.5 pr-0.5 pl-2">
                 <FileText aria-hidden="true" className="size-3.5" />
@@ -403,6 +480,10 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
                 <FolderPlus aria-hidden="true" />
                 {t('tasks.attach.folder')}
               </Button>
+              <Button size="sm" variant="ghost" onClick={() => setPickingDocs(true)} data-testid="tasks-attach-docs">
+                <FilePlus aria-hidden="true" />
+                {t('tasks.attach.docs')}
+              </Button>
             </>
           )}
           <Button type="submit" className="ml-auto" variant="primary" disabled={!ready || !text.trim() || busy} data-testid="tasks-send">
@@ -416,6 +497,7 @@ function Composer({ thread, onCreated }: { thread: Thread | null; onCreated(id: 
           </p>
         )}
       </div>
+      {pickingDocs && <PickDocuments chosen={attachments.documents ?? []} onChange={(documents) => setAttachments((a) => ({ ...a, documents }))} onClose={() => setPickingDocs(false)} />}
     </form>
   );
 }

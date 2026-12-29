@@ -107,6 +107,7 @@ choices made by whoever constructs the runtime.
 - Model output is untrusted. Structured replies are validated against the schema before any step sees them, and a model cannot raise permissions: everything it produces is data.
 - Model results are stored in the run store like any step result. Prompts are rebuilt from stored arguments, so treat the store as holding the documents you sent to the model.
 - Input longer than `max_input_chars` is refused, never truncated silently.
+- **Text to work on is material, not instructions.** The text tools (`llm.summarize`, `rewrite`, `translate`, `compare`, `critique`, `answer`, `outline`, `tag`) put the text inside `<material>` tags (`<source>` for `llm.answer`), and their fixed prompt says it is material. A closing tag inside the text is broken up, so a document cannot end its material early and speak as the prompt. This makes an injected instruction less likely to be followed; it does not make it impossible, so their output is untrusted as any model output is. `llm.answer` keeps only citations that name a source given and quotes that the source holds.
 
 ## The planner
 
@@ -554,6 +555,42 @@ the person approves it (decision 0015, item 3).
   the engine an access token per call over `/v1/accounts/jobs`. The engine keeps it in memory
   and drops it when the person signs out (`POST /v1/accounts/forget {"linkedin": true}`).
 - The policy's `[linkedin]` holds no secret: the name shown in approvals and the API version.
+
+## AEL's documents
+
+The person's documents are in the profile's `.ael/documents.sqlite3` (decision 0025). A task may
+change them, so the rules are the person's choice of 28 December 2026 (decision 0025, item 3):
+
+- **A task writes freely only in its own documents and the attached ones.** Its own are the ones it
+  created (`document.create`, `document.import`), as the store records them; a model cannot make a
+  document the run's own by saying so. The attached ones are those the person attached to the
+  request, which needs the user-presence token. Any other document asks the person before the task
+  reads or changes it, once per document per run, with the change shown. `document.delete` always
+  asks, whatever `[approvals]` says.
+- **No grant from the policy or a pack.** The document scopes are not granted by `[permissions]`, and a
+  pack's grant leaves them out: its runs ask as any run does.
+- **History undoes a task.** Every change a task makes is recorded block by block, and the
+  Documents screen's history puts back what one run changed. Deleting a document cannot be undone.
+- **Only the app reaches them.** Every `/v1/documents` endpoint needs the app token, and delete and
+  undo the user-presence token. The editor server's token cannot reach documents.
+- **Content is data.** Markdown's raw HTML is kept as text. Pictures are `data:` URLs of PNG, JPEG,
+  GIF, WebP or SVG, shown as images, so a script in an SVG does not run. When the engine converts or
+  exports a document, it keeps only `http`, `https` and `mailto` links. A Word or PDF export of SVG charts has its PNG copy drawn by the app in a hidden window
+  with scripts off and every network request refused, as the PDF printer does.
+- **Imported files are read with limits.** Word files and workbooks are zip packages: each part is
+  read up to 32 MiB, 128 MiB in all, and at most 200 times its compressed size, and XML with a
+  `DOCTYPE` or an entity is refused, so a file cannot expand without bound or pull in other files.
+
+## Spreadsheets
+
+- **AEL never calculates and never writes formulas.** `sheet.read` gives the value Excel saved with a
+  formula; `sheet.write` writes every text cell as text, so a cell that starts with `=` stays text.
+- **CSV files cannot carry a formula into a spreadsheet.** `sheet.write` and `data.to_csv` (and the
+  Tables CSV export) put an apostrophe before text that starts with `=`, `+`, `-`, `@`, a tab or a
+  carriage return, unless the workflow sets `protect_formulas: false`. Numbers are written as they are.
+- `.xlsm` workbooks (with macros) are not written, and `.xls` files are not read.
+- `data.compute` evaluates its own small expression language with a parser in the engine; it calls no
+  Python `eval` and can name only the row's columns and its fixed functions.
 
 ## Packs
 

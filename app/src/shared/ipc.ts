@@ -117,6 +117,20 @@ import {
   WatchKeySchema,
 } from './memory';
 import {
+  DocCreateSchema,
+  DocExportedSchema,
+  DocExportSchema,
+  DocIdSchema,
+  DocInfoSchema,
+  DocListRequestSchema,
+  DocRenameSchema,
+  DocRunSchema,
+  DocUndoneSchema,
+  DocUndoSchema,
+  DocUpdateSchema,
+  DocWatchIdSchema,
+} from './docs';
+import {
   AgentCommandSchema,
   AgentInfoSchema,
   AgentRequestSchema,
@@ -330,6 +344,21 @@ export const invokeContract = {
   // null: the person cancelled the folder dialog.
   [Invoke.memoryAddWatch]: { args: noArgs, result: resultOf(MemoryViewSchema.nullable()) },
   [Invoke.memoryRemoveWatch]: { args: z.tuple([WatchKeySchema]), result: resultOf(MemoryViewSchema) },
+  // The Documents screen (main/docs.ts). Deleting a document and undoing a task's edits need a click or key
+  // press in the app just before. Files come from the system's dialogs, never from the renderer.
+  [Invoke.docsList]: { args: z.tuple([DocListRequestSchema]), result: resultOf(z.array(DocInfoSchema)) },
+  [Invoke.docsCreate]: { args: z.tuple([DocCreateSchema]), result: resultOf(DocInfoSchema) },
+  [Invoke.docsRename]: { args: z.tuple([DocRenameSchema]), result: resultOf(DocInfoSchema) },
+  [Invoke.docsDelete]: { args: z.tuple([DocIdSchema]), result: resultOf(z.null()) },
+  // null: the person cancelled the open dialog.
+  [Invoke.docsImport]: { args: noArgs, result: resultOf(DocInfoSchema.nullable()) },
+  // null: the person cancelled the save dialog.
+  [Invoke.docsExport]: { args: z.tuple([DocExportSchema]), result: resultOf(DocExportedSchema.nullable()) },
+  [Invoke.docsHistory]: { args: z.tuple([DocIdSchema]), result: resultOf(z.array(DocRunSchema)) },
+  [Invoke.docsUndo]: { args: z.tuple([DocUndoSchema]), result: resultOf(DocUndoneSchema) },
+  [Invoke.docsUpdate]: { args: z.tuple([DocUpdateSchema]), result: resultOf(z.null()) },
+  [Invoke.docsWatch]: { args: z.tuple([DocIdSchema]), result: resultOf(z.object({ watchId: DocWatchIdSchema }).strict()) },
+  [Invoke.docsUnwatch]: { args: z.tuple([DocWatchIdSchema]), result: z.void() },
   // Computer use (main/computer/manager.ts). Stop needs no click first: it only takes permission away.
   // A shot is the part of a saved screenshot an approval shows; null when it has been deleted.
   [Invoke.computerInfo]: { args: noArgs, result: resultOf(ComputerInfoSchema) },

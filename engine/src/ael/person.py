@@ -136,6 +136,8 @@ def check_answer(capability: str, args: dict, answer: Any, *, base: str, policy:
 
 
 MAX_FOLDERS = 10  # folders attached to one request
+MAX_DOCUMENTS = 20  # documents of AEL's attached to one request (decision 0025)
+DOCUMENT_ID = re.compile(r"d[0-9a-z]{10}")
 MAX_SITES = 20  # sites a plan may list for its browser tools (web.act)
 # The scopes an answer to each question can grant (grants_of); human.request_permission grants the one it names.
 ASK_GRANTS = {"human.request_files": ("filesystem.read",),
@@ -148,13 +150,19 @@ def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
     "code"}]}`), checked as answers to human.request_files and human.request_folder are, and what it grants the run:
     read on each file and folder, write on a folder only when the person chose it, the coding agent's scopes on a
     folder given for code. `sites` are the sites the plan card listed, which the run's browser tools may act on
-    (web.act, decision 0024). (The attached form, normalised; the grants.) Raises AnswerError."""
-    if not isinstance(attached, dict) or set(attached) - {"files", "folders", "sites"}:
-        raise AnswerError("grants: give files, folders and sites only")
+    (web.act, decision 0024). `documents` are ids of AEL's documents: the run reads and edits them freely, as it
+    does the ones it creates (decision 0025, item 3). (The attached form, normalised; the grants.) Raises
+    AnswerError."""
+    if not isinstance(attached, dict) or set(attached) - {"files", "folders", "sites", "documents"}:
+        raise AnswerError("grants: give files, folders, sites and documents only")
     files, folders = attached.get("files") or [], attached.get("folders") or []
-    sites = attached.get("sites") or []
-    if not isinstance(files, list) or not isinstance(folders, list) or not isinstance(sites, list):
-        raise AnswerError("grants: files, folders and sites are lists")
+    sites, docs = attached.get("sites") or [], attached.get("documents") or []
+    if not all(isinstance(x, list) for x in (files, folders, sites, docs)):
+        raise AnswerError("grants: files, folders, sites and documents are lists")
+    if len(docs) > MAX_DOCUMENTS:
+        raise AnswerError(f"grants: at most {MAX_DOCUMENTS} documents")
+    if not all(isinstance(d, str) and DOCUMENT_ID.fullmatch(d) for d in docs):
+        raise AnswerError("grants: a document is its id (d and ten letters or digits)")
     if len(folders) > MAX_FOLDERS:
         raise AnswerError(f"grants: at most {MAX_FOLDERS} folders")
     if len(sites) > MAX_SITES:
@@ -169,6 +177,8 @@ def start_grants(attached: Any, base: str) -> tuple[dict, PermissionSet]:
     normalised = {"files": [f["path"] for f in picked], "folders": given}
     if sites:
         normalised["sites"] = list(dict.fromkeys(check_site(s) for s in sites))
+    if docs:
+        normalised["documents"] = list(dict.fromkeys(docs))
     return normalised, start_grant_set(normalised)
 
 
@@ -204,6 +214,9 @@ def start_grant_set(normalised: dict) -> PermissionSet:
     sites = [str(s) for s in normalised.get("sites") or []]
     if sites:
         grants = grants.union(PermissionSet({"web.act": sites}))
+    docs = [str(d) for d in normalised.get("documents") or [] if DOCUMENT_ID.fullmatch(str(d))]
+    if docs:
+        grants = grants.union(PermissionSet({"document.read": docs, "document.write": docs}))
     return grants
 
 

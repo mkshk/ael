@@ -65,6 +65,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       modules: Object.keys(window.ael.modules).sort(),
       updates: Object.keys(window.ael.updates).sort(),
       backups: Object.keys(window.ael.backups).sort(),
+      docs: Object.keys(window.ael.docs).sort(),
     };
   });
   expect(globals).toEqual({
@@ -73,7 +74,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'bar', 'browsing', 'capabilities', 'cloud', 'computer', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'bar', 'browsing', 'capabilities', 'cloud', 'computer', 'docs', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
     app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'openNotices', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -164,6 +165,9 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     // Backups: archives are named by the main process or picked in the system dialog, never by a path
     // from the renderer; Restore needs a click and replaces the profile only after the engine stops.
     backups: ['choose', 'export', 'info', 'inspect', 'now', 'onChange', 'openFolder', 'restore'],
+    // Documents: no paths from the renderer (import and export go through the system dialogs); deleting a
+    // document and undoing a task's edits need a click.
+    docs: ['create', 'export', 'history', 'import', 'list', 'onLive', 'remove', 'rename', 'undo', 'unwatch', 'update', 'watch'],
   });
 });
 

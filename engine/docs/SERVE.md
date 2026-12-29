@@ -341,6 +341,12 @@ is given again when the run resumes, and is logged as a `person_grants` event wi
 needs the presence token: only the person attaches files. A dry run touches nothing, so `grants` with
 `mode` other than `run` is `400`.
 
+**Documents attached to a request** (`grants.documents`, decision 0025). The person may also attach
+AEL's documents: `"documents": [id, …]`, at most 20. Each must exist (`422 bad_grants` "no document
+…" otherwise). The run may read and change them as freely as the ones it creates; it asks before it
+reads or changes any other document, and a delete always asks. Like the files, this is the run's only
+and is given again when it resumes.
+
 A workflow still names the scopes it uses (`permissions { filesystem.read: [] }` names a scope and grants
 no path). At its start the runtime checks that the policy can allow each one. A scope the policy grants
 nothing for no longer stops the run there when the person can grant it to this run: one that was
@@ -672,16 +678,41 @@ For the tables of `table.*` (the Packs screen's CRM view). The rows are in the p
 | `DELETE /v1/tables/{name}/rows/{key}` | Deletes one row; `404 no_row`. |
 | `DELETE /v1/tables/{name}` | Deletes the table's rows: `{table, deleted_rows}`. Needs the user-presence token. |
 
+### Documents
+
+AEL's documents (decision 0025; CAPABILITIES.md, "AEL's documents"), for the Documents screen and its
+editor. They are in the profile's `.ael/documents.sqlite3`, and need the `documents` extra (pycrdt):
+without it, every endpoint answers `501 no_documents`. Every endpoint needs the app token; the
+editor server's token cannot reach them. A document is `{id, title, created, updated, created_by,
+size}`, where `created_by` is `you` (the person) or `run:<run id>`.
+
+| Method and path | What it does |
+|---|---|
+| `GET /v1/documents` | `?query=&limit=100&run=`: `{documents}`, newest first. `query` keeps the titles that contain it; `limit` is 1 to 500. With `run` (a run id), only the documents that run created or changed: the Tasks screen's run card links to them. A malformed run id is `422`. |
+| `POST /v1/documents` | `{title, markdown?}`: a new document of the person's. `201 {document}`. |
+| `GET /v1/documents/{id}` | `{document, markdown, blocks}`: its details, its text as Markdown, and how many blocks it has. |
+| `PATCH /v1/documents/{id}` | `{title}`: renames it. |
+| `DELETE /v1/documents/{id}` | Deletes it: `{deleted}`. Needs the user-presence token. |
+| `POST /v1/documents/import` | `{path, title?}`: a Markdown, text, HTML, Word or PDF file the person picked (an absolute path), as a new document of theirs. `201 {document}`. |
+| `POST /v1/documents/{id}/export` | `{format, page_size?}`: `{format, title, data}`, the file's bytes in base64 (`html`, `docx`, `md` or `pdf`); the app saves it where the person chose. A PDF needs the app (`409 DesktopUnavailable`). |
+| `GET /v1/documents/{id}/history` | `{runs: [{run, blocks, added, first, last}]}`: the runs that changed it, with how many blocks each changed and added. |
+| `POST /v1/documents/{id}/undo` | `{run}`: puts back what that run changed, as one more edit: `{undone: {removed, restored, reinserted}}`. Needs the user-presence token. |
+| `GET /v1/documents/{id}/live` | A server-sent event stream for the editor: first `state` (`{state, presence, document}`: the whole Yjs document in base64, and where tasks are writing), then `update` (`{update, by}`: a Yjs update in base64, and who made it), `presence`, `meta` (a new title) and `deleted`, which ends the stream. |
+| `POST /v1/documents/{id}/live` | `{update}`: the person's edit, a Yjs update in base64 (at most 16 MiB). A malformed one is `400 bad_update`. |
+
+Errors: `404 not_found`, `413 too_large` (a document is at most 32 MiB), `409 full` (at most 10,000
+documents), `422 bad_document` or `bad_request`.
+
 ### Desktop jobs
 
-Notifications and PDF printing (decision 0015, item 10). The app follows the stream as it does for
+Notifications, PDF printing and pictures (decision 0015, item 10; decision 0025). The app follows the stream as it does for
 pages and computer use. With `AEL_APP_DESKTOP=1` (the app sets it when it starts the engine), a PDF
 export waits for the app to connect. Every endpoint needs the app token.
 
 | Method and path | What it does |
 |---|---|
-| `GET /v1/desktop/jobs` | A server-sent event stream of `job` events: `{"id", "op": "notify", "title", "body", "run_id"}`, which needs no answer, and `{"id", "op": "pdf", "html", "page_size"}`. The app prints the HTML in a hidden window with scripts off and every network request refused. |
-| `POST /v1/desktop/jobs/{id}` | The answer to a `pdf` job: `{"pdf": base64}` (at most 32 MiB of PDF), or `{"error": {"code", "message"}}`. |
+| `GET /v1/desktop/jobs` | A server-sent event stream of `job` events: `{"id", "op": "notify", "title", "body", "run_id"}`, which needs no answer; `{"id", "op": "pdf", "html", "page_size"}`; and `{"id", "op": "png", "svg", "width", "height"}`, a chart for a Word file. The app prints the HTML, or draws the SVG, in a hidden window with scripts off and every network request refused. |
+| `POST /v1/desktop/jobs/{id}` | The answer to a `pdf` job, `{"pdf": base64}` (at most 32 MiB of PDF), or to a `png` job, `{"png": base64}`; or `{"error": {"code", "message"}}`. Exactly one of them. |
 
 ### Modules
 

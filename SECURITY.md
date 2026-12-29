@@ -87,6 +87,10 @@ What stops it:
   and after every job. They have no access to the app. Every request a page makes, redirects and DNS
   answers included, is checked against the grants. `web.fetch` follows robots.txt.
 
+A document or spreadsheet a task reads is content in the same way. A task changes, without asking, only
+the documents it created and the ones you attached to its request; any other asks first, and a document's
+history undoes what a task changed ([engine/docs/SECURITY.md](engine/docs/SECURITY.md), "AEL's documents").
+
 What remains: an agent can still be misled within what you granted and approved. A `write` in a granted
 folder does not ask. An approval you give to misleading arguments is still given. Read approvals
 before you click.
@@ -187,8 +191,8 @@ What stops it:
   permissions. Settings says so.
 - Backups and exports carry no secrets ([docs/backups.md](docs/backups.md)).
 
-What remains: your data is **not** encrypted by AEL. Profiles, run history, memory, backups, models and
-logs are ordinary files. Turn on full-disk encryption: FileVault, BitLocker or LUKS. If a laptop is
+What remains: your data is **not** encrypted by AEL. Profiles, run history, memory, documents, backups,
+models and logs are ordinary files. Turn on full-disk encryption: FileVault, BitLocker or LUKS. If a laptop is
 stolen while signed in and unlocked, change the keys and passwords you saved in AEL at their providers.
 
 ## Secrets and logs

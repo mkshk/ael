@@ -407,6 +407,9 @@ if sys.platform == "linux":
     import jeepney
     import ael.hands.wayland  # the Wayland backend (decision 0024): jeepney, and GStreamer from the system
 import dateutil.rrule  # repeating calendar events (decision 0013)
+import pycrdt  # the document store's Yjs documents (decision 0025): a native wheel, so check it round-trips
+_doc = pycrdt.Doc(); _doc["doc"] = pycrdt.XmlFragment(); _doc["doc"].children.append(pycrdt.XmlText("ok"))
+_copy = pycrdt.Doc(); _copy.apply_update(_doc.get_update())
 from ael.capabilities import Registry
 stats = ssl.create_default_context().cert_store_stats()
 paths = ssl.get_default_verify_paths()
@@ -420,6 +423,7 @@ print(json.dumps({
     "ca_dir": capath if os.path.isdir(capath) and os.listdir(capath) else None,
     "psycopg_impl": psycopg.pq.__impl__, "libpq": psycopg.pq.version(), "capabilities": len(Registry.default().all()),
     "zoneinfo": str(zoneinfo.ZoneInfo("Europe/Berlin")),
+    "yjs": str(_copy.get("doc", type=pycrdt.XmlFragment)),
 }))
 """
 
@@ -472,8 +476,8 @@ def cmd_smoke(args: argparse.Namespace) -> None:
         env.update({"PYTHONPATH": str(Path(tmp) / "nowhere"), "PYTHONHOME": str(Path(tmp) / "nowhere")})
         result = subprocess.run([str(python), "-I", "-B", "-c", PROBE], capture_output=True, text=True, env=env)
         probe = json.loads(result.stdout) if result.returncode == 0 else {}
-        smoke.check("imports (stdlib, engine, serve, pypdf, psycopg, anthropic, the computer-use helper) work from the "
-                    "moved folder, ignoring PYTHON*",
+        smoke.check("imports (stdlib, engine, serve, pypdf, psycopg, anthropic, pycrdt, the computer-use helper) work "
+                    "from the moved folder, ignoring PYTHON*",
                     bool(probe), result.stderr.strip()[-800:])
         if probe:
             inside = all(Path(probe[k]).resolve().is_relative_to(moved.resolve()) for k in ("executable", "prefix", "ael"))
@@ -482,6 +486,7 @@ def cmd_smoke(args: argparse.Namespace) -> None:
             smoke.check("isolated mode, no bytecode writes", probe["isolated"] == 1 and probe["dont_write_bytecode"])
             smoke.check("psycopg uses its binary libpq", probe["psycopg_impl"] == "binary",
                         f"{probe['psycopg_impl']}, libpq {probe['libpq']}")
+            smoke.check("Yjs documents (pycrdt) encode and apply updates", probe["yjs"] == "ok", probe["yjs"])
             smoke.check("built-in capability contracts load", probe["capabilities"] >= 19, str(probe["capabilities"]))
             # loaded certificates (Windows loads its system store), else OpenSSL's default file or directory,
             # whose certificates load lazily; a directory of hashed links is what Debian and Ubuntu provide

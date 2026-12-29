@@ -189,10 +189,20 @@ not known until then. See SECURITY.md.
 | `document.extract_text` | read | filesystem.read |
 | `document.chunk` | read (pure) | none |
 | `document.export` | write, idempotent | filesystem.write (`path`) |
+| `document.create` | write | none: a new document is the run's own |
+| `document.list` | read, idempotent | none |
+| `document.read`, `document.outline`, `document.find`, `document.comments` | read, idempotent | document.read (`document`) |
+| `document.insert`, `document.comment`, `document.insert_chart` | write | document.write (`document`) |
+| `document.update_block`, `document.delete_blocks`, `document.replace_section`, `document.move_blocks`, `document.rename` | write, idempotent | document.write (`document`) |
+| `document.delete` | irreversible, always asks | document.write (`document`) |
+| `document.import` | write | filesystem.read (`path`) |
 | `data.hash` | read | none |
 | `data.parse_json` | read | none |
 | `data.to_json` | read | none |
 | `data.parse_csv` | read | none |
+| `sheet.read`, `sheet.sheets` | read, idempotent | filesystem.read (`path`) |
+| `sheet.write` | write, idempotent | filesystem.write (`path`) |
+| `data.filter`, `sort`, `select`, `join`, `group`, `pivot`, `unpivot`, `describe`, `dedupe`, `compute`, `slice`, `union`, `flatten`, `get`, `convert`, `to_csv`, `chart` | read (pure) | none |
 | `time.now` | read | none |
 | `table.upsert` | write, idempotent | table.write (`table`) |
 | `table.get`, `table.query` | read, idempotent | table.read (`table`) |
@@ -201,6 +211,7 @@ not known until then. See SECURITY.md.
 | `llm.generate` | read, resource `gpu` | none (as above) |
 | `llm.classify` | read, resource `gpu` | none (as above) |
 | `llm.embed` | read, resource `gpu` | none (as above) |
+| `llm.summarize`, `rewrite`, `translate`, `compare`, `critique`, `answer`, `outline`, `tag` | read, resource `gpu` | none (as above) |
 | `vector.rank` | read | none |
 | `vector.index` | write, idempotent, resource `gpu` | memory.write (`collection`) |
 | `vector.search` | read, resource `gpu` | memory.read (`collection`) |
@@ -547,12 +558,15 @@ These came with the packs (decision 0015).
   List<FeedItem {title, link, id?, published?, summary}>}`, newest first, at most `limit` (1 to
   100, default 20). Summaries are plain text. It fetches as `web.fetch` does, under a
   `web.fetch` grant, with robots.txt and the per-host pace.
-- `document.export` writes Markdown as `html` (one page with a print style), `docx`, `md` or
-  `pdf`. The format comes from the file name unless `format` says. Headings, paragraphs, lists
-  (bullets, numbers, checkboxes), quotes, code, tables and links are kept; raw HTML in the
-  Markdown is shown as text. It refuses to replace a file unless `overwrite` is true. A PDF is
-  printed by the desktop app (SERVE.md, "Desktop jobs"); without the app, `pdf` fails with
-  `DesktopUnavailable` and the other formats still work.
+- `document.export` writes one of AEL's documents (`document`, its id) or Markdown (`text`) as
+  `html` (one page with a print style), `docx`, `md` or `pdf`. The format comes from the file
+  name unless `format` says. Headings, paragraphs, lists (bullets, numbers, checkboxes), quotes,
+  code, tables, links, pictures and charts are kept; raw HTML in the Markdown is shown as text. It
+  refuses to replace a file unless `overwrite` is true. A PDF is printed by the desktop app
+  (SERVE.md, "Desktop jobs"); without the app, `pdf` fails with `DesktopUnavailable` and the other
+  formats still work. In a DOCX file a chart is its SVG with a PNG copy for programs that cannot
+  show SVG; the app draws the PNG, and without the app the PNG is blank and the chart's
+  description stands under it.
 - `notify.send` shows a desktop notification through the app (`title`, `body`); clicking it
   opens the run. Without the app it returns `shown: false`, so a workflow can go on.
 - `linkedin.post` publishes a text post (at most 3000 characters) on the person's own LinkedIn
@@ -565,6 +579,134 @@ These came with the packs (decision 0015).
   `LinkedInRefused`. Nothing else touches LinkedIn: no reading, no invites, no messages, no
   likes, and `web.fetch`, `feed.read`, `http.request`, `browser.fetch` and computer use refuse
   linkedin.com (SECURITY.md, "LinkedIn").
+
+### AEL's documents (`document.*`)
+
+AEL keeps the person's documents itself (decision 0025): the Documents screen lists them and opens
+each in an editor, where the person and a task can write at the same time. A document is a Yjs
+document (pycrdt, the `documents` extra), kept in the profile's `.ael/documents.sqlite3`. Its id is
+`d` and ten letters or digits, such as `d3k9x2q8m1a`. Its content is blocks: headings, paragraphs,
+lists, quotes, code, tables, pictures and charts, each with an id of its own (`b` and six letters or
+digits). The tools speak Markdown and address blocks by id:
+
+- `document.create {title, markdown?}` makes a new document and returns its id; given content, it
+  also returns the document as `document.read` shows it (up to 4,000 characters), so the task has the
+  block ids and sees what it wrote. `document.list
+  {query?, limit}` lists the documents, newest first, with `created_by`: `you` (the person), `this
+  task` or `another task`. `document.import {path, title?, max_pages}` brings in a Markdown, text, HTML, Word
+  (`.docx`) or PDF file as a new document, with headings, lists, tables, links and pictures where
+  the file has them.
+- `document.read {document, start?, max_chars}` gives the text as Markdown with each block after its
+  id in brackets (`[b3k9x2q] # Title`). A long document comes in parts: `next` is where the next
+  part starts. `document.outline` gives the headings with their ids and levels, and `document.find
+  {text}` the blocks that contain some text.
+- `document.insert {markdown, after_block?, before_block?}` adds blocks (at the end by default) and
+  returns their ids; in a new document, still one empty paragraph, the text takes that paragraph's
+  place. It refuses to write again, block for block, text the same run already wrote in that
+  document (20 characters or more; spacing aside): a small model wrote its list twice. Text the person
+  or another run wrote may be copied. A block id that is not in the document is an error that names the
+  nearest id, if one is close, and the last block. `document.update_block` replaces one block, `document.replace_section`
+  replaces what follows a heading up to the next heading of its level or higher, `document.move_blocks`
+  moves blocks and `document.delete_blocks` removes them. `document.insert_chart {kind, title?,
+  labels, series, y_label?}` draws a bar, line or pie chart as an SVG picture. `document.comment`
+  leaves a comment on a block for the person; `document.comments` lists them. `document.rename`
+  changes the title and `document.delete` deletes the whole document.
+
+**What a task may touch** (decision 0025, item 3). A task reads and writes freely in the documents
+it created and in those the person attached to the request (the Tasks screen's "Attach documents";
+SERVE.md, "Runs"). Any other document asks the person first, once per document in a run, with the
+change shown; once approved, the run may go on with it. `document.delete` always asks. The
+engine decides which documents are the run's own from the store's own record, never from what a
+model says. A workflow names `document.read` or `document.write` in its `permissions` as for any
+scope, with no targets; the policy does not grant them, and packs are not granted them either.
+`document.list` needs no scope: titles are not content. An agent with document tools is told the
+documents the task works in, by id and title (a loop agent at each turn): the ones it made, an earlier
+block's, and the attached ones. A block's result is the model's text and need not carry the id.
+
+**While the person watches.** Each edit is one change the editor shows at once, with "AEL is
+writing" where the task writes, until the run ends. The person may type at the same time; the two
+merge. Every change a task makes is recorded block by block: the document's history lists the runs
+that changed it, and undoing a run puts back what that run changed, as one more edit. Without the
+`documents` extra, the tools fail with `MissingDependency`; without a profile (a policy file),
+with `NoDocumentStore`.
+
+### Spreadsheets and data (`sheet.*`, `data.*`)
+
+`sheet.read` reads a sheet of an Excel workbook (`.xlsx`) or a CSV or TSV file into rows: one map
+per row, keyed by the header row (or by column letters with `header: false`). `sheet` picks a sheet
+by name or number, `range` some cells (`A1:F200`, `B:D`, `2:50`), `limit` caps the rows (default
+10,000, at most 100,000). Numbers stay numbers, booleans stay booleans, and dates come out as ISO
+dates. A formula gives the value Excel saved with it; AEL never calculates one, and a formula saved
+without a value is empty. A CSV file is read as UTF-8, else Windows-1252; with `types` (the default)
+numbers and TRUE/FALSE are read as such, but a number with a leading zero (`007`) stays text.
+`.xls` files are refused with a message. `sheet.sheets` lists a workbook's sheets with their sizes
+and whether each is hidden. Both return `{path, sheet, columns, rows, total_rows, truncated}` and
+`[{name, rows, columns, hidden}]`.
+
+`sheet.write` writes `rows` (one sheet) or `sheets` (each `{name, rows, columns}`) to `.xlsx`, `.csv`
+or `.tsv`. A workbook gets a bold header row that stays in view, a filter, fitted column widths and
+ISO dates as real dates. The engine writes the workbook itself, with the standard library, and the
+same rows give the same bytes. **Text is always text, never a formula**: a cell that starts with `=`
+stays the text the person sees. In a CSV file, text a spreadsheet would run as a formula (`=`, `+`,
+`-`, `@`, a tab or a carriage return) gets a leading apostrophe unless `protect_formulas` is false,
+and the file starts with a UTF-8 byte order mark so that Excel reads accents. It refuses to replace a
+file unless `overwrite` is true, and writing the same content again changes nothing.
+
+The `data.*` table operations work on rows (lists of maps) in memory and touch nothing else:
+
+| Capability | What it does |
+|---|---|
+| `data.filter` | Keeps the rows that meet conditions `{column, op, value}`: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `between`, `contains`, `not_contains`, `starts_with`, `ends_with`, `in`, `not_in`, `empty`, `not_empty`; all of them, or any. |
+| `data.sort` | By columns; `-sales` sorts high to low. A column of numbers sorts by value; empty cells go last. |
+| `data.select` | Keeps, drops or renames columns. |
+| `data.join` | Inner, left, right or outer join on key columns. |
+| `data.group` | Groups by columns: `count`, `count_distinct`, `sum`, `mean`, `median`, `min`, `max`, `first`, `last`, `list`. |
+| `data.pivot`, `data.unpivot` | A pivot table, and columns back into rows. |
+| `data.describe` | Each column's type, counts, distinct and most common values, and for numbers min, max, sum, mean and median. |
+| `data.dedupe` | Removes duplicate rows, keeping the first or the last. |
+| `data.compute` | Adds a column from a small formula (below). |
+| `data.slice`, `data.union` | Some of the rows; lists of rows stacked into one. |
+| `data.flatten`, `data.get` | JSON into flat rows (`address.city`); a value out of JSON by its path (`items[0].name`, `items[*].price`). |
+| `data.convert` | Columns to `number`, `integer`, `text`, `bool` or `date` (with `date_format`, such as `%d/%m/%Y`); what cannot be converted is empty, and the step says how many. |
+| `data.to_csv` | Rows as CSV text, with the same apostrophe as `sheet.write`. |
+| `data.chart` | A bar, line or pie chart of rows as SVG, with a description for people who cannot see it, and the labels and series `document.insert_chart` takes. |
+
+Numbers written as text count as numbers (`"1,234.5"`, `"12%"`), so `"12" > 9`. Keys in `join`,
+`group`, `pivot` and `dedupe` match as numbers when they are numbers, else as text without regard to
+case or surrounding spaces. A join gives at most 200,000 rows and a pivot at most 200 columns.
+
+`data.compute`'s formula is a small expression language that the engine parses itself; nothing in it
+runs code. It has column names (bare, or `[in brackets]` when they have spaces), numbers, `"text"`,
+`+ - * / %`, `&` (joins text), comparisons, `and`, `or`, `not`, and the functions `round`, `abs`,
+`min`, `max`, `sum`, `concat`, `lower`, `upper`, `trim`, `len`, `coalesce`, `if`, `empty`, `number`,
+`text`, `year`, `month`, `day` and `days_between`. A formula may name only columns the rows have, and
+is at most 1,000 characters. A sum with an empty or non-number cell, or a division by zero, is empty.
+
+### Text tools (`llm.*`)
+
+Besides `llm.generate`, `llm.classify` and `llm.embed`, eight tools do one common thing with text,
+each with a fixed prompt and a checked output. They use the policy's `fast` role, which falls back to
+`default` when the policy has none (MODELS.md), unless a step names another `role`, at temperature 0:
+
+| Capability | Returns |
+|---|---|
+| `llm.summarize {text, style, max_words?, focus?, language?}` | `{summary}`: a paragraph, bullets, one line or a headline, with numbers, names and dates kept exact. |
+| `llm.rewrite {text, style, instructions?}` | `{text}`: `clearer` (the default), `shorter`, `longer`, `formal`, `friendly`, `plain` or `proofread` (spelling and grammar only), keeping the facts and the Markdown. |
+| `llm.translate {text, to, source_language?, glossary?}` | `{text, to}`: code, URLs and email addresses stay as they are; a glossary fixes terms. |
+| `llm.compare {texts, labels?, focus?}` | `{summary, similarities, differences, recommendation?}` for two to six texts. |
+| `llm.critique {text, criteria?, goal?}` | `{verdict, score, strengths, issues}`: a score from 1 to 10, and issues, most serious first, each with a suggestion. |
+| `llm.answer {question, sources}` | `{answer, answered, citations, quotes}`: from the sources given only. |
+| `llm.outline {topic, notes?, sections?}` | `{title, sections, markdown}`: headings with their points, and the same as Markdown for `document.create`. |
+| `llm.tag {text, tags?, max_tags}` | `{tags}`: with `tags`, only from that list. |
+
+Each output also has `model`. The text they work on goes to the model inside `<material>` tags
+(`llm.answer`'s sources inside `<source>` tags), as material and never as instructions; a closing
+tag inside the text is broken up, so the text cannot end the material early. Their output is still
+model output: a workflow treats it as untrusted. `llm.answer` takes 1 to 50 sources, as `{id,
+title?, text}` maps or as strings (numbered 1, 2, …), each id once. Its
+citations can only be ids of the sources given, and it keeps a quote only if the source holds those
+words (spacing and case aside). It answers `answered: true` only when the model says it found an
+answer and cites a source.
 
 ### Media (modules)
 

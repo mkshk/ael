@@ -42,6 +42,7 @@ from ..policy import COMMAND_CAPABILITIES, NEW_PROJECT_COMMAND, Policy
 from ..code.rule import CodeRule
 from .. import browsing, computer
 from .. import person
+from ..documents import grants as documents
 from ..modules import gpu as module_gpu
 from ..store.base import args_hash, canonical
 from .agent import run_agent
@@ -419,6 +420,8 @@ class _Run:
         grants = PermissionSet()
         for q in self.persist(self.store.questions, self.run_id, "answered"):
             grants = grants.union(person.grants_of(q["capability"], q["request"], q["answer"]))
+        for a in self.persist(self.store.approvals, self.run_id, "approved"):  # documents the person let it use
+            grants = grants.union(documents.approved_grants(a.get("preview"), a.get("capability")))
         return grants
 
     def pausing(self) -> bool:
@@ -483,8 +486,9 @@ class _Run:
         for req in wf["requirements"] if self.mode != "replay" else []:  # a replay calls nothing
             # A scope the person granted this run, or may grant it by answering, is checked at each call instead
             # (check_grants): failing here would stop the run before it could ask (decision 0022, item 4).
+            # A document scope too: the run's own documents are granted as it makes them, others ask (decision 0025).
             if not perms.has(req["scope"]) and not self.person_grants.has(req["scope"]) \
-                    and not self.askable(req["scope"]):
+                    and not self.askable(req["scope"]) and req["scope"] not in documents.SCOPES:
                 why = ("the policy grants nothing for it" if not self.policy.permissions.has(req["scope"])
                        else "the workflow's grants do not overlap with what is allowed here")
                 raise PermissionDenied(f"workflow {wf['name']} needs '{req['scope']}', but {why}"
@@ -842,7 +846,7 @@ class _Run:
         return parent.intersect(PermissionSet.from_values(raw, self.opts.workdir))
 
     async def approve(self, node: dict, rec: NodeRecord, args: dict, h: str, forced: str | None,
-                      perms: PermissionSet | None = None) -> None:
+                      perms: PermissionSet | None = None, others: dict | None = None) -> None:
         """Ask for approval when the policy or an interrupted earlier execution requires it.
 
         A decision already in the store for these exact arguments is used first; then the interactive
@@ -850,7 +854,10 @@ class _Run:
 
         A capability can show what the call would change (`<function>_preview` next to its
         implementation, such as workspace.edit's diff): the request carries it as `preview`. A preview
-        that fails (the edit cannot apply) fails the step before anyone is asked."""
+        that fails (the edit cannot apply) fails the step before anyone is asked.
+
+        `others`: documents the call uses that are not the run's own ({scope: [ids]}, from check_grants). It asks,
+        with the change shown; approving lets the run go on using those documents (decision 0025)."""
         call = node["call"]
         computer_use = call["name"] in computer.CAPABILITIES and self.real(call) and perms is not None
         # the browser tools act within the run's sites, and ask when a step may not be undone (decision 0024)
@@ -863,6 +870,7 @@ class _Run:
         if stored is not None and stored["status"] == "approved":
             if computer_use or browsing_use or call["name"] in COMMAND_CAPABILITIES:  # exactly what was approved
                 self.previews[rec.path] = stored.get("preview")
+            self.grant_documents(documents.approved_grants(stored.get("preview"), call["name"]))
             self.emit("approval_granted", {"node": rec.path, "by": stored.get("decided_by"), "stored": True})
             return
         if stored is not None and stored["status"] == "denied":
@@ -871,6 +879,8 @@ class _Run:
                                    + (f" by {stored['decided_by']}" if stored.get("decided_by") else ""),
                                    type="ApprovalDenied")
         reason = forced or (stored or {}).get("reason")
+        if others:  # a document that is not the run's: the person says first
+            reason = documents.reason(self.policy.base, others, forced)
         preview = None
         free = None if computer_use or browsing_use or reason else self.code.free(call["name"], node["requirements"],
                                                                                    args)
@@ -919,6 +929,8 @@ class _Run:
                    "args": _summarise(args), "args_hash": h, **({"reason": reason} if reason else {})}
         if not computer_use and not browsing_use:
             preview = command if call["name"] in COMMAND_CAPABILITIES else await self.preview(call, args, rec.path, perms)
+        if others:  # what approving grants, kept with the request so that a resumed run has it (load_person_grants)
+            preview = documents.with_grants(preview, others, self.policy.base, call["name"])
         if preview is not None:
             request["preview"] = preview
         rec.state = WAITING
@@ -944,7 +956,15 @@ class _Run:
             self.emit("approval_denied", {"node": rec.path})
             raise PermissionDenied(f"{call['ref']} ({node['effect']}) needs approval, which was not given",
                                    type="ApprovalDenied")
+        if others:
+            self.grant_documents(documents.approved_grants(preview, call["name"]))
         self.emit("approval_granted", {"node": rec.path})
+
+    def grant_documents(self, grants: PermissionSet) -> None:
+        """Documents the person approved for this run: it goes on using them without asking again."""
+        if grants.grants:
+            self.person_grants = self.person_grants.union(grants)
+            self.emit("person_grants", {"at": "approval", "granted": grants.to_dict()})
 
     def asks_person(self, call: dict) -> bool:
         """human.* that the runtime answers by asking the person: unless a mock or a dry run stands in for it."""
@@ -1097,12 +1117,32 @@ class _Run:
                           self.policy.models, self.policy, self.opts.memory)
         return await invoke(show, args, ctx)  # a CapabilityError fails the step: there is nothing to approve
 
-    def check_grants(self, call: dict, args: dict, requirements: list[dict], perms: PermissionSet) -> None:
+    def check_grants(self, call: dict, args: dict, requirements: list[dict], perms: PermissionSet,
+                     others: dict | None = None) -> None:
         """The scopes a capability needs, against the actual arguments. What the person granted this run while
-        it ran (ael.person) counts too."""
+        it ran (ael.person) counts too.
+
+        Documents (decision 0025): the run's own (it created them) are granted; with `others`, a document that is
+        neither its own nor granted is collected there ({scope: [ids]}) for approve() to ask about, else refused.
+        A document scope without a target (document.create) makes a new document of the run's own."""
         for req in requirements:
             targets = args.get(req["target"]) if req.get("target") else None
             for target in (targets if isinstance(targets, list) else [targets]):
+                if req["scope"] in documents.SCOPES:
+                    if target is None or perms.allows(req["scope"], target, self.opts.workdir) or \
+                            self.person_grants.allows(req["scope"], target, self.opts.workdir) or \
+                            documents.created_by_run(self.policy.base, self.run_id, target):
+                        continue
+                    if others is not None and documents.exists(self.policy.base, target):
+                        others.setdefault(req["scope"], [])
+                        if target not in others[req["scope"]]:
+                            others[req["scope"]].append(target)
+                        continue
+                    raise PermissionDenied(f"{call['ref']} needs {req['scope']} on document {str(target)[:40]}: it "
+                                           "is not one this task created or the person attached"
+                                           if documents.exists(self.policy.base, target) else
+                                           f"{call['ref']}: there is no document {str(target)[:40]} (document.list "
+                                           "finds documents by title)", type="PermissionDenied")
                 if not perms.allows(req["scope"], target, self.opts.workdir) and \
                         not self.person_grants.allows(req["scope"], target, self.opts.workdir):
                     on = f" on {target}" if target is not None else ""
@@ -1189,9 +1229,10 @@ class _Run:
             if forced and cp is not None:
                 rec.attempts = cp.get("attempts") or 0  # keep the evidence if the run pauses again
             try:
+                others: dict = {}  # documents that are not the run's: approve() asks about them (decision 0025)
                 if not self.opts.dry_run:  # nobody is asked to approve what would be refused anyway
-                    self.check_grants(node["call"], args, node["requirements"], scope[PERMS])
-                await self.approve(node, rec, args, h, forced, scope[PERMS])
+                    self.check_grants(node["call"], args, node["requirements"], scope[PERMS], others)
+                await self.approve(node, rec, args, h, forced, scope[PERMS], others or None)
             except (PermissionDenied, CapabilityError) as exc:
                 raise self.fail(rec, exc) from None
         retry = node["retry"]
@@ -1392,4 +1433,6 @@ def _brief(preview: dict) -> dict:
     out = {k: v for k, v in preview.items() if k != "diff"}
     if isinstance(out.get("changes"), dict):
         out["changes"] = {k: v for k, v in out["changes"].items() if k != "diff"}
+    elif isinstance(out.get("changes"), list):  # a document's blocks before and after: which blocks only
+        out["changes"] = [{"block": c.get("block")} for c in out["changes"] if isinstance(c, dict)]
     return out

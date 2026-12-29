@@ -1,9 +1,15 @@
-// Desktop jobs (main/desktop.ts): notifications for notify.send, and PDFs printed in a locked-down view for
-// document.export, sent back to the engine one at a time.
+// Desktop jobs (main/desktop.ts): notifications for notify.send, and PDFs printed (and SVG pictures drawn as PNGs)
+// in a locked-down view for document.export, sent back to the engine one at a time.
 import { describe, expect, it } from 'vitest';
-import { DesktopJobs, DesktopJobSchema, PdfPrinter, PRINT_CSP, PRINT_PARTITION, printDocument, type DesktopJob } from '../../src/main/desktop';
+import { DesktopJobs, DesktopJobSchema, isPrintContents, PdfPrinter, PRINT_CSP, PRINT_PARTITION, pictureDocument, printDocument, type DesktopJob } from '../../src/main/desktop';
 
-function jobs(printer: { print(html: string, size: 'A4' | 'Letter' | 'Legal' | 'A5'): Promise<Buffer> }) {
+type Printer = {
+  print(html: string, size: 'A4' | 'Letter' | 'Legal' | 'A5'): Promise<Buffer>;
+  picture?(svg: string, width: number, height: number): Promise<Buffer>;
+};
+
+function jobs(given: Printer) {
+  const printer = { picture: async () => Buffer.from(''), ...given };
   const posted: { path: string; body: unknown }[] = [];
   const shown: string[] = [];
   const notes: { title: string; body: string; click: () => void }[] = [];
@@ -26,12 +32,34 @@ function jobs(printer: { print(html: string, size: 'A4' | 'Letter' | 'Legal' | '
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 describe('DesktopJobs', () => {
-  it('reads the two kinds of job, with their limits', () => {
+  it('reads the three kinds of job, with their limits', () => {
     expect(DesktopJobSchema.parse({ id: 'job-12345678', op: 'notify', title: 'Done' })).toMatchObject({ body: '' });
     expect(DesktopJobSchema.parse({ id: 'job-12345678', op: 'pdf', html: '<p>x</p>' })).toMatchObject({ page_size: 'A4' });
     expect(DesktopJobSchema.safeParse({ id: 'job-12345678', op: 'pdf', html: '<p>x</p>', page_size: 'A0' }).success).toBe(false);
     expect(DesktopJobSchema.safeParse({ id: '../x', op: 'notify', title: 'x' }).success).toBe(false);
     expect(DesktopJobSchema.safeParse({ id: 'job-12345678', op: 'shell', command: 'rm' }).success).toBe(false);
+    expect(DesktopJobSchema.parse({ id: 'job-12345678', op: 'png', svg: '<svg/>', width: 720, height: 400 })).toMatchObject({ width: 720 });
+    expect(DesktopJobSchema.safeParse({ id: 'job-12345678', op: 'png', svg: '<svg/>', width: 5000, height: 400 }).success).toBe(false);
+    expect(DesktopJobSchema.safeParse({ id: 'job-12345678', op: 'png', svg: '<svg/>', width: 0.5, height: 400 }).success).toBe(false);
+  });
+
+  it('draws a picture in turn with the PDFs and sends it back', async () => {
+    const order: string[] = [];
+    const { desktop, posted } = jobs({
+      print: async () => {
+        order.push('pdf');
+        return Buffer.from('%PDF');
+      },
+      picture: async (svg, width, height) => {
+        order.push(`png ${svg} ${width}x${height}`);
+        return Buffer.from('\x89PNG');
+      },
+    });
+    desktop.handle(DesktopJobSchema.parse({ id: 'job-00000001', op: 'pdf', html: '<p>x</p>' }));
+    desktop.handle(DesktopJobSchema.parse({ id: 'job-00000002', op: 'png', svg: '<svg/>', width: 720, height: 400 }));
+    await settle();
+    expect(order).toEqual(['pdf', 'png <svg/> 720x400']);
+    expect(posted[1]).toEqual({ path: '/v1/desktop/jobs/job-00000002', body: { png: Buffer.from('\x89PNG').toString('base64') } });
   });
 
   it('shows a notification, and a click on it opens the run', () => {
@@ -83,6 +111,13 @@ describe('PdfPrinter', () => {
     expect(PRINT_CSP).toContain("default-src 'none'");
   });
 
+  it('shows a picture as an image, so no script in the SVG runs', () => {
+    const doc = pictureDocument('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 720, 400);
+    expect(doc).toContain('<img src="data:image/svg+xml;base64,');
+    expect(doc).toContain('width="720" height="400"');
+    expect(doc).not.toContain('<script>');
+  });
+
   function fakes() {
     const state = {
       partition: '',
@@ -95,6 +130,8 @@ describe('PdfPrinter', () => {
       loaded: [] as string[],
       closed: 0,
       served: '' as string,
+      window: null as unknown,
+      destroyed: 0,
     };
     const session = {
       webRequest: { onBeforeRequest: (fn: typeof state.beforeRequest) => (state.beforeRequest = fn) },
@@ -106,12 +143,18 @@ describe('PdfPrinter', () => {
     const contents = {
       setAudioMuted: () => {},
       setWindowOpenHandler: () => {},
-      on: () => {},
+      on(name: string, fn: (event: unknown, dirty: unknown, image: unknown) => void) {
+        if (name === 'paint') contents.paint = fn;
+      },
       loadURL: async (url: string) => {
         state.loaded.push(url);
         state.served = await state.handler!({ url }).text();
       },
       printToPDF: async () => new Uint8Array(Buffer.from('%PDF-1.7')),
+      paint: null as null | ((event: unknown, dirty: unknown, image: unknown) => void),
+      setFrameRate: () => {},
+      invalidate: () => {},
+      off: () => {},
       isDestroyed: () => false,
       close: () => void (state.closed += 1),
     };
@@ -123,6 +166,11 @@ describe('PdfPrinter', () => {
       createView: (options) => {
         state.options = options;
         return { webContents: contents } as never;
+      },
+      createWindow: (options) => {
+        state.options = options;
+        state.window = options;
+        return { webContents: contents, isDestroyed: () => false, destroy: () => void (state.destroyed += 1) } as never;
       },
     });
     return { state, printer, contents };
@@ -156,6 +204,30 @@ describe('PdfPrinter', () => {
     state.permission!(null, 'media', (ok) => (allowed = ok));
     expect(allowed).toBe(false);
     expect(state.check!()).toBe(false);
+  });
+
+  it('draws a picture off screen from its first full frame, at its size', async () => {
+    const { state, printer, contents } = fakes();
+    const image = (width: number, height: number) => ({
+      getSize: () => ({ width, height }),
+      isEmpty: () => false,
+      crop: (r: { width: number; height: number }) => image(r.width, r.height),
+      toPNG: () => Buffer.from(`png ${width}x${height}`),
+    });
+    contents.invalidate = () => {
+      contents.paint!(null, null, image(10, 10));
+      contents.paint!(null, null, image(721, 400));
+    };
+    const png = await printer.picture('<svg/>', 720, 400);
+    expect(png.toString()).toBe('png 720x400');
+    // A hidden window of the picture's size (an off-screen view in no window never paints), in the print session.
+    expect(state.window).toMatchObject({ width: 720, height: 400, show: false, useContentSize: true, webPreferences: { javascript: false, offscreen: true, sandbox: true } });
+    expect(state.served).toContain(PRINT_CSP);
+    expect(state.served).toContain('data:image/svg+xml;base64,');
+    expect(state.destroyed).toBe(1);
+    expect(isPrintContents(contents)).toBe(true);
+    expect(isPrintContents({})).toBe(false);
+    await expect(printer.picture('<svg/>', 5000, 10)).rejects.toThrow('too large');
   });
 
   it('stops after a minute and still cleans up', async () => {

@@ -21,6 +21,10 @@ file's source and SHA-256):
 - `lumino-LICENSE.txt`, `react-LICENSE.txt`, `msgpackr-extract-LICENSE.txt`,
   `tootallnate-once-LICENSE.txt`, `resolve-package-path-LICENSE.txt`: each project's `LICENSE`,
   from its repository at the commit or tag given there.
+- `slate-LICENSE.txt`, `plate-LICENSE.txt`, `jotai-x-LICENSE.txt`, `zustand-x-LICENSE.txt` (fetched
+  2026-12-28, for the document editor of decision 0025): Slate's `License.md` (slate, slate-dom,
+  slate-react, slate-hyperscript), Plate's `LICENSE` (@udecode/react-hotkeys, a package of that
+  repository), and the `LICENSE` of jotai-x and of zustand-x, each at the commit of the release used.
 - `spdx-MIT.txt`, `spdx-OFL-1.1.txt`: the standard texts from spdx/license-list-data, for
   `use-composed-ref`, `lazy-val` and `font-awesome`, which declare these licences but carry no text
   (nor do their repositories).

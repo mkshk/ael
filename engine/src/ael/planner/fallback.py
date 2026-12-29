@@ -78,7 +78,9 @@ Plain text that is not an expression is used as a string literal, so "out/report
 "Summarize:\\n${text.content}" both work.
 '''
 
-TYPE_TEXT = re.compile(r"^[A-Za-z_][A-Za-z0-9_<>, ?]*$")
+# a space only after a comma (Map<String, Any>): a model that wrote prose for a type ("Report containing the
+# summary") gets Any, not source that does not parse
+TYPE_TEXT = re.compile(r"^[A-Za-z_][A-Za-z0-9_<>?]*(?:, ?[A-Za-z_][A-Za-z0-9_<>?]*)*$")
 
 
 def _q(text: str) -> str:
@@ -118,7 +120,7 @@ def _roots_known(text: str, known: frozenset) -> bool:
 
 
 def _type(text: str) -> str:
-    text = str(text).strip()
+    text = re.sub(r"\s*([<>,?])\s*", r"\1", str(text).strip()).replace(",", ", ")
     return text if TYPE_TEXT.match(text) else "Any"
 
 

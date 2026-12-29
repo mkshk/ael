@@ -1,0 +1,291 @@
+{
+  "manifest_version": 1,
+  "description": "Spreadsheets: Excel workbooks (.xlsx) and CSV files, read with their types and written plainly (decision 0025). Standard library only.",
+  "types": {
+    "SheetRows": {
+      "path": "Path",
+      "sheet": "String",
+      "columns": "List<String>",
+      "rows": "List<Map<String, Any>>",
+      "total_rows": "Int",
+      "truncated": "Bool"
+    },
+    "SheetInfo": {
+      "name": "String",
+      "rows": "Int",
+      "columns": "Int",
+      "hidden": "Bool"
+    },
+    "SheetWritten": {
+      "path": "Path",
+      "format": "String",
+      "sheets": "Int",
+      "rows": "Int",
+      "bytes": "Int"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "sheet.read",
+      "version": "1.0.0",
+      "description": "Read a sheet of an Excel workbook (.xlsx) or a CSV or TSV file into rows: one map per row, keyed by the header row (or by column letters with header: false). Numbers stay numbers, booleans stay booleans, and dates are ISO dates (2026-03-01). A formula gives the value Excel saved; AEL never calculates. Old .xls files are not read.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the .xlsx, .csv or .tsv file"
+        },
+        "sheet": {
+          "type": "String?",
+          "description": "the sheet's name, or its number (\"2\"); default: the first"
+        },
+        "range": {
+          "type": "String?",
+          "description": "only these cells, such as A1:F200, B:D or 2:50"
+        },
+        "header": {
+          "type": "Bool",
+          "default": true,
+          "description": "the first row names the columns"
+        },
+        "limit": {
+          "type": "Int",
+          "default": 10000,
+          "description": "at most this many rows (1 to 100000)"
+        },
+        "types": {
+          "type": "Bool",
+          "default": true,
+          "description": "CSV only: read numbers and TRUE/FALSE as such, not as text"
+        },
+        "delimiter": {
+          "type": "String?",
+          "description": "CSV only: one character; default , (tab for .tsv)"
+        }
+      },
+      "output": "SheetRows",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "2m",
+      "ui": {"display_name": "Read a spreadsheet", "category": "data", "icon": "sheet", "summary": "Read the rows of an Excel sheet or a CSV file"},
+      "catalog": {
+        "domain": "data",
+        "verb": "read",
+        "objects": [
+          "spreadsheet",
+          "sheet",
+          "excel",
+          "csv",
+          "rows"
+        ],
+        "tags": [
+          "xlsx",
+          "excel",
+          "workbook",
+          "csv",
+          "tsv",
+          "rows",
+          "columns",
+          "import"
+        ],
+        "phrases": [
+          "read the excel file",
+          "load the rows from a spreadsheet",
+          "open sales.xlsx and get the data",
+          "read the second sheet of the workbook",
+          "get the table from a csv file",
+          "what is in this spreadsheet"
+        ],
+        "use_when": "To get the rows of an Excel sheet or a CSV file as data, with numbers and dates typed.",
+        "avoid_when": "For a sheet's plain text use document.read; for CSV text you already have use data.parse_csv.",
+        "examples": [
+          {
+            "args": {
+              "path": "data/sales.xlsx"
+            }
+          },
+          {
+            "args": {
+              "path": "data/sales.xlsx",
+              "sheet": "2026",
+              "range": "A1:F500"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.sheet:read"
+    },
+    {
+      "name": "sheet.sheets",
+      "version": "1.0.0",
+      "description": "List the sheets of an Excel workbook (.xlsx): each sheet's name, how many rows and columns hold values, and whether it is hidden. A CSV file is one sheet.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the .xlsx or .csv file"
+        }
+      },
+      "output": "List<SheetInfo>",
+      "effect": "read",
+      "idempotent": true,
+      "permissions": [
+        {
+          "scope": "filesystem.read",
+          "target": "path"
+        }
+      ],
+      "timeout": "2m",
+      "ui": {"display_name": "List a workbook's sheets", "category": "data", "icon": "table", "summary": "See the sheets of an Excel workbook and their sizes"},
+      "catalog": {
+        "domain": "data",
+        "verb": "read",
+        "objects": [
+          "spreadsheet",
+          "sheet",
+          "workbook",
+          "excel"
+        ],
+        "tags": [
+          "xlsx",
+          "tabs",
+          "worksheets",
+          "sheet names"
+        ],
+        "phrases": [
+          "which sheets does this workbook have",
+          "list the tabs of the excel file",
+          "how many rows are in each sheet"
+        ],
+        "use_when": "To find a workbook's sheet names and sizes before reading one.",
+        "examples": [
+          {
+            "args": {
+              "path": "data/budget.xlsx"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.sheet:sheets"
+    },
+    {
+      "name": "sheet.write",
+      "version": "1.0.0",
+      "description": "Write rows to an Excel workbook (.xlsx) or a CSV or TSV file. Give rows (one sheet) or sheets (each {name, rows, columns}). Columns come in the order given, else as the rows first name them. The workbook gets a bold header row that stays in view, a filter, fitted column widths, and ISO dates as real dates. Text is always written as text, never as a formula; in a CSV file, text that a spreadsheet would run as a formula (=, +, -, @) gets a leading apostrophe. Refuses to replace a file unless overwrite is true.",
+      "input": {
+        "path": {
+          "type": "Path",
+          "description": "the file to write, such as out/report.xlsx or out/rows.csv"
+        },
+        "rows": {
+          "type": "List<Map<String, Any>>?",
+          "description": "the rows of a single sheet"
+        },
+        "sheet": {
+          "type": "String?",
+          "description": "with rows: the sheet's name (default Sheet1)"
+        },
+        "columns": {
+          "type": "List<String>?",
+          "description": "with rows: the columns, in order (default: as the rows name them)"
+        },
+        "sheets": {
+          "type": "List<Map<String, Any>>?",
+          "description": "or: several sheets, each {name, rows, columns}"
+        },
+        "dates": {
+          "type": "Bool",
+          "default": true,
+          "description": "write ISO dates (2026-03-01) as dates"
+        },
+        "protect_formulas": {
+          "type": "Bool",
+          "default": true,
+          "description": "CSV only: an apostrophe before text that starts with = + - or @"
+        },
+        "overwrite": {
+          "type": "Bool",
+          "default": false,
+          "description": "replace the file if it exists"
+        }
+      },
+      "output": "SheetWritten",
+      "effect": "write",
+      "permissions": [
+        {
+          "scope": "filesystem.write",
+          "target": "path"
+        }
+      ],
+      "timeout": "2m",
+      "idempotent": true,
+      "ui": {"display_name": "Write a spreadsheet", "category": "data", "icon": "file-output", "summary": "Save rows as an Excel workbook or a CSV file"},
+      "catalog": {
+        "domain": "data",
+        "verb": "create",
+        "objects": [
+          "spreadsheet",
+          "excel",
+          "csv",
+          "workbook",
+          "rows"
+        ],
+        "tags": [
+          "xlsx",
+          "export",
+          "save",
+          "report",
+          "worksheet",
+          "tabs"
+        ],
+        "phrases": [
+          "save the results as an excel file",
+          "write the rows to a spreadsheet",
+          "export the rows to csv",
+          "make a workbook with one sheet per region",
+          "create an xlsx report"
+        ],
+        "use_when": "To save rows as an .xlsx workbook (one or more sheets) or a CSV file.",
+        "avoid_when": "For a Word or PDF report use document.export.",
+        "examples": [
+          {
+            "args": {
+              "path": "out/sales.xlsx",
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ],
+              "sheet": "Sales"
+            }
+          },
+          {
+            "args": {
+              "path": "out/sales.csv",
+              "rows": [
+                {
+                  "region": "North",
+                  "sales": 120
+                },
+                {
+                  "region": "South",
+                  "sales": 95
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.sheet:write"
+    }
+  ]
+}
