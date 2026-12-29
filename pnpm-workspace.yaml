@@ -47,3 +47,13 @@ permissions:
 # which 8.x keeps.
 overrides:
   supports-color: 8.1.1
+  # Known advisories in the Workspace editor's tree (docs/BETA.md, M18), moved to fixed versions
+  # whose exports are the ones these packages use:
+  # - uuid 7.0.3 under react-tooltip 4 (@theia/core), GHSA-w5hq-g745-h8pq: react-tooltip calls v4();
+  # - minimatch 10.2.6 under opfs-worker, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4: 11 keeps
+  #   the named export it imports;
+  # - @tootallnate/once 1.1.2 under @vscode/proxy-agent, GHSA-vpq2-c234-7xj6: 2 keeps the default
+  #   export http-proxy-agent imports.
+  react-tooltip>uuid: 11.1.1
+  opfs-worker>minimatch: 11.0.21
+  '@tootallnate/once': 2.0.1
