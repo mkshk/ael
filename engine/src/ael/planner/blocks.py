@@ -185,11 +185,21 @@ HOSTING = (
     "that folder with {deploy} (folder: that path; target: \"production\") and checks the address it returns with "
     "web.fetch. Make such a site with the static-site template: its public folder holds the site, and that is "
     "the folder to deploy. The person approves the deploy.\n")
+# Told to the planner (CODING_ASK), a coding block's objective still left the folder out: its model made the
+# project in "." and asked for a permission instead of a folder, turn after turn (decision 0027).
+ASK_CODE_FOLDER = (" Before making the project, ask the person for a folder for the code (human.request_folder with "
+                   "code true and write true), and make it in that folder.")
 # A deploy block's model gave the site's index.html as the folder, then deployed one empty file without a target.
-DEPLOY_CALL = (" Call {deploy} with folder: the folder the block before gives (the folder itself, not a file in "
-               "it) and target: \"production\".")
-RETURN_FOLDER = (" Its result is the path of the folder that holds the site's index.html (a static-site project's "
-                 "public folder), which the next block deploys.")
+DEPLOY_CALL = (" Call {deploy} with folder: {source} (the folder itself, not a file in it) and target: "
+               "\"production\".")
+# A site's block told to give its folder as its result described the site instead, and the deploy block guessed
+# "/public" (decision 0027). Its result is a record now, which the loop checks before the block may finish.
+SITE = "SiteFolder"
+SITE_FIELDS = [{"name": "folder", "type": "Path",
+                "description": "the folder that holds the site's index.html (a static-site project's public folder)"},
+               {"name": "summary", "type": "String", "description": "what the block made"}]
+RETURN_FOLDER = (" Its result's folder is the path of the folder that holds the site's index.html (a static-site "
+                 "project's public folder), which the next block deploys.")
 # The deploy tools, with the hosts of the addresses they give a site (a block checks the site with web.fetch).
 DEPLOY_HOSTS = {"vercel.create_deployment": "*.vercel.app"}
 DEPLOY_TOOLS = tuple(DEPLOY_HOSTS)
@@ -209,8 +219,8 @@ KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the ne
 # A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
 # it exported to no folder with no document id (decision 0027).
 SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
-             "true) and save it there with document.export (document: the id document.create gave; path: a .pdf "
-             "file in that folder).")
+             "true) and save it there with document.export (document: the \"document\" document.create returned; "
+             "path: a .pdf file in that folder).")
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
 
@@ -474,7 +484,8 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
       model's objective leaves out parts of it ("check it works, then start it");
     - the task's filesystem write permissions go when no block has a tool that needs them, and it gets
       workspace.read, workspace.write and terminal.run on each folder for code. With none given, the coding block
-      asks the person for its folder (CODING_ASK), so it sets `ask`, and the task has the coding scopes its tools
+      asks the person for its folder (CODING_ASK, and its objective says so: ASK_CODE_FOLDER), so it sets `ask`,
+      and the task has the coding scopes its tools
       need on `"*"`: only the folder the person picks is granted. A 9B model planning a site among other work
       (decision 0027) left them out in three repairs of three."""
     out = json.loads(json.dumps(outline))
@@ -516,6 +527,7 @@ def for_code(outline: dict, registry: Registry | None, code_folders: list[str], 
         for b in blocks:
             if _coding(b):
                 b["ask"] = True
+                _tell(b, ASK_CODE_FOLDER)
         for scope in (s for s in CODING_SCOPES if s in needed):
             if not any(p.get("scope") == scope for p in perms):
                 perms.append({"scope": scope, "resources": ["*"]})
@@ -705,8 +717,8 @@ def for_hosting(outline: dict) -> dict:
     """An outline whose block deploys a folder (DEPLOY_HOSTS), with what that block needs and a small model leaves
     out: reading the folder (workspace.read, on "*" when the task has none: the folder given for code, or the one
     the person picks), for its web.fetch check of the site web.fetch on the host's addresses, how to call the
-    deploy (the folder itself, for production), and the coding block it comes after saying that its result is the
-    site's folder. A coding block that comes after the store's
+    deploy (the folder itself, for production), and the coding block it comes after giving the site's folder in
+    its result, a SiteFolder record. A coding block that comes after the store's
     products (shopify.list_products) is told that each product has a Buy link to the store's cart: the site then
     needs no storefront key (decision 0027)."""
     from ..connectors.spec import FOLDER_SCOPES
@@ -725,14 +737,18 @@ def for_hosting(outline: dict) -> dict:
     for b in blocks.values():
         tools = [str(t) for t in b.get("tools") or []]
         for tool in (t for t in tools if t in DEPLOY_HOSTS):
-            _tell(b, DEPLOY_CALL.format(deploy=tool))
+            makers = [m for m in (blocks.get(a) for a in b.get("after") or []) if m and _coding(m)]
+            for maker in makers:  # it gives where the site is
+                _tell(maker, RETURN_FOLDER)
+                maker["output"] = SITE
+                if not any(isinstance(sc, dict) and sc.get("name") == SITE for sc in out.get("schemas") or []):
+                    out["schemas"] = [*(out.get("schemas") or []), {"name": SITE, "fields": SITE_FIELDS}]
+            source = f"{makers[0]['name']}.folder" if makers else "the folder the block before gives"
+            _tell(b, DEPLOY_CALL.format(deploy=tool, source=source))
             if not any(p.get("scope") in FOLDER_SCOPES for p in perms):
                 grant("workspace.read", "*")
             if "web.fetch" in tools or "web.*" in tools:
                 grant("web.fetch", DEPLOY_HOSTS[tool])
-            for maker in (blocks.get(a) for a in b.get("after") or []):  # it says where the site is
-                if maker and _coding(maker):
-                    _tell(maker, RETURN_FOLDER)
     for b in blocks.values():  # a site for the store sells its products
         sources = [blocks.get(a) for a in b.get("after") or []]
         if _coding(b) and any(s and STORE_TOOLS[0] in (s.get("tools") or []) for s in sources):

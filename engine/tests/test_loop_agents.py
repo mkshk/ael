@@ -230,6 +230,18 @@ def test_a_turn_that_repeats_the_last_one_is_refused_unless_the_person_wrote(ser
     assert report.matches, report.differences
 
 
+def test_a_failed_call_sent_again_is_refused_with_its_error_to_change(server, folder):
+    # a 9B model sent a failed export again, twice, then said it was done (decision 0027)
+    read = call(("filesystem.read", {"path": str(folder / "nowhere.txt")}))
+    model = Model(server, [read, read, finish(5)])
+    r = go(agent_doc(tools="filesystem.read"), server, folder)
+    assert r.ok, r.error
+    _, second, _ = events(r, "agent_turn")
+    assert second["problem"].endswith("and it failed (the error is above): change what the error says, or do it "
+                                      "another way")
+    assert "filesystem.read failed" in model.last(1)
+
+
 def test_after_two_refused_repeats_a_turn_offers_only_finish(server, folder):
     write = call(("filesystem.write", {"path": str(folder / "c.txt"), "content": "c", "overwrite": True}))
     model = Model(server, [write, write, write, write, finish(6)])

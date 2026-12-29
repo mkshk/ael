@@ -1147,7 +1147,22 @@ class _Run:
                         not self.person_grants.allows(req["scope"], target, self.opts.workdir):
                     on = f" on {target}" if target is not None else ""
                     raise PermissionDenied(f"{call['ref']} needs {req['scope']}{on}, which is not granted "
-                                           f"(granted: {perms.describe(req['scope'])})")
+                                           f"(granted: {perms.describe(req['scope'])})"
+                                           f"{self.no_account(req, target)}")
+
+    def no_account(self, req: dict, target: object) -> str:
+        """For a connector call that names an account the policy does not have: which ones it has. A local model
+        named the account after the store and tried it again and again (decision 0027)."""
+        if not str(req["scope"]).startswith("connector.") or not isinstance(target, str):
+            return ""
+        accounts = getattr(self.policy, "connectors", None) or {}
+        if target in accounts:
+            return ""
+        have = sorted(a.name for a in accounts.values() if f"connector.{a.service}" == req["scope"])
+        if not have:
+            return ""
+        leave = f" (leave {req['target']} out to use it)" if len(have) == 1 else ""
+        return f": there is no account {str(target)[:40]}; the connected ones are {', '.join(have)}{leave}"
 
     def forced_approval(self, node: dict, cp: dict | None) -> str | None:
         """On resume, a step that may already have had its effect is not repeated without approval."""

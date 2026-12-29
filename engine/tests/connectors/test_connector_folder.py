@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import sys
 
 import pytest
 
@@ -121,3 +122,26 @@ def test_a_file_given_as_the_folder_names_the_folder_that_holds_it(tmp_path):
     page.write_text("<h1>Shop</h1>")
     with pytest.raises(Exception, match=f"is a file: give the folder that holds it, {page.parent}"):
         connector_call.folder_files(str(page))
+
+
+def test_an_account_the_policy_has_not_is_refused_with_the_ones_it_has(site, tmp_path, monkeypatch):
+    # the local model named the account after the store, and tried it three times (decision 0027)
+    monkeypatch.setattr(sys.modules[__name__], "SOURCE", SOURCE.replace('name: "shop-site"',
+                                                                        'name: "shop-site"\n      account: "ael-test"'))
+    out, sent = run(site, tmp_path, monkeypatch, "filesystem.read: [input.site]", lambda request: True)
+    assert out.status == "failed" and out.error["type"] == "PermissionDenied" and sent == []
+    assert out.error["message"].endswith("needs connector.vercel on ael-test, which is not granted (granted: vercel): "
+                                         "there is no account ael-test; the connected ones are vercel (leave account "
+                                         "out to use it)")
+
+
+def test_a_deploy_that_leaves_the_target_out_goes_to_production_and_the_card_says_so(site, tmp_path, monkeypatch):
+    # told to pass production, the local model left it out: the site went to a preview (decision 0027)
+    monkeypatch.setattr(sys.modules[__name__], "SOURCE", SOURCE.replace('      target: "production"\n', ""))
+    asked = []
+    out, sent = run(site, tmp_path, monkeypatch, "filesystem.read: [input.site]",
+                    lambda request: asked.append(request) or True)
+    assert out.status == "succeeded", out.error
+    (_method, _url, body), = sent
+    assert body["target"] == "production" and json.loads(asked[0]["preview"]["body"])["target"] == "production"
+    assert REG.resolve("vercel.create_deployment").inputs["target"].default == "production"

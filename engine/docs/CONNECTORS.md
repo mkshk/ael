@@ -109,8 +109,10 @@ QuickBooks connected: accounting), and is told how they and their grants are nam
 `files` (a model cannot write a site's files out in its arguments). The task must be able to read the folder:
 `workspace.read` (a folder given for code, or the project it made) or `filesystem.read` on it. At most 200 files
 and 8 MB; hidden files, `node_modules` and anything that is not a regular file are left out. The approval card
-shows each file's name and size, not its content. Pass `target: "production"` for the site's live address:
-without it the deployment is a preview, which Vercel may keep behind a sign-in.
+shows each file's name and size, not its content. Given a file, the call fails and names the folder that holds
+it. `target` is `production` unless the call gives another (`staging`, or a custom environment's id), and the
+approval card shows it: Vercel makes a preview, which it may keep behind a sign-in, only when the target is left
+out, and a local model told to pass `production` left it out. This operation makes no previews.
 
 A static-site project's site is its `public` folder ([CODE.md](CODE.md), "Projects a task creates"). A site for
 a Shopify store reads the products with `shopify.list_products` (title, price, image and the first variant) and

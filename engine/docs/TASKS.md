@@ -55,7 +55,7 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   A failure or a denial goes back to the model as the call's result.
 - **A turn that repeats the turn before is refused**: the same calls with the same arguments, when the person
   has not written in between. The model is told the result is already above and to take the next step or
-  finish; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
+  finish, or, when the call failed, to change what its error says; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
   the same file again and again, and each write would have asked for its own approval.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
@@ -196,8 +196,11 @@ errors back for up to two repairs. In the rendered source:
   (`DOMAIN_WORDS` in `ael.planner.prompt`, decision 0027);
 - a block that deploys a folder (`vercel.create_deployment`) gets what it needs and a small model leaves out:
   `workspace.read` on `"*"` when the task has no read grant (the folder given for code, or the one the person
-  picks), and for its check of the new site `web.fetch` on `*.vercel.app`; the coding block it comes after is
-  told that its result is the site's folder (`for_hosting`);
+  picks), for its check of the new site `web.fetch` on `*.vercel.app`, and how to call the deploy (the folder
+  itself, `target: "production"`); the coding block it comes after gives the site's folder in its result, a
+  `SiteFolder` record (`folder`, `summary`) that the loop checks before the block may finish (`for_hosting`);
+- a coding block with no folder for code is told to ask the person for one (`human.request_folder`) before it
+  makes the project;
 - when the person will send the document to someone ("my auditor", "I'll send it to"), a block that can export
   it sets `ask`, to ask where to save the file, and the task gets `filesystem.write` on `"*"`: only the folder
   the person picks is granted.

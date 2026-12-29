@@ -107,6 +107,9 @@ class Param:
     slashes: bool = False  # a path param that is itself a path (a file in a repository): its / are kept
     # text the engine turns into the API's rich-text form before sending: "adf" (Atlassian Document Format)
     convert: str | None = None
+    # what an optional param is sent as when the call leaves it out, shown in its contract: a site deployed from
+    # its folder goes to production, not to a preview Vercel may keep behind a sign-in (decision 0027)
+    default: str | int | float | bool | None = None
 
     @property
     def required(self) -> bool:
@@ -122,6 +125,8 @@ class Param:
             out["slashes"] = True
         if self.convert:
             out["convert"] = self.convert
+        if self.default is not None:
+            out["default"] = self.default
         return out
 
 
@@ -311,7 +316,7 @@ def _field(raw: Any, where: str) -> Field:
 def _param(raw: Any, where: str) -> Param:
     if not isinstance(raw, dict):
         raise _err(where, "a param must be an object")
-    unknown = set(raw) - {"name", "wire", "in", "type", "description", "slashes", "convert"}
+    unknown = set(raw) - {"name", "wire", "in", "type", "description", "slashes", "convert", "default"}
     if unknown:
         raise _err(where, f"unknown param keys {', '.join(sorted(unknown))}")
     name = _str(raw, "name", where)
@@ -333,8 +338,12 @@ def _param(raw: Any, where: str) -> Param:
         raise _err(where, f"param {name}: convert must be one of {', '.join(CONVERSIONS)}")
     if convert == "folder" and (place != "body" or str(raw.get("type")) not in ("Path", "Path?")):
         raise _err(where, f"param {name}: a folder is a Path in the body")
+    default = raw.get("default")
+    if default is not None and (not isinstance(default, (str, int, float, bool)) or
+                                not str(raw.get("type", "")).endswith("?") or place in ("path", "header")):
+        raise _err(where, f"param {name}: a default is one value, for an optional query or body param")
     return Param(name, wire, place, _str(raw, "type", where, limit=200), _str(raw, "description", where, "", 400),
-                 bool(raw.get("slashes")), convert)
+                 bool(raw.get("slashes")), convert, default)
 
 
 def _operation(raw: Any, where: str, service: str) -> Operation:
@@ -548,7 +557,8 @@ def contract(svc: Service, op: Operation) -> dict:
     """The capability contract of one operation, in manifest form (ael.capabilities.contract)."""
     inputs: dict[str, dict] = {}
     for p in op.params:
-        inputs[p.name] = {"type": p.type, **({"description": p.description} if p.description else {})}
+        inputs[p.name] = {"type": p.type, **({"description": p.description} if p.description else {}),
+                          **({"default": p.default} if p.default is not None else {})}
     inputs[ACCOUNT_INPUT] = {"type": "String?", "description": f"which connected {svc.title} account; needed only "
                                                               "when more than one is connected"}
     read = op.effect == "read"

@@ -108,7 +108,9 @@ title = "Deploy"
 effect = "external"
 verb = "run"
 params = ["name", "project", "target", "gitSource", "files", "projectSettings", "meta", "deploymentId", "forceNew"]
-describe = { target = "production for the site's live address. Without it the deployment is a preview, which Vercel may keep behind a sign-in." }
+describe = { target = "production (the default) for the site's live address, staging, or a custom environment's id. Vercel's previews, often behind a sign-in, are not made here." }
+# Told to pass production, a local model left target out, and the site went to a preview (decision 0027).
+default = { target = "production" }
 # A site's folder, read by AEL into `files` (decision 0027): a model cannot write a site's files out in its arguments.
 extra_params = [
   { name = "folder", wire = "files", in = "body", type = "Path?", convert = "folder", description = "A folder of the site's files (its index.html at the top, such as the built dist folder), sent as the deployment's files: read where the task may read, at most 200 files and 8 MB, hidden files and node_modules left out." },

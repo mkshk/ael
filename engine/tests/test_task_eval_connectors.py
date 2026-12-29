@@ -187,3 +187,14 @@ def test_the_eval_never_approves_a_command_on_this_computer():
     assert taskeval.approve(boxed, asked) is True
     assert taskeval.approve({"capability": "vercel.create_deployment@1"}, asked) is True
     assert asked == ["terminal.run"] * 3 + ["vercel.create_deployment"]
+
+
+def test_a_file_glob_passes_on_the_file_that_has_what_it_should(tmp_path):
+    # a project's template index.html sorted before the one the model wrote with the products (decision 0027)
+    for where, text in (("site/a-template/public", "<h1>Hello</h1>"), ("site/public", "<h1>Teapot</h1>")):
+        (tmp_path / where).mkdir(parents=True)
+        (tmp_path / where / "index.html").write_text(text)
+    task = {"files": [{"path": "site/**/index.html", "contains": ["teapot"]}]}
+    assert taskeval.check(task, "done", tmp_path, []) == []
+    assert taskeval.check({"files": [{"path": "site/**/index.html", "contains": ["mug"]}]}, "done", tmp_path,
+                          []) == ["site/**/index.html lacks mug"]

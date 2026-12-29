@@ -199,6 +199,8 @@ def test_a_document_exports_to_html_and_markdown(tmp_path):
     assert md.startswith("# Quarterly report") and "[b" not in md.split("\n")[0]
     with pytest.raises(CapabilityError, match="not both"):
         document_impl.export({"document": doc, "text": "# x", "path": "x.md"}, ctx)
+    with pytest.raises(CapabilityError, match=f"returns it as \"document\"\\); this task made {doc} \\(Quarterly"):
+        document_impl.export({"document": None, "text": None, "path": "x.md"}, ctx)  # a 9B model's (decision 0027)
     with pytest.raises(CapabilityError, match="desktop app"):
         document_impl.export({"document": doc, "path": "report.pdf"}, ctx)
 

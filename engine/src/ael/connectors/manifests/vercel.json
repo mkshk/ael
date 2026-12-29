@@ -506,7 +506,8 @@
      "name": "target",
      "in": "body",
      "type": "String?",
-     "description": "production for the site's live address. Without it the deployment is a preview, which Vercel may keep behind a sign-in."
+     "description": "production (the default) for the site's live address, staging, or a custom environment's id. Vercel's previews, often behind a sign-in, are not made here.",
+     "default": "production"
     },
     {
      "name": "git_source",

@@ -249,7 +249,8 @@ def to_adf(value: Any) -> Any:
 
 def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[str, dict, bytes | None]:
     """(url, headers without credentials, body) for one call."""
-    given = {p.name: args.get(p.name) for p in op.params if args.get(p.name) is not None}
+    given = {p.name: args.get(p.name) if args.get(p.name) is not None else p.default for p in op.params
+             if args.get(p.name) is not None or p.default is not None}
     missing = [p.name for p in op.params if p.required and p.name not in given]
     if missing:
         raise CapabilityError(f"{svc.name}.{op.name} needs {', '.join(missing)}", type="InputError", retryable=False)

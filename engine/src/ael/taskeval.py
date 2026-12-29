@@ -167,6 +167,11 @@ def _same(got: Any, want: Any) -> bool:
     return got == want
 
 
+def _has(path: Path, wanted: list[str]) -> bool:
+    text = path.read_text(encoding="utf-8", errors="replace").lower()
+    return all(w.lower() in text for w in wanted)
+
+
 def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[str] = (),
           approvals: list[str] = (), sent: dict[str, list[str]] | None = None) -> list[str]:
     """The checks that failed, as short sentences."""
@@ -191,8 +196,9 @@ def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[s
             failed.append(f"result.{key} is {json.dumps(got)[:100]}, not {json.dumps(want)}")
     for f in task.get("files") or []:
         path = folder / f["path"]
-        if any(c in f["path"] for c in "*?["):  # a name the task chooses: the first file that matches
-            path = next(iter(sorted(p for p in folder.glob(f["path"]) if p.is_file())), path)
+        if any(c in f["path"] for c in "*?["):  # a name the task chooses: a file that matches and has what it should
+            matches = sorted(p for p in folder.glob(f["path"]) if p.is_file())  # (a template's copy may sort first)
+            path = next((m for m in matches if _has(m, f.get("contains") or [])), matches[0] if matches else path)
         if f.get("exists") is False:
             if path.exists():
                 failed.append(f"{f['path']} should not exist")

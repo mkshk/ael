@@ -1,6 +1,6 @@
 # 0027. Multi-domain tasks and beta 2 (M18)
 
-- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–15 are proposed by the agent in M18, for the
+- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–16 are proposed by the agent in M18, for the
   owner to confirm. They follow the plan's M18 ([AGENT_PLAN.md](../plan/AGENT_PLAN.md), sections 1 and 7) and
   decisions 0018, 0022, 0023, 0025 and 0026.
 - Date: 2026-12-29
@@ -28,7 +28,8 @@ Facts that shaped the work:
   (`https://<store>.myshopify.com/cart/<variant id>:1`) adds a product to the store's own checkout.
 - A Vercel deployment from files carries every file's content in the request. A loop agent cannot write a site
   out in its arguments.
-- A Vercel deployment without `target` is a preview, which Vercel may keep behind a sign-in.
+- A Vercel deployment without `target` is a preview, which Vercel may keep behind a sign-in. Vercel's API takes
+  `staging`, `production` or a custom environment's id, and makes a preview only when `target` is left out.
 - PDF export prints the document in the desktop app (decision 0025). From `ael` on the command line it fails and
   says to export HTML or Word instead.
 - The owner's test-account file was not in place while M18 was built.
@@ -68,24 +69,33 @@ Facts that shaped the work:
    files: where the task may read (`workspace.read` or `filesystem.read`), at most 200 files and 8 MB, hidden
    files and `node_modules` left out. The approval card shows the files' names and sizes, not their contents.
    Given a file in place of the folder (a model gave the site's `index.html`), it names the folder that holds it.
+   Its `target` is `production` unless the call gives another, shown on the approval card: told to pass it, a
+   local model left it out, which makes a preview that Vercel may keep behind a sign-in. The trade-off: this
+   operation makes no previews. A connector param may now have a `default` (an optional query or body param,
+   one value), set in the service's selection file and shown in the tool's inputs.
 8. **A store's site.** The products come from `shopify.list_products`, which now returns each product's
    description, image, store address and first variant. When the planner is shown the store's tools for a task
    about code, it is told how a store's site shows the products and links them to the cart.
 9. **What the planner adds to a site, a deploy and a report** (`for_code`, `for_hosting`, `for_documents`). A local
    model left each of these out in at least one plan of the example task:
    - a coding block with no folder for code asks the person for one, and the task has the coding scopes it needs
-     on `"*"`: only the folder the person picks is granted (three repairs of three failed without it);
+     on `"*"`: only the folder the person picks is granted (three repairs of three failed without it). Its
+     objective says so too: told only in the planner's notes, a block made the project in `.` and asked for a
+     permission instead of a folder until its turns ran out;
    - a block that deploys a folder gets `workspace.read` on `"*"` when the task has no read grant, and
      `web.fetch` on `*.vercel.app` for its check of the new site. It is told to give the folder itself and the
      target `production` (refused a file as the folder, a block deployed one empty file as a preview). The
-     coding block it comes after is told that its result is the folder that holds the site's `index.html`;
+     coding block it comes after gives the folder that holds the site's `index.html` in its result, a
+     `SiteFolder` record (`folder`, `summary`) that the loop checks before the block may finish: told only to give
+     the folder, a block described the site, and the deploy block guessed `/public`;
    - a coding block that comes after the store's products is told that each product has a Buy link to the cart;
    - a coding block given the person's whole request as its context is told what the task's other blocks do, so
      that it does only its own part (given "host it on Vercel", a site's block set up the deploy too);
    - when the person will send the document to someone ("my auditor", "I'll send it to"), the block that writes
      it also saves it as a file: it sets `ask` and is told to ask where (`human.request_folder`, write) and to
      export it there with the document's id, and the task gets `filesystem.write` on `"*"`, of which only the
-     folder the person picks is granted;
+     folder the person picks is granted. When an export names neither the document nor the text, its error
+     says to give the id `document.create` gave (it said "not both", and the model gave up);
    - a block that a document block comes after keeps every figure it read in its result (a profit and loss read
      as its totals alone gave a spend report without categories).
 10. **The eval across domains.** `ael eval --set tasks` gains connector tasks, an AEL document task, a planned
@@ -105,10 +115,14 @@ Facts that shaped the work:
 13. **Versions.** The app is 0.2.0. The engine is 0.8.0: 0.7.0 (tag `engine-v0.7.0`) is the engine as it came into
     this repository on 2026-12-22, and it has changed in each milestone since; RELEASING.md gives it a new
     version when it changes. Its tag `engine-v0.8.0` is the owner's to push.
-14. **A loop agent's latest turns are compacted too** when, with the oldest compacted, the conversation is still
+14. **Two of a loop agent's messages say more.** A call sent again with the same arguments right after it failed
+    is refused with "it failed (the error is above): change what the error says" (it said to do the next step,
+    and a model said it was done). A connector call that names an account the policy does not have says which
+    accounts it has (a model named the account after the store and tried it three times).
+15. **A loop agent's latest turns are compacted too** when, with the oldest compacted, the conversation is still
     more than the role takes in (`models.max_input_chars`), down to the last turn. A site's block failed with
     `LimitExceeded`: its last four turns each held a whole file it read or wrote.
-15. **What a version changes, in its release notes.** `docs/releases/v<version>.md`, written by hand, goes first
+16. **What a version changes, in its release notes.** `docs/releases/v<version>.md`, written by hand, goes first
     in the draft release's notes ("What is new"). `docs/releases/v0.2.0.md` covers M10 to M18.
 
 ## Where M18 differs from the plan

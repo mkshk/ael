@@ -404,7 +404,9 @@ def verb_of(method: str, name: str) -> str:
     return "update"
 
 
-def _ae_param(raw: dict, taken: set[str], refs: Refs, override: dict, sel_types: dict, rename: dict) -> dict:
+def _ae_param(raw: dict, taken: set[str], refs: Refs, override: dict, sel_types: dict, rename: dict,
+              defaults: dict | None = None) -> dict:
+    defaults = defaults or {}
     wire = raw["wire"]
     name = rename.get(wire) or input_name(wire or "body", taken)
     if rename.get(wire):
@@ -420,6 +422,8 @@ def _ae_param(raw: dict, taken: set[str], refs: Refs, override: dict, sel_types:
     desc = override.get(wire) or described(raw.get("schema"), refs, raw.get("description"), 200)
     if desc:
         out["description"] = desc
+    if wire in defaults:  # sent when the call leaves it out (the selection's `default`)
+        out["default"] = defaults[wire]
     return out
 
 
@@ -468,7 +472,8 @@ def from_spec(name: str, choice: dict, ops: dict[str, dict], sel: dict) -> dict:
     for p in [p for p in keep if p["in"] == "path"] + [p for p in keep if p["in"] != "path"]:
         ap = _ae_param(p, taken, refs, {**(sel.get("defaults", {}).get("describe") or {}), **(choice.get("describe") or {})},
                        choice.get("types") or {},
-                       {**DEFAULT_RENAME, **(sel.get("defaults", {}).get("rename") or {}), **(choice.get("rename") or {})})
+                       {**DEFAULT_RENAME, **(sel.get("defaults", {}).get("rename") or {}), **(choice.get("rename") or {})},
+                       choice.get("default") or {})
         if p["in"] == "path" and p["wire"] in path_wires:
             # path placeholders must be plain names: {owner}, not {repo-name}
             plain_name = ap.get("wire", ap["name"])
@@ -527,7 +532,7 @@ SELECTION_KEYS = {"service", "title", "domain", "version", "summary", "docs", "b
                   "fields", "defaults", "ops"}
 OP_KEYS = {"op", "params", "drop", "rename", "types", "describe", "slashes", "title", "description", "effect", "verb",
            "objects", "tags", "phrases", "result", "headers", "query", "outbound_mail", "extra_params", "required",
-           "path_prefix", "method", "path", "body", "graphql", "constants"}
+           "path_prefix", "method", "path", "body", "graphql", "constants", "default"}
 CURATED_ONLY = {"method", "path", "graphql"}
 
 

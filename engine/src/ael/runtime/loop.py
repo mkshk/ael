@@ -223,6 +223,7 @@ class LoopAgent(AgentLoop):
         self.task = ""
         self.searches = 0
         self.last_calls: str | None = None  # the latest accepted turn's calls, as canonical JSON
+        self.last_failed = False  # whether one of them failed
         self.refused = 0  # repeats refused in a row
         self.held = ""  # the calls of this turn that did not run (see interpret_loop)
 
@@ -436,6 +437,9 @@ class LoopAgent(AgentLoop):
         key = json.dumps([[t.name, a] for t, a in calls], sort_keys=True, ensure_ascii=False, default=str)
         if key == self.last_calls and not heard:
             same = "these calls" if len(calls) > 1 else "this call"
+            if self.last_failed:  # a 9B model sent a failed export again twice, then said it was done (0027)
+                return (f"you made {same}, with the same arguments, in your last turn, and it failed (the error is "
+                        "above): change what the error says, or do it another way")
             return (f"you made {same}, with the same arguments, in your last turn, and the result is above: "
                     "do the next step, or finish if the objective is met")
         self.last_calls = key
@@ -502,6 +506,7 @@ class LoopAgent(AgentLoop):
         results: list[str | None] = [None] * len(calls)
         digests: list[str] = [""] * len(calls)
         jobs = []
+        self.last_failed = False
         steps = sum(1 for t, _ in calls if not isinstance(t, InternalTool))
         k = 0
         for i, (tool, args) in enumerate(calls):
@@ -524,6 +529,7 @@ class LoopAgent(AgentLoop):
         if tool.name in self.loaded:
             problem = self.bind(tool)
             if problem:
+                self.last_failed = True
                 return f"{tool.name} failed (ImplementationMissing): {problem}", f"{tool.name}: not available here"
         node = tool.node(node_id, args)
         rec = self.run.record(f"{self.path}/{node_id}", node)
@@ -539,6 +545,7 @@ class LoopAgent(AgentLoop):
                 shown, handle = self.shown(text)
                 digest = f"{tool.name}({_short(args)}) → ok" + (f" (artifact {handle})" if handle else "")
                 return f"Result of {tool.name}:\n{shown}", digest
+        self.last_failed = True
         return (f"{tool.name} failed ({error['type']}): {error['message']}",
                 f"{tool.name}({_short(args)}) → failed: {error['message'][:100]}")
 

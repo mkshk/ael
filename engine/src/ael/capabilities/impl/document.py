@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 import zipfile
 from html.parser import HTMLParser
 from xml.etree import ElementTree
@@ -359,6 +360,18 @@ def chunk(args: dict, ctx) -> list[dict]:
     return out
 
 
+def _made_by_run(ctx) -> list[tuple[str, str]]:
+    """The documents this run made, newest first, as (id, title): for an error that says which to give."""
+    base, run_id = getattr(getattr(ctx, "policy", None), "base", None), getattr(ctx, "run_id", None)
+    if not base or not run_id:
+        return []
+    try:
+        from ...documents import grants
+        return [(i, t) for i, t, why in grants.of_run(base, run_id, limit=5) if why == "made by this task"]
+    except (ImportError, OSError, sqlite3.Error):  # no store yet: the error says what to give without them
+        return []
+
+
 def export(args: dict, ctx) -> dict:
     """document.export: Markdown text, or a document of the store, into an HTML, DOCX, Markdown or PDF file
     (ael.export). The engine has checked document.read on the document, as on any document tool."""
@@ -368,8 +381,13 @@ def export(args: dict, ctx) -> dict:
 
     shown = args["path"]
     text, doc_id = args.get("text"), args.get("document")
-    if (text is None) == (doc_id is None):
-        raise CapabilityError("give the text to export, or the document's id (not both)", type="InputError",
+    if text is None and doc_id is None:  # a model exported with neither, again and again (decision 0027)
+        made = _made_by_run(ctx)
+        which = ("; this task made " + ", ".join(f"{i} ({t})" for i, t in made)) if made else ""
+        raise CapabilityError("give document: the id of the document to export (document.create returns it as "
+                              f"\"document\"){which}, or the text to export", type="InputError", retryable=False)
+    if text is not None and doc_id is not None:
+        raise CapabilityError("give the text to export or the document's id, not both", type="InputError",
                               retryable=False)
     if text is not None and len(text) > exporting.MAX_TEXT:
         raise CapabilityError(f"the text is longer than {exporting.MAX_TEXT} characters", type="InputError",

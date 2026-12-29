@@ -6,8 +6,9 @@ from __future__ import annotations
 from ael.capabilities import Registry
 from ael.connectors.spec import reads_folder
 from ael.planner import check
-from ael.planner.blocks import (BUY_LINKS, DEPLOY_CALL, KEEP_FIGURES, RETURN_FOLDER, SAVE_FILE, for_code,
-                                for_connectors, for_documents, for_hosting, render, system_prompt)
+from ael.planner.blocks import (ASK_CODE_FOLDER, BUY_LINKS, DEPLOY_CALL, KEEP_FIGURES, RETURN_FOLDER, SAVE_FILE,
+                                SITE, SITE_FIELDS, for_code, for_connectors, for_documents, for_hosting, render,
+                                system_prompt)
 from ael.planner.prompt import named_connector_tools, ranked_operations, spoken_domains, wanted
 
 REG = Registry.default()
@@ -81,9 +82,12 @@ def test_the_deploy_block_reads_the_site_s_folder_and_checks_the_address():
     out = corrected()
     blocks = {b["name"]: b for b in out["blocks"]}
     assert perms(out)["web.fetch"] == ["*.vercel.app"]
-    assert blocks["build_site"]["objective"] == "Make the store's website" + RETURN_FOLDER + BUY_LINKS
+    assert blocks["build_site"]["objective"] == ("Make the store's website" + ASK_CODE_FOLDER + RETURN_FOLDER +
+                                                 BUY_LINKS)
     assert blocks["deploy"]["objective"] == ("Put the site online on Vercel" +
-                                             DEPLOY_CALL.format(deploy="vercel.create_deployment"))
+                                             DEPLOY_CALL.format(deploy="vercel.create_deployment",
+                                                                source="build_site.folder"))
+    assert blocks["build_site"]["output"] == SITE and out["schemas"] == [{"name": SITE, "fields": SITE_FIELDS}]
     assert 'target: "production"' in DEPLOY_CALL
     assert for_hosting(out) == out  # once is enough
     given = corrected(folders=["/home/me/site"])  # a folder given for code: the deploy reads that one
@@ -110,3 +114,5 @@ def test_the_example_s_plan_compiles_with_what_each_block_needs():
     deploy = source[source.index("agent deploy"):source.index("\n}\n", source.index("agent deploy"))]
     assert 'permissions { connector.vercel: ["*"]  workspace.read: ["*"]  web.fetch: ["*"] }' in deploy
     assert 'web.fetch: ["*.vercel.app"]' in source  # the task's grant, which the block's "*" narrows to
+    assert "schema SiteFolder {" in source and "  folder: Path" in source
+    assert "output: SiteFolder" in source and "input { build_site: SiteFolder }" in deploy
