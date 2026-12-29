@@ -82,6 +82,24 @@ Every operation takes an optional `account` input, which is also the target of i
 Without it, the call uses the service's only account. With two or more connected it fails with `InputError`, and
 says to name one. The workflow's permissions and the policy's grant must both allow the account, as for any scope.
 
+A `connector.<service>` grant names accounts, or `"*"` for whichever accounts the policy grants. What the
+operations act on (a repository, a store, an invoice) goes in their inputs: a grant such as
+`connector.github: ["octo/site"]` grants no account, and the checker refuses it (E0308) with that hint.
+
+The planner sees a service's operations when the request names the service ("my GitHub repository octo/site"),
+and is told how they and their grants are named. The block planner then corrects what a local model still writes
+([TASKS.md](TASKS.md), "Planning blocks"):
+
+- a tool named by its scope (`connector.github.*`, `connector.github.list_issues`) is the tool (`github.*`,
+  `github.list_issues`);
+- a grant on what the tools act on is one on `"*"`; one of the policy's accounts for the service stays;
+- a block whose tools are a service's, in a task that grants that service nothing, makes the task ask for it
+  with `"*"`. The person sees each service on the plan card ("Use your GitHub account") before the task starts;
+- a block starts with at most 6 of a service's operations: those the model named, then, for a pattern such as
+  `github.*`, those its objective and the request speak of, reads first unless the request asks for a change.
+  It searches for the others. GitHub's 45 operations take about 48,000 characters to describe to an agent, twice
+  what a local model's role accepts.
+
 `ael capabilities list` shows every operation, and `ael capabilities describe github.create_issue` one of them.
 
 ## 3. What asks

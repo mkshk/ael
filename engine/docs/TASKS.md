@@ -185,7 +185,10 @@ errors back for up to two repairs. In the rendered source:
   uses is joined to it, as coding blocks are, even when an output names it (the output then names the joined
   block): a small model wrote the report in one block and its chart in the next, and given the whole request
   each put in the chart. Document blocks that stay apart (neither waits for the other) are each told what the
-  others do.
+  others do;
+- a block that uses a connector's tools names them as they are named, grants accounts rather than what the tools
+  act on, and starts with at most 6 of a service's operations, searching for the others
+  ([CONNECTORS.md](CONNECTORS.md), "Use it in a workflow").
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see

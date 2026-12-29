@@ -30,13 +30,15 @@ from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models import ModelConfig, client
 from .fallback import NAME, _expr, _q, _type
 from .planner import Attempt, DraftResult, check
-from .prompt import BROWSER_CORE, CODING_AGENT, repair_prompt, task_prompt, wanted
+from .prompt import BROWSER_CORE, CODING_AGENT, ranked_operations, repair_prompt, task_prompt, wanted
 
 MAX_BLOCKS = 8
 MAX_TURNS = 100
 # a loop agent's last turn only finishes: fewer than this leaves a block no turn to call a tool and look at
 # what it gave (in the first eval run the planner gave a block 1 turn, and it could only guess)
 MIN_TURNS = 3
+# a block's tools of one connector service at the start (for_connectors); the agent searches for the others
+CONNECTOR_START = 6
 PATTERN = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.\*$")
 CAPABILITY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 EXPR = {"type": "string", "description": "an AEL expression"}
@@ -166,6 +168,14 @@ DOCUMENTS = (
     "document.insert_chart. document.export saves a document as a Word, PDF or HTML file when the person asks for a file. A task "
     "works freely in the documents it makes and the ones attached to the request; it asks before it changes any "
     "other.\n")
+# Connectors (decision 0026): a 9B model named the tools by their scope (`connector.github.*`) and granted the scope on
+# what the tools act on (`connector.github: ["octo/site"]`), which grants no account; for_connectors() corrects both.
+CONNECTORS = (
+    "\nA service's tools are named after the service ({examples}): give a block those names, or a pattern such as "
+    "{pattern}. The task's `permissions` grant each service as connector.SERVICE (connector.{service}), and its "
+    "resources are the person's accounts there: {accounts}. What the tools act on (a repository, a store, an "
+    "invoice) goes in the block's objective and the tools' inputs, never in `permissions`. Reads and ordinary "
+    "changes run freely; deletes, sends, payments and deploys ask the person each time.\n")
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
 
@@ -175,7 +185,9 @@ def about_code(task: str | None) -> bool:
     return bool(BUILD.search(text)) or any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", text) for w in CODE_WORDS)
 
 
-def system_prompt(registry: Registry, task: str | None = None, code_folders: list[str] | None = None) -> str:
+def system_prompt(registry: Registry, task: str | None = None, code_folders: list[str] | None = None,
+                  accounts: dict[str, list[str]] | None = None) -> str:
+    """`accounts`: the policy's connector account names by service (ael.connectors.accounts.by_service)."""
     names = [n for n in wanted(registry, task) if not n.startswith("human.")
              and (not n.startswith("browser.") or n in BROWSER_SHOWN)]
     coding = bool(code_folders) or about_code(task)
@@ -196,6 +208,16 @@ def system_prompt(registry: Registry, task: str | None = None, code_folders: lis
         note += BROWSING
     if "document.create" in names or "document.insert" in names:
         note += DOCUMENTS
+    shown_services = list(dict.fromkeys(n.split(".")[0] for n in names
+                                        if (registry.resolve(n).ui or {}).get("category") == "connectors"))
+    if shown_services:
+        first = shown_services[0]
+        examples = ", ".join(next(n for n in names if n.startswith(f"{svc}.")) for svc in shown_services[:2])
+        known = [f"{svc}: {', '.join(f'{chr(34)}{a}{chr(34)}' for a in (accounts or {}).get(svc, []))}"
+                 for svc in shown_services if (accounts or {}).get(svc)]
+        said = ("; ".join(known) + ", or [\"*\"] for whichever the person connected") if known else \
+            "[\"*\"], for whichever the person connected"
+        note += CONNECTORS.format(examples=examples, pattern=f"{first}.*", service=first, accounts=said)
     return (f"{SYSTEM}{note}\nPermission scopes: {scopes}\n\nTools:\n" + "\n".join(lines) + "\n")
 
 
@@ -315,13 +337,14 @@ def render(outline: dict, registry: Registry | None = None) -> str:
 def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: str = "default", max_repairs: int = 2,
                  policy_hint: str | None = None, max_tokens: int = 2048, think: bool | None = None,
                  on_attempt: Callable[[Attempt], None] | None = None,
-                 code_folders: list[str] | None = None) -> DraftResult:
+                 code_folders: list[str] | None = None, accounts: dict[str, list[str]] | None = None) -> DraftResult:
     """A block outline for `task`, rendered and checked, with up to `max_repairs` repairs. `code_folders`: the
-    folders the person gave the task for code (decision 0023, item 2), which the planner is told about."""
+    folders the person gave the task for code (decision 0023, item 2), which the planner is told about.
+    `accounts`: the policy's connector account names by service, which the planner may name in its grants."""
     if not task.strip():
         raise ValueError("the task is empty")
     spec = models.role(role)
-    system = system_prompt(registry, task, code_folders)
+    system = system_prompt(registry, task, code_folders, accounts)
     user = task_prompt(task, policy_hint)
     result = DraftResult(task, False, None, model=spec.model)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -339,7 +362,7 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                 if isinstance(block, dict):
                     for key in [k for k in block if str(k).startswith("_")]:
                         del block[key]
-            outline = plain_references(outline)
+            outline = for_connectors(plain_references(outline), accounts, task.split("\n\nContext:\n", 1)[0])
             if code_folders or about_code(task):  # the person's words: serve's task is the objective, then context
                 outline = for_code(outline, registry, code_folders or [], task.split("\n\nContext:\n", 1)[0])
             if any(_browsing(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
@@ -601,6 +624,67 @@ def _join(blocks: list[dict], outputs: str, kind, tools, joined_into=None) -> No
             break
 
 
+def for_connectors(outline: dict, accounts: dict[str, list[str]] | None = None, request: str = "") -> dict:
+    """An outline that uses connector tools (decision 0026), as a 9B model writes it, made what it meant:
+
+    - a tool named by its scope (`connector.github.list_issues`, `connector.github.*`, `connector.github`) is the
+      tool (`github.list_issues`) or the service's pattern (`github.*`);
+    - a block starts with at most CONNECTOR_START of a service's tools, as a browser block starts with the browser's
+      core: the ones the model named, then for `github.*` those its objective and the request speak of first
+      (GitHub's 45 described take 48,000 characters, twice what a local model's role takes), and it searches for
+      the others;
+    - a `connector.SERVICE` grant names accounts. A resource that is one of the policy's accounts for the service
+      (`accounts`, by service) stays; anything else (`octo/site`, what the tools act on) grants no account, so a
+      grant left with none is `*`: whichever accounts the policy grants. Without `accounts`, a resource that is
+      an account name in form stays;
+    - a block that uses a service's tools, in a task that grants that service nothing, makes the task grant it `*`.
+
+    None of this grants anything: the task's permissions are what it asks for, the person sees each service on
+    the plan card as "Use your GitHub account" before it starts, and the policy decides which accounts it gets."""
+    from ..connectors.accounts import ACCOUNT
+    from ..connectors.spec import SCOPE_PREFIX, as_tool, services
+
+    out = json.loads(json.dumps(outline))
+    shipped = services()
+    used: list[str] = []
+    for b in out.get("blocks") or []:
+        if not isinstance(b, dict) or not isinstance(b.get("tools"), list):
+            continue
+        tools = list(dict.fromkeys(as_tool(t.strip()) or t.strip() if isinstance(t, str) else t for t in b["tools"]))
+        for svc in dict.fromkeys(str(t).split(".")[0] for t in tools if "." in str(t)):
+            if svc not in shipped:
+                continue
+            used.append(svc) if svc not in used else None
+            mine = [t for t in tools if str(t).startswith(f"{svc}.")]
+            named = [t for t in mine if t != f"{svc}.*"]
+            start = named[:CONNECTOR_START]
+            if f"{svc}.*" in mine:
+                said = f"{b.get('objective') or ''} {request}"
+                start += [n for n in ranked_operations(svc, said) if n not in start][:CONNECTOR_START - len(start)]
+            if start != mine:  # the rest of the service's tools, by search
+                b["search"] = True
+            at = tools.index(mine[0])
+            tools = [t for t in tools[:at] if t not in mine] + start + [t for t in tools[at:] if t not in mine]
+        b["tools"] = tools
+    perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
+    granted = set()
+    for p in perms:
+        scope = p.get("scope")
+        if not (isinstance(scope, str) and scope.startswith(SCOPE_PREFIX) and scope[len(SCOPE_PREFIX):] in shipped):
+            continue
+        svc = scope[len(SCOPE_PREFIX):]
+        granted.add(svc)
+        names = [str(r).strip().strip('"\'') for r in p.get("resources") or [] if isinstance(r, str)]
+        keep = [n for n in names if (n in accounts.get(svc, []) if accounts is not None else bool(ACCOUNT.fullmatch(n)))]
+        p["resources"] = list(dict.fromkeys(keep)) if keep and "*" not in names else ["*"]
+    for svc in used:
+        if svc not in granted:
+            perms.append({"scope": f"{SCOPE_PREFIX}{svc}", "resources": ["*"]})
+    if perms or "permissions" in out:
+        out["permissions"] = perms + [p for p in out.get("permissions") or [] if not isinstance(p, dict)]
+    return out
+
+
 def _documents(block: dict) -> bool:
     return any(str(t).startswith("document.") for t in block.get("tools") or [])
 
@@ -673,5 +757,5 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
     return _expr(text, known)
 
 
-__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_documents", "outline_problems", "plain_references", "render",
+__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_connectors", "for_documents", "outline_problems", "plain_references", "render",
            "system_prompt"]

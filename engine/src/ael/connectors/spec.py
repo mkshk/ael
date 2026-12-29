@@ -516,6 +516,18 @@ def capability_name(service: str, operation: str) -> str:
     return f"{service}.{operation}"
 
 
+def as_tool(name: str) -> str | None:
+    """A tool written with its permission scope's prefix, as a planner model does: `connector.github.list_issues`
+    is `github.list_issues`, and `connector.github.*` or the scope `connector.github` is the pattern `github.*`.
+    None when `name` is not such a name for a shipped service."""
+    if not name.startswith(SCOPE_PREFIX):
+        return None
+    svc, _, rest = name[len(SCOPE_PREFIX):].partition(".")
+    if svc not in services():
+        return None
+    return f"{svc}.{rest}" if rest and rest != "*" else f"{svc}.*"
+
+
 def contract(svc: Service, op: Operation) -> dict:
     """The capability contract of one operation, in manifest form (ael.capabilities.contract)."""
     inputs: dict[str, dict] = {}

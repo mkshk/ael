@@ -25,6 +25,8 @@ from . import ast as A
 from . import types as ty
 from .builtins import BUILTINS, SPECIAL_FORMS
 from .capabilities import CapabilitySpec, Param, Registry
+from .connectors.accounts import ACCOUNT
+from .connectors.spec import SCOPE_PREFIX as CONNECTOR_SCOPE, as_tool
 from .diagnostics import Diagnostics, Span
 from .documents.grants import SCOPES as DOCUMENT_SCOPES
 from .parser import parse
@@ -378,23 +380,36 @@ class Checker:
         cover. A pattern needs those permissions, since they decide what it gives."""
         if not decl.patterns:
             return []
+        latest = self.latest()
+        matches = []
+        for pat in decl.patterns:
+            prefix = ".".join(pat.path[:-1]) + "."
+            matched = [s for s in latest if s.name.startswith(prefix)]
+            if not matched:  # before the permissions: none would make this pattern give a tool
+                fixed = as_tool(pat.name)
+                hint = (f"a connector's tools are named after the service: write {fixed}; "
+                        f"{pat.name[:-2]} is the permission they need") if fixed else \
+                    did_you_mean(pat.path[0], sorted({n.split('.')[0] for n in self.registry.names()}))
+                self.err("E0245", f"no capability matches {pat.name}", pat.span, hint=hint)
+            matches.append((pat, matched))
+        found = [(pat, matched) for pat, matched in matches if matched]
+        if not found:
+            return []
         if decl.permissions is None:
-            self.err("E0244", f"agent '{decl.name}' uses the tool pattern {decl.patterns[0].name}, so it must declare "
-                     "its permissions: a pattern gives the tools they cover", decl.patterns[0].span,
-                     hint="add `permissions { filesystem.read: [...] }` to the agent")
+            pat, matched = found[0]
+            need = sorted({p.scope for s in matched for p in s.permissions})
+            self.err("E0244", f"agent '{decl.name}' uses the tool pattern {pat.name}, so it must declare its "
+                     "permissions: a pattern gives the tools they cover", pat.span,
+                     hint=f"add `permissions {{ {need[0]}: [...] }}` to the agent" if need else
+                     "add `permissions { ... }` with the scopes of the tools it should have")
             return []
         preset = decl.permissions.preset
         granted = set() if preset else {e.key for e in decl.permissions.entries}
         names = {t.name for t in have}
         out: list[CapabilitySpec] = []
-        for pat in decl.patterns:
-            prefix = ".".join(pat.path[:-1]) + "."
-            matched = [s for s in self.latest() if s.name.startswith(prefix)]
+        for pat, matched in found:
             covered = [s for s in matched if _covered(s, granted, preset)]
-            if not matched:
-                self.err("E0245", f"no capability matches {pat.name}", pat.span,
-                         hint=did_you_mean(pat.path[0], sorted({n.split('.')[0] for n in self.registry.names()})))
-            elif not covered:
+            if not covered:
                 need = sorted({p.scope for s in matched for p in s.permissions})
                 self.err("E0245", f"agent '{decl.name}'s permissions cover none of the tools {pat.name} matches",
                          pat.span, hint=f"they need {', '.join(need[:4])}" if need else None)
@@ -580,6 +595,14 @@ class Checker:
                 t = self.expr(item, scope)
                 if not ty.assignable(t, STRING):
                     self.err("E0308", f"permission entries must be strings or paths, got {t}", item.span)
+                elif entry.key.startswith(CONNECTOR_SCOPE) and isinstance(item, A.Literal) \
+                        and isinstance(item.value, str) and item.value != "*" and not ACCOUNT.fullmatch(item.value):
+                    service = entry.key[len(CONNECTOR_SCOPE):]
+                    self.err("E0308", f"{entry.key} grants accounts by name, and {item.value!r} is not an account "
+                             "name", item.span,
+                             hint=f'write {entry.key}: ["*"] for whichever {service} account the policy connects, or '
+                                  "name one (lower-case letters, digits and -); what the tools act on goes in "
+                                  "their inputs")
         return granted, None
 
     def check_grant(self, granted: set[str], preset: str | None, req: Requirement, span: Span, who: str,
@@ -836,8 +859,11 @@ class Checker:
             self.err("E0309", f"no version of {cap.name} matches @{cap.version}", cap.span,
                      hint="available: " + ", ".join(v.version for v in versions))
         else:
+            fixed = as_tool(cap.name)
+            hint = (f"a connector's tools are named after the service: {fixed}" if fixed and "*" not in fixed
+                    and self.registry.resolve(fixed) is not None else None)
             self.err("E0301", f"unknown capability '{cap.name}'", cap.span,
-                     hint=did_you_mean(cap.name, self.registry.names()) or "run `ael capabilities list` to see them")
+                     hint=hint or did_you_mean(cap.name, self.registry.names()) or "run `ael capabilities list` to see them")
         return None
 
     def arguments(self, args: list[A.Property], params: dict[str, Param], scope: Scope, label: str, ref: str,

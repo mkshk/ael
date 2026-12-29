@@ -266,7 +266,8 @@ capability declares (see CAPABILITIES.md).
 
 - A missing scope is E0304. A workflow with no permissions block that uses a scoped capability is E0305.
 - `permissions: read_only` allows only `read` effects, and `permissions: none` allows no scoped capability (E0306).
-- Unknown scopes are E0302, and entries must be lists of strings or paths (E0308).
+- Unknown scopes are E0302, and entries must be lists of strings or paths (E0308). A `connector.<service>` entry
+  names accounts (lower-case letters, digits and `-`) or is `"*"`; any other literal is E0308.
 
 At run time, the grants are narrowed to the trusted policy, and the actual
 resource values are checked before every call (see SECURITY.md). A grant the
@@ -379,7 +380,7 @@ Precedence, from loosest to tightest:
 | E0304 | scope not granted |
 | E0305 | no permissions block, but a scope is needed |
 | E0306 | forbidden by `read_only` / `none` |
-| E0308 | a malformed permission entry |
+| E0308 | a malformed permission entry, or a `connector.*` grant on something that is not an account |
 | E0309 | no version matches the pin |
 | E0310 | permission scope given twice |
 | E0311 | version pin on a workflow or agent |

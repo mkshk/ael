@@ -376,6 +376,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         queue: asyncio.Queue = asyncio.Queue()
 
         def work() -> None:
+            from ..connectors.accounts import by_service
             from ..planner import draft as run_draft, draft_blocks
             from ..runtime.errors import CapabilityError
 
@@ -386,7 +387,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                 if blocks:
                     result = draft_blocks(task, registry, policy.models, role=role_name, max_repairs=repairs,
                                           policy_hint=hint, think=think, on_attempt=on_attempt,
-                                          code_folders=code_folders or None)
+                                          code_folders=code_folders or None, accounts=by_service(policy.connectors))
                 else:
                     result = run_draft(task, registry, policy.models, role=role_name, max_repairs=repairs,
                                        policy_hint=hint, think=think, on_attempt=on_attempt)

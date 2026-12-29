@@ -284,22 +284,47 @@ SERVICE_WORDS = {
 CONNECTOR_TOOLS = 10
 
 
-def named_connector_tools(registry: Registry, text: str) -> set[str]:
-    from ..connectors.spec import named, services
+# The words that ask for a change of each kind: without one, a service's reads come before its changes, so a task
+# that lists issues does not start with create_issue (an ordinary change runs without asking, decision 0026).
+CHANGE_WORDS = {
+    "create": ("create", "add", "new", "make", "open a ", "open an ", "file a ", "file an ", "post", "write", "draft",
+               "upload", "invite"),
+    "update": ("update", "change", "edit", "rename", "set", "close", "label", "assign", "move", "mark", "fix"),
+    "delete": ("delete", "remove", "archive", "void", "cancel", "clean"),
+    "send": ("send", "mail", "email", "message", "notify", "invite", "reply"),
+    "run": ("run", "deploy", "trigger", "merge", "publish", "release", "build", "launch", "host", "refund", "charge"),
+}
 
-    words = set(re.findall(r"[a-z]+", text.lower()))
+
+def ranked_operations(service: str, text: str) -> list[str]:
+    """A service's operations as tool names, those `text` speaks of first (by their objects and title words); a
+    change only as high as a read when `text` asks for that kind of change; deletes after; then manifest order."""
+    from ..connectors.spec import services
+
+    svc = services()[service]
+    words = re.findall(r"[a-z]+", text.lower())
     stems = {w[:5] for w in words if len(w) > 3}
+    spaced = f" {' '.join(words)} "  # a phrase ("open an ") is matched in the words; a word starts one of them
+    asked = {verb for verb, said in CHANGE_WORDS.items()
+             if any((" " in s and f" {s}" in spaced) or (" " not in s and any(w.startswith(s) for w in words))
+                    for s in said)}
+
+    def score(op) -> tuple:
+        said = sum(1 for o in op.objects if o.split()[0][:5] in stems) * 3 + \
+            sum(1 for w in re.findall(r"[a-z]+", op.title.lower()) if len(w) > 3 and w[:5] in stems)
+        unasked = op.effect != "read" and op.verb in CHANGE_WORDS and op.verb not in asked
+        return (-said + 4 * unasked + 2 * (op.effect == "irreversible"), op.effect != "read",
+                svc.operations.index(op))
+
+    return [f"{service}.{op.name}" for op in sorted(svc.operations, key=score)]
+
+
+def named_connector_tools(registry: Registry, text: str) -> set[str]:
+    from ..connectors.spec import named
+
     out: set[str] = set()
     for name in named(text):
-        svc = services()[name]
-
-        def score(op) -> tuple:
-            said = sum(1 for o in op.objects if o.split()[0][:5] in stems) * 3 + \
-                sum(1 for w in re.findall(r"[a-z]+", op.title.lower()) if len(w) > 3 and w[:5] in stems)
-            return (-said + 2 * (op.effect == "irreversible"), op.effect != "read", svc.operations.index(op))
-
-        ranked = sorted(svc.operations, key=score)
-        out |= {f"{name}.{op.name}" for op in ranked[:CONNECTOR_TOOLS] if registry.resolve(f"{name}.{op.name}")}
+        out |= {n for n in ranked_operations(name, text)[:CONNECTOR_TOOLS] if registry.resolve(n)}
     return out
 
 
@@ -342,7 +367,11 @@ def system_prompt(registry: Registry, task: str | None = None) -> str:
     # the scopes of the capabilities shown: the prompt stays small however many capabilities there are
     shown = {p.scope for n in names for p in registry.resolve(n).permissions}
     scopes = ", ".join(sorted(s for s in shown if not s.startswith(CODING_AGENT)))
-    return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n\n"
+    connector = sorted(s for s in shown if s.startswith("connector."))
+    note = (f"\nA connector scope ({connector[0]}) is granted on the person's account names, or [\"*\"] for whichever "
+            "account they connected; what its capabilities act on (a repository, a store) goes in their arguments, "
+            "never in `permissions`.\n") if connector else ""
+    return (f"{SYSTEM}\nPermission scopes (the only valid keys in `permissions`): {scopes}\n{note}\n"
             f"Capabilities:\n{catalog(registry, names)}\n\n{builtins_line()}\n")
 
 
