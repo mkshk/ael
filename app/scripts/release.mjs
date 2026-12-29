@@ -65,11 +65,18 @@ const SYSTEMS = { 'mac-arm64': 'macOS, Apple silicon', 'mac-x64': 'macOS, Intel'
 const KINDS = { dmg: 'disk image', zip: 'zip archive', exe: 'installer', AppImage: 'AppImage', deb: 'Debian and Ubuntu package', 'tar.gz': 'archive' };
 
 /** The draft's description: written for the people who download AEL; the owner reviews it before publishing. */
-export function releaseNotes({ version, builds }) {
+// What a version changes, written by hand for each release: docs/releases/v<version>.md, when it exists.
+export function changesFile(version) {
+  return path.resolve(import.meta.dirname, '..', '..', 'docs', 'releases', `v${version}.md`);
+}
+
+export function releaseNotes({ version, builds, changes = '' }) {
   const signedMac = Object.entries(builds).filter(([t, b]) => t.startsWith('mac-') && b.signing?.mac === 'developer-id' && b.signing?.notarized).length;
   const signedWin = builds['win-x64']?.signing?.win && builds['win-x64'].signing.win !== 'unsigned';
   const engine = Object.values(builds)[0]?.engine;
-  const lines = [`AEL ${version}: the desktop app for macOS, Windows and Linux.`, '', '## Downloads', '', '| System | Files |', '| --- | --- |'];
+  const lines = [`AEL ${version}: the desktop app for macOS, Windows and Linux.`, ''];
+  if (changes.trim()) lines.push('## What is new', '', changes.trim(), '');
+  lines.push('## Downloads', '', '| System | Files |', '| --- | --- |');
   for (const [target, { installers }] of Object.entries(TARGETS)) {
     const files = installers.map((kind) => {
       const ext = EXTENSIONS[kind];
@@ -160,7 +167,8 @@ function main() {
     }
   }
   fs.writeFileSync(path.join(out, 'SHA256SUMS'), checksums(out));
-  if (values.notes) fs.writeFileSync(values.notes, releaseNotes({ version, builds }));
+  const changes = fs.existsSync(changesFile(version)) ? fs.readFileSync(changesFile(version), 'utf8') : '';
+  if (values.notes) fs.writeFileSync(values.notes, releaseNotes({ version, builds, changes }));
   for (const name of fs.readdirSync(out).sort()) console.log(`${String(fs.statSync(path.join(out, name)).size).padStart(12)}  ${name}`);
 }
 

@@ -45,7 +45,7 @@ test('backups: back up now, restore with a click, export, and a file checked bef
   // Restore: the dialog says what the backup holds; the click restores it.
   await rows.first().getByTestId('backup-restore').click();
   const dialog = page.getByTestId('restore-dialog');
-  await expect(dialog.getByTestId('restore-summary')).toContainText('by AEL 0.7.0');
+  await expect(dialog.getByTestId('restore-summary')).toContainText('by AEL 0.8.0');
   await expect(dialog).not.toContainText('another account');
   await dialog.getByTestId('restore-confirm').click();
   await expect(dialog).toBeHidden({ timeout: 120_000 });

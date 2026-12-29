@@ -45,7 +45,7 @@ On Windows the interpreter is `python\python.exe`.
 ```bash
 source scripts/dev-env.sh
 python scripts/bundle/engine_bundle.py build --target linux-x64
-python scripts/bundle/engine_bundle.py smoke dist/ael-engine-0.7.0-linux-x64.tar.gz --serve-test
+python scripts/bundle/engine_bundle.py smoke dist/ael-engine-0.8.0-linux-x64.tar.gz --serve-test
 ```
 
 The other targets are `win-x64`, `mac-x64` and `mac-arm64`. `build` needs Python 3.12 and uv. It can build any target on any OS, because nothing is compiled:
