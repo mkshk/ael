@@ -28,7 +28,7 @@ from .. import redact
 from ..permissions import URLPattern
 from ..runtime.errors import CapabilityError, PermissionDenied
 from .accounts import Account, of_service
-from .spec import ACCOUNT_INPUT, FIELD_PLACE, PLACE, Operation, Service
+from .spec import ACCOUNT_INPUT, FIELD_PLACE, LINK_PART, PLACE, Operation, Service
 
 TIMEOUT_MS = 60_000
 MAX_ERROR_TEXT = 400
@@ -578,7 +578,35 @@ def call(svc: Service, op: Operation, account: Account, args: dict, policy, log:
     if mail is not None:
         state, recipients = mail
         state.count(f"{svc.name}:{account.name}", len(recipients))
-    return _dig(result, op.result)
+    return _links(op, account, _dig(result, op.result))
+
+
+def _links(op: Operation, account: Account, result: Any) -> Any:
+    """The fields an operation adds to each item of its result (Operation.links), from the item's values, each
+    quoted for an address, and the account's settings that are not secret (the manifest is checked for that). An
+    item without one of the values gets no link."""
+    for each, name, template in op.links:
+        items = _dig(result, each) if each else result
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict) or name in item:
+                continue
+
+            def one(match: re.Match, item: dict = item) -> str:
+                kind, place, last = match.groups()
+                if kind == "account":
+                    f = account.spec.field(place)
+                    value = account.value(place) if f is not None and not f.secret else None
+                else:
+                    value = _dig(item, place)
+                if value is None or isinstance(value, (dict, list, bool)):
+                    raise LookupError(place)
+                text = str(value).rsplit("/", 1)[-1] if last else str(value)
+                return text if kind == "account" else quote(text, safe="")
+            try:
+                item[name] = LINK_PART.sub(one, template)
+            except LookupError:
+                continue
+    return result
 
 
 __all__ = ["TRANSPORT", "auth_headers", "build", "call", "fill", "pick_account"]

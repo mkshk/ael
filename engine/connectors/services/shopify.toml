@@ -57,7 +57,10 @@ graphql = "query { shop { name email myshopifyDomain currencyCode ianaTimezone p
 
 [ops.list_products]
 title = "List or search products"
+description = "List or search the store's products, each with its image, price, first variant and cartUrl: a link that adds that variant to the store's cart."
 result = "data.products"
+# A store's site links each product to its cart; a local model wrote the link wrong (decision 0027).
+links = [{ each = "nodes", name = "cartUrl", template = "https://{account:shop}.myshopify.com/cart/{item:variants.nodes.0.id|last}:1" }]
 objects = ["product", "inventory", "catalog"]
 phrases = ["products in my Shopify store", "which products are low on stock"]
 graphql = "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt onlineStoreUrl description(truncateAt: 300) featuredMedia { preview { image { url altText } } } priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } variants(first: 1) { nodes { id price } } } } }"

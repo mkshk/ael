@@ -55,6 +55,8 @@ Facts that shaped the work:
      names one of the policy's accounts stays;
    - a block whose tools are a service's, in a task that grants that service nothing, makes the task ask for it
      on `"*"`;
+   - a block with no tools at all, whose name or objective names a connected service, gets that service's tools
+     (a 9B model planned "Query QuickBooks for financial data" with none, and its agent gave up);
    - a block starts with at most 6 of a service's operations (those it named, then those its objective and the
      request speak of, reads first unless the request asks for a change) and searches for the others.
 
@@ -74,8 +76,12 @@ Facts that shaped the work:
    operation makes no previews. A connector param may now have a `default` (an optional query or body param,
    one value), set in the service's selection file and shown in the tool's inputs.
 8. **A store's site.** The products come from `shopify.list_products`, which now returns each product's
-   description, image, store address and first variant. When the planner is shown the store's tools for a task
-   about code, it is told how a store's site shows the products and links them to the cart.
+   description, image, store address, first variant and `cartUrl`, the link that adds that variant to the
+   store's cart. The connector makes the link from the account's shop and the variant's id (an operation's
+   `links`, a new manifest feature, from the item's values and the account's fields that are not secret): told
+   the link's form, a local model wrote `/cart/1:1001`, `/buy/1001`, or the store's name for its address. When
+   the planner is shown the store's tools for a task about code, it is told how a store's site shows the
+   products and links them to the cart.
 9. **What the planner adds to a site, a deploy and a report** (`for_code`, `for_hosting`, `for_documents`). A local
    model left each of these out in at least one plan of the example task:
    - a coding block with no folder for code asks the person for one, and the task has the coding scopes it needs
@@ -89,8 +95,9 @@ Facts that shaped the work:
      `SiteFolder` record (`folder`, `summary`) that the loop checks before the block may finish: told only to give
      the folder, a block described the site, and the deploy block guessed `/public`;
    - a coding block that comes after the store's products is told that each product has a Buy link to the cart,
-     written into `index.html` itself: a script that built the links from the products got them wrong (the
-     store's name for its address, a slash in the variant's number);
+     written into `index.html` itself, and the block that read the products keeps them in a `StoreProducts`
+     record (the store's address, and each product's title, price, image and `cartUrl`) that the loop checks: a
+     script that built the links got them wrong, and a block's result that kept no store address lost them;
    - a coding block given the person's whole request as its context is told what the task's other blocks do, so
      that it does only its own part (given "host it on Vercel", a site's block set up the deploy too);
    - when the person will send the document to someone ("my auditor", "I'll send it to"), the block that writes

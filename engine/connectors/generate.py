@@ -532,7 +532,7 @@ SELECTION_KEYS = {"service", "title", "domain", "version", "summary", "docs", "b
                   "fields", "defaults", "ops"}
 OP_KEYS = {"op", "params", "drop", "rename", "types", "describe", "slashes", "title", "description", "effect", "verb",
            "objects", "tags", "phrases", "result", "headers", "query", "outbound_mail", "extra_params", "required",
-           "path_prefix", "method", "path", "body", "graphql", "constants", "default"}
+           "path_prefix", "method", "path", "body", "graphql", "constants", "default", "links"}
 CURATED_ONLY = {"method", "path", "graphql"}
 
 

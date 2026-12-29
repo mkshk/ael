@@ -7,8 +7,8 @@ from ael.capabilities import Registry
 from ael.connectors.spec import reads_folder
 from ael.planner import check
 from ael.planner.blocks import (ASK_CODE_FOLDER, BUY_LINKS, DEPLOY_CALL, KEEP_FIGURES, RETURN_FOLDER, SAVE_FILE,
-                                SITE, SITE_FIELDS, for_code, for_connectors, for_documents, for_hosting, render,
-                                system_prompt)
+                                SITE, SITE_FIELDS, STORE, STORE_RESULT, STORE_SCHEMAS, for_code, for_connectors,
+                                for_documents, for_hosting, render, system_prompt)
 from ael.planner.prompt import named_connector_tools, ranked_operations, spoken_domains, wanted
 
 REG = Registry.default()
@@ -61,7 +61,7 @@ def test_the_prompt_says_how_to_put_a_store_s_site_online_and_send_the_report():
     text = system_prompt(REG, EXAMPLE, None, ACCOUNTS)
     assert "To put a site online, the block that makes the site returns its folder's path" in text
     assert "vercel.create_deployment" in text
-    assert "/cart/<the number at the end of the variant id>:1" in text  # Buy is a cart link: no storefront key
+    assert "A product's Buy link is its cartUrl." in text  # Buy is a cart link: no storefront key
     assert "saves it as a PDF: it sets `ask`, asks where with human.request_folder (write true)" in text
     assert "To put a site online" not in system_prompt(REG, "Deploy this folder to Vercel", None,
                                                        {"vercel": ["vercel"]})  # no site to make
@@ -87,7 +87,10 @@ def test_the_deploy_block_reads_the_site_s_folder_and_checks_the_address():
     assert blocks["deploy"]["objective"] == ("Put the site online on Vercel" +
                                              DEPLOY_CALL.format(deploy="vercel.create_deployment",
                                                                 source="build_site.folder"))
-    assert blocks["build_site"]["output"] == SITE and out["schemas"] == [{"name": SITE, "fields": SITE_FIELDS}]
+    assert blocks["build_site"]["output"] == SITE
+    assert out["schemas"] == [{"name": SITE, "fields": SITE_FIELDS}, *STORE_SCHEMAS]
+    # the block that reads the products works out each one's cart link (a site's block got them wrong: 0027)
+    assert blocks["products"]["output"] == STORE and blocks["products"]["objective"].endswith(STORE_RESULT)
     assert 'target: "production"' in DEPLOY_CALL
     assert for_hosting(out) == out  # once is enough
     given = corrected(folders=["/home/me/site"])  # a folder given for code: the deploy reads that one
@@ -116,3 +119,5 @@ def test_the_example_s_plan_compiles_with_what_each_block_needs():
     assert 'web.fetch: ["*.vercel.app"]' in source  # the task's grant, which the block's "*" narrows to
     assert "schema SiteFolder {" in source and "  folder: Path" in source
     assert "output: SiteFolder" in source and "input { build_site: SiteFolder }" in deploy
+    assert "schema StoreProduct {" in source and "  products: List<StoreProduct>" in source
+    assert "input { products: StoreProducts }" in source

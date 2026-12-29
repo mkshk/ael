@@ -204,6 +204,12 @@ Where a service publishes no description, or uses GraphQL (Shopify, Linear), the
 itself, from the service's reference pages. A description is pinned by its SHA-256: a changed one fails `fetch`
 until the selection is reviewed again.
 
+A selection may also give a param's `default` (sent when the call leaves it out, shown in the tool's inputs: a
+Vercel deploy's target is `production`) and an operation's `links`, fields added to each item of its result from
+the item's values and the account's fields that are not secret. Shopify's `list_products` gives each product a
+`cartUrl` (`https://<shop>.myshopify.com/cart/<its first variant's number>:1`), which a store's site links its Buy
+buttons to: a local model given the form wrote it wrong (decision 0027).
+
 ## 8. Recorded answers
 
 `tests/connectors/recordings/<service>.json` holds one recorded call for every read operation: the request

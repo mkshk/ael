@@ -303,7 +303,7 @@
      "fixture": {"site/": "", "out/": ""},
      "called": ["shopify.list_products", "quickbooks.report_profit_and_loss", "vercel.create_deployment"],
      "approvals": ["vercel.create_deployment"], "sent": {"vercel.create_deployment": ["\"file\": \"index.html\"", "\"target\": \"production\""]},
-     "files": [{"path": "site/**/index.html", "contains": ["teapot", "/cart/"]}, {"path": "out/*"}],
+     "files": [{"path": "site/**/index.html", "contains": ["teapot", "https://ael-test-store.myshopify.com/cart/1002:1"]}, {"path": "out/*"}],
      "documents": [{"title": "spend", "contains": ["advertising", "software"]}]}
   ]
 }

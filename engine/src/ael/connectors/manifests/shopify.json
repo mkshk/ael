@@ -67,7 +67,15 @@
   {
    "name": "list_products",
    "title": "List or search products",
+   "description": "List or search the store's products, each with its image, price, first variant and cartUrl: a link that adds that variant to the store's cart.",
    "result": "data.products",
+   "links": [
+    {
+     "each": "nodes",
+     "name": "cartUrl",
+     "template": "https://{account:shop}.myshopify.com/cart/{item:variants.nodes.0.id|last}:1"
+    }
+   ],
    "objects": [
     "product",
     "inventory",
@@ -99,7 +107,6 @@
      "description": "A Shopify search, such as title:shirt status:active, or inventory_total:<5."
     }
    ],
-   "description": "List or search products",
    "method": "POST",
    "path": "/admin/api/2026-10/graphql.json",
    "effect": "read",

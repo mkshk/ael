@@ -50,6 +50,21 @@ def test_a_tool_named_by_its_scope_is_the_tool():
     assert as_tool("filesystem.read") is None
 
 
+def test_a_block_with_no_tools_gets_those_of_the_connected_service_it_names():
+    # a 9B model planned "Query QuickBooks for financial data" with no tools, and its agent gave up (decision 0027)
+    outline = {"blocks": [{"name": "get_financials", "objective": "Query QuickBooks for financial data", "after": []},
+                          {"name": "write", "objective": "Write the QuickBooks report", "tools": ["document.create"],
+                           "after": ["get_financials"]},
+                          {"name": "stripe_payouts", "objective": "List the payouts", "tools": []}]}
+    fixed = for_connectors(outline, {"quickbooks": ["books"], "shopify": ["shop"]}, "look at my financials")
+    first, second, third = fixed["blocks"]
+    assert first["tools"] and all(t.startswith("quickbooks.") for t in first["tools"]) and first["search"] is True
+    assert second["tools"] == ["document.create"]  # a block with tools keeps its own
+    assert third["tools"] == []  # Stripe is not connected
+    assert fixed["permissions"] == [{"scope": "connector.quickbooks", "resources": ["*"]}]
+    assert for_connectors(outline)["blocks"][0].get("tools") is None  # without the accounts nothing is known
+
+
 def test_the_outline_is_made_what_the_model_meant():
     fixed = for_connectors(OUTLINE, {"github": ["work"]})
     # the pattern is the service's tools its objective speaks of, reads first, at most six; search finds the rest

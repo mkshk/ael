@@ -189,8 +189,9 @@ errors back for up to two repairs. In the rendered source:
   each put in the chart. Document blocks that stay apart (neither waits for the other) are each told what the
   others do;
 - a block that uses a connector's tools names them as they are named, grants accounts rather than what the tools
-  act on, and starts with at most 6 of a service's operations, searching for the others
-  ([CONNECTORS.md](CONNECTORS.md), "Use it in a workflow");
+  act on, and starts with at most 6 of a service's operations, searching for the others; a block with no tools
+  whose objective names a connected service gets its tools ([CONNECTORS.md](CONNECTORS.md), "Use it in a
+  workflow");
 - the planner is shown a connected service's tools when the request names the service, and also when it speaks
   of the service's domain: "look at my financials" with a QuickBooks account connected shows QuickBooks' reports
   (`DOMAIN_WORDS` in `ael.planner.prompt`, decision 0027);
@@ -201,6 +202,9 @@ errors back for up to two repairs. In the rendered source:
   `SiteFolder` record (`folder`, `summary`) that the loop checks before the block may finish (`for_hosting`);
 - a coding block with no folder for code is told to ask the person for one (`human.request_folder`) before it
   makes the project;
+- a coding block that comes after the store's products (`shopify.list_products`) writes each product with a Buy
+  link to the store's cart into its page, and the block that read them gives each link in a `StoreProducts`
+  record, so the site needs no storefront key;
 - when the person will send the document to someone ("my auditor", "I'll send it to"), a block that can export
   it sets `ask`, to ask where to save the file, and the task gets `filesystem.write` on `"*"`: only the folder
   the person picks is granted.

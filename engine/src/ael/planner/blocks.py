@@ -207,15 +207,26 @@ DEPLOY_TOOLS = tuple(DEPLOY_HOSTS)
 # site needs no storefront key.
 STOREFRONT = (
     "\nA site for the person's store shows the store's products: a block before the site's lists them with "
-    "{products} (each with its title, price, image and first variant's id) and {shop} (its myshopifyDomain), and "
-    "the site's block uses that block's result. A product's Buy link is https://<myshopifyDomain>/cart/<the number "
-    "at the end of the variant id>:1.\n")
+    "{products} (each with its title, price, image and cartUrl) and {shop} (its name and myshopifyDomain), and "
+    "the site's block uses that block's result. A product's Buy link is its cartUrl.\n")
 STORE_TOOLS = ("shopify.list_products", "shopify.get_shop")
-# A site's script that built the links from the products got them wrong (the store's name for its domain, a slash
-# in the variant's number); written out in the page, they were right (decision 0027).
-BUY_LINKS = (" Each product on the site has a Buy link to the store's cart: https://<the store's myshopifyDomain>/cart/"
-             "<the number at the end of its first variant's id>:1. Write each product, its price and its link into "
-             "index.html itself, not with a script.")
+# A site's script that built the links from the products got them wrong (the store's name for its address, a slash
+# in the variant's number), and so did blocks that wrote them out, given a template (decision 0027). The connector
+# gives each product's cartUrl, and the block that reads them keeps it, in a record the loop checks.
+BUY_LINKS = (" Each product on the site has a Buy button linking to its cart link from the block before. Write each "
+             "product, its price, its image and its link into index.html itself, not with a script.")
+STORE = "StoreProducts"
+STORE_SCHEMAS = [
+    {"name": "StoreProduct", "fields": [
+        {"name": "title", "type": "String"},
+        {"name": "price", "type": "String", "description": "its price, with the currency"},
+        {"name": "image", "type": "String?", "description": "its image's address"},
+        {"name": "cart", "type": "String", "description": "its cartUrl, as shopify.list_products gives it"}]},
+    {"name": STORE, "fields": [
+        {"name": "store", "type": "String", "description": "the store's name"},
+        {"name": "domain", "type": "String", "description": "the store's myshopifyDomain (shopify.get_shop gives it)"},
+        {"name": "products", "type": "List<StoreProduct>"}]}]
+STORE_RESULT = " Its result is the store and its products, each with its cartUrl, for the site."
 # A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
@@ -722,8 +733,8 @@ def for_hosting(outline: dict) -> dict:
     the person picks), for its web.fetch check of the site web.fetch on the host's addresses, how to call the
     deploy (the folder itself, for production), and the coding block it comes after giving the site's folder in
     its result, a SiteFolder record. A coding block that comes after the store's
-    products (shopify.list_products) is told that each product has a Buy link to the store's cart: the site then
-    needs no storefront key (decision 0027)."""
+    products (shopify.list_products) is told that each product has a Buy link to the store's cart, which the block
+    that read them works out into a StoreProducts record: the site then needs no storefront key (decision 0027)."""
     from ..connectors.spec import FOLDER_SCOPES
 
     out = json.loads(json.dumps(outline))
@@ -753,9 +764,16 @@ def for_hosting(outline: dict) -> dict:
             if "web.fetch" in tools or "web.*" in tools:
                 grant("web.fetch", DEPLOY_HOSTS[tool])
     for b in blocks.values():  # a site for the store sells its products
-        sources = [blocks.get(a) for a in b.get("after") or []]
-        if _coding(b) and any(s and STORE_TOOLS[0] in (s.get("tools") or []) for s in sources):
+        sources = [s for s in (blocks.get(a) for a in b.get("after") or [])
+                   if s and STORE_TOOLS[0] in (s.get("tools") or []) and not _coding(s)]
+        if _coding(b) and sources:
             _tell(b, BUY_LINKS)
+            for source in sources:  # it works out each product's cart link
+                _tell(source, STORE_RESULT)
+                source["output"] = STORE
+                have = {sc.get("name") for sc in out.get("schemas") or [] if isinstance(sc, dict)}
+                out["schemas"] = [*(out.get("schemas") or []),
+                                  *(json.loads(json.dumps(sc)) for sc in STORE_SCHEMAS if sc["name"] not in have)]
     out["permissions"] = perms
     return out
 
@@ -779,7 +797,10 @@ def for_connectors(outline: dict, accounts: dict[str, list[str]] | None = None, 
       (`accounts`, by service) stays; anything else (`octo/site`, what the tools act on) grants no account, so a
       grant left with none is `*`: whichever accounts the policy grants. Without `accounts`, a resource that is
       an account name in form stays;
-    - a block that uses a service's tools, in a task that grants that service nothing, makes the task grant it `*`.
+    - a block that uses a service's tools, in a task that grants that service nothing, makes the task grant it `*`;
+    - a block with no tools at all, whose name or objective names a connected service (`accounts`), gets that
+      service's tools: a 9B model planned "Query QuickBooks for financial data" with none, and its agent gave up
+      (decision 0027).
 
     None of this grants anything: the task's permissions are what it asks for, the person sees each service on
     the plan card as "Use your GitHub account" before it starts, and the policy decides which accounts it gets."""
@@ -790,6 +811,10 @@ def for_connectors(outline: dict, accounts: dict[str, list[str]] | None = None, 
     shipped = services()
     used: list[str] = []
     for b in out.get("blocks") or []:
+        if isinstance(b, dict) and not b.get("tools") and accounts:  # a block with nothing to work with
+            said = f" {b.get('name') or ''} {b.get('objective') or ''} ".lower().replace("_", " ")
+            b["tools"] = [f"{svc}.*" for svc in accounts if svc in shipped and re.search(
+                rf"\b({re.escape(svc)}|{re.escape(shipped[svc].title.lower())})\b", said)]
         if not isinstance(b, dict) or not isinstance(b.get("tools"), list):
             continue
         tools = list(dict.fromkeys(as_tool(t.strip()) or t.strip() if isinstance(t, str) else t for t in b["tools"]))

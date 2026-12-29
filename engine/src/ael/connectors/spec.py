@@ -24,6 +24,10 @@ implementation (ael.capabilities.impl.connector) that sends the request (ael.con
   token at `token_url`), `oauth` (the desktop app holds the person's sign-in and gives access tokens) or `none`.
 - An operation's `effect` is reviewed: reads are `read`, ordinary changes `write`, deletes `irreversible`, and
   what sends, pays, deploys or publishes `external` (decision 0026, item 1: only those and deletes ask).
+- A param may have a `default` (an optional query or body param, one value), sent when the call leaves it out
+  and shown in the tool's inputs. An operation's `links` add a field to each item of its result, from a
+  template of the item's values and the account's fields that are not secret: a Shopify product's `cartUrl`
+  (decision 0027).
 """
 from __future__ import annotations
 
@@ -41,6 +45,8 @@ SERVICE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 OPERATION = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 FIELD = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 PLACE = re.compile(r"\{([a-z][a-z0-9_]*)\}")
+LINK_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,40}")
+LINK_PART = re.compile(r"\{(account|item):([A-Za-z0-9_.]+)(\|last)?\}")
 FIELD_PLACE = re.compile(r"\{field:([a-z][a-z0-9_]*)\}")  # in a path: the account's value (Cloudflare's account id)
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 # adf: plain text as an Atlassian document. folder: a Path the engine reads into the inlined files a deploy takes
@@ -151,6 +157,10 @@ class Operation:
     phrases: tuple[str, ...] = ()
     # fixed body fields, by (dotted) wire: Confluence's body.representation = "storage"
     constants: tuple[tuple[str, Any], ...] = ()
+    # fields added to each item of the result, (each, name, template): a template of the item's values
+    # ({item:path}, {item:path|last} for the part after the last /) and the account's settings that are not
+    # secret ({account:field}). A Shopify product's cart link: a local model wrote it wrong (decision 0027).
+    links: tuple[tuple[str, str, str], ...] = ()
 
     def to_dict(self) -> dict:
         out: dict[str, Any] = {"name": self.name, "title": self.title, "description": self.description,
@@ -163,6 +173,8 @@ class Operation:
             out["phrases"] = list(self.phrases)
         if self.constants:
             out["constants"] = dict(self.constants)
+        if self.links:
+            out["links"] = [{"each": e, "name": n, "template": t} for e, n, t in self.links]
         if self.params:
             out["params"] = [p.to_dict() for p in self.params]
         for key in ("body", "graphql", "result"):
@@ -351,7 +363,7 @@ def _operation(raw: Any, where: str, service: str) -> Operation:
         raise _err(where, "an operation must be an object")
     unknown = set(raw) - {"name", "title", "description", "method", "path", "effect", "verb", "params", "objects",
                           "tags", "phrases", "body", "graphql", "result", "headers", "query", "outbound_mail",
-                          "constants"}
+                          "constants", "links"}
     if unknown:
         raise _err(where, f"unknown operation keys {', '.join(sorted(unknown))}")
     name = _str(raw, "name", where)
@@ -404,11 +416,21 @@ def _operation(raw: Any, where: str, service: str) -> Operation:
         if copied and not any(p.name == copied.group(1) for p in params):
             raise _err(at, f"constant {wire} copies {copied.group(1)}, which is not an input")
     constants = tuple(sorted(constants.items()))
+    links = []
+    for link in raw.get("links") or []:
+        if not isinstance(link, dict) or set(link) != {"each", "name", "template"} or \
+                not all(isinstance(link[k], str) for k in link) or not LINK_NAME.fullmatch(link["name"]):
+            raise _err(at, "a link is {each, name, template}: strings, its name a plain name")
+        braces = re.findall(r"\{[^}]*\}", link["template"])
+        if not braces or not all(LINK_PART.fullmatch(b) for b in braces):
+            raise _err(at, f"link {link['name']}: its template takes {{item:path}} and {{account:field}} only")
+        links.append((link["each"], link["name"], link["template"]))
     return Operation(name, _str(raw, "title", at, limit=80), _str(raw, "description", at, limit=600), method, path,
                      effect, verb, params, _strings(raw.get("objects"), at, "objects"),
                      _strings(raw.get("tags"), at, "tags"), body, graphql, raw.get("result"),
                      _pairs(raw.get("headers"), at, "headers"), _pairs(raw.get("query"), at, "query"),
-                     bool(raw.get("outbound_mail")), _strings(raw.get("phrases"), at, "phrases"), constants)
+                     bool(raw.get("outbound_mail")), _strings(raw.get("phrases"), at, "phrases"), constants,
+                     tuple(links))
 
 
 def parse(data: Any, source: str = "connector") -> Service:
@@ -469,6 +491,12 @@ def parse(data: Any, source: str = "connector") -> Service:
             f = next((f for f in fields if f.name == place), None)
             if f is None or f.secret or not (f.pattern or f.choices):
                 raise _err(where, f"{op.name}: {{field:{place}}} must name a field that is not secret and has a pattern")
+        for _each, link, template in op.links:  # a result never carries a secret
+            for kind, place, _last in LINK_PART.findall(template):
+                f = next((f for f in fields if f.name == place), None) if kind == "account" else None
+                if kind == "account" and (f is None or f.secret or not (f.pattern or f.choices)):
+                    raise _err(where, f"{op.name}: link {link}: {{account:{place}}} must name a field that is not "
+                                      "secret and has a pattern")
     if not ops:
         raise _err(where, "a connector has operations")
     if len({op.name for op in ops}) != len(ops):
