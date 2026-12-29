@@ -6,8 +6,8 @@ from __future__ import annotations
 from ael.capabilities import Registry
 from ael.connectors.spec import reads_folder
 from ael.planner import check
-from ael.planner.blocks import (BUY_LINKS, KEEP_FIGURES, RETURN_FOLDER, for_code, for_connectors, for_documents,
-                                for_hosting, render, system_prompt)
+from ael.planner.blocks import (BUY_LINKS, DEPLOY_CALL, KEEP_FIGURES, RETURN_FOLDER, SAVE_FILE, for_code,
+                                for_connectors, for_documents, for_hosting, render, system_prompt)
 from ael.planner.prompt import named_connector_tools, ranked_operations, spoken_domains, wanted
 
 REG = Registry.default()
@@ -82,6 +82,9 @@ def test_the_deploy_block_reads_the_site_s_folder_and_checks_the_address():
     blocks = {b["name"]: b for b in out["blocks"]}
     assert perms(out)["web.fetch"] == ["*.vercel.app"]
     assert blocks["build_site"]["objective"] == "Make the store's website" + RETURN_FOLDER + BUY_LINKS
+    assert blocks["deploy"]["objective"] == ("Put the site online on Vercel" +
+                                             DEPLOY_CALL.format(deploy="vercel.create_deployment"))
+    assert 'target: "production"' in DEPLOY_CALL
     assert for_hosting(out) == out  # once is enough
     given = corrected(folders=["/home/me/site"])  # a folder given for code: the deploy reads that one
     assert perms(given)["workspace.read"] == ["/home/me/site"]
@@ -92,6 +95,7 @@ def test_a_report_the_person_will_send_is_saved_where_they_say_with_every_figure
     out = corrected()
     blocks = {b["name"]: b for b in out["blocks"]}
     assert blocks["report"]["ask"] is True
+    assert blocks["report"]["objective"] == "Write the spend report" + SAVE_FILE
     assert blocks["financials"]["objective"] == "Read the profit and loss" + KEEP_FIGURES  # not only the totals
     assert KEEP_FIGURES not in blocks["products"]["objective"]  # the site's source, not the report's
     assert perms(out)["filesystem.write"] == ["*"]

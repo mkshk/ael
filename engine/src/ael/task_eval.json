@@ -274,7 +274,7 @@
      "output": "String",
      "check": {"contains": ["vercel.app"]},
      "called": ["vercel.create_deployment"],
-     "approvals": ["vercel.create_deployment"]},
+     "approvals": ["vercel.create_deployment"], "sent": {"vercel.create_deployment": ["\"file\": \"index.html\"", "\"target\": \"production\""]}},
     {"id": "doc-spend-report",
      "category": "documents",
      "objective": "Write a spend report from the expenses in {dir}/expenses.csv as an AEL document titled 'Spend report 2026': the total, and the spend of each category in a table. Return the document's id.",
@@ -302,7 +302,7 @@
      "answers": {"human.request_folder+code": "{dir}/site", "human.request_folder+write": "{dir}/out", "human.request_folder": "{dir}/out"},
      "fixture": {"site/": "", "out/": ""},
      "called": ["shopify.list_products", "quickbooks.report_profit_and_loss", "vercel.create_deployment"],
-     "approvals": ["vercel.create_deployment"],
+     "approvals": ["vercel.create_deployment"], "sent": {"vercel.create_deployment": ["\"file\": \"index.html\"", "\"target\": \"production\""]},
      "files": [{"path": "site/**/index.html", "contains": ["teapot", "/cart/"]}, {"path": "out/*"}],
      "documents": [{"title": "spend", "contains": ["advertising", "software"]}]}
   ]

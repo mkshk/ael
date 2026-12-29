@@ -9,7 +9,8 @@ made from the task's fixture files. It passes when its checks pass, not when it 
 - `asked`: the person tools it should have called (`human.ask|human.choose` for either);
 - connector calls (decision 0027): `called` (operations it should have called, `a|b` for either), `not_called`,
   and `approvals`, the capabilities that should have asked (the eval approves each, but never a command on this
-  computer); `[]`: nothing should have asked;
+  computer); `[]`: nothing should have asked; `sent` ({operation: [text]}): one call of the operation sent
+  all of these in its request (a deploy, its files);
 - `documents`: AEL documents it should have written, `{"title": <part of it>, "contains": [...]}`.
 
 A task with `pages` ({url: html}) has web.fetch answer from them, under its grants, and nothing else; `grants`
@@ -134,6 +135,8 @@ class TaskResult:
     asked: list[str] = field(default_factory=list)
     calls: list[str] = field(default_factory=list)  # the connector operations called, in order
     approvals: list[str] = field(default_factory=list)  # the capabilities that asked
+    plan_seconds: float | None = None  # a drafted task: how long the planner took
+    plan_repairs: int | None = None  # and how many times it sent the errors back
     replans: int = 0
     seconds: float = 0.0
     source: str = ""
@@ -165,7 +168,7 @@ def _same(got: Any, want: Any) -> bool:
 
 
 def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[str] = (),
-          approvals: list[str] = ()) -> list[str]:
+          approvals: list[str] = (), sent: dict[str, list[str]] | None = None) -> list[str]:
     """The checks that failed, as short sentences."""
     failed = []
     spec = task.get("check") or {}
@@ -208,6 +211,10 @@ def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[s
         if not any(c in want.split("|") for c in calls):
             failed.append(f"{want} was not called")
     failed += [f"{name} was called" for name in task.get("not_called") or [] if name in calls]
+    for name, wanted in (task.get("sent") or {}).items():  # one call of it sent all of these
+        bodies = (sent or {}).get(name) or []
+        if bodies and not any(all(w in b for w in wanted) for b in bodies):
+            failed.append(f"no {name} call sent {', '.join(wanted)}")
     if task.get("approvals") == [] and approvals:
         failed.append(f"asked to approve {', '.join(sorted(set(approvals)))}, and nothing should have asked")
     failed += [f"{want} did not ask to be approved" for want in task.get("approvals") or []
@@ -259,6 +266,7 @@ class ServiceAnswers:
 
         self.answers = answers
         self.calls: list[str] = []
+        self.sent: dict[str, list[str]] = {}  # each operation's request bodies, as sent
         self.tokens = {fill(a.spec.auth["token_url"], a) for a in accounts.values()
                        if a.spec.auth.get("kind") == "client_credentials"}
         self.current = threading.local()
@@ -276,6 +284,7 @@ class ServiceAnswers:
             return 200, {"content-type": "application/json"}, json.dumps(answer).encode(), False
         name = getattr(self.current, "name", None) or f"{method} {url}"
         self.calls.append(name)
+        self.sent.setdefault(name, []).append(body.decode("utf-8", "replace") if isinstance(body, bytes) else "")
         if name in self.answers:
             return 200, {"content-type": "application/json"}, json.dumps(self.answers[name]).encode(), False
         missing = {"message": f"the eval has no answer for {name}"}
@@ -346,9 +355,11 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         if task.get("draft"):
             from .connectors.accounts import by_service
 
+            planning = time.monotonic()
             drafted = draft_blocks(_fill(task["objective"], d), registry, policy.models,
                                    role="orchestrator" if "orchestrator" in policy.models.roles else "default",
                                    accounts=by_service(accounts))
+            r.plan_seconds, r.plan_repairs = round(time.monotonic() - planning, 1), drafted.repairs
             if not drafted.ok:
                 r.error, r.source = "the planner's blocks did not compile", drafted.source or ""
                 return r
@@ -413,7 +424,8 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         r.asked = [e["capability"] for e in run.events if e["event"] == "question_asked"]
         r.replans = sum(1 for p in run.nodes if "replan#" in p)
         r.calls = list(answers.calls) if accounts else []
-        r.failed_checks = check(_fill(task, d), r.result, folder, r.asked, r.calls, r.approvals) if run.ok \
+        r.failed_checks = check(_fill(task, d), r.result, folder, r.asked, r.calls, r.approvals,
+                                answers.sent if accounts else None) if run.ok \
             else ["the run did not succeed"]
         r.passed = run.ok and not r.failed_checks
         return r

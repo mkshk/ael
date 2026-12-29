@@ -1,6 +1,6 @@
 # 0027. Multi-domain tasks and beta 2 (M18)
 
-- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–16 are proposed by the agent in M18, for the
+- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–15 are proposed by the agent in M18, for the
   owner to confirm. They follow the plan's M18 ([AGENT_PLAN.md](../plan/AGENT_PLAN.md), sections 1 and 7) and
   decisions 0018, 0022, 0023, 0025 and 0026.
 - Date: 2026-12-29
@@ -67,6 +67,7 @@ Facts that shaped the work:
 7. **A site's folder, deployed.** `vercel.create_deployment` takes `folder`, which AEL reads into the deployment's
    files: where the task may read (`workspace.read` or `filesystem.read`), at most 200 files and 8 MB, hidden
    files and `node_modules` left out. The approval card shows the files' names and sizes, not their contents.
+   Given a file in place of the folder (a model gave the site's `index.html`), it names the folder that holds it.
 8. **A store's site.** The products come from `shopify.list_products`, which now returns each product's
    description, image, store address and first variant. When the planner is shown the store's tools for a task
    about code, it is told how a store's site shows the products and links them to the cart.
@@ -75,19 +76,24 @@ Facts that shaped the work:
    - a coding block with no folder for code asks the person for one, and the task has the coding scopes it needs
      on `"*"`: only the folder the person picks is granted (three repairs of three failed without it);
    - a block that deploys a folder gets `workspace.read` on `"*"` when the task has no read grant, and
-     `web.fetch` on `*.vercel.app` for its check of the new site; the coding block it comes after is told that
-     its result is the folder that holds the site's `index.html`;
+     `web.fetch` on `*.vercel.app` for its check of the new site. It is told to give the folder itself and the
+     target `production` (refused a file as the folder, a block deployed one empty file as a preview). The
+     coding block it comes after is told that its result is the folder that holds the site's `index.html`;
    - a coding block that comes after the store's products is told that each product has a Buy link to the cart;
+   - a coding block given the person's whole request as its context is told what the task's other blocks do, so
+     that it does only its own part (given "host it on Vercel", a site's block set up the deploy too);
    - when the person will send the document to someone ("my auditor", "I'll send it to"), the block that writes
-     it also saves it as a file: it asks where (`human.request_folder`, write) and the task gets
-     `filesystem.write` on `"*"`, of which only the folder the person picks is granted;
+     it also saves it as a file: it sets `ask` and is told to ask where (`human.request_folder`, write) and to
+     export it there with the document's id, and the task gets `filesystem.write` on `"*"`, of which only the
+     folder the person picks is granted;
    - a block that a document block comes after keeps every figure it read in its result (a profit and loss read
      as its totals alone gave a spend report without categories).
 10. **The eval across domains.** `ael eval --set tasks` gains connector tasks, an AEL document task, a planned
     task that names no service, and the example task: 51 tasks. A task's connector calls are built and checked as
     real ones are (account, hosts, permissions, a deploy's folder), then answered from the task's own answers,
     and nothing leaves the machine; `web.fetch` answers from the task's pages, under its grants. The checks add
-    the operations called and not called, the ones that asked, and the AEL documents written.
+    the operations called and not called, the ones that asked, what one call of an operation sent (a deploy's
+    `index.html` and its target), and the AEL documents written.
 11. **No command on this computer in the eval.** The eval approves each approval, so its policy has no allow
     rules, and it refuses every command that would run outside a container (D9). Before M18 it would have
     approved them too, but no task in its set named a command tool; the example task's site block has them.
@@ -96,9 +102,13 @@ Facts that shaped the work:
     @tootallnate/once 1.1.2 under @vscode/proxy-agent. Theia 1.78.1, the newest, still pulls them in, so
     `pnpm-workspace.yaml` overrides them (uuid 11.1.1, minimatch 11.0.21, @tootallnate/once 2.0.1), versions
     whose exports are the ones these packages use.
-13. **Versions.** The app is 0.2.0. The engine is 0.8.0: it changed in every milestone since 0.7.0 (M10), and
-    RELEASING.md gives it a new version when it changes. Its tag `engine-v0.8.0` is the owner's to push.
-14. **What a version changes, in its release notes.** `docs/releases/v<version>.md`, written by hand, goes first
+13. **Versions.** The app is 0.2.0. The engine is 0.8.0: 0.7.0 (tag `engine-v0.7.0`) is the engine as it came into
+    this repository on 2026-12-22, and it has changed in each milestone since; RELEASING.md gives it a new
+    version when it changes. Its tag `engine-v0.8.0` is the owner's to push.
+14. **A loop agent's latest turns are compacted too** when, with the oldest compacted, the conversation is still
+    more than the role takes in (`models.max_input_chars`), down to the last turn. A site's block failed with
+    `LimitExceeded`: its last four turns each held a whole file it read or wrote.
+15. **What a version changes, in its release notes.** `docs/releases/v<version>.md`, written by hand, goes first
     in the draft release's notes ("What is new"). `docs/releases/v0.2.0.md` covers M10 to M18.
 
 ## Where M18 differs from the plan

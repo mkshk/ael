@@ -112,3 +112,12 @@ def test_a_folder_too_big_or_empty_says_so(tmp_path, monkeypatch):
     (two / "b.html").write_text("b")
     with pytest.raises(Exception, match="deploy the built site's folder"):
         connector_call.folder_files(str(two))
+
+
+def test_a_file_given_as_the_folder_names_the_folder_that_holds_it(tmp_path):
+    # the local model gave the site's index.html as the folder (decision 0027)
+    page = tmp_path / "public" / "index.html"
+    page.parent.mkdir()
+    page.write_text("<h1>Shop</h1>")
+    with pytest.raises(Exception, match=f"is a file: give the folder that holds it, {page.parent}"):
+        connector_call.folder_files(str(page))

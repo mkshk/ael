@@ -220,8 +220,9 @@ the configured model: files (11), documents (8), data (8), the person with scrip
 (2), outlines of several blocks with replanning (4), tasks the planner splits into blocks itself (4),
 connectors (6) and the example task of AGENT_PLAN section 1 (1). A task passes when its checks pass: the
 result's value, the files it should have written, the person tools it should have called, the connector
-operations it should and should not have called, the ones that should have asked, and the AEL documents it
-should have written.
+operations it should and should not have called, the ones that should have asked, what one call of an
+operation should have sent (a deploy's `index.html` and its target), and the AEL documents it should have
+written.
 
 A task with connector accounts (`connectors`) runs with them in its policy, granted. Its calls are built and
 checked as real ones are (the account, the hosts, the permissions, a deploy's folder), then answered from the

@@ -185,6 +185,9 @@ HOSTING = (
     "that folder with {deploy} (folder: that path; target: \"production\") and checks the address it returns with "
     "web.fetch. Make such a site with the static-site template: its public folder holds the site, and that is "
     "the folder to deploy. The person approves the deploy.\n")
+# A deploy block's model gave the site's index.html as the folder, then deployed one empty file without a target.
+DEPLOY_CALL = (" Call {deploy} with folder: the folder the block before gives (the folder itself, not a file in "
+               "it) and target: \"production\".")
 RETURN_FOLDER = (" Its result is the path of the folder that holds the site's index.html (a static-site project's "
                  "public folder), which the next block deploys.")
 # The deploy tools, with the hosts of the addresses they give a site (a block checks the site with web.fetch).
@@ -203,6 +206,11 @@ BUY_LINKS = (" Each product on the site has a Buy link to the store's cart: http
 # A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
+# A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
+# it exported to no folder with no document id (decision 0027).
+SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
+             "true) and save it there with document.export (document: the id document.create gave; path: a .pdf "
+             "file in that folder).")
 HOST = re.compile(r"(?<![\w@.-])(?:https?://)?((?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
                   r"[a-z]{2,24})(?::\d{2,5})?)(?=[/\s,;:)!?\"']|\.(?:\s|$)|$)", re.IGNORECASE)
 
@@ -633,6 +641,7 @@ def for_documents(outline: dict, request: str = "") -> dict:
                      any(str(t) in ("document.export", "document.*") for t in b.get("tools") or [])]
         for b in exporting:
             b["ask"] = True  # asks where to save it: only the folder the person picks is granted
+            _tell(b, SAVE_FILE)
         perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
         if exporting and not any(p.get("scope") == "filesystem.write" for p in perms):
             out["permissions"] = perms + [{"scope": "filesystem.write", "resources": ["*"]}]
@@ -695,8 +704,9 @@ def _join(blocks: list[dict], outputs: str, kind, tools, joined_into=None) -> No
 def for_hosting(outline: dict) -> dict:
     """An outline whose block deploys a folder (DEPLOY_HOSTS), with what that block needs and a small model leaves
     out: reading the folder (workspace.read, on "*" when the task has none: the folder given for code, or the one
-    the person picks), for its web.fetch check of the site web.fetch on the host's addresses, and the coding block
-    it comes after saying that its result is the site's folder. A coding block that comes after the store's
+    the person picks), for its web.fetch check of the site web.fetch on the host's addresses, how to call the
+    deploy (the folder itself, for production), and the coding block it comes after saying that its result is the
+    site's folder. A coding block that comes after the store's
     products (shopify.list_products) is told that each product has a Buy link to the store's cart: the site then
     needs no storefront key (decision 0027)."""
     from ..connectors.spec import FOLDER_SCOPES
@@ -715,6 +725,7 @@ def for_hosting(outline: dict) -> dict:
     for b in blocks.values():
         tools = [str(t) for t in b.get("tools") or []]
         for tool in (t for t in tools if t in DEPLOY_HOSTS):
+            _tell(b, DEPLOY_CALL.format(deploy=tool))
             if not any(p.get("scope") in FOLDER_SCOPES for p in perms):
                 grant("workspace.read", "*")
             if "web.fetch" in tools or "web.*" in tools:

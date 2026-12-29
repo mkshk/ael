@@ -355,6 +355,9 @@ def folder_files(root: str) -> list[dict]:
         top = os.lstat(root)
     except OSError as exc:
         raise CapabilityError(f"cannot read the folder {root}: {exc.strerror}", type="InputError", retryable=False)
+    if stat.S_ISREG(top.st_mode):  # a model gave the site's index.html (decision 0027)
+        raise CapabilityError(f"{root} is a file: give the folder that holds it, {os.path.dirname(root)}",
+                              type="InputError", retryable=False)
     if not stat.S_ISDIR(top.st_mode):
         raise CapabilityError(f"{root} is not a folder", type="InputError", retryable=False)
     found: list[tuple[str, str]] = []

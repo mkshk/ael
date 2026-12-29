@@ -100,7 +100,8 @@ DEPLOY = {"id": "deploy", "category": "connectors", "objective": "Put the site i
           "pages": {"https://mugs-abc.vercel.app": "<html><title>Mugs</title><h1>Mugs</h1></html>"},
           "grants": {"web.fetch": ["*.vercel.app"]},
           "tools": ["vercel.create_deployment", "web.fetch"], "output": "String", "check": {"contains": ["Mugs"]},
-          "called": ["vercel.create_deployment"], "approvals": ["vercel.create_deployment"]}
+          "called": ["vercel.create_deployment"], "approvals": ["vercel.create_deployment"],
+          "sent": {"vercel.create_deployment": ['"file": "index.html"', '"target": "production"']}}
 
 
 def test_a_deploy_asks_sends_the_folder_and_its_page_is_the_task_s(server, tmp_path, monkeypatch):
@@ -132,6 +133,15 @@ def test_a_deploy_that_did_not_ask_and_a_file_that_was_not_written_fail(server, 
     (r,) = taskeval.run_eval([task], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
     assert r["failed_checks"] == ["out/*.pdf was not written", "vercel.create_deployment was not called",
                                   "vercel.create_deployment did not ask to be approved"], r
+
+
+def test_a_deploy_of_one_empty_file_does_not_pass_for_the_site(server, tmp_path):
+    # the local model, refused a file as the folder, deployed one empty file with no target (decision 0027)
+    model(server, [call("vercel.create_deployment", {"name": "mugs", "files": [{"data": "", "encoding": "utf8"}]}),
+                   finish("Mugs")])
+    (r,) = taskeval.run_eval([{**DEPLOY, "id": "empty"}], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
+    assert r["calls"] == ["vercel.create_deployment"] and r["approvals"] == ["vercel.create_deployment"]
+    assert r["failed_checks"] == ['no vercel.create_deployment call sent "file": "index.html", "target": "production"']
 
 
 def test_a_folder_request_is_answered_by_what_it_asks_for():
