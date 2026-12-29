@@ -46,6 +46,10 @@ METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 # adf: plain text as an Atlassian document. folder: a Path the engine reads into the inlined files a deploy takes
 # (Vercel's `files`), within the task's read grants (ael.capabilities.impl.connector)
 CONVERSIONS = ("adf", "folder")
+# A folder an operation reads (convert = "folder", a deploy's files): where the task may read, as a folder given for
+# code or one granted to read. Checked at the call (ael.capabilities.impl.connector), as every resource a capability
+# touches.
+FOLDER_SCOPES = ("workspace.read", "filesystem.read")
 WHERE = ("path", "query", "body", "header", "engine")  # engine: read by the engine, never sent (Resend's marketing)
 BODIES = ("json", "form", "bytes")  # bytes: one text input sent as it is, application/octet-stream
 AUTH_KINDS = ("header", "basic", "client_credentials", "oauth", "none")
@@ -518,6 +522,14 @@ def named(text: str) -> list[str]:
 
 def capability_name(service: str, operation: str) -> str:
     return f"{service}.{operation}"
+
+
+def reads_folder(name: str) -> bool:
+    """Whether the connector tool `<service>.<operation>` reads a folder on this computer (FOLDER_SCOPES)."""
+    svc_name, _, op_name = name.partition(".")
+    svc = services().get(svc_name)
+    op = next((o for o in svc.operations if o.name == op_name), None) if svc else None
+    return op is not None and any(p.convert == "folder" for p in op.params)
 
 
 def as_tool(name: str) -> str | None:

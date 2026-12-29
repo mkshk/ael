@@ -86,11 +86,14 @@ def check(source: str, registry: Registry) -> tuple[list[dict], list[dict], list
 
 def draft(task: str, registry: Registry, models: ModelConfig, *, role: str = "default", max_repairs: int = 2,
           use_fallback: bool = True, policy_hint: str | None = None, max_tokens: int = 2048,
-          think: bool | None = None, on_attempt: Callable[[Attempt], None] | None = None) -> DraftResult:
+          think: bool | None = None, on_attempt: Callable[[Attempt], None] | None = None,
+          accounts: dict[str, list[str]] | None = None) -> DraftResult:
+    """`accounts`: the policy's connector account names by service: their services' tools are shown when the task
+    speaks of their domain."""
     if not task.strip():
         raise ValueError("the task is empty")
     spec = models.role(role)
-    system = system_prompt(registry, task)
+    system = system_prompt(registry, task, frozenset(accounts or {}))
     user = task_prompt(task, policy_hint)
     result = DraftResult(task, False, None, model=spec.model)
 

@@ -390,7 +390,8 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
                                           code_folders=code_folders or None, accounts=by_service(policy.connectors))
                 else:
                     result = run_draft(task, registry, policy.models, role=role_name, max_repairs=repairs,
-                                       policy_hint=hint, think=think, on_attempt=on_attempt)
+                                       policy_hint=hint, think=think, on_attempt=on_attempt,
+                                       accounts=by_service(policy.connectors))
                 item = ("result", result.to_dict())
             except CapabilityError as exc:
                 item = ("error", {"type": exc.type, "message": exc.message})

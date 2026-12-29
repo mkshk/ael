@@ -112,7 +112,7 @@ params = ["name", "project", "target", "gitSource", "files", "projectSettings", 
 extra_params = [
   { name = "folder", wire = "files", in = "body", type = "Path?", convert = "folder", description = "A folder of the site's files (its index.html at the top, such as the built dist folder), sent as the deployment's files: read where the task may read, at most 200 files and 8 MB, hidden files and node_modules left out." },
 ]
-objects = ["deployment", "deploy", "site", "folder"]
+objects = ["deployment", "deploy", "site", "website", "host", "folder"]
 phrases = ["deploy my site to Vercel", "publish to Vercel", "deploy this folder to Vercel"]
 
 [ops.cancel_deployment]

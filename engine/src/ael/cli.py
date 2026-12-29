@@ -745,9 +745,10 @@ def cmd_draft(args: argparse.Namespace) -> int:
                                   policy_hint=hint, think=True if args.think else None, on_attempt=progress,
                                   accounts=by_service(policy.connectors))
         else:
+            from .connectors.accounts import by_service
             result = draft(task, registry, policy.models, role=role, max_repairs=args.repairs,
                            use_fallback=not args.no_fallback, policy_hint=hint, think=True if args.think else None,
-                           on_attempt=progress)
+                           on_attempt=progress, accounts=by_service(policy.connectors))
     except CapabilityError as exc:
         print(f"ael: {exc.type}: {exc.message}", file=sys.stderr)
         return EXIT_INVALID

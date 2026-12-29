@@ -6,7 +6,14 @@ made from the task's fixture files. It passes when its checks pass, not when it 
 - the result: `equals` (a number within 1e-6, a string or a Bool), `contains` (every text, case ignored),
   `one_of`, `set` (a list, order and case ignored), `fields` (keys of a map, each like `equals`);
 - files the task should have written: `{"path", "contains": [...]}` or `{"path", "exists": false}`;
-- `asked`: the person tools it should have called (`human.ask|human.choose` for either).
+- `asked`: the person tools it should have called (`human.ask|human.choose` for either);
+- connector calls (decision 0027): `called` (operations it should have called, `a|b` for either), `not_called`,
+  and `approvals`, the set of capabilities that should have asked (the eval approves each);
+- `documents`: AEL documents it should have written, `{"title": <part of it>, "contains": [...]}`.
+
+A task with `connectors` (accounts, as the policy's `[connectors]` tables) has them in its policy, granted, and its
+calls answered by `services` ({"github.list_issues": <the service's answer>}): each call is built and checked as a
+real one is, nothing leaves the machine, and a call the task has no answer for gets a 404.
 
 A task is one of:
 - an agent (`objective`, `tools`, `search`, `ask`, `output`, `turns`), rendered to a one-block workflow;
@@ -26,7 +33,9 @@ import math
 import re
 import shutil
 import tempfile
+import threading
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -87,9 +96,15 @@ def agent_source(task: dict) -> str:
     grants = [f"filesystem.read: [{_grant(task, 'read')}]"]
     if task.get("write"):
         grants.append("filesystem.write: [input.dir]")
+    grants += [f'{scope}: ["*"]' for scope in _connector_scopes(task)]  # whichever account the policy connects
     lines += [f"  permissions {{ {'  '.join(grants)} }}", "  step answer { use agent.task dir: input.dir }",
               "  output { result = answer }", "}"]
     return "\n".join(lines) + "\n"
+
+
+def _connector_scopes(task: dict) -> list[str]:
+    return sorted({f"connector.{t.get('service')}" for t in (task.get("connectors") or {}).values()
+                   if isinstance(t, dict)})
 
 
 def _grant(task: dict, kind: str) -> str:
@@ -111,6 +126,8 @@ class TaskResult:
     tool_calls: int = 0
     searches: int = 0
     asked: list[str] = field(default_factory=list)
+    calls: list[str] = field(default_factory=list)  # the connector operations called, in order
+    approvals: list[str] = field(default_factory=list)  # the capabilities that asked
     replans: int = 0
     seconds: float = 0.0
     source: str = ""
@@ -141,7 +158,8 @@ def _same(got: Any, want: Any) -> bool:
     return got == want
 
 
-def check(task: dict, result: Any, folder: Path, asked: list[str]) -> list[str]:
+def check(task: dict, result: Any, folder: Path, asked: list[str], calls: list[str] = (),
+          approvals: list[str] = ()) -> list[str]:
     """The checks that failed, as short sentences."""
     failed = []
     spec = task.get("check") or {}
@@ -178,7 +196,61 @@ def check(task: dict, result: Any, folder: Path, asked: list[str]) -> list[str]:
     for want in task.get("asked") or []:
         if not any(a in want.split("|") for a in asked):
             failed.append(f"the person was not asked with {want}")
+    for want in task.get("called") or []:
+        if not any(c in want.split("|") for c in calls):
+            failed.append(f"{want} was not called")
+    failed += [f"{name} was called" for name in task.get("not_called") or [] if name in calls]
+    if "approvals" in task and sorted(set(approvals)) != sorted(set(task["approvals"])):
+        failed.append(f"asked to approve {sorted(set(approvals))}, not {sorted(set(task['approvals']))}")
+    if task.get("documents"):
+        from .documents.store import Documents
+
+        store = Documents.at(folder)
+        for want in task["documents"]:
+            found = [m for m in store.list(limit=200) if str(want.get("title", "")).lower() in m["title"].lower()]
+            if not found:
+                failed.append(f"no document titled like {want.get('title')!r} was written")
+                continue
+            text = json.dumps([store.nodes(m["id"]) for m in found], ensure_ascii=False).lower()
+            missing = [c for c in want.get("contains") or [] if c.lower() not in text]
+            if missing:
+                failed.append(f"the document {found[0]['title']!r} lacks {', '.join(missing)}")
     return failed
+
+
+class ServiceAnswers:
+    """A task's connector services, on this machine: each call is built and checked as a real one is (its account,
+    hosts and permissions), then answered with the task's answer for its operation, or a 404 when the task has none.
+    A client-credentials token request gets a test token. `calls` keeps the operations that reached a service."""
+
+    TOKEN = "test-access-token-0000"
+
+    def __init__(self, accounts: dict, answers: dict):
+        from .connectors.call import fill
+
+        self.answers = answers
+        self.calls: list[str] = []
+        self.tokens = {fill(a.spec.auth["token_url"], a) for a in accounts.values()
+                       if a.spec.auth.get("kind") == "client_credentials"}
+        self.current = threading.local()
+
+    def call(self, original):
+        """connector_call.call, with this transport and the operation it calls known to it."""
+        def call(svc, op, account, args, policy, log=lambda *a, **k: None, transport=None, idempotency_key=""):
+            self.current.name = f"{svc.name}.{op.name}"
+            return original(svc, op, account, args, policy, log, transport=self, idempotency_key=idempotency_key)
+        return call
+
+    def __call__(self, url, config, max_bytes, headers=None, method="GET", body=None, shown=None):
+        if method == "POST" and url.split("?", 1)[0] in self.tokens:
+            answer = {"access_token": self.TOKEN, "token_type": "Bearer", "expires_in": 3600}
+            return 200, {"content-type": "application/json"}, json.dumps(answer).encode(), False
+        name = getattr(self.current, "name", None) or f"{method} {url}"
+        self.calls.append(name)
+        if name in self.answers:
+            return 200, {"content-type": "application/json"}, json.dumps(self.answers[name]).encode(), False
+        missing = {"message": f"the eval has no answer for {name}"}
+        return 404, {"content-type": "application/json"}, json.dumps(missing).encode(), False
 
 
 def _asker(task: dict, folder: str) -> Callable[[dict], dict]:
@@ -209,10 +281,28 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         else:
             path.write_text(content, encoding="utf-8")
     d = str(folder)
+    accounts: dict = {}
+    if task.get("connectors"):
+        from .connectors.accounts import parse_accounts
+
+        accounts = parse_accounts(task["connectors"], f"task {task['id']}")
+    stack = ExitStack()
     try:
+        if accounts:  # the task's services answer from its own answers, and nothing leaves the machine
+            from .connectors import call as connector_call
+            from .connectors.replay import Playing
+
+            answers = ServiceAnswers(accounts, _fill(task.get("services") or {}, d))
+            stack.callback(setattr, connector_call, "call", connector_call.call)
+            connector_call.call = answers.call(connector_call.call)
+            for acct in accounts.values():
+                stack.enter_context(Playing(acct.spec, acct))
         if task.get("draft"):
+            from .connectors.accounts import by_service
+
             drafted = draft_blocks(_fill(task["objective"], d), registry, policy.models,
-                                   role="orchestrator" if "orchestrator" in policy.models.roles else "default")
+                                   role="orchestrator" if "orchestrator" in policy.models.roles else "default",
+                                   accounts=by_service(accounts))
             if not drafted.ok:
                 r.error, r.source = "the planner's blocks did not compile", drafted.source or ""
                 return r
@@ -234,7 +324,12 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         grants = {"filesystem.read": [d]}
         if task.get("write") or task.get("outline") or task.get("draft"):
             grants["filesystem.write"] = [d]
-        run_policy = dataclasses.replace(policy, permissions=PermissionSet.from_values(grants, d))
+        for account, acct in accounts.items():
+            grants.setdefault(acct.spec.scope, []).append(account)
+        changes: dict[str, Any] = {"permissions": PermissionSet.from_values(grants, d)}
+        if accounts or task.get("documents") or task.get("draft"):  # its documents in its own folder
+            changes.update(connectors=accounts, base=d)
+        run_policy = dataclasses.replace(policy, **changes)
         bindings = Bindings()
         bindings.bind_contracts(doc["capabilities"])
         store = SQLiteStore(str(root / f"{task['id']}.sqlite3"))
@@ -249,8 +344,12 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
                 if on_event is not None:
                     on_event(ev)
 
+            def approve(request: dict) -> bool:
+                r.approvals.append(str(request.get("capability", "")).split("@")[0])
+                return True
+
             opts = RunOptions(policy=run_policy, workdir=d, store=store, asker=_asker(task, d), tools=finder,
-                              approver=lambda request: True, on_event=events)
+                              approver=approve, on_event=events)
             run = Runtime(doc, bindings, opts).run_sync(name, inputs)
         finally:
             store.close()
@@ -265,13 +364,16 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         r.searches = sum(1 for p in run.nodes if "/search" in p)
         r.asked = [e["capability"] for e in run.events if e["event"] == "question_asked"]
         r.replans = sum(1 for p in run.nodes if "replan#" in p)
-        r.failed_checks = check(_fill(task, d), r.result, folder, r.asked) if run.ok else ["the run did not succeed"]
+        r.calls = list(answers.calls) if accounts else []
+        r.failed_checks = check(_fill(task, d), r.result, folder, r.asked, r.calls, r.approvals) if run.ok \
+            else ["the run did not succeed"]
         r.passed = run.ok and not r.failed_checks
         return r
     except Exception as exc:  # noqa: BLE001 - one task's crash is its failure, not the eval's
         r.error = f"{type(exc).__name__}: {str(exc)[:400]}"
         return r
     finally:
+        stack.close()
         r.seconds = round(time.monotonic() - started, 1)
 
 

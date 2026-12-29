@@ -2,12 +2,8 @@
 from __future__ import annotations
 
 from ...connectors import call as connector_call
-from ...connectors.spec import ACCOUNT_INPUT, services
+from ...connectors.spec import ACCOUNT_INPUT, FOLDER_SCOPES, services
 from ...runtime.errors import CapabilityError, PermissionDenied
-
-# A folder an operation reads (convert = "folder", a deploy's files): where the task may read, as a folder given for
-# code or one granted to read. Checked here, at the call, as every resource a capability touches.
-FOLDER_SCOPES = ("workspace.read", "filesystem.read")
 
 
 def _folders(op, args: dict, ctx) -> dict:
