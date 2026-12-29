@@ -1,0 +1,170 @@
+# Plausible Analytics: written from Plausible's Stats API v2 reference (plausible.io/docs/stats-api), with the Sites
+# API's reads and goals and a few ready-made reports (top pages, sources, countries, visitors over time) on top of
+# the one query endpoint. Works with plausible.io or a self-hosted Plausible. Every operation but adding a goal
+# only reads.
+service = "plausible"
+title = "Plausible"
+domain = "analytics"
+version = "1.0.0"
+summary = "Website analytics: visitors, pageviews, top pages and sources, countries, goals and realtime visitors"
+docs = "https://plausible.io/docs/stats-api"
+base = "https://{host}"
+hosts = ["https://{host}/api"]
+check = "realtime_visitors"
+
+[source]
+kind = "docs"
+url = "https://plausible.io/docs/stats-api"
+retrieved = "2026-12-29"
+licence = "written from Plausible's API reference"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {api_key}"
+
+[[fields]]
+name = "api_key"
+label = "Stats API key"
+secret = true
+pattern = "[A-Za-z0-9_-]{40,80}"
+help = "Plausible → Account settings → API keys → New API key (Stats API)."
+
+[[fields]]
+name = "host"
+label = "Plausible address"
+pattern = "[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
+default = "plausible.io"
+optional = true
+help = "plausible.io, or your own Plausible's host name."
+
+[ops.query]
+method = "POST"
+path = "/api/v2/query"
+title = "Query a site's stats"
+description = "Counts metrics, optionally by dimensions, over a date range, with filters."
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["visitor", "pageview", "traffic", "stats"]
+phrases = ["how many visitors did the website get on Plausible"]
+params = [
+  { name = "site_id", in = "body", type = "String", description = "The site's domain as added to Plausible, such as example.com." },
+  { name = "metrics", in = "body", type = "List<String>", description = "Any of visitors, visits, pageviews, views_per_visit, bounce_rate, visit_duration, events, conversion_rate." },
+  { name = "date_range", in = "body", type = "Any", description = "day, 7d, 28d, 30d, month, 6mo, 12mo, year or all; or [\"2026-12-01\", \"2026-12-29\"]." },
+  { name = "dimensions", in = "body", type = "List<String>?", description = "Such as event:page, visit:source, visit:country_name, visit:device, time:day." },
+  { name = "filters", in = "body", type = "List<Any>?", description = "Such as [[\"is\", \"visit:country_name\", [\"France\"]], [\"contains\", \"event:page\", [\"/blog\"]]]." },
+  { name = "order_by", in = "body", type = "List<Any>?", description = "Such as [[\"visitors\", \"desc\"]]." },
+  { name = "pagination", in = "body", type = "Map<String, Any>?", description = "{\"limit\": 100, \"offset\": 0}." },
+]
+
+[ops.top_pages]
+method = "POST"
+path = "/api/v2/query"
+title = "Top pages by visitors"
+effect = "read"
+verb = "read"
+body = "json"
+constants = { metrics = ["visitors", "pageviews"], dimensions = ["event:page"], order_by = [["visitors", "desc"]] }
+objects = ["page", "top pages", "content"]
+phrases = ["most visited pages on the site"]
+params = [
+  { name = "site_id", in = "body", type = "String", description = "The site's domain, such as example.com." },
+  { name = "date_range", in = "body", type = "Any", description = "day, 7d, 28d, 30d, month, 12mo, year or [\"2026-12-01\", \"2026-12-29\"]." },
+  { name = "pagination", in = "body", type = "Map<String, Any>?", description = "{\"limit\": 20}." },
+]
+
+[ops.top_sources]
+method = "POST"
+path = "/api/v2/query"
+title = "Top traffic sources by visitors"
+effect = "read"
+verb = "read"
+body = "json"
+constants = { metrics = ["visitors", "bounce_rate"], dimensions = ["visit:source"], order_by = [["visitors", "desc"]] }
+objects = ["source", "referrer", "traffic"]
+phrases = ["where do our visitors come from"]
+params = [
+  { name = "site_id", in = "body", type = "String", description = "The site's domain, such as example.com." },
+  { name = "date_range", in = "body", type = "Any", description = "day, 7d, 28d, 30d, month, 12mo, year or [\"2026-12-01\", \"2026-12-29\"]." },
+  { name = "pagination", in = "body", type = "Map<String, Any>?", description = "{\"limit\": 20}." },
+]
+
+[ops.top_countries]
+method = "POST"
+path = "/api/v2/query"
+title = "Visitors by country"
+effect = "read"
+verb = "read"
+body = "json"
+constants = { metrics = ["visitors"], dimensions = ["visit:country_name"], order_by = [["visitors", "desc"]] }
+objects = ["country", "location", "visitor"]
+params = [
+  { name = "site_id", in = "body", type = "String", description = "The site's domain, such as example.com." },
+  { name = "date_range", in = "body", type = "Any", description = "day, 7d, 28d, 30d, month, 12mo, year or [\"2026-12-01\", \"2026-12-29\"]." },
+]
+
+[ops.visitors_over_time]
+method = "POST"
+path = "/api/v2/query"
+title = "Visitors and pageviews day by day"
+effect = "read"
+verb = "read"
+body = "json"
+constants = { metrics = ["visitors", "pageviews", "bounce_rate"], dimensions = ["time:day"] }
+objects = ["trend", "visitor", "time series"]
+params = [
+  { name = "site_id", in = "body", type = "String", description = "The site's domain, such as example.com." },
+  { name = "date_range", in = "body", type = "Any", description = "7d, 28d, 30d, month, 12mo or [\"2026-12-01\", \"2026-12-29\"]." },
+]
+
+[ops.realtime_visitors]
+method = "GET"
+path = "/api/v1/stats/realtime/visitors"
+title = "How many people are on the site now"
+objects = ["realtime", "visitor"]
+params = [
+  { name = "site_id", in = "query", type = "String?", description = "The site's domain (the Test button leaves it out)." },
+]
+
+[ops.list_sites]
+method = "GET"
+path = "/api/v1/sites"
+title = "List your sites (needs a Sites API key)"
+objects = ["site", "website"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.get_site]
+method = "GET"
+path = "/api/v1/sites/{site_id}"
+title = "Get a site's settings"
+objects = ["site"]
+params = [
+  { name = "site_id", in = "path", type = "String", description = "The site's domain." },
+]
+
+[ops.list_goals]
+method = "GET"
+path = "/api/v1/sites/goals"
+title = "List a site's goals"
+objects = ["goal", "conversion"]
+params = [
+  { name = "site_id", in = "query", type = "String", description = "The site's domain." },
+]
+
+[ops.add_goal]
+method = "PUT"
+path = "/api/v1/sites/goals"
+title = "Add a goal (a page visit or a custom event)"
+body = "json"
+verb = "create"
+objects = ["goal", "conversion"]
+params = [
+  { name = "site_id", in = "body", type = "String", description = "The site's domain." },
+  { name = "goal_type", in = "body", type = "String", description = "page or event." },
+  { name = "page_path", in = "body", type = "String?", description = "For a page goal: such as /thank-you." },
+  { name = "event_name", in = "body", type = "String?", description = "For an event goal: such as Signup." },
+]

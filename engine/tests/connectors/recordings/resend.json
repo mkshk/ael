@@ -1,0 +1,571 @@
+{
+ "service": "resend",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "list_emails",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/emails",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+       "message_id": "<202301010000.4ef9a417@email.example.com>",
+       "to": [
+        "delivered@resend.dev"
+       ],
+       "from": "Acme <onboarding@resend.dev>",
+       "created_at": "2023-04-03 22:13:42.674981+00",
+       "subject": "Hello World",
+       "bcc": [
+        "example"
+       ],
+       "cc": [
+        "example"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_email",
+   "args": {
+    "email_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/emails/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "email",
+     "id": "4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+     "message_id": "<202301010000.4ef9a417@email.example.com>",
+     "to": [
+      "delivered@resend.dev"
+     ],
+     "from": "Acme <onboarding@resend.dev>",
+     "created_at": "2023-04-03 22:13:42.674981+00",
+     "subject": "Hello World",
+     "html": "Congrats on sending your <strong>first email</strong>!"
+    }
+   }
+  },
+  {
+   "op": "list_received_emails",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/emails/receiving",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "550e8400-e29b-41d4-a716-446655440000",
+       "to": [
+        "delivered@resend.dev"
+       ],
+       "from": "sender@example.com",
+       "subject": "Hello World",
+       "message_id": "<message-id@email.example.com>",
+       "bcc": [
+        "example"
+       ],
+       "cc": [
+        "example"
+       ],
+       "reply_to": [
+        "example"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_received_email",
+   "args": {
+    "email_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/emails/receiving/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "email",
+     "id": "550e8400-e29b-41d4-a716-446655440000",
+     "to": [
+      "delivered@resend.dev"
+     ],
+     "from": "sender@example.com",
+     "subject": "Hello World",
+     "message_id": "<message-id@email.example.com>",
+     "bcc": [],
+     "cc": []
+    }
+   }
+  },
+  {
+   "op": "get_email_metrics",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/emails/metrics",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "metrics",
+     "start_date": "2026-07-01T00:00:00.000Z",
+     "end_date": "2026-07-08T00:00:00.000Z",
+     "metrics": [
+      "example"
+     ],
+     "dimensions": [
+      "period"
+     ],
+     "granularity": "hourly",
+     "totals": {},
+     "data": [
+      {
+       "period": "example",
+       "domain_id": "00000000-0000-4000-8000-000000000001",
+       "domain_name": "example",
+       "email_id": "00000000-0000-4000-8000-000000000001",
+       "broadcast_id": "00000000-0000-4000-8000-000000000001",
+       "broadcast_name": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_domains",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/domains",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "d91cd9bd-1176-453e-8fc1-35364d380206",
+       "name": "example.com",
+       "status": "not_started",
+       "created_at": "2023-04-26 20:21:26.347412+00",
+       "region": "us-east-1",
+       "open_tracking": true,
+       "click_tracking": true,
+       "capabilities": {
+        "sending": "enabled",
+        "receiving": "enabled"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_domain",
+   "args": {
+    "domain_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/domains/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "domain",
+     "id": "d91cd9bd-1176-453e-8fc1-35364d380206",
+     "name": "example.com",
+     "status": "not_started",
+     "created_at": "2023-04-26 20:21:26.347412+00",
+     "region": "us-east-1",
+     "open_tracking": true,
+     "click_tracking": true
+    }
+   }
+  },
+  {
+   "op": "list_contacts",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/contacts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "e169aa45-1ecf-4183-9955-b1499d5701d3",
+       "email": "steve.wozniak@gmail.com",
+       "first_name": "Steve",
+       "last_name": "Wozniak",
+       "created_at": "2023-10-06 23:47:56.678+00",
+       "unsubscribed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_contact",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/contacts/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "contact",
+     "id": "e169aa45-1ecf-4183-9955-b1499d5701d3",
+     "email": "steve.wozniak@gmail.com",
+     "first_name": "Steve",
+     "last_name": "Wozniak",
+     "created_at": "2023-10-06 23:47:56.678+00",
+     "unsubscribed": false,
+     "properties": {}
+    }
+   }
+  },
+  {
+   "op": "list_segments",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/segments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": true,
+     "data": [
+      {
+       "id": "example",
+       "name": "example",
+       "audience_id": "example",
+       "created_at": "2023-10-06 23:47:56.678+00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_templates",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/templates",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "data": [
+      {
+       "id": "example",
+       "name": "example",
+       "status": "draft",
+       "published_at": "2023-10-06 23:47:56.678+00",
+       "created_at": "2023-10-06 23:47:56.678+00",
+       "updated_at": "2023-10-06 23:47:56.678+00",
+       "alias": "example"
+      }
+     ],
+     "has_more": true
+    }
+   }
+  },
+  {
+   "op": "get_template",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/templates/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "template",
+     "id": "example",
+     "current_version_id": "example",
+     "name": "example",
+     "alias": "example",
+     "from": "example",
+     "subject": "example",
+     "reply_to": [
+      "example"
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_broadcasts",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/broadcasts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "e169aa45-1ecf-4183-9955-b1499d5701d3",
+       "name": "November announcements",
+       "audience_id": "78261eea-8f8b-4381-83c6-79fa7120f1cf",
+       "segment_id": "78261eea-8f8b-4381-83c6-79fa7120f1cf",
+       "status": "draft",
+       "created_at": "2023-10-06 22:59:55.977+00",
+       "scheduled_at": "2023-10-06 22:59:55.977+00",
+       "sent_at": "2023-10-06 22:59:55.977+00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_broadcast",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/broadcasts/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "broadcast",
+     "id": "e169aa45-1ecf-4183-9955-b1499d5701d3",
+     "name": "November announcements",
+     "audience_id": "example",
+     "segment_id": "example",
+     "from": "Acme <onboarding@resend.dev>",
+     "subject": "Hello World",
+     "reply_to": [
+      "example"
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_suppressions",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/suppressions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": true,
+     "data": [
+      {
+       "id": "e169aa45-1ecf-4183-9955-b1499d5701d3",
+       "email": "steve.wozniak@gmail.com",
+       "origin": "manual",
+       "source_id": "479e3145-dd38-476b-932c-529ceb705947",
+       "created_at": "2023-10-06 23:47:56.678+00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_webhooks",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/webhooks",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "479e3145-dd38-476b-932c-529ceb705947",
+       "endpoint": "https://webhook.example.com/handler",
+       "events": [
+        "email.sent"
+       ],
+       "status": "enabled",
+       "created_at": "2023-10-06 23:47:56.678+00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_logs",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/logs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "list",
+     "has_more": false,
+     "data": [
+      {
+       "id": "00000000-0000-4000-8000-000000000001",
+       "created_at": "2023-10-06 23:47:56.678+00",
+       "endpoint": "example",
+       "method": "GET",
+       "response_status": 1,
+       "user_agent": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_usage",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.resend.com/usage",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "object": "usage",
+     "emails": {
+      "daily": {
+       "used": 1,
+       "limit": 1,
+       "sent": 1,
+       "received": 1,
+       "resets_at": "example"
+      },
+      "monthly": {
+       "used": 1,
+       "limit": 1,
+       "sent": 1,
+       "received": 1,
+       "resets_at": "example"
+      }
+     },
+     "contacts": {
+      "used": 1,
+      "limit": 1
+     },
+     "segments": {
+      "used": 1,
+      "limit": 1
+     },
+     "broadcasts": {
+      "used": 1
+     },
+     "ai_credits": {
+      "used": 1,
+      "limit": 1,
+      "next_increase_at": "example"
+     },
+     "automation_runs": {
+      "used": 1,
+      "limit": 1,
+      "resets_at": "example"
+     },
+     "domains": {
+      "used": 1,
+      "limit": 1
+     }
+    }
+   }
+  }
+ ]
+}

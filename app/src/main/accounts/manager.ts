@@ -32,6 +32,7 @@ import { EngineJobStream, type JobStreamOptions } from '../engine/jobs';
 import type { InvokeContext } from '../ipc';
 import type { PresenceGate, PresenceGrant } from '../presence';
 import { MultiLineGrant, splitTables, tableNamed, withScopeLine, withTables } from '../setup/policy-models';
+import { ConnectorTokenJobSchema, type ConnectorTokenJob } from '../integrations/connectors';
 import { McpTokenJobSchema, type McpTokenJob } from '../integrations/manager';
 import { LinkedInJobSchema, type LinkedInJob } from './linkedin';
 import {
@@ -79,6 +80,8 @@ export interface AccountsDeps {
   mcpToken?(job: McpTokenJob): Promise<unknown>;
   /** Answers the engine's LinkedIn token jobs (Settings → LinkedIn). */
   linkedinToken?(job: LinkedInJob): unknown;
+  /** The sign-ins of Settings → Connectors (main/integrations/connectors.ts). */
+  connectorToken?(job: ConnectorTokenJob): Promise<unknown>;
   streamOptions?: JobStreamOptions;
   now?: () => number;
 }
@@ -200,10 +203,10 @@ const AccountTokenJobSchema = z.looseObject({
 });
 type AccountTokenJob = z.infer<typeof AccountTokenJobSchema>;
 /**
- * The engine asks over the same stream for MCP servers' sign-ins (main/integrations/manager.ts answers those)
- * and for the LinkedIn sign-in (./linkedin.ts).
+ * The engine asks over the same stream for MCP servers' sign-ins (main/integrations/manager.ts answers those),
+ * for the LinkedIn sign-in (./linkedin.ts) and for connector accounts' (main/integrations/connectors.ts).
  */
-const TokenJobSchema = z.union([AccountTokenJobSchema, McpTokenJobSchema, LinkedInJobSchema]);
+export const TokenJobSchema = z.union([AccountTokenJobSchema, McpTokenJobSchema, LinkedInJobSchema, ConnectorTokenJobSchema]);
 type TokenJob = z.infer<typeof TokenJobSchema>;
 
 const ClientSchema = z.object({ kind: z.enum(['google', 'microsoft']), clientId: z.string(), clientSecret: z.string().optional(), services: z.array(z.string()) }).strict();
@@ -483,7 +486,7 @@ export class AccountsManager {
         path: '/v1/accounts/jobs',
         schema: TokenJobSchema,
         area: 'accounts',
-        connected: 'giving the engine access to Google and Microsoft accounts, MCP sign-ins and LinkedIn',
+        connected: 'giving the engine access to Google and Microsoft accounts, MCP sign-ins, LinkedIn and connector sign-ins',
         refused: 'the engine refused the account sign-ins; Google and Microsoft accounts will not work',
         malformed: 'the engine sent an account job the app does not understand; skipped',
       },
@@ -531,6 +534,10 @@ export class AccountsManager {
         : { error: { code: 'not_signed_in', message: `AEL holds no sign-in for the MCP server ${job.server}` } };
     } else if (job.kind === 'linkedin') {
       body = this.deps.linkedinToken ? this.deps.linkedinToken(job) : { error: { code: 'not_signed_in', message: 'sign in to LinkedIn in Settings → LinkedIn' } };
+    } else if (job.kind === 'connector') {
+      body = this.deps.connectorToken
+        ? await this.deps.connectorToken(job).catch((error: unknown) => ({ error: { code: 'failed', message: error instanceof Error ? error.message.slice(0, 200) : 'failed' } }))
+        : { error: { code: 'not_signed_in', message: `sign in to ${job.account} in Settings → Connectors` } };
     } else body = await this.accountBody(job);
     await this.deps.client.request('POST', `/v1/accounts/jobs/${job.id}`, { body }).catch((error: unknown) => {
       this.deps.log.warn('accounts', `could not answer the engine's account job: ${error instanceof Error ? error.message : String(error)}`);

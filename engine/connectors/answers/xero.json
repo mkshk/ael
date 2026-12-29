@@ -1,0 +1,5 @@
+{
+ "list_connections": {"answer": [{"id": "00000000-0000-4000-8000-0000000000c1", "authEventId": "00000000-0000-4000-8000-0000000000e1",
+   "tenantId": "00000000-0000-4000-8000-000000000001", "tenantType": "ORGANISATION", "tenantName": "Demo Company (UK)",
+   "createdDateUtc": "2026-11-01T10:00:00.0000000", "updatedDateUtc": "2026-11-01T10:00:00.0000000"}]}
+}

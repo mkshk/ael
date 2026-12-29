@@ -1,0 +1,1343 @@
+{
+ "service": "xero",
+ "account": {
+  "settings": {
+   "tenant_id": "00000000-0000-4000-8000-000000000001"
+  }
+ },
+ "calls": [
+  {
+   "op": "list_connections",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/connections",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "00000000-0000-4000-8000-0000000000c1",
+      "authEventId": "00000000-0000-4000-8000-0000000000e1",
+      "tenantId": "00000000-0000-4000-8000-000000000001",
+      "tenantType": "ORGANISATION",
+      "tenantName": "Demo Company (UK)",
+      "createdDateUtc": "2026-11-01T10:00:00.0000000",
+      "updatedDateUtc": "2026-11-01T10:00:00.0000000"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_organisation",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Organisation",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "27b7a645-a3ee-43c8-b2c6-a2fa7b84c8c5",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552404447003)/",
+     "Organisations": [
+      {
+       "APIKey": "CTJ60UH519MXQIXEJSDPDALS3EOZ5Y",
+       "Name": "Dev Evangelist - Sid Test 3 (NZ-2016-02)",
+       "LegalName": "Dev Evangelist - Sid Test 3 (NZ-2016-02)",
+       "PaysTax": true,
+       "Version": "NZ",
+       "OrganisationType": "COMPANY",
+       "BaseCurrency": "NZD",
+       "CountryCode": "NZ",
+       "IsDemoCompany": false,
+       "OrganisationStatus": "ACTIVE",
+       "TaxNumber": "071-138-054",
+       "FinancialYearEndDay": 31,
+       "FinancialYearEndMonth": 3,
+       "SalesTaxBasis": "PAYMENTS",
+       "SalesTaxPeriod": "TWOMONTHS",
+       "DefaultSalesTax": "Tax Exclusive",
+       "DefaultPurchasesTax": "Tax Exclusive",
+       "PeriodLockDate": "/Date(1546214400000+0000)/",
+       "EndOfYearLockDate": "/Date(1546214400000+0000)/",
+       "CreatedDateUTC": "/Date(1455827393000)/",
+       "OrganisationEntityType": "COMPANY",
+       "Timezone": "NEWZEALANDSTANDARDTIME",
+       "ShortCode": "!mBdtL",
+       "OrganisationID": "b2c885a9-4bb9-4a00-9b6e-6c2bf60b1a2b",
+       "Edition": "BUSINESS"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_accounts",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Accounts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Accounts": [
+      {
+       "AccountID": "ebd06280-af70-4bed-97c6-7451a454ad85",
+       "Code": "091",
+       "Name": "Business Savings Account",
+       "Type": "BANK",
+       "TaxType": "NONE",
+       "EnablePaymentsToAccount": false,
+       "BankAccountNumber": "0209087654321050",
+       "BankAccountType": "BANK",
+       "CurrencyCode": "NZD"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_invoices",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Invoices",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "900c500b-e83c-4ce2-902a-b8ba04751748",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552326816230)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 3
+     },
+     "Invoices": [
+      {
+       "Type": "ACCREC",
+       "InvoiceID": "d4956132-ed94-4dd7-9eaa-aa22dfdf06f2",
+       "InvoiceNumber": "INV-0001",
+       "Reference": "Red Fish, Blue Fish",
+       "Payments": [],
+       "CreditNotes": [],
+       "Prepayments": [],
+       "Overpayments": [],
+       "AmountDue": 0.0,
+       "AmountPaid": 0.0,
+       "AmountCredited": 0.0,
+       "SentToContact": true,
+       "CurrencyRate": 1.0,
+       "HasErrors": false,
+       "IsDiscounted": false,
+       "HasAttachments": false,
+       "RepeatingInvoiceID": "428c0d75-909f-4b04-8403-a48dc27283b0",
+       "Contact": {
+        "ContactID": "a3675fc4-f8dd-4f03-ba5b-f1870566bcd7",
+        "Name": "Barney Rubble-83203",
+        "Addresses": [],
+        "Phones": [],
+        "ContactGroups": [],
+        "ContactPersons": [],
+        "HasValidationErrors": false
+       },
+       "DateString": "2018-10-20T00:00:00",
+       "Date": "/Date(1539993600000+0000)/",
+       "DueDateString": "2018-12-30T00:00:00",
+       "DueDate": "/Date(1546128000000+0000)/",
+       "Status": "VOIDED",
+       "LineAmountTypes": "Exclusive",
+       "LineItems": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_invoice",
+   "args": {
+    "invoice_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Invoices/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "516f400a-b764-4c88-831b-12d2b210fa24",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1551981658323)/",
+     "Invoices": [
+      {
+       "Type": "ACCREC",
+       "InvoiceID": "a03ffcd2-5d91-4c7e-b483-318584e9e439",
+       "InvoiceNumber": "INV-0006",
+       "Reference": "Tour",
+       "Payments": [
+        {
+         "PaymentID": "38928000-e9a0-420c-8884-f624bab2a351",
+         "Date": "/Date(1552953600000+0000)/",
+         "Amount": 148062.76,
+         "Reference": "Yahoo",
+         "CurrencyRate": 1.0,
+         "HasAccount": false,
+         "HasValidationErrors": false
+        }
+       ],
+       "Prepayments": [],
+       "Overpayments": [],
+       "AmountDue": 0.0,
+       "AmountPaid": 148062.76,
+       "SentToContact": false,
+       "CurrencyRate": 1.0,
+       "HasErrors": false,
+       "IsDiscounted": false,
+       "HasAttachments": true,
+       "Attachments": [
+        {
+         "AttachmentID": "3a2fe7e0-fac7-4ea2-afb2-31cedaabd294",
+         "FileName": "helo-heros.jpg",
+         "Url": "https://api.xero.com/api.xro/2.0/Invoices/a03ffcd2-5d91-4c7e-b483-318584e9e439/Attachments/helo-heros.jpg",
+         "MimeType": "image/jpeg",
+         "ContentLength": 2878711
+        }
+       ],
+       "Contact": {
+        "ContactID": "430fa14a-f945-44d3-9f97-5df5e28441b8",
+        "ContactStatus": "ACTIVE",
+        "Name": "Liam Gallagher",
+        "FirstName": "Liam",
+        "LastName": "Gallagher",
+        "EmailAddress": "liam@rockstar.com",
+        "BankAccountDetails": "",
+        "Addresses": [
+         {}
+        ],
+        "Phones": [
+         {}
+        ],
+        "UpdatedDateUTC": "/Date(1551747281053+0000)/",
+        "ContactGroups": [
+         {}
+        ],
+        "IsSupplier": true,
+        "IsCustomer": true,
+        "SalesTrackingCategories": [],
+        "PurchasesTrackingCategories": [],
+        "ContactPersons": [
+         {}
+        ],
+        "HasValidationErrors": false
+       },
+       "DateString": "2019-03-07T00:00:00",
+       "Date": "/Date(1551916800000+0000)/",
+       "DueDateString": "2019-03-13T00:00:00",
+       "DueDate": "/Date(1552435200000+0000)/",
+       "Status": "PAID",
+       "LineAmountTypes": "Exclusive",
+       "LineItems": [
+        {
+         "ItemCode": "123",
+         "Description": "Guitars Fender Strat",
+         "UnitAmount": 148062.76,
+         "TaxType": "NONE",
+         "TaxAmount": 0.0,
+         "LineAmount": 148062.76,
+         "AccountCode": "200",
+         "Tracking": [],
+         "Quantity": 1.0,
+         "LineItemID": "b18f39d9-7739-4246-9288-72afe939d2d5",
+         "ValidationErrors": []
+        }
+       ],
+       "SubTotal": 148062.76,
+       "TotalTax": 0.0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_contacts",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Contacts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "04e93d48-e72f-4775-b7dd-15a041fab972",
+     "Status": "OK",
+     "ProviderName": "Xero API Partner",
+     "DateTimeUTC": "/Date(1551399323399)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 2
+     },
+     "Contacts": [
+      {
+       "ContactID": "5cc8cf28-567e-4d43-b287-687cfcaec47c",
+       "ContactStatus": "ACTIVE",
+       "Name": "Katherine Warren",
+       "FirstName": "Katherine",
+       "LastName": "Warren",
+       "CompanyNumber": "NumberBusiness1234",
+       "EmailAddress": "kat.warren@clampett.com",
+       "BankAccountDetails": "",
+       "TaxNumber": "",
+       "TaxNumbeType": "",
+       "Addresses": [
+        {
+         "AddressType": "STREET",
+         "City": "",
+         "Region": "",
+         "PostalCode": "",
+         "Country": ""
+        }
+       ],
+       "Phones": [
+        {
+         "PhoneType": "DDI",
+         "PhoneNumber": "",
+         "PhoneAreaCode": "",
+         "PhoneCountryCode": ""
+        }
+       ],
+       "UpdatedDateUTC": "/Date(1503348544227+0000)/",
+       "ContactGroups": [],
+       "IsSupplier": true,
+       "IsCustomer": true,
+       "SalesDefaultLineAmountType": "INCLUSIVE",
+       "PurchasesDefaultLineAmountType": "INCLUSIVE",
+       "Balances": {
+        "AccountsReceivable": {
+         "Outstanding": 760.0,
+         "Overdue": 920.0
+        },
+        "AccountsPayable": {
+         "Outstanding": 231.6,
+         "Overdue": 360.0
+        }
+       },
+       "ContactPersons": [],
+       "HasAttachments": false,
+       "HasValidationErrors": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_contact",
+   "args": {
+    "contact_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Contacts/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "5c83b115-a6e8-4f2a-877f-ba63d009235b",
+     "Status": "OK",
+     "ProviderName": "Xero API Partner",
+     "DateTimeUTC": "/Date(1551462703288)/",
+     "Contacts": [
+      {
+       "ContactID": "8138a266-fb42-49b2-a104-014b7045753d",
+       "ContactNumber": "SB2",
+       "AccountNumber": "1234567",
+       "ContactStatus": "ACTIVE",
+       "Name": "Acme Parts Co.",
+       "FirstName": "Blake",
+       "LastName": "Kohler",
+       "CompanyNumber": "NumberBusiness1234",
+       "EmailAddress": "bk@krave.co",
+       "BankAccountDetails": "12334567",
+       "TaxNumber": "123-22-3456",
+       "AccountsReceivableTaxType": "TAX003",
+       "AccountsPayableTaxType": "TAX022",
+       "Addresses": [
+        {
+         "AddressType": "STREET",
+         "AddressLine1": "123 Fake Street",
+         "City": "Vancouver",
+         "Region": "British Columbia",
+         "PostalCode": "V6B 2T4",
+         "Country": "",
+         "AttentionTo": ""
+        }
+       ],
+       "Phones": [
+        {
+         "PhoneType": "DDI",
+         "PhoneNumber": "489-44493",
+         "PhoneAreaCode": "345",
+         "PhoneCountryCode": "4"
+        }
+       ],
+       "UpdatedDateUTC": "/Date(1551459777193+0000)/",
+       "ContactGroups": [],
+       "IsSupplier": true,
+       "IsCustomer": true,
+       "SalesDefaultLineAmountType": "INCLUSIVE",
+       "PurchasesDefaultLineAmountType": "INCLUSIVE",
+       "DefaultCurrency": "USD",
+       "Discount": 13.0,
+       "Website": "http://www.google.com",
+       "BrandingTheme": {
+        "BrandingThemeID": "dabc7637-62c1-4941-8a6e-ee44fa5090e7",
+        "Name": "Standard"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_payments",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Payments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "9f310473-e1b5-4704-a25c-eec653deb596",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552431874205)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 2
+     },
+     "Payments": [
+      {
+       "PaymentID": "99ea7f6b-c513-4066-bc27-b7c65dcd76c2",
+       "BatchPaymentID": "b54aa50c-794c-461b-89d1-846e1b84d9c0",
+       "BatchPayment": {
+        "Account": {
+         "AccountID": "5690f1e8-1d02-4893-90c2-ee1a69eff942"
+        },
+        "BatchPaymentID": "b54aa50c-794c-461b-89d1-846e1b84d9c0",
+        "Date": "/Date(1552521600000+0000)/",
+        "Type": "RECBATCH",
+        "Status": "AUTHORISED",
+        "TotalAmount": "50.00",
+        "UpdatedDateUTC": "/Date(1541176592690+0000)/",
+        "IsReconciled": "false"
+       },
+       "Date": "/Date(1543449600000+0000)/",
+       "BankAmount": 46.0,
+       "Amount": 46.0,
+       "Reference": "",
+       "CurrencyRate": 1.0,
+       "PaymentType": "ACCRECPAYMENT",
+       "Status": "AUTHORISED",
+       "UpdatedDateUTC": "/Date(1541176592690+0000)/",
+       "UpdatedDateUTCString": "2018-11-02T16:36:32+00:00",
+       "HasAccount": true,
+       "IsReconciled": false,
+       "Account": {
+        "AccountID": "5690f1e8-1d02-4893-90c2-ee1a69eff942",
+        "Code": "970"
+       },
+       "Invoice": {
+        "Type": "ACCREC",
+        "InvoiceID": "046d8a6d-1ae1-4b4d-9340-5601bdf41b87",
+        "InvoiceNumber": "INV-0002",
+        "Payments": [],
+        "CreditNotes": [],
+        "Prepayments": [],
+        "Overpayments": [],
+        "HasErrors": false,
+        "IsDiscounted": false,
+        "Contact": {
+         "ContactID": "a3675fc4-f8dd-4f03-ba5b-f1870566bcd7",
+         "ContactNumber": "",
+         "Name": "Barney Rubble-83203",
+         "Addresses": [],
+         "Phones": [],
+         "ContactGroups": [],
+         "ContactPersons": [],
+         "HasValidationErrors": false
+        },
+        "LineItems": [],
+        "CurrencyCode": "NZD"
+       },
+       "HasValidationErrors": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_bank_transactions",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/BankTransactions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "18e7e80c-5dca-4a57-974e-8b572cc5efe8",
+     "Status": "OK",
+     "ProviderName": "Xero API Partner",
+     "DateTimeUTC": "/Date(1551212901659)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 3
+     },
+     "BankTransactions": [
+      {
+       "BankTransactionID": "db54aab0-ad40-4ced-bcff-0940ba20db2c",
+       "BankAccount": {
+        "AccountID": "6f7594f2-f059-4d56-9e67-47ac9733bfe9",
+        "Code": "088",
+        "Name": "Business Wells Fargo"
+       },
+       "BatchPayment": {
+        "Account": {
+         "AccountID": "6f7594f2-f059-4d56-9e67-47ac9733bfe9"
+        },
+        "BatchPaymentID": "b54aa50c-794c-461b-89d1-846e1b84d9c0",
+        "Date": "/Date(1476316800000+0000)/",
+        "Type": "RECBATCH",
+        "Status": "AUTHORISED",
+        "TotalAmount": "12.00",
+        "UpdatedDateUTC": "/Date(1476392487037+0000)/",
+        "IsReconciled": "false"
+       },
+       "Type": "RECEIVE",
+       "IsReconciled": false,
+       "PrepaymentID": "cb62750f-b49c-464b-a45b-e2e2c514c8a9",
+       "HasAttachments": true,
+       "Contact": {
+        "ContactID": "9c2c64de-12c9-4167-b503-e2c0e1aa1f49",
+        "Name": "sam",
+        "Addresses": [],
+        "Phones": [],
+        "ContactGroups": [],
+        "ContactPersons": [],
+        "HasValidationErrors": false
+       },
+       "DateString": "2016-10-13T00:00:00",
+       "Date": "/Date(1476316800000+0000)/",
+       "Status": "AUTHORISED",
+       "LineAmountTypes": "Exclusive",
+       "LineItems": [],
+       "SubTotal": 10,
+       "TotalTax": 0,
+       "Total": 10,
+       "UpdatedDateUTC": "/Date(1476389616437+0000)/",
+       "CurrencyCode": "USD"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_bank_transfers",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/BankTransfers",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "dfc0d130-9007-4a98-a5ef-6f01700f18e2",
+     "Status": "OK",
+     "ProviderName": "Xero API Partner",
+     "DateTimeUTC": "/Date(1551311318988)/",
+     "BankTransfers": [
+      {
+       "BankTransferID": "6221458a-ef7a-4d5f-9b1c-1b96ce03833c",
+       "CreatedDateUTCString": "2016-10-17T20:46:01",
+       "CreatedDateUTC": "/Date(1476737161140+0000)/",
+       "DateString": "2016-11-12T21:10:00",
+       "Date": "/Date(1478985000000+0000)/",
+       "Status": "AUTHORISED",
+       "FromBankAccount": {
+        "AccountID": "6f7594f2-f059-4d56-9e67-47ac9733bfe9",
+        "Name": "Business Wells Fargo"
+       },
+       "ToBankAccount": {
+        "AccountID": "7e5e243b-9fcd-4aef-8e3a-c70be1e39bfa",
+        "Name": "My Savings"
+       },
+       "Amount": 20.0,
+       "FromBankTransactionID": "a3eca480-bc04-4292-9bbd-5c57b8ba12b4",
+       "ToBankTransactionID": "4ca13f40-f3a0-4530-a442-a600f5696118",
+       "FromIsReconciled": true,
+       "ToIsReconciled": true,
+       "Reference": "Sub 098801",
+       "HasAttachments": true,
+       "FromTracking": [
+        {
+         "TrackingCategoryID": "e2f2f732-e92a-4f3a-9c4d-ee4da0182a13",
+         "TrackingOptionID": "cd0a4b7e-3c6b-4b3c-8e2a-1f2d3c4b5a69",
+         "Name": "Region",
+         "Option": "North"
+        }
+       ],
+       "ToTracking": [
+        {
+         "TrackingCategoryID": "e2f2f732-e92a-4f3a-9c4d-ee4da0182a13",
+         "TrackingOptionID": "9f8e7d6c-5b4a-3c2d-1e0f-a9b8c7d6e5f4",
+         "Name": "Region",
+         "Option": "South"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_credit_notes",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/CreditNotes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "306379b0-3d75-4c77-953a-be08fa0efae8",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1551812506620)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 2
+     },
+     "CreditNotes": [
+      {
+       "CreditNoteID": "249f15fa-f2a7-4acc-8769-0984103f2225",
+       "CreditNoteNumber": "CN-0005",
+       "Payments": [
+        {
+         "PaymentID": "6b037c9b-2e5d-4905-84d3-eabfb3438242",
+         "Date": "/Date(1552521600000+0000)/",
+         "Amount": 2.0,
+         "Reference": "Too much",
+         "CurrencyRate": 1.0,
+         "HasAccount": false,
+         "HasValidationErrors": false
+        }
+       ],
+       "ID": "249f15fa-f2a7-4acc-8769-0984103f2225",
+       "CurrencyRate": 1.0,
+       "Type": "ACCRECCREDIT",
+       "Reference": "US Tour",
+       "RemainingCredit": 32.5,
+       "Allocations": [],
+       "HasAttachments": true,
+       "Contact": {
+        "ContactID": "430fa14a-f945-44d3-9f97-5df5e28441b8",
+        "Name": "Liam Gallagher",
+        "Addresses": [],
+        "Phones": [],
+        "ContactGroups": [],
+        "ContactPersons": [],
+        "HasValidationErrors": false
+       },
+       "DateString": "2019-03-05T00:00:00",
+       "Date": "/Date(1551744000000+0000)/",
+       "Status": "AUTHORISED",
+       "LineAmountTypes": "Exclusive",
+       "LineItems": [],
+       "SubTotal": 30.0,
+       "TotalTax": 4.5,
+       "Total": 34.5,
+       "UpdatedDateUTC": "/Date(1551812346157+0000)/",
+       "UpdatedDateUTCString": "2019-03-05T18:59:06+00:00",
+       "CurrencyCode": "NZD"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_items",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Items",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "8487e8d7-5fb3-4f02-b949-dec8f1e38182",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552331874897)/",
+     "Items": [
+      {
+       "ItemID": "c8c54d65-f3f2-452d-926e-bf450b12fb07",
+       "Code": "123",
+       "Description": "Guitars Fender Strat",
+       "UpdatedDateUTC": "/Date(1551981476267+0000)/",
+       "PurchaseDetails": {},
+       "SalesDetails": {
+        "UnitPrice": 5000.0,
+        "AccountCode": "200",
+        "TaxType": "OUTPUT2"
+       },
+       "Name": "Guitars",
+       "IsTrackedAsInventory": false,
+       "IsSold": true,
+       "IsPurchased": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_purchase_orders",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/PurchaseOrders",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "66910bfc-15cc-4692-bd4c-cc8f671e653c",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552523977238)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 2
+     },
+     "PurchaseOrders": [
+      {
+       "PurchaseOrderID": "f9627f0d-b715-4039-bb6a-96dc3eae5ec5",
+       "PurchaseOrderNumber": "PO-0001",
+       "DateString": "2019-03-12T00:00:00",
+       "Date": "/Date(1552348800000+0000)/",
+       "AttentionTo": "Jimmy",
+       "HasErrors": false,
+       "IsDiscounted": false,
+       "Type": "PURCHASEORDER",
+       "CurrencyRate": 1.0,
+       "CurrencyCode": "NZD",
+       "Contact": {
+        "ContactID": "430fa14a-f945-44d3-9f97-5df5e28441b8",
+        "ContactStatus": "ACTIVE",
+        "Name": "Liam Gallagher",
+        "FirstName": "Liam",
+        "LastName": "Gallagher",
+        "Addresses": [
+         {}
+        ],
+        "Phones": [
+         {}
+        ],
+        "UpdatedDateUTC": "/Date(1551747281053+0000)/",
+        "ContactGroups": [],
+        "ContactPersons": [],
+        "HasValidationErrors": false
+       },
+       "Status": "DELETED",
+       "LineAmountTypes": "Exclusive",
+       "LineItems": [
+        {
+         "Description": "Foobar",
+         "UnitAmount": 20.0,
+         "TaxAmount": 0.0,
+         "LineAmount": 20.0,
+         "Tracking": [],
+         "Quantity": 1.0,
+         "LineItemID": "0f7b54b8-bfa4-4c5d-9c22-73dbd5796e54"
+        }
+       ],
+       "SubTotal": 20.0,
+       "TotalTax": 0.0,
+       "Total": 20.0,
+       "UpdatedDateUTC": "/Date(1552522703443+0000)/",
+       "HasAttachments": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_quotes",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Quotes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "bb583e7e-9b6b-471e-88da-4cbfcfad7a57",
+     "Status": "OK",
+     "ProviderName": "Adams OAuth2 App",
+     "DateTimeUTC": "/Date(1571876635477)/",
+     "Quotes": [
+      {
+       "QuoteID": "be59294f-2a9c-4cee-8c64-0f0ddbc1883a",
+       "QuoteNumber": "QU-0001",
+       "Reference": "REF-123",
+       "Terms": "Not valid after the expiry date",
+       "Contact": {
+        "ContactID": "060816db-0ed7-44de-ab58-8fee9316fcd5",
+        "Name": "Adam"
+       },
+       "LineItems": [
+        {
+         "LineItemID": "ccf5e45c-73b6-4659-83e8-520f4c6126fd",
+         "AccountCode": "200",
+         "Description": "Fish out of Water",
+         "UnitAmount": 19.95,
+         "DiscountRate": 10.0,
+         "LineAmount": 17.96,
+         "ItemCode": "BOOK",
+         "Quantity": 1.0,
+         "TaxAmount": 2.69,
+         "TaxType": "OUTPUT2",
+         "Tracking": []
+        }
+       ],
+       "Date": "/Date(1571875200000)/",
+       "DateString": "2019-10-24T00:00:00",
+       "ExpiryDate": "/Date(1571961600000)/",
+       "ExpiryDateString": "2019-10-25T00:00:00",
+       "Status": "ACCEPTED",
+       "CurrencyRate": 0.937053,
+       "CurrencyCode": "AUD",
+       "SubTotal": 17.96,
+       "TotalTax": 2.69,
+       "Total": 20.65,
+       "TotalDiscount": 1.99,
+       "Title": "Your Quote",
+       "Summary": "Please buy this",
+       "BrandingThemeID": "4c82c365-35cb-467f-bb11-dce1f2f2f67c",
+       "UpdatedDateUTC": "/Date(1571869373890)/",
+       "LineAmountTypes": "EXCLUSIVE"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_journals",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Journals",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "49a09a97-df50-4679-8043-02c86e0dcf5f",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552335214210)/",
+     "Journals": [
+      {
+       "JournalID": "1b31feeb-aa23-404c-8c19-24c827c53661",
+       "JournalDate": "/Date(1539993600000+0000)/",
+       "JournalNumber": 1,
+       "CreatedDateUTC": "/Date(1541176243467+0000)/",
+       "Reference": "Red Fish, Blue Fish",
+       "SourceID": "d4956132-ed94-4dd7-9eaa-aa22dfdf06f2",
+       "SourceType": "ACCREC",
+       "JournalLines": [
+        {
+         "JournalLineID": "81e6b1bf-d812-4f87-8dc4-698558ae043e",
+         "AccountID": "b94495d0-44ab-4199-a1d0-427a4877e100",
+         "AccountCode": "610",
+         "AccountType": "CURRENT",
+         "AccountName": "Accounts Receivable",
+         "Description": "",
+         "NetAmount": 40.0,
+         "GrossAmount": 40.0,
+         "TaxAmount": 0.0,
+         "TrackingCategories": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_manual_journals",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/ManualJournals",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "8a508ec1-b578-48bf-97df-020c918fbf7d",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552357217359)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 3
+     },
+     "ManualJournals": [
+      {
+       "Date": "/Date(1553126400000+0000)/",
+       "Status": "POSTED",
+       "LineAmountTypes": "NoTax",
+       "UpdatedDateUTC": "/Date(1552357188083+0000)/",
+       "ManualJournalID": "0b159335-606b-485f-b51b-97b3b32bad32",
+       "Narration": "Reversal: These aren''t the droids you are looking for",
+       "JournalLines": [],
+       "ShowOnCashBasisReports": true,
+       "HasAttachments": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_tax_rates",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/TaxRates",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "455d494d-9706-465b-b584-7086ca406b27",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1555086839841)/",
+     "TaxRates": [
+      {
+       "Name": "15% GST on Expenses",
+       "TaxType": "INPUT2",
+       "ReportTaxType": "INPUT",
+       "CanApplyToAssets": true,
+       "CanApplyToEquity": true,
+       "CanApplyToExpenses": true,
+       "CanApplyToLiabilities": true,
+       "CanApplyToRevenue": false,
+       "DisplayTaxRate": 15.0,
+       "EffectiveRate": 15.0,
+       "Status": "ACTIVE",
+       "TaxComponents": [
+        {
+         "Name": "GST",
+         "Rate": 15.0,
+         "IsCompound": false,
+         "IsNonRecoverable": false
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_tracking_categories",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/TrackingCategories",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "cec55068-8061-48e5-ac83-c77e7c54cf3d",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1555085855047)/",
+     "TrackingCategories": [
+      {
+       "Name": "BarFoo",
+       "Status": "ACTIVE",
+       "TrackingCategoryID": "22f10184-0deb-44ae-a312-b1f6ea70e51f",
+       "Options": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_currencies",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Currencies",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "e6803fc8-8035-4251-b3e4-39d6b2de0f4a",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1552322853043)/",
+     "Currencies": [
+      {
+       "Code": "NZD",
+       "Description": "New Zealand Dollar"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_profit_and_loss",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/ProfitAndLoss",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Reports": [
+      {
+       "ReportID": "example",
+       "ReportName": "example",
+       "ReportTitle": "example",
+       "ReportType": "example",
+       "ReportTitles": [
+        "example"
+       ],
+       "ReportDate": "example",
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Title": "example",
+         "Cells": [],
+         "Rows": []
+        }
+       ],
+       "UpdatedDateUTC": "/Date(1573755038314)/"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_balance_sheet",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/BalanceSheet",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "2ddba304-6ed3-4da4-b185-3b6289699653",
+     "Status": "OK",
+     "ProviderName": "Provider Name Example",
+     "DateTimeUTC": "/Date(1555099412778)/",
+     "Reports": [
+      {
+       "ReportName": "Balance Sheet",
+       "ReportType": "BalanceSheet",
+       "ReportTitles": [
+        "Balance Sheet"
+       ],
+       "ReportDate": "12 April 2019",
+       "UpdatedDateUTC": "/Date(1555099412778)/",
+       "Fields": [],
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Cells": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_trial_balance",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/TrialBalance",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "0b3ee35e-b97c-4b3c-b7e2-9a465233e329",
+     "Status": "OK",
+     "ProviderName": "Java Public Example",
+     "DateTimeUTC": "/Date(1556129558740)/",
+     "Reports": [
+      {
+       "ReportName": "Trial Balance",
+       "ReportType": "TrialBalance",
+       "ReportTitles": [
+        "Trial Balance"
+       ],
+       "ReportDate": "24 April 2019",
+       "UpdatedDateUTC": "/Date(1556129558724)/",
+       "Fields": [],
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Cells": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_aged_receivables",
+   "args": {
+    "contact_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/AgedReceivablesByContact?contactId=id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "b977b607-955d-47cb-92fd-7c29b3dd755c",
+     "Status": "OK",
+     "ProviderName": "Java Public Example",
+     "DateTimeUTC": "/Date(1556032862815)/",
+     "Reports": [
+      {
+       "ReportName": "Aged Receivables By Contact",
+       "ReportType": "AgedReceivablesByContact",
+       "ReportTitles": [
+        "Invoices"
+       ],
+       "ReportDate": "23 April 2019",
+       "UpdatedDateUTC": "/Date(1556032862815)/",
+       "Fields": [],
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Cells": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_aged_payables",
+   "args": {
+    "contact_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/AgedPayablesByContact?contactId=id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "5a33f9d4-44a6-4467-a812-4f025506ee35",
+     "Status": "OK",
+     "ProviderName": "Java Public Example",
+     "DateTimeUTC": "/Date(1555971088085)/",
+     "Reports": [
+      {
+       "ReportName": "Aged Payables By Contact",
+       "ReportType": "AgedPayablesByContact",
+       "ReportTitles": [
+        "Invoices"
+       ],
+       "ReportDate": "22 April 2019",
+       "UpdatedDateUTC": "/Date(1555971088085)/",
+       "Fields": [],
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Cells": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_bank_summary",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/BankSummary",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "ae58d0ec-9c5c-455f-b96e-690107579257",
+     "Status": "OK",
+     "ProviderName": "Java Public Example",
+     "DateTimeUTC": "/Date(1556035526223)/",
+     "Reports": [
+      {
+       "ReportName": "Bank Summary",
+       "ReportType": "BankSummary",
+       "ReportTitles": [
+        "Bank Summary"
+       ],
+       "ReportDate": "23 April 2019",
+       "UpdatedDateUTC": "/Date(1556035526223)/",
+       "Fields": [],
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Cells": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_executive_summary",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.xero.com/api.xro/2.0/Reports/ExecutiveSummary",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "Id": "068d3505-ac37-43f3-8135-f912a5963d8a",
+     "Status": "OK",
+     "ProviderName": "provider-name",
+     "DateTimeUTC": "/Date(1573755038314)/",
+     "Reports": [
+      {
+       "ReportName": "Executive Summary",
+       "ReportType": "ExecutiveSummary",
+       "ReportTitles": [
+        "Executive Summary"
+       ],
+       "ReportDate": "14 November 2019",
+       "UpdatedDateUTC": "/Date(1573755038314)/",
+       "Fields": [],
+       "Rows": [
+        {
+         "RowType": "Header",
+         "Cells": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

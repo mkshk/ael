@@ -27,7 +27,8 @@
         "command": {"type": "String"},
         "cwd": {"type": "Path", "default": "."},
         "ready_port": {"type": "Int?", "description": "wait until this port on localhost accepts connections"},
-        "wait_s": {"type": "Int", "default": 20}
+        "wait_s": {"type": "Int", "default": 20},
+        "keys": {"type": "List<String>?", "description": "saved API keys the command needs, by name: each goes in the environment variable the person chose for it (Settings → API keys); a command with keys always waits for the person's approval"}
       },
       "output": "ProcessInfo",
       "effect": "irreversible",

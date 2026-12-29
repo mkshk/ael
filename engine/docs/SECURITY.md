@@ -334,6 +334,26 @@ grants and the sites' wishes:
 - **Effect `external`.** Each call is approved by default, and a call is never retried, since it may have changed something.
 - robots.txt is not read: an API call goes only where a grant names it, and the API's terms are the person's to keep. The answer is untrusted text, capped at `web.max_bytes`; `Set-Cookie` headers are dropped.
 
+## Connectors
+
+The connectors' operations call online services with the person's accounts (decision 0026; CONNECTORS.md):
+
+- **Shipped, reviewed manifests.** Every operation, its effect, its inputs and the hosts it may reach come from a manifest generated before release and reviewed. Nothing about a call is generated at run time, and a task cannot add an operation or a host.
+- **Grants.** An operation needs `connector.<service>` for the account it uses, in the workflow's permissions and the policy's grant. A call that names no account uses the service's only one, which must be granted too.
+- **Secrets** are never in the policy. A secret field reaches the engine as `$AEL_CONNECTOR_<ACCOUNT>__<FIELD>` from the app's encrypted store, or by `PUT /v1/connectors/{account}/secrets/{field}` with the user-presence token. The engine registers it with its masking at once. An OAuth sign-in's refresh token stays in the app; the engine asks for an access token and keeps it in memory. The credentials are added to a request only when it is sent: they are never in an approval preview, an error, a log line or the run's record.
+- **Where a call may go.** Over https only, to the hosts the manifest names (with the account's own host, such as a store's address, checked against its field's pattern). A call never follows a redirect, so a credential cannot be sent on to another host.
+- **What asks.** The effects were reviewed by hand: sending, paying, publishing, deploying and merging are `external`, and deletes, voids and SQL that can change data are `irreversible`, so they ask by default. Operations that send email always ask and keep the mail rules (suppression list, daily cap, CAN-SPAM elements). Operations that read a secret back are not offered.
+- **Answers** are untrusted data, capped at `web.max_bytes`, as any capability result.
+
+## Keys in terminal commands
+
+A command may get a saved API key in an environment variable (decision 0026, item 4; CODE.md):
+
+- Only a key whose `[keys.<name>]` table names a variable with `env`. Variables AEL keeps for itself (`PATH`, `HOME`, `LD_PRELOAD`, `NODE_OPTIONS`, `GIT_SSH_COMMAND` and others, and names that start with `AEL_`, `LD_`, `DYLD_` or `BASH_FUNC_`) are refused, so a key cannot change how a program is found or loaded.
+- A command with keys always waits for approval, even under an allow rule, and its card names each key and its variable. The run checks again that the keys are the ones approved before it runs the command.
+- The value goes only into the command's environment. A container gets it by name, so it is not on the command line. The command's output is masked where it holds the value.
+- A command that has a key can send it anywhere the command can reach: approve a command with a key as you would give it the key.
+
 ## Automations
 
 Triggers (`[[triggers]]`, decision 0014) start runs without a click, so they add no power of their own:

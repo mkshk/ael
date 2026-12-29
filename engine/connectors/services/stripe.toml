@@ -1,0 +1,287 @@
+# Stripe: from Stripe's own OpenAPI description (github.com/stripe/openapi, MIT).
+service = "stripe"
+title = "Stripe"
+domain = "payments"
+version = "1.0.0"
+summary = "Payments, customers, invoices, products, subscriptions, refunds and payouts"
+docs = "https://docs.stripe.com/api"
+base = "https://api.stripe.com"
+hosts = ["https://api.stripe.com"]
+check = "get_balance"
+headers = { "Stripe-Version" = "2026-09-30.endive" }
+idempotency = "Idempotency-Key"
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/stripe/openapi/2b75040c793dde22a3382eed6054a4bdbcf6e028/openapi/spec3.json"
+sha256 = "7cff4cc46d0654101a36a3302f7544640f5f73e4f3cad6f264f0e23c19fa1776"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {key}"
+
+[[fields]]
+name = "key"
+label = "Secret or restricted key"
+secret = true
+pattern = "(sk|rk)_(test|live)_[A-Za-z0-9]{10,}"
+example = "rk_test_..."
+help = "Stripe Dashboard → Developers → API keys. A restricted key limits what AEL can do; a test-mode key touches no real money."
+
+[defaults]
+body = "form"
+drop = ["expand"]
+
+[ops.get_balance]
+op = "GetBalance"
+title = "Get the balance"
+objects = ["balance"]
+phrases = ["how much money is in my Stripe account", "Stripe balance"]
+
+[ops.list_balance_transactions]
+op = "GetBalanceTransactions"
+title = "List balance transactions"
+params = ["limit", "starting_after", "payout", "type", "currency"]
+objects = ["transaction", "fee", "payout"]
+phrases = ["Stripe fees and transactions", "money in and out of Stripe"]
+
+[ops.get_balance_transaction]
+op = "GetBalanceTransactionsId"
+title = "Get a balance transaction"
+params = []
+objects = ["transaction"]
+
+[ops.list_charges]
+op = "GetCharges"
+title = "List charges"
+params = ["limit", "starting_after", "customer", "payment_intent"]
+objects = ["charge", "payment"]
+
+[ops.get_charge]
+op = "GetChargesCharge"
+title = "Get a charge"
+params = []
+objects = ["charge", "payment"]
+
+[ops.search_charges]
+op = "GetChargesSearch"
+title = "Search charges"
+params = ["query", "limit", "page"]
+objects = ["charge", "payment"]
+
+[ops.list_customers]
+op = "GetCustomers"
+title = "List customers"
+params = ["limit", "starting_after", "email"]
+objects = ["customer"]
+phrases = ["my Stripe customers", "who are my customers on Stripe"]
+
+[ops.get_customer]
+op = "GetCustomersCustomer"
+title = "Get a customer"
+params = []
+objects = ["customer"]
+
+[ops.search_customers]
+op = "GetCustomersSearch"
+title = "Search customers"
+params = ["query", "limit", "page"]
+objects = ["customer"]
+
+[ops.create_customer]
+op = "PostCustomers"
+title = "Create a customer"
+params = ["email", "name", "description", "phone", "address", "metadata"]
+objects = ["customer"]
+
+[ops.update_customer]
+op = "PostCustomersCustomer"
+title = "Update a customer"
+params = ["email", "name", "description", "phone", "address", "metadata"]
+objects = ["customer"]
+
+[ops.delete_customer]
+op = "DeleteCustomersCustomer"
+title = "Delete a customer"
+objects = ["customer"]
+
+[ops.list_payment_intents]
+op = "GetPaymentIntents"
+title = "List payment intents"
+params = ["limit", "starting_after", "customer"]
+objects = ["payment"]
+
+[ops.get_payment_intent]
+op = "GetPaymentIntentsIntent"
+title = "Get a payment intent"
+params = []
+objects = ["payment"]
+
+[ops.list_refunds]
+op = "GetRefunds"
+title = "List refunds"
+params = ["limit", "starting_after", "charge", "payment_intent"]
+objects = ["refund"]
+
+[ops.create_refund]
+op = "PostRefunds"
+title = "Refund a payment"
+effect = "external"
+verb = "create"
+params = ["charge", "payment_intent", "amount", "reason", "metadata"]
+objects = ["refund", "payment"]
+
+[ops.list_invoices]
+op = "GetInvoices"
+title = "List invoices"
+params = ["limit", "starting_after", "customer", "status", "subscription"]
+objects = ["invoice"]
+
+[ops.get_invoice]
+op = "GetInvoicesInvoice"
+title = "Get an invoice"
+params = []
+objects = ["invoice"]
+
+[ops.create_invoice]
+op = "PostInvoices"
+title = "Create a draft invoice"
+params = ["customer", "description", "collection_method", "days_until_due", "currency", "metadata", "auto_advance"]
+objects = ["invoice"]
+
+[ops.add_invoice_item]
+op = "PostInvoiceitems"
+title = "Add an item to an invoice"
+params = ["customer", "invoice", "amount", "currency", "description", "quantity", "pricing", "metadata"]
+describe = { pricing = "The price to charge instead of amount: {\"price\": \"price_...\"}." }
+objects = ["invoice", "item"]
+
+[ops.finalize_invoice]
+op = "PostInvoicesInvoiceFinalize"
+title = "Finalize an invoice"
+effect = "external"
+verb = "run"
+params = ["auto_advance"]
+objects = ["invoice"]
+
+[ops.send_invoice]
+op = "PostInvoicesInvoiceSend"
+title = "Email an invoice to the customer"
+effect = "external"
+verb = "send"
+params = []
+objects = ["invoice"]
+
+[ops.void_invoice]
+op = "PostInvoicesInvoiceVoid"
+title = "Void an invoice"
+effect = "irreversible"
+verb = "delete"
+params = []
+objects = ["invoice"]
+
+[ops.list_products]
+op = "GetProducts"
+title = "List products"
+params = ["limit", "starting_after", "active"]
+objects = ["product"]
+
+[ops.get_product]
+op = "GetProductsId"
+title = "Get a product"
+params = []
+objects = ["product"]
+
+[ops.create_product]
+op = "PostProducts"
+title = "Create a product"
+params = ["name", "description", "active", "default_price_data", "metadata", "url", "images"]
+objects = ["product"]
+
+[ops.update_product]
+op = "PostProductsId"
+title = "Update a product"
+params = ["name", "description", "active", "default_price", "metadata", "url", "images"]
+objects = ["product"]
+
+[ops.list_prices]
+op = "GetPrices"
+title = "List prices"
+params = ["limit", "starting_after", "product", "active", "currency", "type"]
+objects = ["price", "product"]
+
+[ops.create_price]
+op = "PostPrices"
+title = "Create a price"
+params = ["product", "unit_amount", "currency", "recurring", "nickname", "active", "metadata"]
+objects = ["price", "product"]
+
+[ops.list_subscriptions]
+op = "GetSubscriptions"
+title = "List subscriptions"
+params = ["limit", "starting_after", "customer", "status", "price"]
+objects = ["subscription"]
+
+[ops.get_subscription]
+op = "GetSubscriptionsSubscriptionExposedId"
+title = "Get a subscription"
+params = []
+objects = ["subscription"]
+
+[ops.cancel_subscription]
+op = "DeleteSubscriptionsSubscriptionExposedId"
+title = "Cancel a subscription"
+params = ["invoice_now", "prorate"]
+objects = ["subscription"]
+
+[ops.list_payouts]
+op = "GetPayouts"
+title = "List payouts"
+params = ["limit", "starting_after", "status"]
+objects = ["payout"]
+phrases = ["Stripe payouts to my bank"]
+
+[ops.get_payout]
+op = "GetPayoutsPayout"
+title = "Get a payout"
+params = []
+objects = ["payout"]
+
+[ops.list_disputes]
+op = "GetDisputes"
+title = "List disputes"
+params = ["limit", "starting_after", "charge", "payment_intent"]
+objects = ["dispute", "chargeback"]
+
+[ops.list_payment_links]
+op = "GetPaymentLinks"
+title = "List payment links"
+params = ["limit", "starting_after", "active"]
+objects = ["payment link"]
+
+[ops.create_payment_link]
+op = "PostPaymentLinks"
+title = "Create a payment link"
+params = ["line_items", "metadata", "after_completion", "allow_promotion_codes"]
+objects = ["payment link"]
+
+[ops.list_checkout_sessions]
+op = "GetCheckoutSessions"
+title = "List checkout sessions"
+params = ["limit", "starting_after", "customer", "payment_intent", "status"]
+objects = ["checkout"]
+
+[ops.list_events]
+op = "GetEvents"
+title = "List events"
+params = ["limit", "starting_after", "type", "types"]
+objects = ["event"]
+
+[ops.get_account]
+op = "GetAccount"
+title = "Get the account's details"
+params = []
+objects = ["account"]

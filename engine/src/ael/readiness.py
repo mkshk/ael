@@ -24,6 +24,9 @@ Modules, checked against the policy and this machine:
   for that comes from `ael doctor`, probed once and kept for ten minutes;
 - any other module is not known here and counts as missing.
 
+A connector's tools (`requirements.connector`, ael.connectors) are ready once an account of their service is
+connected in the policy with its secrets set; whether the service accepts them is not checked here.
+
 Only cheap checks (no network, no processes started): the roster asks for every capability. Hardware keys other than
 `os` are not checked yet. The status says what is in place, not that a call will succeed.
 """
@@ -187,4 +190,22 @@ def status(requirements: dict | None, policy: Any, machine: Machine | None = Non
             why = check(policy, machine) if check is not None else f"needs the {module} module, which this engine does not know"
         if why is not None:
             reasons.append(why)
+    if requirements.get("connector"):
+        why = _connector(requirements["connector"], policy)
+        if why is not None:
+            reasons.append(why)
     return {"state": "needs_setup" if reasons else "ready", "reasons": reasons}
+
+
+def _connector(service: str, policy: Any) -> str | None:
+    """A connector's tools are ready once an account of its service is connected and complete (its secrets set)."""
+    from .connectors.spec import services
+
+    svc = services().get(service)
+    title = svc.title if svc else service
+    accounts = [a for a in (getattr(policy, "connectors", None) or {}).values() if a.service == service]
+    if not accounts:
+        return f"no {title} account is connected: connect one in Settings → Connectors"
+    if all(a.missing() for a in accounts):
+        return f"the {title} account is not complete: finish it in Settings → Connectors"
+    return None

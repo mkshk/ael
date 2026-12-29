@@ -1,0 +1,1704 @@
+{
+ "service": "gitlab",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/user",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 101,
+     "username": "ada.example",
+     "name": "Ada Example",
+     "state": "active",
+     "locked": false,
+     "avatar_url": "https://gitlab.example.com/uploads/avatar.png",
+     "web_url": "https://gitlab.com/ada.example",
+     "created_at": "2024-03-01T10:00:00.000Z",
+     "public_email": "",
+     "two_factor_enabled": true
+    }
+   }
+  },
+  {
+   "op": "list_projects",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "description": "desc",
+      "name": "project1",
+      "name_with_namespace": "John Doe / project1",
+      "path": "project1",
+      "path_with_namespace": "namespace1/project1",
+      "created_at": "2020-05-07T04:27:17.016Z",
+      "tag_list": [
+       "tag"
+      ],
+      "topics": [
+       "topic"
+      ],
+      "ssh_url_to_repo": "git@gitlab.example.com:gitlab/gitlab.git",
+      "http_url_to_repo": "https://gitlab.example.com/gitlab/gitlab.git",
+      "web_url": "https://gitlab.example.com/gitlab/gitlab",
+      "avatar_url": "http://example.com/uploads/project/avatar/3/uploads/avatar.png",
+      "star_count": 1,
+      "last_activity_at": "2013-09-30T13:46:02Z",
+      "visibility": "public",
+      "namespace": {
+       "id": 2,
+       "name": "project",
+       "path": "my_project",
+       "kind": "project",
+       "full_path": "group/my_project",
+       "parent_id": 1,
+       "avatar_url": "https://example.com/avatar/12345",
+       "web_url": "https://example.com/group/my_project"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_project",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 1,
+     "description": "desc",
+     "name": "project1",
+     "name_with_namespace": "John Doe / project1",
+     "path": "project1",
+     "path_with_namespace": "namespace1/project1",
+     "created_at": "2020-05-07T04:27:17.016Z",
+     "tag_list": [
+      "tag"
+     ],
+     "topics": [
+      "topic"
+     ],
+     "ssh_url_to_repo": "git@gitlab.example.com:gitlab/gitlab.git",
+     "http_url_to_repo": "https://gitlab.example.com/gitlab/gitlab.git",
+     "web_url": "https://gitlab.example.com/gitlab/gitlab",
+     "avatar_url": "http://example.com/uploads/project/avatar/3/uploads/avatar.png",
+     "star_count": 1,
+     "last_activity_at": "2013-09-30T13:46:02Z",
+     "visibility": "public",
+     "namespace": {
+      "id": 2,
+      "name": "project",
+      "path": "my_project",
+      "kind": "project",
+      "full_path": "group/my_project",
+      "parent_id": 1,
+      "avatar_url": "https://example.com/avatar/12345",
+      "web_url": "https://example.com/group/my_project"
+     },
+     "_links": {
+      "self": "https://gitlab.example.com/api/v4/projects/4",
+      "repo_branches": "https://gitlab.example.com/api/v4/projects/4/repository/branches",
+      "labels": "https://gitlab.example.com/api/v4/projects/4/labels",
+      "events": "https://gitlab.example.com/api/v4/projects/4/events",
+      "members": "https://gitlab.example.com/api/v4/projects/4/members",
+      "cluster_agents": "https://gitlab.example.com/api/v4/projects/4/cluster_agents"
+     },
+     "marked_for_deletion_at": "2020-05-07T04:27:17.016Z",
+     "marked_for_deletion_on": "2020-05-07T04:27:17.016Z",
+     "packages_enabled": true,
+     "empty_repo": true,
+     "archived": true,
+     "resolve_outdated_diff_discussions": true,
+     "repository_object_format": "sha1",
+     "issues_enabled": true,
+     "merge_requests_enabled": true,
+     "wiki_enabled": true,
+     "jobs_enabled": true,
+     "snippets_enabled": true,
+     "container_registry_enabled": true,
+     "service_desk_enabled": true,
+     "can_create_merge_request_in": true,
+     "issues_access_level": "enabled",
+     "repository_access_level": "enabled",
+     "merge_requests_access_level": "enabled",
+     "forking_access_level": "enabled",
+     "wiki_access_level": "enabled",
+     "builds_access_level": "enabled",
+     "snippets_access_level": "enabled",
+     "pages_access_level": "enabled",
+     "analytics_access_level": "enabled",
+     "container_registry_access_level": "enabled",
+     "security_and_compliance_access_level": "enabled",
+     "releases_access_level": "enabled",
+     "environments_access_level": "enabled",
+     "feature_flags_access_level": "enabled",
+     "infrastructure_access_level": "enabled",
+     "monitor_access_level": "enabled",
+     "model_experiments_access_level": "enabled",
+     "model_registry_access_level": "enabled",
+     "package_registry_access_level": "enabled",
+     "emails_disabled": true,
+     "emails_enabled": true,
+     "show_diff_preview_in_email": true,
+     "shared_runners_enabled": true,
+     "lfs_enabled": true,
+     "creator_id": 1,
+     "import_status": "none",
+     "description_html": "example",
+     "updated_at": "2020-05-07T04:27:17.016Z",
+     "public_jobs": true,
+     "shared_with_groups": [
+      {}
+     ],
+     "only_allow_merge_if_pipeline_succeeds": true,
+     "allow_merge_on_skipped_pipeline": true,
+     "request_access_enabled": true,
+     "only_allow_merge_if_all_discussions_are_resolved": true,
+     "remove_source_branch_after_merge": true,
+     "printing_merge_request_link_enabled": true,
+     "merge_method": "merge",
+     "squash_option": "default_off",
+     "enforce_auth_checks_on_uploads": true,
+     "suggestion_commit_message": "Suggestion message",
+     "merge_commit_template": "%(title)",
+     "squash_commit_template": "%(source_branch)",
+     "mr_default_title_template": "%(source_branch)",
+     "issue_branch_template": "%(title)",
+     "warn_about_potentially_unwanted_characters": true,
+     "autoclose_referenced_issues": true,
+     "max_artifacts_size": 1,
+     "requirements_enabled": "example",
+     "requirements_access_level": "example",
+     "security_and_compliance_enabled": "example",
+     "compliance_frameworks": "example",
+     "permissions": {
+      "project_access": {
+       "access_level": "example",
+       "notification_level": "example"
+      },
+      "group_access": {
+       "access_level": "example",
+       "notification_level": "example"
+      }
+     },
+     "cicd_catalog_enabled": true
+    }
+   }
+  },
+  {
+   "op": "list_groups",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/groups",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "web_url": "http://gitlab.example.com/groups/diaspora",
+      "name": "Diaspora",
+      "path": "example",
+      "description": "example",
+      "visibility": "example",
+      "share_with_group_lock": true,
+      "require_two_factor_authentication": true,
+      "two_factor_grace_period": 1,
+      "project_creation_level": "example",
+      "auto_devops_enabled": "example",
+      "subgroup_creation_level": "example",
+      "emails_disabled": true,
+      "emails_enabled": true,
+      "show_diff_preview_in_email": true,
+      "mentions_disabled": "example",
+      "lfs_enabled": true,
+      "archived": true,
+      "math_rendering_limits_enabled": true,
+      "lock_math_rendering_limits_enabled": true,
+      "crm_enabled": true,
+      "resource_access_token_notify_inherited": true,
+      "lock_resource_access_token_notify_inherited": true,
+      "default_branch": "example",
+      "default_branch_protection": 1,
+      "default_branch_protection_defaults": "example",
+      "avatar_url": "example",
+      "request_access_enabled": true,
+      "full_name": "example",
+      "full_path": "example",
+      "created_at": "example",
+      "parent_id": "example",
+      "organization_id": 1,
+      "shared_runners_setting": "example",
+      "max_artifacts_size": 1,
+      "marked_for_deletion_on": "example",
+      "ldap_cn": "example",
+      "ldap_access": "example",
+      "wiki_access_level": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "search",
+   "args": {
+    "scope": "example",
+    "search": "launch"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/search?scope=example&search=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": null
+   }
+  },
+  {
+   "op": "list_issues",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/issues",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 84,
+     "iid": 14,
+     "project_id": 4,
+     "title": "Impedit et ut et dolores vero provident ullam est",
+     "description": "Repellendus impedit et vel velit dignissimos.",
+     "state": "closed",
+     "created_at": "2022-08-17T12:46:35.053Z",
+     "updated_at": "2022-11-14T17:22:01.470Z",
+     "closed_at": "2022-11-15T08:30:55.232Z",
+     "closed_by": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "labels": [
+      "bug"
+     ],
+     "milestone": {
+      "id": 1,
+      "iid": 1,
+      "title": "example",
+      "description": "example",
+      "state": "example",
+      "created_at": "example",
+      "updated_at": "example",
+      "due_date": "example",
+      "start_date": "example",
+      "expired": true,
+      "web_url": "example"
+     },
+     "assignees": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "author": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "type": "ISSUE",
+     "assignee": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "user_notes_count": 1,
+     "merge_requests_count": 1,
+     "upvotes": 1,
+     "downvotes": 1,
+     "start_date": "2022-11-18",
+     "due_date": "2022-11-20",
+     "confidential": true,
+     "discussion_locked": true,
+     "issue_type": "issue",
+     "web_url": "http://example.com/example/example/issues/14",
+     "time_stats": {
+      "time_estimate": 12600,
+      "total_time_spent": 3600,
+      "human_time_estimate": "3h 30m",
+      "human_total_time_spent": "1h"
+     },
+     "task_completion_status": {
+      "count": 5,
+      "completed_count": 3
+     },
+     "blocking_issues_count": 2,
+     "has_tasks": true,
+     "_links": {
+      "self": "http://example.com/api/v4/projects/1/issues/2",
+      "notes": "http://example.com/api/v4/projects/1/issues/2/notes",
+      "award_emoji": "http://example.com/api/v4/projects/1/issues/2/award_emoji",
+      "project": "http://example.com/api/v4/projects/1",
+      "closed_as_duplicate_of": "http://example.com/api/v4/projects/1/issues/75"
+     },
+     "references": {
+      "short": "&6",
+      "relative": "&6",
+      "full": "test&6"
+     },
+     "severity": "example",
+     "moved_to_id": 1,
+     "imported": false,
+     "imported_from": "github",
+     "service_desk_reply_to": "user@example.com"
+    }
+   }
+  },
+  {
+   "op": "get_issue",
+   "args": {
+    "project": "example",
+    "issue_iid": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/issues/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 84,
+     "iid": 14,
+     "project_id": 4,
+     "title": "Impedit et ut et dolores vero provident ullam est",
+     "description": "Repellendus impedit et vel velit dignissimos.",
+     "state": "closed",
+     "created_at": "2022-08-17T12:46:35.053Z",
+     "updated_at": "2022-11-14T17:22:01.470Z",
+     "closed_at": "2022-11-15T08:30:55.232Z",
+     "closed_by": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "labels": [
+      "bug"
+     ],
+     "milestone": {
+      "id": 1,
+      "iid": 1,
+      "title": "example",
+      "description": "example",
+      "state": "example",
+      "created_at": "example",
+      "updated_at": "example",
+      "due_date": "example",
+      "start_date": "example",
+      "expired": true,
+      "web_url": "example"
+     },
+     "assignees": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "author": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "type": "ISSUE",
+     "assignee": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "user_notes_count": 1,
+     "merge_requests_count": 1,
+     "upvotes": 1,
+     "downvotes": 1,
+     "start_date": "2022-11-18",
+     "due_date": "2022-11-20",
+     "confidential": true,
+     "discussion_locked": true,
+     "issue_type": "issue",
+     "web_url": "http://example.com/example/example/issues/14",
+     "time_stats": {
+      "time_estimate": 12600,
+      "total_time_spent": 3600,
+      "human_time_estimate": "3h 30m",
+      "human_total_time_spent": "1h"
+     },
+     "task_completion_status": {
+      "count": 5,
+      "completed_count": 3
+     },
+     "blocking_issues_count": 2,
+     "has_tasks": true,
+     "_links": {
+      "self": "http://example.com/api/v4/projects/1/issues/2",
+      "notes": "http://example.com/api/v4/projects/1/issues/2/notes",
+      "award_emoji": "http://example.com/api/v4/projects/1/issues/2/award_emoji",
+      "project": "http://example.com/api/v4/projects/1",
+      "closed_as_duplicate_of": "http://example.com/api/v4/projects/1/issues/75"
+     },
+     "references": {
+      "short": "&6",
+      "relative": "&6",
+      "full": "test&6"
+     },
+     "severity": "example",
+     "moved_to_id": 1,
+     "imported": false,
+     "imported_from": "github",
+     "service_desk_reply_to": "user@example.com"
+    }
+   }
+  },
+  {
+   "op": "list_issue_notes",
+   "args": {
+    "project": "demo-group/demo-project",
+    "issue_iid": 7
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/demo-group%2Fdemo-project/issues/7/notes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 3021,
+      "type": null,
+      "body": "Reproduced on main; fix in !12.",
+      "author": {
+       "id": 101,
+       "username": "ada.example",
+       "name": "Ada Example"
+      },
+      "created_at": "2026-11-03T14:20:00.000Z",
+      "updated_at": "2026-11-03T14:20:00.000Z",
+      "system": false,
+      "noteable_id": 55,
+      "noteable_type": "Issue",
+      "noteable_iid": 7,
+      "resolvable": false,
+      "confidential": false,
+      "internal": false
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_merge_requests",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/merge_requests",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 84,
+      "iid": 14,
+      "project_id": 4,
+      "title": "Impedit et ut et dolores vero provident ullam est",
+      "description": "Repellendus impedit et vel velit dignissimos.",
+      "state": "closed",
+      "created_at": "2022-08-17T12:46:35.053Z",
+      "updated_at": "2022-11-14T17:22:01.470Z",
+      "merged_by": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "merge_user": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "merged_at": "2022-01-31T15:10:45.080Z",
+      "closed_by": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "closed_at": "2022-01-31T15:10:45.080Z",
+      "target_branch": "example",
+      "source_branch": "example",
+      "user_notes_count": 1,
+      "upvotes": 1,
+      "downvotes": 1,
+      "author": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "assignees": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "assignee": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "reviewers": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root"
+      },
+      "source_project_id": 1,
+      "target_project_id": 1,
+      "labels": [
+       "example"
+      ],
+      "draft": true,
+      "imported": true,
+      "imported_from": "bitbucket",
+      "work_in_progress": true,
+      "milestone": {
+       "id": 1,
+       "iid": 1,
+       "title": "example",
+       "description": "example",
+       "state": "example",
+       "created_at": "example",
+       "updated_at": "example",
+       "due_date": "example",
+       "start_date": "example",
+       "expired": true,
+       "web_url": "example"
+      },
+      "merge_when_pipeline_succeeds": true,
+      "merge_status": "unchecked",
+      "detailed_merge_status": "mergeable",
+      "merge_after": "2022-01-31T15:10:45.080Z",
+      "sha": "1234abcd",
+      "merge_commit_sha": "1234abcd",
+      "squash_commit_sha": "1234abcd",
+      "discussion_locked": true,
+      "should_remove_source_branch": true,
+      "force_remove_source_branch": true,
+      "prepared_at": "2022-01-31T15:10:45.080Z",
+      "reference": "!1",
+      "references": {
+       "short": "&6",
+       "relative": "&6",
+       "full": "test&6"
+      },
+      "web_url": "https://gitlab.example.com/my-group/my-project/-/merge_requests/1",
+      "time_stats": {
+       "time_estimate": 12600,
+       "total_time_spent": 3600,
+       "human_time_estimate": "3h 30m",
+       "human_total_time_spent": "1h"
+      },
+      "squash": true,
+      "squash_on_merge": true,
+      "task_completion_status": {
+       "count": 5,
+       "completed_count": 3
+      },
+      "has_conflicts": true,
+      "blocking_discussions_resolved": true,
+      "approvals_before_merge": 2
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_merge_request",
+   "args": {
+    "project": "example",
+    "merge_request_iid": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/merge_requests/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 84,
+     "iid": 14,
+     "project_id": 4,
+     "title": "Impedit et ut et dolores vero provident ullam est",
+     "description": "Repellendus impedit et vel velit dignissimos.",
+     "state": "closed",
+     "created_at": "2022-08-17T12:46:35.053Z",
+     "updated_at": "2022-11-14T17:22:01.470Z",
+     "merged_by": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "merge_user": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "merged_at": "2022-01-31T15:10:45.080Z",
+     "closed_by": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "closed_at": "2022-01-31T15:10:45.080Z",
+     "target_branch": "example",
+     "source_branch": "example",
+     "user_notes_count": 1,
+     "upvotes": 1,
+     "downvotes": 1,
+     "author": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "assignees": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "assignee": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "reviewers": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "source_project_id": 1,
+     "target_project_id": 1,
+     "labels": [
+      "example"
+     ],
+     "draft": true,
+     "imported": true,
+     "imported_from": "bitbucket",
+     "work_in_progress": true,
+     "milestone": {
+      "id": 1,
+      "iid": 1,
+      "title": "example",
+      "description": "example",
+      "state": "example",
+      "created_at": "example",
+      "updated_at": "example",
+      "due_date": "example",
+      "start_date": "example",
+      "expired": true,
+      "web_url": "example"
+     },
+     "merge_when_pipeline_succeeds": true,
+     "merge_status": "unchecked",
+     "detailed_merge_status": "mergeable",
+     "merge_after": "2022-01-31T15:10:45.080Z",
+     "sha": "1234abcd",
+     "merge_commit_sha": "1234abcd",
+     "squash_commit_sha": "1234abcd",
+     "discussion_locked": true,
+     "should_remove_source_branch": true,
+     "force_remove_source_branch": true,
+     "prepared_at": "2022-01-31T15:10:45.080Z",
+     "reference": "!1",
+     "references": {
+      "short": "&6",
+      "relative": "&6",
+      "full": "test&6"
+     },
+     "web_url": "https://gitlab.example.com/my-group/my-project/-/merge_requests/1",
+     "time_stats": {
+      "time_estimate": 12600,
+      "total_time_spent": 3600,
+      "human_time_estimate": "3h 30m",
+      "human_total_time_spent": "1h"
+     },
+     "squash": true,
+     "squash_on_merge": true,
+     "task_completion_status": {
+      "count": 5,
+      "completed_count": 3
+     },
+     "has_conflicts": true,
+     "blocking_discussions_resolved": true,
+     "approvals_before_merge": 2,
+     "changes_count": "1",
+     "diff_refs": {
+      "base_sha": "b83d6e391c22777fca1ed3012fce84f633d7fed0",
+      "head_sha": "b83d6e391c22777fca1ed3012fce84f633d7fed0",
+      "start_sha": "b83d6e391c22777fca1ed3012fce84f633d7fed0"
+     },
+     "merge_error": "Merge error",
+     "user": {
+      "can_merge": true
+     }
+    }
+   }
+  },
+  {
+   "op": "get_merge_request_diffs",
+   "args": {
+    "project": "example",
+    "merge_request_iid": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/merge_requests/1/diffs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "diff": "@@ -71,6 +71,8 @@\\n...",
+      "collapsed": true,
+      "too_large": true,
+      "new_path": "doc/update/5.4-to-6.0.md",
+      "old_path": "doc/update/5.4-to-6.0.md",
+      "a_mode": "100755",
+      "b_mode": "100644",
+      "new_file": true,
+      "renamed_file": true,
+      "deleted_file": true,
+      "generated_file": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_merge_request_notes",
+   "args": {
+    "project": "demo-group/demo-project",
+    "merge_request_iid": 12
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/demo-group%2Fdemo-project/merge_requests/12/notes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 3040,
+      "body": "Looks good to me.",
+      "author": {
+       "id": 102,
+       "username": "sam.example",
+       "name": "Sam Example"
+      },
+      "created_at": "2026-11-04T09:00:00.000Z",
+      "system": false,
+      "noteable_type": "MergeRequest",
+      "noteable_iid": 12,
+      "resolvable": true,
+      "resolved": false
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_pipelines",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/pipelines",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "iid": 2,
+      "project_id": 3,
+      "sha": "0ec9e58fdfca6cdd6652c083c9edb53abc0bad52",
+      "ref": "feature-branch",
+      "status": "success",
+      "source": "push",
+      "created_at": "2022-10-21T16:49:48.000+02:00",
+      "updated_at": "2022-10-21T16:49:48.000+02:00",
+      "web_url": "https://gitlab.example.com/gitlab-org/gitlab-foss/-/pipelines/61"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_pipeline",
+   "args": {
+    "project": "example",
+    "pipeline_id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/pipelines/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 1,
+     "iid": 2,
+     "project_id": 3,
+     "sha": "0ec9e58fdfca6cdd6652c083c9edb53abc0bad52",
+     "ref": "feature-branch",
+     "status": "success",
+     "source": "push",
+     "created_at": "2015-12-24T15:51:21.880Z",
+     "updated_at": "2015-12-24T17:54:31.198Z",
+     "web_url": "https://gitlab.example.com/gitlab-org/gitlab-foss/-/pipelines/61",
+     "before_sha": "a91957a858320c0e17f3a0eca7cfacbff50ea29a",
+     "tag": false,
+     "yaml_errors": "widgets:build: needs 'widgets:test'",
+     "user": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root"
+     },
+     "started_at": "2015-12-24T17:54:30.733Z",
+     "finished_at": "2015-12-24T17:54:31.198Z",
+     "committed_at": "2015-12-24T15:51:21.880Z",
+     "duration": 127,
+     "queued_duration": 63,
+     "coverage": 98.29,
+     "detailed_status": {
+      "icon": "status_success",
+      "text": "passed",
+      "label": "passed",
+      "group": "success",
+      "tooltip": "passed",
+      "has_details": true,
+      "details_path": "/test-group/test-project/-/pipelines/287",
+      "illustration": {
+       "image": "illustrations/empty-state/empty-job-not-triggered-md.svg",
+       "size": "",
+       "title": "This job has not been triggered yet",
+       "content": "This job depends on upstream jobs that need to succeed in order for this job to be triggered"
+      },
+      "favicon": "/assets/ci_favicons/favicon_status_success.png"
+     },
+     "archived": false,
+     "name": "Build pipeline"
+    }
+   }
+  },
+  {
+   "op": "list_pipeline_jobs",
+   "args": {
+    "project": "example",
+    "pipeline_id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/pipelines/1/jobs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "status": "waiting_for_resource",
+      "stage": "deploy",
+      "name": "deploy_to_production",
+      "ref": "main",
+      "tag": true,
+      "coverage": 98.29,
+      "allow_failure": true,
+      "created_at": "2015-12-24T15:51:21.880Z",
+      "started_at": "2015-12-24T17:54:30.733Z",
+      "finished_at": "2015-12-24T17:54:31.198Z",
+      "erased_at": "2015-12-24T18:00:29.728Z",
+      "duration": 0.465,
+      "queued_duration": 0.123,
+      "user": {
+       "id": 1,
+       "username": "admin",
+       "public_email": "john@example.com",
+       "name": "Administrator",
+       "state": "active",
+       "locked": true,
+       "avatar_url": "https://gravatar.com/avatar/1",
+       "web_url": "https://gitlab.example.com/root",
+       "bio": "example",
+       "location": "example",
+       "linkedin": "example",
+       "twitter": "example",
+       "discord": "example",
+       "website_url": "example",
+       "github": "example",
+       "job_title": "example",
+       "pronouns": "example",
+       "organization": "example",
+       "bot": true,
+       "work_information": "example",
+       "local_time": "example"
+      },
+      "commit": {
+       "id": "2695effb5807a22ff3d138d593fd856244e155e7",
+       "short_id": "2695effb",
+       "created_at": "2017-07-26T11:08:53.000+02:00",
+       "parent_ids": [
+        "2a4b78934375d7f53875269ffd4f45fd83a84ebe"
+       ],
+       "title": "Initial commit",
+       "message": "Initial commit",
+       "author_name": "John Smith",
+       "author_email": "john@example.com",
+       "authored_date": "2012-05-28T04:42:42-07:00",
+       "committer_name": "Jack Smith",
+       "committer_email": "jack@example.com",
+       "committed_date": "2012-05-28T04:42:42-07:00",
+       "trailers": {
+        "Merged-By": "Jane Doe janedoe@gitlab.com"
+       },
+       "extended_trailers": {
+        "Signed-off-by": [
+         "John Doe <johndoe@gitlab.com>"
+        ]
+       },
+       "web_url": "https://gitlab.example.com/janedoe/gitlab-foss/-/commit/ed899a2f4b50b4370feeea94676502b42383c746"
+      },
+      "pipeline": {
+       "id": 1,
+       "iid": 2,
+       "project_id": 3,
+       "sha": "0ec9e58fdfca6cdd6652c083c9edb53abc0bad52",
+       "ref": "feature-branch",
+       "status": "success",
+       "source": "push",
+       "created_at": "2022-10-21T16:49:48.000+02:00",
+       "updated_at": "2022-10-21T16:49:48.000+02:00",
+       "web_url": "https://gitlab.example.com/gitlab-org/gitlab-foss/-/pipelines/61"
+      },
+      "web_url": "https://example.com/foo/bar/-/jobs/1",
+      "project": {
+       "ci_job_token_scope_enabled": false
+      },
+      "artifacts": [
+       {
+        "file_type": "archive",
+        "size": 1000,
+        "filename": "artifacts.zip",
+        "file_format": "zip"
+       }
+      ],
+      "runner": {
+       "id": 8,
+       "description": "test-1-20150125",
+       "ip_address": "127.0.0.1",
+       "active": true,
+       "paused": false,
+       "is_shared": true,
+       "runner_type": "instance_type",
+       "name": "test",
+       "online": true,
+       "created_at": "2025-05-03T00:00:00.000Z",
+       "status": "online",
+       "job_execution_status": "idle"
+      },
+      "artifacts_expire_at": "2016-01-19T09:05:50.355Z",
+      "archived": false,
+      "tag_list": [
+       "ubuntu18"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_job_log",
+   "args": {
+    "project": "example",
+    "job_id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/jobs/1/trace",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 1,
+     "status": "waiting_for_resource",
+     "stage": "deploy",
+     "name": "deploy_to_production",
+     "ref": "main",
+     "tag": true,
+     "coverage": 98.29,
+     "allow_failure": true,
+     "created_at": "2015-12-24T15:51:21.880Z",
+     "started_at": "2015-12-24T17:54:30.733Z",
+     "finished_at": "2015-12-24T17:54:31.198Z",
+     "erased_at": "2015-12-24T18:00:29.728Z",
+     "duration": 0.465,
+     "queued_duration": 0.123,
+     "user": {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root",
+      "bio": "example",
+      "location": "example",
+      "linkedin": "example",
+      "twitter": "example",
+      "discord": "example",
+      "website_url": "example",
+      "github": "example",
+      "job_title": "example",
+      "pronouns": "example",
+      "organization": "example",
+      "bot": true,
+      "work_information": "example",
+      "local_time": "example"
+     },
+     "commit": {
+      "id": "2695effb5807a22ff3d138d593fd856244e155e7",
+      "short_id": "2695effb",
+      "created_at": "2017-07-26T11:08:53.000+02:00",
+      "parent_ids": [
+       "2a4b78934375d7f53875269ffd4f45fd83a84ebe"
+      ],
+      "title": "Initial commit",
+      "message": "Initial commit",
+      "author_name": "John Smith",
+      "author_email": "john@example.com",
+      "authored_date": "2012-05-28T04:42:42-07:00",
+      "committer_name": "Jack Smith",
+      "committer_email": "jack@example.com",
+      "committed_date": "2012-05-28T04:42:42-07:00",
+      "trailers": {
+       "Merged-By": "Jane Doe janedoe@gitlab.com"
+      },
+      "extended_trailers": {
+       "Signed-off-by": [
+        "John Doe <johndoe@gitlab.com>"
+       ]
+      },
+      "web_url": "https://gitlab.example.com/janedoe/gitlab-foss/-/commit/ed899a2f4b50b4370feeea94676502b42383c746"
+     },
+     "pipeline": {
+      "id": 1,
+      "iid": 2,
+      "project_id": 3,
+      "sha": "0ec9e58fdfca6cdd6652c083c9edb53abc0bad52",
+      "ref": "feature-branch",
+      "status": "success",
+      "source": "push",
+      "created_at": "2022-10-21T16:49:48.000+02:00",
+      "updated_at": "2022-10-21T16:49:48.000+02:00",
+      "web_url": "https://gitlab.example.com/gitlab-org/gitlab-foss/-/pipelines/61"
+     },
+     "web_url": "https://example.com/foo/bar/-/jobs/1",
+     "project": {
+      "ci_job_token_scope_enabled": false
+     },
+     "artifacts": [
+      {
+       "file_type": "archive",
+       "size": 1000,
+       "filename": "artifacts.zip",
+       "file_format": "zip"
+      }
+     ],
+     "runner": {
+      "id": 8,
+      "description": "test-1-20150125",
+      "ip_address": "127.0.0.1",
+      "active": true,
+      "paused": false,
+      "is_shared": true,
+      "runner_type": "instance_type",
+      "name": "test",
+      "online": true,
+      "created_at": "2025-05-03T00:00:00.000Z",
+      "status": "online",
+      "job_execution_status": "idle"
+     },
+     "artifacts_expire_at": "2016-01-19T09:05:50.355Z",
+     "archived": false,
+     "tag_list": [
+      "ubuntu18"
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_tree",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/repository/tree",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "a1e8f8d745cc87e3a9248358d9352bb7f9a0aeba",
+     "name": "html",
+     "type": "tree",
+     "path": "files/html",
+     "mode": "040000"
+    }
+   }
+  },
+  {
+   "op": "get_file",
+   "args": {
+    "project": "example",
+    "file_path": "example",
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/repository/files/example?ref=main",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": null
+   }
+  },
+  {
+   "op": "get_raw_file",
+   "args": {
+    "project": "example",
+    "file_path": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/repository/files/example/raw",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": null
+   }
+  },
+  {
+   "op": "list_branches",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/repository/branches",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "name": "master",
+      "commit": {
+       "id": "2695effb5807a22ff3d138d593fd856244e155e7",
+       "short_id": "2695effb",
+       "created_at": "2017-07-26T11:08:53.000+02:00",
+       "parent_ids": [
+        "2a4b78934375d7f53875269ffd4f45fd83a84ebe"
+       ],
+       "title": "Initial commit",
+       "message": "Initial commit",
+       "author_name": "John Smith",
+       "author_email": "john@example.com",
+       "authored_date": "2012-05-28T04:42:42-07:00",
+       "committer_name": "Jack Smith",
+       "committer_email": "jack@example.com",
+       "committed_date": "2012-05-28T04:42:42-07:00",
+       "trailers": {
+        "Merged-By": "Jane Doe janedoe@gitlab.com"
+       },
+       "extended_trailers": {
+        "Signed-off-by": [
+         "John Doe <johndoe@gitlab.com>"
+        ]
+       },
+       "web_url": "https://gitlab.example.com/janedoe/gitlab-foss/-/commit/ed899a2f4b50b4370feeea94676502b42383c746"
+      },
+      "merged": true,
+      "protected": true,
+      "developers_can_push": true,
+      "developers_can_merge": true,
+      "can_push": true,
+      "default": true,
+      "web_url": "https://gitlab.example.com/Commit921/the-dude/-/tree/master"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_commits",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/repository/commits",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "2695effb5807a22ff3d138d593fd856244e155e7",
+      "short_id": "2695effb",
+      "created_at": "2017-07-26T11:08:53.000+02:00",
+      "parent_ids": [
+       "2a4b78934375d7f53875269ffd4f45fd83a84ebe"
+      ],
+      "title": "Initial commit",
+      "message": "Initial commit",
+      "author_name": "John Smith",
+      "author_email": "john@example.com",
+      "authored_date": "2012-05-28T04:42:42-07:00",
+      "committer_name": "Jack Smith",
+      "committer_email": "jack@example.com",
+      "committed_date": "2012-05-28T04:42:42-07:00",
+      "trailers": {
+       "Merged-By": "Jane Doe janedoe@gitlab.com"
+      },
+      "extended_trailers": {
+       "Signed-off-by": [
+        "John Doe <johndoe@gitlab.com>"
+       ]
+      },
+      "web_url": "https://gitlab.example.com/janedoe/gitlab-foss/-/commit/ed899a2f4b50b4370feeea94676502b42383c746"
+     }
+    ]
+   }
+  },
+  {
+   "op": "compare",
+   "args": {
+    "project": "example",
+    "from": "2026-01-01",
+    "to": "2026-01-01"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/repository/compare?from=2026-01-01&to=2026-01-01",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "commit": {
+      "id": "2695effb5807a22ff3d138d593fd856244e155e7",
+      "short_id": "2695effb",
+      "created_at": "2017-07-26T11:08:53.000+02:00",
+      "parent_ids": [
+       "2a4b78934375d7f53875269ffd4f45fd83a84ebe"
+      ],
+      "title": "Initial commit",
+      "message": "Initial commit",
+      "author_name": "John Smith",
+      "author_email": "john@example.com",
+      "authored_date": "2012-05-28T04:42:42-07:00",
+      "committer_name": "Jack Smith",
+      "committer_email": "jack@example.com",
+      "committed_date": "2012-05-28T04:42:42-07:00",
+      "trailers": {
+       "Merged-By": "Jane Doe janedoe@gitlab.com"
+      },
+      "extended_trailers": {
+       "Signed-off-by": [
+        "John Doe <johndoe@gitlab.com>"
+       ]
+      },
+      "web_url": "https://gitlab.example.com/janedoe/gitlab-foss/-/commit/ed899a2f4b50b4370feeea94676502b42383c746"
+     },
+     "commits": [
+      {
+       "id": "2695effb5807a22ff3d138d593fd856244e155e7",
+       "short_id": "2695effb",
+       "created_at": "2017-07-26T11:08:53.000+02:00",
+       "parent_ids": [
+        "2a4b78934375d7f53875269ffd4f45fd83a84ebe"
+       ],
+       "title": "Initial commit",
+       "message": "Initial commit",
+       "author_name": "John Smith",
+       "author_email": "john@example.com",
+       "authored_date": "2012-05-28T04:42:42-07:00",
+       "committer_name": "Jack Smith",
+       "committer_email": "jack@example.com",
+       "committed_date": "2012-05-28T04:42:42-07:00",
+       "trailers": {
+        "Merged-By": "Jane Doe janedoe@gitlab.com"
+       },
+       "extended_trailers": {
+        "Signed-off-by": [
+         "John Doe <johndoe@gitlab.com>"
+        ]
+       },
+       "web_url": "https://gitlab.example.com/janedoe/gitlab-foss/-/commit/ed899a2f4b50b4370feeea94676502b42383c746"
+      }
+     ],
+     "diffs": [
+      {
+       "diff": "@@ -71,6 +71,8 @@\\n...",
+       "collapsed": true,
+       "too_large": true,
+       "new_path": "doc/update/5.4-to-6.0.md",
+       "old_path": "doc/update/5.4-to-6.0.md",
+       "a_mode": "100755",
+       "b_mode": "100644",
+       "new_file": true,
+       "renamed_file": true,
+       "deleted_file": true,
+       "generated_file": true
+      }
+     ],
+     "compare_timeout": true,
+     "compare_same_ref": true,
+     "web_url": "https://gitlab.example.com/gitlab/gitlab-foss/-/compare/main...feature"
+    }
+   }
+  },
+  {
+   "op": "list_releases",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/releases",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "name": "Release v1.0",
+      "tag_name": "v1.0",
+      "description": "Finally released v1.0",
+      "created_at": "2019-01-03T01:56:19.539Z",
+      "released_at": "2019-01-03T01:56:19.539Z",
+      "upcoming_release": true,
+      "assets": {
+       "count": 2,
+       "links": {
+        "id": 1,
+        "name": "app-v1.0.dmg",
+        "url": "https://gitlab.example.com/root/app/-/jobs/688/artifacts/raw/bin/app-v1.0.dmg",
+        "direct_asset_url": "https://gitlab.example.com/root/app/-/releases/v1.0/downloads/app-v1.0.dmg",
+        "link_type": "other"
+       }
+      },
+      "_links": {
+       "closed_issues_url": "example",
+       "closed_merge_requests_url": "example",
+       "edit_url": "example",
+       "merged_merge_requests_url": "example",
+       "opened_issues_url": "example",
+       "opened_merge_requests_url": "example",
+       "self": "example"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_members",
+   "args": {
+    "project": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/example/members",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "username": "admin",
+      "public_email": "john@example.com",
+      "name": "Administrator",
+      "state": "active",
+      "locked": true,
+      "avatar_url": "https://gravatar.com/avatar/1",
+      "web_url": "https://gitlab.example.com/root",
+      "access_level": "example",
+      "created_at": "example",
+      "expires_at": "example",
+      "membership_state": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_labels",
+   "args": {
+    "project": "demo-group/demo-project"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/demo-group%2Fdemo-project/labels",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 11,
+      "name": "bug",
+      "color": "#d9534f",
+      "text_color": "#FFFFFF",
+      "description": "Something is broken",
+      "open_issues_count": 3,
+      "closed_issues_count": 9,
+      "open_merge_requests_count": 1,
+      "subscribed": false,
+      "priority": 1,
+      "is_project_label": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_milestones",
+   "args": {
+    "project": "demo-group/demo-project"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://gitlab.com/api/v4/projects/demo-group%2Fdemo-project/milestones",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 21,
+      "iid": 2,
+      "project_id": 4,
+      "title": "v1.2",
+      "description": "The December release",
+      "state": "active",
+      "created_at": "2026-10-01T08:00:00.000Z",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "due_date": "2026-12-15",
+      "start_date": "2026-11-01",
+      "expired": false,
+      "web_url": "https://gitlab.com/demo-group/demo-project/-/milestones/2"
+     }
+    ]
+   }
+  }
+ ]
+}

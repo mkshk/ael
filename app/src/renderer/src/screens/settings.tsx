@@ -9,6 +9,7 @@ import { errorText, Row, selectClass } from '../components/settings-parts';
 import { Accounts, Email } from './settings-accounts';
 import { ApiKeys, McpServers } from './settings-integrations';
 import { LinkedIn } from './settings-linkedin';
+import { Connectors } from './settings-connectors';
 import { Browser } from './settings-browser';
 import { Backups } from './settings-backups';
 import { QueryView } from '../components/states';
@@ -1193,6 +1194,7 @@ export function SettingsScreen(): React.JSX.Element {
         <Accounts />
         <Email />
         <LinkedIn />
+        <Connectors />
         <ApiKeys />
         <McpServers />
         <Browser />

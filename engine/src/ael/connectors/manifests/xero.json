@@ -1,0 +1,1266 @@
+{
+ "connector_version": 1,
+ "service": "xero",
+ "title": "Xero",
+ "domain": "accounting",
+ "version": "1.0.0",
+ "summary": "Invoices and bills, contacts, payments, bank transactions, the chart of accounts and reports",
+ "docs": "https://developer.xero.com/documentation/api/accounting/overview",
+ "source": {
+  "kind": "openapi",
+  "url": "https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/154bf85f474d/xero_accounting.yaml",
+  "sha256": "723234a2435bf02aaf33372a357dd7e7a47589dfcf67653145894a751357d541",
+  "retrieved": "2026-12-29",
+  "licence": "MIT"
+ },
+ "base": "https://api.xero.com",
+ "hosts": [
+  "https://api.xero.com"
+ ],
+ "fields": [
+  {
+   "name": "tenant_id",
+   "label": "Organisation (tenant) ID",
+   "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+   "help": "Filled in when you sign in: the organisation you chose. list_connections shows the others."
+  }
+ ],
+ "auth": {
+  "kind": "oauth",
+  "authorize": "https://login.xero.com/identity/connect/authorize",
+  "token": "https://identity.xero.com/connect/token",
+  "scopes": [
+   "offline_access",
+   "accounting.transactions",
+   "accounting.contacts",
+   "accounting.settings",
+   "accounting.reports.read"
+  ],
+  "pkce": true,
+  "client_secret": false,
+  "register": "https://developer.xero.com/app/manage",
+  "value": "Bearer {access_token}"
+ },
+ "headers": {
+  "xero-tenant-id": "{tenant_id}"
+ },
+ "idempotency": "Idempotency-Key",
+ "check": "get_organisation",
+ "operations": [
+  {
+   "name": "list_connections",
+   "method": "GET",
+   "path": "/connections",
+   "title": "List the organisations this sign-in reaches",
+   "description": "The Xero organisations (tenants) the sign-in can use, with their ids (from Xero's OAuth 2.0 documentation: connections).",
+   "objects": [
+    "organisation",
+    "tenant"
+   ],
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "get_organisation",
+   "title": "Get the organisation's details",
+   "description": "Retrieves Xero organisation details",
+   "method": "GET",
+   "path": "/api.xro/2.0/Organisation",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "organisation",
+    "company"
+   ]
+  },
+  {
+   "name": "list_accounts",
+   "title": "List the chart of accounts",
+   "description": "Retrieves the full chart of accounts",
+   "method": "GET",
+   "path": "/api.xro/2.0/Accounts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "account",
+    "chart of accounts"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    }
+   ]
+  },
+  {
+   "name": "list_invoices",
+   "title": "List invoices and bills",
+   "description": "Retrieves sales invoices or purchase bills",
+   "method": "GET",
+   "path": "/api.xro/2.0/Invoices",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invoice",
+    "bill"
+   ],
+   "phrases": [
+    "unpaid invoices in Xero",
+    "Xero bills this month"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "ids",
+     "in": "query",
+     "type": "List<String>?",
+     "wire": "IDs",
+     "description": "Filter by a comma-separated list of InvoicesIDs."
+    },
+    {
+     "name": "invoice_numbers",
+     "in": "query",
+     "type": "List<String>?",
+     "wire": "InvoiceNumbers",
+     "description": "Filter by a comma-separated list of InvoiceNumbers."
+    },
+    {
+     "name": "contact_ids",
+     "in": "query",
+     "type": "List<String>?",
+     "wire": "ContactIDs",
+     "description": "Filter by a comma-separated list of ContactIDs."
+    },
+    {
+     "name": "statuses",
+     "in": "query",
+     "type": "List<String>?",
+     "wire": "Statuses",
+     "description": "Filter by a comma-separated list Statuses. For faster response times we recommend using these explicit parameters instead of passing OR conditions into the Where filter."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "e.g. page=1 – Up to 100 invoices will be returned in a single API call with line items shown for each invoice"
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    },
+    {
+     "name": "created_by_my_app",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "createdByMyApp",
+     "description": "When set to true you'll only retrieve Invoices created by your app"
+    }
+   ]
+  },
+  {
+   "name": "get_invoice",
+   "title": "Get an invoice or bill",
+   "description": "Retrieves a specific sales invoice or purchase bill using a unique invoice Id",
+   "method": "GET",
+   "path": "/api.xro/2.0/Invoices/{invoice_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invoice",
+    "bill"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "Unique identifier for an Invoice"
+    }
+   ]
+  },
+  {
+   "name": "create_invoices",
+   "title": "Create invoices or bills (drafts unless their status says)",
+   "description": "Creates one or more sales invoices or purchase bills",
+   "method": "PUT",
+   "path": "/api.xro/2.0/Invoices",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "invoice",
+    "bill"
+   ],
+   "phrases": [
+    "raise a sales invoice in Xero",
+    "bill a customer"
+   ],
+   "params": [
+    {
+     "name": "invoices",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "wire": "Invoices",
+     "description": "The invoices or bills: each an object with Type (ACCREC for a sales invoice, ACCPAY for a bill), Contact ({ContactID}), LineItems (Description, Quantity, UnitAmount, AccountCode), Date, DueDate, Reference and Status (DRAFT, SUBMITTED or AUTHORISED)."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_invoice",
+   "title": "Update an invoice or bill",
+   "description": "Updates a specific sales invoices or purchase bills",
+   "method": "POST",
+   "path": "/api.xro/2.0/Invoices/{invoice_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "invoice",
+    "bill"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "Unique identifier for an Invoice"
+    },
+    {
+     "name": "invoices",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "wire": "Invoices",
+     "description": "A list of one invoice: the fields to change, as an object with Type (ACCREC for a sales invoice, ACCPAY for a bill), Contact ({ContactID}), LineItems (Description, Quantity, UnitAmount, AccountCode), Date, DueDate, Reference and Status (DRAFT, SUBMITTED or AUTHORISED)."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "email_invoice",
+   "title": "Email an invoice to its contact",
+   "description": "Sends a copy of a specific invoice to related contact via email",
+   "method": "POST",
+   "path": "/api.xro/2.0/Invoices/{invoice_id}/Email",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "invoice",
+    "email"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "Unique identifier for an Invoice"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_contacts",
+   "title": "List contacts (customers and suppliers)",
+   "description": "Retrieves all contacts in a Xero organisation",
+   "method": "GET",
+   "path": "/api.xro/2.0/Contacts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "contact",
+    "customer",
+    "supplier"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "ids",
+     "in": "query",
+     "type": "List<String>?",
+     "wire": "IDs",
+     "description": "Filter by a comma separated list of ContactIDs. Allows you to retrieve a specific set of contacts in a single call."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "e.g. page=1 - Up to 100 contacts will be returned in a single API call."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    },
+    {
+     "name": "include_archived",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "includeArchived",
+     "description": "e.g. includeArchived=true - Contacts with a status of ARCHIVED will be included in the response"
+    },
+    {
+     "name": "search_term",
+     "in": "query",
+     "type": "String?",
+     "wire": "searchTerm",
+     "description": "Search parameter that performs a case-insensitive text search across the Name, FirstName, LastName, ContactNumber and EmailAddress fields."
+    }
+   ]
+  },
+  {
+   "name": "get_contact",
+   "title": "Get a contact",
+   "description": "Retrieves a specific contacts in a Xero organisation using a unique contact Id",
+   "method": "GET",
+   "path": "/api.xro/2.0/Contacts/{contact_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "contact",
+    "customer",
+    "supplier"
+   ],
+   "params": [
+    {
+     "name": "contact_id",
+     "in": "path",
+     "type": "String",
+     "description": "Unique identifier for a Contact"
+    }
+   ]
+  },
+  {
+   "name": "create_contacts",
+   "title": "Create contacts",
+   "description": "Creates multiple contacts (bulk) in a Xero organisation",
+   "method": "PUT",
+   "path": "/api.xro/2.0/Contacts",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "contact",
+    "customer",
+    "supplier"
+   ],
+   "params": [
+    {
+     "name": "contacts",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "wire": "Contacts",
+     "description": "The contacts: each an object with Name, EmailAddress, FirstName, LastName, Phones, Addresses, IsCustomer, IsSupplier and AccountNumber."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_contact",
+   "title": "Update a contact",
+   "description": "Updates a specific contact in a Xero organisation",
+   "method": "POST",
+   "path": "/api.xro/2.0/Contacts/{contact_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "contact_id",
+     "in": "path",
+     "type": "String",
+     "description": "Unique identifier for a Contact"
+    },
+    {
+     "name": "contacts",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "wire": "Contacts",
+     "description": "A list of one contact: the fields to change, as an object with Name, EmailAddress, FirstName, LastName, Phones, Addresses, IsCustomer, IsSupplier and AccountNumber."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_payments",
+   "title": "List payments",
+   "description": "Retrieves payments for invoices and credit notes",
+   "method": "GET",
+   "path": "/api.xro/2.0/Payments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "payment"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Up to 100 payments will be returned in a single API call"
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    }
+   ]
+  },
+  {
+   "name": "record_payment",
+   "title": "Record a payment against an invoice",
+   "description": "Creates a single payment for invoice or credit notes",
+   "method": "POST",
+   "path": "/api.xro/2.0/Payments",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "payment",
+    "invoice"
+   ],
+   "params": [
+    {
+     "name": "invoice",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "wire": "Invoice",
+     "description": "The invoice paid: {InvoiceID} or {InvoiceNumber}."
+    },
+    {
+     "name": "bank_account",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "wire": "Account",
+     "description": "The bank account the money went into: {Code} or {AccountID}."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Float",
+     "wire": "Amount",
+     "description": "The amount of the payment. Must be less than or equal to the outstanding amount owing on the invoice e.g. 200.00"
+    },
+    {
+     "name": "date",
+     "in": "body",
+     "type": "String?",
+     "wire": "Date",
+     "description": "Date the payment is being made (YYYY-MM-DD) e.g. 2009-09-06"
+    },
+    {
+     "name": "reference",
+     "in": "body",
+     "type": "String?",
+     "wire": "Reference",
+     "description": "An optional description for the payment e.g. Direct Debit"
+    },
+    {
+     "name": "currency_rate",
+     "in": "body",
+     "type": "Float?",
+     "wire": "CurrencyRate",
+     "description": "Exchange rate when payment is received. Only used for non base currency invoices and credit notes e.g. 0.7500"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_payment",
+   "title": "Delete (void) a payment",
+   "description": "Updates a specific payment for invoices and credit notes",
+   "method": "POST",
+   "path": "/api.xro/2.0/Payments/{payment_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "payment"
+   ],
+   "params": [
+    {
+     "name": "payment_id",
+     "in": "path",
+     "type": "String",
+     "description": "Unique identifier for a Payment"
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String",
+     "wire": "Status",
+     "description": "The status of the payment."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_bank_transactions",
+   "title": "List bank transactions (money spent and received)",
+   "description": "Retrieves any spent or received money transactions",
+   "method": "GET",
+   "path": "/api.xro/2.0/BankTransactions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "bank transaction",
+    "expense",
+    "transaction"
+   ],
+   "phrases": [
+    "what did we spend money on in Xero",
+    "Xero spend money transactions"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Up to 100 bank transactions will be returned in a single API call with line items details"
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    }
+   ]
+  },
+  {
+   "name": "create_bank_transactions",
+   "title": "Record bank transactions",
+   "description": "Creates one or more spent or received money transaction",
+   "method": "PUT",
+   "path": "/api.xro/2.0/BankTransactions",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "bank transaction",
+    "expense"
+   ],
+   "params": [
+    {
+     "name": "bank_transactions",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "wire": "BankTransactions",
+     "description": "The transactions: each an object with Type (SPEND or RECEIVE), Contact ({ContactID}), BankAccount ({Code} or {AccountID}), LineItems (Description, Quantity, UnitAmount, AccountCode), Date and Reference."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_bank_transfers",
+   "title": "List bank transfers",
+   "description": "Retrieves all bank transfers",
+   "method": "GET",
+   "path": "/api.xro/2.0/BankTransfers",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "transfer",
+    "bank"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    }
+   ]
+  },
+  {
+   "name": "list_credit_notes",
+   "title": "List credit notes",
+   "description": "Retrieves any credit notes",
+   "method": "GET",
+   "path": "/api.xro/2.0/CreditNotes",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "credit note"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "e.g. page=1 – Up to 100 credit notes will be returned in a single API call with line items shown for each credit note"
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    }
+   ]
+  },
+  {
+   "name": "list_items",
+   "title": "List items (products and services)",
+   "description": "Retrieves items",
+   "method": "GET",
+   "path": "/api.xro/2.0/Items",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "item",
+    "product"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    }
+   ]
+  },
+  {
+   "name": "list_purchase_orders",
+   "title": "List purchase orders",
+   "description": "Retrieves purchase orders",
+   "method": "GET",
+   "path": "/api.xro/2.0/PurchaseOrders",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "purchase order"
+   ],
+   "params": [
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "wire": "Status",
+     "description": "Filter by purchase order status One of: DRAFT, SUBMITTED, AUTHORISED, BILLED, DELETED."
+    },
+    {
+     "name": "date_from",
+     "in": "query",
+     "type": "String?",
+     "wire": "DateFrom",
+     "description": "Filter by purchase order date (e.g. GET https://.../PurchaseOrders?DateFrom=2015-12-01&DateTo=2015-12-31"
+    },
+    {
+     "name": "date_to",
+     "in": "query",
+     "type": "String?",
+     "wire": "DateTo",
+     "description": "Filter by purchase order date (e.g. GET https://.../PurchaseOrders?DateFrom=2015-12-01&DateTo=2015-12-31"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "To specify a page, append the page parameter to the URL e.g. ?page=1."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    }
+   ]
+  },
+  {
+   "name": "list_quotes",
+   "title": "List quotes",
+   "description": "Retrieves sales quotes",
+   "method": "GET",
+   "path": "/api.xro/2.0/Quotes",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "quote"
+   ],
+   "params": [
+    {
+     "name": "date_from",
+     "in": "query",
+     "type": "String?",
+     "wire": "DateFrom",
+     "description": "Filter for quotes after a particular date"
+    },
+    {
+     "name": "date_to",
+     "in": "query",
+     "type": "String?",
+     "wire": "DateTo",
+     "description": "Filter for quotes before a particular date"
+    },
+    {
+     "name": "expiry_date_from",
+     "in": "query",
+     "type": "String?",
+     "wire": "ExpiryDateFrom",
+     "description": "Filter for quotes expiring after a particular date"
+    },
+    {
+     "name": "expiry_date_to",
+     "in": "query",
+     "type": "String?",
+     "wire": "ExpiryDateTo",
+     "description": "Filter for quotes before a particular date"
+    },
+    {
+     "name": "contact_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "ContactID",
+     "description": "Filter for quotes belonging to a particular contact"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "wire": "Status",
+     "description": "Filter for quotes of a particular Status"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "e.g. page=1 – Up to 100 Quotes will be returned in a single API call with line items shown for each quote"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "quote_number",
+     "in": "query",
+     "type": "String?",
+     "wire": "QuoteNumber",
+     "description": "Filter by quote number (e.g. GET https://.../Quotes?QuoteNumber=QU-0001)"
+    }
+   ]
+  },
+  {
+   "name": "list_journals",
+   "title": "List journals",
+   "description": "Retrieves journals",
+   "method": "GET",
+   "path": "/api.xro/2.0/Journals",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "journal",
+    "ledger"
+   ],
+   "params": [
+    {
+     "name": "offset",
+     "in": "query",
+     "type": "Int?",
+     "description": "Offset by a specified journal number. e.g. journals with a JournalNumber greater than the offset will be returned"
+    },
+    {
+     "name": "payments_only",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "paymentsOnly",
+     "description": "Filter to retrieve journals on a cash basis. Journals are returned on an accrual basis by default."
+    }
+   ]
+  },
+  {
+   "name": "list_manual_journals",
+   "title": "List manual journals",
+   "description": "Retrieves manual journals",
+   "method": "GET",
+   "path": "/api.xro/2.0/ManualJournals",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "journal"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "e.g. page=1 – Up to 100 manual journals will be returned in a single API call with line items shown for each overpayment"
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "Number of records to retrieve per page"
+    }
+   ]
+  },
+  {
+   "name": "list_tax_rates",
+   "title": "List tax rates",
+   "description": "Retrieves tax rates",
+   "method": "GET",
+   "path": "/api.xro/2.0/TaxRates",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "tax rate",
+    "vat"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    }
+   ]
+  },
+  {
+   "name": "list_tracking_categories",
+   "title": "List tracking categories",
+   "description": "Retrieves tracking categories and options",
+   "method": "GET",
+   "path": "/api.xro/2.0/TrackingCategories",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "tracking category",
+    "department"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    },
+    {
+     "name": "include_archived",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "includeArchived",
+     "description": "e.g. includeArchived=true - Categories and options with a status of ARCHIVED will be included in the response"
+    }
+   ]
+  },
+  {
+   "name": "list_currencies",
+   "title": "List currencies",
+   "description": "Retrieves currencies for your Xero organisation",
+   "method": "GET",
+   "path": "/api.xro/2.0/Currencies",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "currency"
+   ],
+   "params": [
+    {
+     "name": "where",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter by an any element"
+    },
+    {
+     "name": "order",
+     "in": "query",
+     "type": "String?",
+     "description": "Order by an any element"
+    }
+   ]
+  },
+  {
+   "name": "report_profit_and_loss",
+   "title": "Profit and loss report",
+   "description": "Retrieves report for profit and loss",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/ProfitAndLoss",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "profit and loss",
+    "income"
+   ],
+   "phrases": [
+    "profit and loss from Xero",
+    "how much did we make this quarter"
+   ],
+   "params": [
+    {
+     "name": "from_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "fromDate",
+     "description": "filter by the from date of the report e.g. 2021-02-01"
+    },
+    {
+     "name": "to_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "toDate",
+     "description": "filter by the to date of the report e.g. 2021-02-28"
+    },
+    {
+     "name": "periods",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of periods to compare (integer between 1 and 12)"
+    },
+    {
+     "name": "timeframe",
+     "in": "query",
+     "type": "String?",
+     "description": "The period size to compare to (MONTH, QUARTER, YEAR) One of: MONTH, QUARTER, YEAR."
+    },
+    {
+     "name": "tracking_category_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "trackingCategoryID",
+     "description": "The trackingCategory 1 for the ProfitAndLoss report"
+    },
+    {
+     "name": "standard_layout",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "standardLayout",
+     "description": "Return the standard layout for the ProfitAndLoss report"
+    },
+    {
+     "name": "payments_only",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "paymentsOnly",
+     "description": "Return cash only basis for the ProfitAndLoss report"
+    }
+   ]
+  },
+  {
+   "name": "report_balance_sheet",
+   "title": "Balance sheet report",
+   "description": "Retrieves report for balancesheet",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/BalanceSheet",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "balance sheet"
+   ],
+   "params": [
+    {
+     "name": "date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date of the Balance Sheet report"
+    },
+    {
+     "name": "periods",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of periods for the Balance Sheet report"
+    },
+    {
+     "name": "timeframe",
+     "in": "query",
+     "type": "String?",
+     "description": "The period size to compare to (MONTH, QUARTER, YEAR) One of: MONTH, QUARTER, YEAR."
+    },
+    {
+     "name": "standard_layout",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "standardLayout",
+     "description": "The standard layout boolean for the Balance Sheet report"
+    },
+    {
+     "name": "payments_only",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "paymentsOnly",
+     "description": "return a cash basis for the Balance Sheet report"
+    }
+   ]
+  },
+  {
+   "name": "report_trial_balance",
+   "title": "Trial balance report",
+   "description": "Retrieves report for trial balance",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/TrialBalance",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "trial balance"
+   ],
+   "params": [
+    {
+     "name": "date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date for the Trial Balance report e.g. 2018-03-31"
+    },
+    {
+     "name": "payments_only",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "paymentsOnly",
+     "description": "Return cash only basis for the Trial Balance report"
+    }
+   ]
+  },
+  {
+   "name": "report_aged_receivables",
+   "title": "Aged receivables report for a contact",
+   "description": "Retrieves report for aged receivables by contact",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/AgedReceivablesByContact",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "receivable",
+    "debtor"
+   ],
+   "params": [
+    {
+     "name": "contact_id",
+     "in": "query",
+     "type": "String",
+     "wire": "contactId",
+     "description": "Unique identifier for a Contact"
+    },
+    {
+     "name": "date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date of the Aged Receivables By Contact report"
+    },
+    {
+     "name": "from_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "fromDate",
+     "description": "filter by the from date of the report e.g. 2021-02-01"
+    },
+    {
+     "name": "to_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "toDate",
+     "description": "filter by the to date of the report e.g. 2021-02-28"
+    }
+   ]
+  },
+  {
+   "name": "report_aged_payables",
+   "title": "Aged payables report for a contact",
+   "description": "Retrieves report for aged payables by contact",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/AgedPayablesByContact",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "payable",
+    "creditor"
+   ],
+   "params": [
+    {
+     "name": "contact_id",
+     "in": "query",
+     "type": "String",
+     "wire": "contactId",
+     "description": "Unique identifier for a Contact"
+    },
+    {
+     "name": "date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date of the Aged Payables By Contact report"
+    },
+    {
+     "name": "from_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "fromDate",
+     "description": "filter by the from date of the report e.g. 2021-02-01"
+    },
+    {
+     "name": "to_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "toDate",
+     "description": "filter by the to date of the report e.g. 2021-02-28"
+    }
+   ]
+  },
+  {
+   "name": "report_bank_summary",
+   "title": "Bank summary report",
+   "description": "Retrieves report for bank summary",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/BankSummary",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "bank",
+    "cash"
+   ],
+   "params": [
+    {
+     "name": "from_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "fromDate",
+     "description": "filter by the from date of the report e.g. 2021-02-01"
+    },
+    {
+     "name": "to_date",
+     "in": "query",
+     "type": "String?",
+     "wire": "toDate",
+     "description": "filter by the to date of the report e.g. 2021-02-28"
+    }
+   ]
+  },
+  {
+   "name": "report_executive_summary",
+   "title": "Executive summary report",
+   "description": "Retrieves report for executive summary",
+   "method": "GET",
+   "path": "/api.xro/2.0/Reports/ExecutiveSummary",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "report",
+    "summary"
+   ],
+   "params": [
+    {
+     "name": "date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date for the Bank Summary report e.g. 2018-03-31"
+    }
+   ]
+  }
+ ]
+}

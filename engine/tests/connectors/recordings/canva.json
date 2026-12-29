@@ -1,0 +1,536 @@
+{
+ "service": "canva",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/users/me",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "team_user": {
+      "team_id": "Oi2RJILTrKk0KRhRUZozX",
+      "user_id": "auDAbliZ2rQNNOsUl5OLu"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_profile",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/users/me/profile",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "profile": {
+      "display_name": "Jane Doe"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_capabilities",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/users/me/capabilities",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "capabilities": [
+      "analytics"
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_designs",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/designs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "created_at": 1377396000,
+       "design_types": [
+        "presentation"
+       ],
+       "id": "DAFVztcvd9z",
+       "owner": {
+        "team_id": "Oi2RJILTrKk0KRhRUZozX",
+        "user_id": "auDAbliZ2rQNNOsUl5OLu"
+       },
+       "updated_at": 1692928800,
+       "urls": {
+        "edit_url": "https://www.canva.com/api/design/eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwiZXhwaXJ5IjoxNzQyMDk5NDAzMDc5fQ..GKLx2hrJa3wSSDKQ.hk3HA59qJyxehR-ejzt2DThBW0cbRdMBz7Fb5uCpwD-4o485pCf4kcXt_ypUYX0qMHVeZ131YvfwGPIhbk-C245D8c12IIJSDbZUZTS7WiCOJZQ.sNz3mPSQxsETBvl_-upMYA/edit",
+        "view_url": "https://www.canva.com/api/design/eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwiZXhwaXJ5IjoxNzQyMDk5NDAzMDc5fQ..GKLx2hrJa3wSSDKQ.hk3HA59qJyxehR-ejzt2DThBW0cbRdMBz7Fb5uCpwD-4o485pCf4kcXt_ypUYX0qMHVeZ131YvfwGPIhbk-C245D8c12IIJSDbZUZTS7WiCOJZQ.sNz3mPSQxsETBvl_-upMYA/view"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_design",
+   "args": {
+    "design_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/designs/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "design": {
+      "created_at": 1377396000,
+      "design_types": [
+       "presentation"
+      ],
+      "id": "DAFVztcvd9z",
+      "owner": {
+       "team_id": "Oi2RJILTrKk0KRhRUZozX",
+       "user_id": "auDAbliZ2rQNNOsUl5OLu"
+      },
+      "updated_at": 1692928800,
+      "urls": {
+       "edit_url": "https://www.canva.com/api/design/eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwiZXhwaXJ5IjoxNzQyMDk5NDAzMDc5fQ..GKLx2hrJa3wSSDKQ.hk3HA59qJyxehR-ejzt2DThBW0cbRdMBz7Fb5uCpwD-4o485pCf4kcXt_ypUYX0qMHVeZ131YvfwGPIhbk-C245D8c12IIJSDbZUZTS7WiCOJZQ.sNz3mPSQxsETBvl_-upMYA/edit",
+       "view_url": "https://www.canva.com/api/design/eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIiwiZXhwaXJ5IjoxNzQyMDk5NDAzMDc5fQ..GKLx2hrJa3wSSDKQ.hk3HA59qJyxehR-ejzt2DThBW0cbRdMBz7Fb5uCpwD-4o485pCf4kcXt_ypUYX0qMHVeZ131YvfwGPIhbk-C245D8c12IIJSDbZUZTS7WiCOJZQ.sNz3mPSQxsETBvl_-upMYA/view"
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "get_design_pages",
+   "args": {
+    "design_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/designs/id-123/pages",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "design_type": "presentation",
+       "index": 1,
+       "page_number": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_export_formats",
+   "args": {
+    "design_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/designs/id-123/export-formats",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "formats": {
+      "pdf": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "jpg": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "png": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "svg": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "pptx": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "gif": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "mp4": {
+       "page_numbers": [
+        1
+       ]
+      },
+      "html_bundle": {
+       "page_numbers": [
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "get_export",
+   "args": {
+    "export_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/exports/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "job": {
+      "id": "e08861ae-3b29-45db-8dc1-1fe0bf7f1cc8",
+      "status": "in_progress"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_url_import",
+   "args": {
+    "job_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/url-imports/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "job": {
+      "id": "e08861ae-3b29-45db-8dc1-1fe0bf7f1cc8",
+      "status": "in_progress"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_resize",
+   "args": {
+    "job_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/resizes/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "job": {
+      "id": "450a76e7-f96f-43ae-9c37-0e1ce492ac72",
+      "status": "in_progress"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_brand_templates",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/brand-templates",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "create_url": "https://www.canva.com/design/DAE35hE8FA4/remix",
+       "created_at": 1704110400,
+       "id": "DEMzWSwy3BI",
+       "title": "Advertisement Template",
+       "updated_at": 1719835200,
+       "view_url": "https://www.canva.com/design/DAE35hE8FA4/view"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_brand_template",
+   "args": {
+    "brand_template_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/brand-templates/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "brand_template": {
+      "create_url": "https://www.canva.com/design/DAE35hE8FA4/remix",
+      "created_at": 1704110400,
+      "id": "DEMzWSwy3BI",
+      "title": "Advertisement Template",
+      "updated_at": 1719835200,
+      "view_url": "https://www.canva.com/design/DAE35hE8FA4/view"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_brand_template_dataset",
+   "args": {
+    "brand_template_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/brand-templates/id-123/dataset",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "dataset": {
+      "cute_pet_image_of_the_day": {
+       "type": "image"
+      },
+      "cute_pet_witty_pet_says": {
+       "type": "text"
+      },
+      "cute_pet_sales_chart": {
+       "type": "chart"
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "get_autofill",
+   "args": {
+    "job_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/autofills/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "job": {
+      "id": "450a76e7-f96f-43ae-9c37-0e1ce492ac72",
+      "status": "in_progress"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_folder",
+   "args": {
+    "folder_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/folders/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "folder": {
+      "created_at": 1377396000,
+      "id": "FAF2lZtloor",
+      "name": "My awesome holiday",
+      "updated_at": 1692928800
+     }
+    }
+   }
+  },
+  {
+   "op": "list_folder_items",
+   "args": {
+    "folder_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/folders/id-123/items",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "folder": {
+        "created_at": 1377396000,
+        "id": "FAF2lZtloor",
+        "name": "My awesome holiday",
+        "updated_at": 1692928800
+       },
+       "type": "folder"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_asset",
+   "args": {
+    "asset_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/assets/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "asset": {
+      "created_at": 1377396000,
+      "id": "Msd59349ff",
+      "name": "My Awesome Upload",
+      "owner": {
+       "team_id": "Oi2RJILTrKk0KRhRUZozX",
+       "user_id": "auDAbliZ2rQNNOsUl5OLu"
+      },
+      "tags": [
+       "image"
+      ],
+      "type": "image",
+      "updated_at": 1692928800
+     }
+    }
+   }
+  },
+  {
+   "op": "get_asset_upload",
+   "args": {
+    "job_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/url-asset-uploads/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "job": {
+      "id": "e08861ae-3b29-45db-8dc1-1fe0bf7f1cc8",
+      "status": "in_progress"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_replies",
+   "args": {
+    "design_id": "id-123",
+    "thread_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.canva.com/rest/v1/designs/id-123/comments/id-123/replies",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "content": {
+        "plaintext": "Great work [oUnPjZ2k2yuhftbWF7873o:oBpVhLW22VrqtwKgaayRbP]!"
+       },
+       "created_at": 1692929800,
+       "design_id": "DAFVztcvd9z",
+       "id": "KeAZEAjijEb",
+       "mentions": {
+        "oUnPjZ2k2yuhftbWF7873o:oBpVhLW22VrqtwKgaayRbP": {
+         "tag": "oUnPjZ2k2yuhftbWF7873o:oBpVhLW22VrqtwKgaayRbP",
+         "user": {
+          "user_id": "oUnPjZ2k2yuhftbWF7873o",
+          "team_id": "oBpVhLW22VrqtwKgaayRbP",
+          "display_name": "John Doe"
+         }
+        }
+       },
+       "thread_id": "KeAbiEAjZEj",
+       "updated_at": 1692929900
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,252 @@
+# Notion: written from Notion's API reference (developers.notion.com/reference), API version 2025-09-03, in which a
+# database holds one or more data sources and queries go to a data source. The account is an internal integration's
+# secret; the person shares the pages it may use with the integration. Writing and editing pages runs freely, as the
+# owner chose; comments ask (people are notified), and so does moving a page or block to the trash.
+service = "notion"
+title = "Notion"
+domain = "knowledge"
+version = "1.0.0"
+summary = "Search; pages and their content blocks; databases and data sources (query, add and edit rows); comments; users"
+docs = "https://developers.notion.com/reference/intro"
+base = "https://api.notion.com/v1"
+hosts = ["https://api.notion.com/v1"]
+check = "get_me"
+headers = { "Notion-Version" = "2025-09-03" }
+
+[source]
+kind = "docs"
+url = "https://developers.notion.com/reference/intro"
+retrieved = "2026-12-29"
+licence = "written from Notion's API reference"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Integration secret"
+secret = true
+pattern = "(ntn_|secret_)[A-Za-z0-9]{40,60}"
+help = "notion.so/profile/integrations → New integration (Internal) → Internal Integration Secret. Then, on each page the tasks may use, ••• → Connections → add the integration."
+
+[ops.get_me]
+method = "GET"
+path = "/users/me"
+title = "Get the integration's own user"
+objects = ["user", "bot"]
+
+[ops.list_users]
+method = "GET"
+path = "/users"
+title = "List the workspace's people"
+objects = ["user", "member"]
+params = [
+  { name = "page_size", in = "query", type = "Int?", description = "How many, up to 100." },
+  { name = "start_cursor", in = "query", type = "String?", description = "The next page's cursor: the last answer's next_cursor." },
+]
+
+[ops.search]
+method = "POST"
+path = "/search"
+title = "Search pages and databases by title"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["page", "database", "search", "document"]
+phrases = ["find the Notion page about", "search Notion"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words in the title (empty: everything shared with the integration)." },
+  { name = "filter", in = "body", type = "Map<String, Any>?", description = "{\"property\": \"object\", \"value\": \"page\"} or \"data_source\"." },
+  { name = "sort", in = "body", type = "Map<String, Any>?", description = "{\"direction\": \"descending\", \"timestamp\": \"last_edited_time\"}." },
+  { name = "page_size", in = "body", type = "Int?", description = "How many, up to 100." },
+  { name = "start_cursor", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.get_page]
+method = "GET"
+path = "/pages/{page_id}"
+title = "Get a page's properties"
+objects = ["page", "property"]
+params = [
+  { name = "page_id", in = "path", type = "String", description = "The page's id (the 32 characters at the end of its link)." },
+]
+
+[ops.read_page_content]
+method = "GET"
+path = "/blocks/{block_id}/children"
+title = "Read a page's content (its blocks)"
+description = "The blocks inside a page or a block, in order. A block with has_children holds more: read its children the same way."
+objects = ["page", "content", "block", "document"]
+phrases = ["read the Notion page"]
+params = [
+  { name = "block_id", in = "path", type = "String", description = "The page's id, or a block's." },
+  { name = "page_size", in = "query", type = "Int?", description = "How many, up to 100." },
+  { name = "start_cursor", in = "query", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_page]
+method = "POST"
+path = "/pages"
+title = "Create a page (or a database row)"
+body = "json"
+objects = ["page", "document", "row"]
+phrases = ["write a Notion page", "add a row to the Notion database"]
+params = [
+  { name = "parent", in = "body", type = "Map<String, Any>", description = "{\"page_id\": \"...\"} for a page under a page, or {\"data_source_id\": \"...\"} for a row in a database." },
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Under a page: {\"title\": [{\"text\": {\"content\": \"Title\"}}]}. In a data source: its columns, such as {\"Name\": {\"title\": [{\"text\": {\"content\": \"...\"}}]}, \"Status\": {\"status\": {\"name\": \"Done\"}}}." },
+  { name = "children", in = "body", type = "List<Map<String, Any>>?", description = "The content: blocks such as {\"type\": \"paragraph\", \"paragraph\": {\"rich_text\": [{\"text\": {\"content\": \"Hello\"}}]}}, heading_2, bulleted_list_item, to_do." },
+  { name = "icon", in = "body", type = "Map<String, Any>?", description = "{\"emoji\": \"📝\"}." },
+]
+
+[ops.update_page]
+method = "PATCH"
+path = "/pages/{page_id}"
+title = "Change a page's properties (a row's columns)"
+body = "json"
+objects = ["page", "property", "row"]
+params = [
+  { name = "page_id", in = "path", type = "String", description = "The page's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>?", description = "The properties to change, as in create_page." },
+  { name = "icon", in = "body", type = "Map<String, Any>?", description = "{\"emoji\": \"✅\"}." },
+]
+
+[ops.trash_page]
+method = "PATCH"
+path = "/pages/{page_id}"
+title = "Move a page to the trash"
+effect = "irreversible"
+verb = "delete"
+body = "json"
+constants = { in_trash = true }
+objects = ["page"]
+params = [
+  { name = "page_id", in = "path", type = "String", description = "The page's id." },
+]
+
+[ops.append_content]
+method = "PATCH"
+path = "/blocks/{block_id}/children"
+title = "Add content to the end of a page"
+body = "json"
+objects = ["content", "block", "page"]
+phrases = ["add notes to the Notion page"]
+params = [
+  { name = "block_id", in = "path", type = "String", description = "The page's id (or a block's, to add inside it)." },
+  { name = "children", in = "body", type = "List<Map<String, Any>>", description = "Blocks such as {\"type\": \"paragraph\", \"paragraph\": {\"rich_text\": [{\"text\": {\"content\": \"...\"}}]}}; up to 100." },
+  { name = "after_block", wire = "after", in = "body", type = "String?", description = "Put them after this block instead of at the end." },
+]
+
+[ops.get_block]
+method = "GET"
+path = "/blocks/{block_id}"
+title = "Get a block"
+objects = ["block"]
+params = [
+  { name = "block_id", in = "path", type = "String", description = "The block's id." },
+]
+
+[ops.update_block]
+method = "PATCH"
+path = "/blocks/{block_id}"
+title = "Change a block's text or tick a to-do"
+body = "json"
+objects = ["block", "to-do"]
+params = [
+  { name = "block_id", in = "path", type = "String", description = "The block's id." },
+  { name = "block", wire = "", in = "body", type = "Map<String, Any>", description = "The block's type and new content: {\"to_do\": {\"checked\": true}} or {\"paragraph\": {\"rich_text\": [{\"text\": {\"content\": \"...\"}}]}}." },
+]
+
+[ops.delete_block]
+method = "DELETE"
+path = "/blocks/{block_id}"
+title = "Move a block to the trash"
+objects = ["block"]
+params = [
+  { name = "block_id", in = "path", type = "String", description = "The block's id." },
+]
+
+[ops.get_database]
+method = "GET"
+path = "/databases/{database_id}"
+title = "Get a database and its data sources"
+objects = ["database", "data source"]
+params = [
+  { name = "database_id", in = "path", type = "String", description = "The database's id." },
+]
+
+[ops.get_data_source]
+method = "GET"
+path = "/data_sources/{data_source_id}"
+title = "Get a data source's columns"
+objects = ["data source", "schema", "column"]
+params = [
+  { name = "data_source_id", in = "path", type = "String", description = "The data source's id, from get_database." },
+]
+
+[ops.query_data_source]
+method = "POST"
+path = "/data_sources/{data_source_id}/query"
+title = "Query a database's rows"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["database", "row", "table"]
+phrases = ["tasks in the Notion database", "query the Notion table"]
+params = [
+  { name = "data_source_id", in = "path", type = "String", description = "The data source's id, from get_database." },
+  { name = "filter", in = "body", type = "Map<String, Any>?", description = "Such as {\"property\": \"Status\", \"status\": {\"equals\": \"In progress\"}} or {\"and\": [...]}." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"property\": \"Due\", \"direction\": \"ascending\"}]." },
+  { name = "page_size", in = "body", type = "Int?", description = "How many, up to 100." },
+  { name = "start_cursor", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_database]
+method = "POST"
+path = "/databases"
+title = "Create a database under a page"
+body = "json"
+objects = ["database", "table"]
+params = [
+  { name = "parent", in = "body", type = "Map<String, Any>", description = "{\"type\": \"page_id\", \"page_id\": \"...\"}." },
+  { name = "title", in = "body", type = "List<Map<String, Any>>", description = "[{\"text\": {\"content\": \"Tasks\"}}]." },
+  { name = "initial_data_source", in = "body", type = "Map<String, Any>", description = "{\"properties\": {\"Name\": {\"title\": {}}, \"Due\": {\"date\": {}}, \"Done\": {\"checkbox\": {}}}}." },
+]
+
+[ops.update_data_source]
+method = "PATCH"
+path = "/data_sources/{data_source_id}"
+title = "Add, rename or change a database's columns"
+body = "json"
+objects = ["data source", "column", "schema"]
+params = [
+  { name = "data_source_id", in = "path", type = "String", description = "The data source's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>?", description = "Columns to add or change, such as {\"Priority\": {\"select\": {\"options\": [{\"name\": \"High\"}]}}}." },
+  { name = "title", in = "body", type = "List<Map<String, Any>>?", description = "A new name: [{\"text\": {\"content\": \"...\"}}]." },
+]
+
+[ops.list_comments]
+method = "GET"
+path = "/comments"
+title = "List a page's comments"
+objects = ["comment", "discussion"]
+params = [
+  { name = "block_id", in = "query", type = "String", description = "The page's id (or a block's)." },
+  { name = "page_size", in = "query", type = "Int?", description = "How many, up to 100." },
+  { name = "start_cursor", in = "query", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.add_comment]
+method = "POST"
+path = "/comments"
+title = "Comment on a page"
+effect = "external"
+verb = "create"
+body = "json"
+objects = ["comment"]
+params = [
+  { name = "parent", in = "body", type = "Map<String, Any>?", description = "{\"page_id\": \"...\"} for a new discussion on a page." },
+  { name = "discussion_id", in = "body", type = "String?", description = "Reply in this discussion instead." },
+  { name = "rich_text", in = "body", type = "List<Map<String, Any>>", description = "[{\"text\": {\"content\": \"Looks good.\"}}]." },
+]

@@ -1,0 +1,1136 @@
+{
+ "connector_version": 1,
+ "service": "jira",
+ "title": "Jira",
+ "domain": "projects",
+ "version": "1.0.0",
+ "summary": "Issues: search with JQL, create, edit, assign, transition, comment, log work; projects, versions and users",
+ "docs": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json",
+  "sha256": "28575f2f238f94d938b157d34d4658d2b5467ce02237e869d7a772861bca24f3",
+  "retrieved": "2026-12-29",
+  "licence": "Atlassian's published API reference"
+ },
+ "base": "https://{site}.atlassian.net",
+ "hosts": [
+  "https://{site}.atlassian.net"
+ ],
+ "fields": [
+  {
+   "name": "site",
+   "label": "Site",
+   "pattern": "[a-z0-9][a-z0-9-]{0,62}",
+   "help": "The name before .atlassian.net in your Jira address.",
+   "example": "your-team"
+  },
+  {
+   "name": "email",
+   "label": "Atlassian account email",
+   "pattern": "[^@\\s]+@[^@\\s]+\\.[^@\\s]+",
+   "help": "The email address you sign in to Atlassian with."
+  },
+  {
+   "name": "token",
+   "label": "API token",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_=+/-]{20,300}",
+   "help": "id.atlassian.com/manage-profile/security/api-tokens → Create API token. One token works for Jira and Confluence."
+  }
+ ],
+ "auth": {
+  "kind": "basic",
+  "user": "{email}",
+  "password": "{token}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user",
+   "description": "Returns details for the current user. Permissions required: Permission to access Jira.",
+   "method": "GET",
+   "path": "/rest/api/3/myself",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user"
+   ]
+  },
+  {
+   "name": "get_server_info",
+   "title": "Get the Jira site's details",
+   "description": "Returns information about the Jira instance. This operation can be accessed anonymously. Permissions required: None.",
+   "method": "GET",
+   "path": "/rest/api/3/serverInfo",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "site",
+    "version"
+   ]
+  },
+  {
+   "name": "search_issues",
+   "title": "Search issues with JQL",
+   "description": "Searches for issues using JQL. Recent updates might not be immediately visible in the returned search results. If you need read-after-write consistency, you can utilize the reconcileIssues parameter to ensure stronger consistency assurances. This operation can be accessed anonymously.",
+   "method": "GET",
+   "path": "/rest/api/3/search/jql",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "issue",
+    "ticket",
+    "bug",
+    "story"
+   ],
+   "phrases": [
+    "my open Jira tickets",
+    "bugs in the Jira project",
+    "what is in the current sprint"
+   ],
+   "params": [
+    {
+     "name": "jql",
+     "in": "query",
+     "type": "String",
+     "description": "A JQL query, such as project = ABC AND status != Done ORDER BY updated DESC, or assignee = currentUser() AND resolution = Unresolved."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "The fields to return, such as summary,status,assignee (default: the navigable ones)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page. To manage page size, API may return fewer items per page where a large number of fields or properties are requested."
+    },
+    {
+     "name": "next_page_token",
+     "in": "query",
+     "type": "String?",
+     "wire": "nextPageToken",
+     "description": "The token for a page to fetch that is not the first page. The first page has a nextPageToken of null. Use the nextPageToken to fetch the next page of issues."
+    },
+    {
+     "name": "expand",
+     "in": "query",
+     "type": "String?",
+     "description": "Use expand to include additional information about issues in the response."
+    }
+   ]
+  },
+  {
+   "name": "pick_issues",
+   "title": "Find issues by words in their summary",
+   "description": "Returns lists of issues matching a query string. Use this resource to provide auto-completion suggestions when the user is looking for an issue using a word or string. This operation returns two lists: * History Search which includes issues from the user's history of created, edited, or viewed issues that contain the string in the query parameter.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/picker",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "issue",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "A string to match against text fields in the issue such as title, description, or comments."
+    },
+    {
+     "name": "current_jql",
+     "in": "query",
+     "type": "String?",
+     "wire": "currentJQL",
+     "description": "A JQL query defining a list of issues to search for the query term. Note that username and userkey cannot be used as search terms for this parameter, due to privacy reasons. Use accountId instead."
+    },
+    {
+     "name": "show_sub_tasks",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "showSubTasks",
+     "description": "Indicate whether to include subtasks in the suggestions list."
+    }
+   ]
+  },
+  {
+   "name": "get_issue",
+   "title": "Get an issue",
+   "description": "Returns the details for an issue. The issue is identified by its ID or key, however, if the identifier doesn't match an issue, a case-insensitive search and check for moved issues is performed. If a matching issue is found its details are returned, a 302 or other redirect is not returned. The issue key returned in the response is the key of the issue found.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/{issue_id_or_key}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "issue",
+    "ticket"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A list of fields to return for the issue. This parameter accepts a comma-separated list. Use it to retrieve a subset of fields. Allowed values: * all Returns all fields."
+    },
+    {
+     "name": "expand",
+     "in": "query",
+     "type": "String?",
+     "description": "Use expand to include additional information about the issues in the response. This parameter accepts a comma-separated list."
+    }
+   ]
+  },
+  {
+   "name": "create_issue",
+   "method": "POST",
+   "path": "/rest/api/3/issue",
+   "title": "Create an issue",
+   "description": "Creates an issue (a task, bug or story). get_create_metadata gives a project's issue types and their required fields.",
+   "body": "json",
+   "objects": [
+    "issue",
+    "ticket",
+    "bug",
+    "task"
+   ],
+   "phrases": [
+    "file a Jira ticket",
+    "create a bug in Jira"
+   ],
+   "params": [
+    {
+     "name": "project_key",
+     "wire": "fields.project.key",
+     "in": "body",
+     "type": "String",
+     "description": "The project's key, such as ABC."
+    },
+    {
+     "name": "summary",
+     "wire": "fields.summary",
+     "in": "body",
+     "type": "String",
+     "description": "A one-line title."
+    },
+    {
+     "name": "issue_type",
+     "wire": "fields.issuetype.name",
+     "in": "body",
+     "type": "String",
+     "description": "Task, Bug, Story, Epic or another type the project has."
+    },
+    {
+     "name": "details",
+     "wire": "fields.description",
+     "in": "body",
+     "type": "Any?",
+     "convert": "adf",
+     "description": "The description, as plain text (blank lines start paragraphs) or an Atlassian document."
+    },
+    {
+     "name": "assignee_id",
+     "wire": "fields.assignee.accountId",
+     "in": "body",
+     "type": "String?",
+     "description": "The assignee's account id, from find_users."
+    },
+    {
+     "name": "priority",
+     "wire": "fields.priority.name",
+     "in": "body",
+     "type": "String?",
+     "description": "Highest, High, Medium, Low or Lowest."
+    },
+    {
+     "name": "labels",
+     "wire": "fields.labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Labels, without spaces."
+    },
+    {
+     "name": "parent_key",
+     "wire": "fields.parent.key",
+     "in": "body",
+     "type": "String?",
+     "description": "The parent issue (an epic, or the issue a sub-task belongs to)."
+    },
+    {
+     "name": "due_date",
+     "wire": "fields.duedate",
+     "in": "body",
+     "type": "String?",
+     "description": "YYYY-MM-DD."
+    },
+    {
+     "name": "other_fields",
+     "wire": "",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Anything else, as Jira's own body: {\"fields\": {\"customfield_10020\": 5}}."
+    }
+   ],
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "update_issue",
+   "method": "PUT",
+   "path": "/rest/api/3/issue/{issue}",
+   "title": "Edit an issue's fields",
+   "body": "json",
+   "objects": [
+    "issue",
+    "ticket"
+   ],
+   "params": [
+    {
+     "name": "issue",
+     "in": "path",
+     "type": "String",
+     "description": "The issue's key (ABC-123) or id."
+    },
+    {
+     "name": "summary",
+     "wire": "fields.summary",
+     "in": "body",
+     "type": "String?",
+     "description": "A new title."
+    },
+    {
+     "name": "details",
+     "wire": "fields.description",
+     "in": "body",
+     "type": "Any?",
+     "convert": "adf",
+     "description": "A new description, as plain text or an Atlassian document."
+    },
+    {
+     "name": "priority",
+     "wire": "fields.priority.name",
+     "in": "body",
+     "type": "String?",
+     "description": "Highest, High, Medium, Low or Lowest."
+    },
+    {
+     "name": "labels",
+     "wire": "fields.labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The labels, replacing the old ones."
+    },
+    {
+     "name": "due_date",
+     "wire": "fields.duedate",
+     "in": "body",
+     "type": "String?",
+     "description": "YYYY-MM-DD."
+    },
+    {
+     "name": "other_fields",
+     "wire": "",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Anything else, as Jira's own body: {\"fields\": {...}} or {\"update\": {...}}."
+    },
+    {
+     "name": "notify_users",
+     "wire": "notifyUsers",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Whether watchers get an email (default true)."
+    }
+   ],
+   "description": "Edit an issue's fields",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "delete_issue",
+   "title": "Delete an issue",
+   "description": "Deletes an issue. An issue cannot be deleted if it has one or more subtasks. To delete an issue with subtasks, set deleteSubtasks. This causes the issue's subtasks to be deleted with the issue. This operation can be accessed anonymously. Permissions required: * Browse projects and Delete issues project permission for the project containing the issue.",
+   "method": "DELETE",
+   "path": "/rest/api/3/issue/{issue_id_or_key}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    },
+    {
+     "name": "delete_subtasks",
+     "in": "query",
+     "type": "String?",
+     "wire": "deleteSubtasks",
+     "description": "Whether the issue's subtasks are deleted when the issue is deleted. One of: true, false."
+    },
+    {
+     "name": "notify_users",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "notifyUsers"
+    }
+   ]
+  },
+  {
+   "name": "assign_issue",
+   "title": "Assign an issue",
+   "description": "Assigns an issue to a user. Use this operation when the calling user does not have the Edit Issues permission but has the Assign issue permission for the project that the issue is in. If name or accountId is set to: * \"-1\", the issue is assigned to the default assignee for the project. * null, the issue is set to unassigned. This operation can be accessed anonymously.",
+   "method": "PUT",
+   "path": "/rest/api/3/issue/{issue_id_or_key}/assignee",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "issue",
+    "assignee"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue to be assigned."
+    },
+    {
+     "name": "account_id",
+     "in": "body",
+     "type": "String?",
+     "wire": "accountId",
+     "description": "The assignee's account id, from find_assignable_users; null to unassign, -1 for the project's default."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_transitions",
+   "title": "List the statuses an issue can move to",
+   "description": "Returns either all transitions or a transition that can be performed by the user on an issue, based on the issue's status. Note, if a request is made for a transition that does not exist or cannot be performed on the issue, given its status, the response will return any empty transitions list. This operation can be accessed anonymously.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/{issue_id_or_key}/transitions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "transition",
+    "status",
+    "workflow"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    }
+   ]
+  },
+  {
+   "name": "transition_issue",
+   "method": "POST",
+   "path": "/rest/api/3/issue/{issue}/transitions",
+   "title": "Move an issue to another status",
+   "description": "Moves an issue along its workflow (To Do → In Progress → Done). list_transitions gives the ids.",
+   "body": "json",
+   "verb": "update",
+   "objects": [
+    "issue",
+    "status",
+    "done"
+   ],
+   "phrases": [
+    "mark the Jira ticket done",
+    "move the issue to in progress"
+   ],
+   "params": [
+    {
+     "name": "issue",
+     "in": "path",
+     "type": "String",
+     "description": "The issue's key (ABC-123) or id."
+    },
+    {
+     "name": "transition_id",
+     "wire": "transition.id",
+     "in": "body",
+     "type": "String",
+     "description": "The transition's id, from list_transitions."
+    },
+    {
+     "name": "resolution",
+     "wire": "fields.resolution.name",
+     "in": "body",
+     "type": "String?",
+     "description": "A resolution, when the transition needs one: Done, Won't Do, Duplicate."
+    }
+   ],
+   "effect": "write"
+  },
+  {
+   "name": "list_comments",
+   "title": "List an issue's comments",
+   "description": "Returns all comments for an issue. This operation can be accessed anonymously. Permissions required: Comments are included in the response where the user has: * Browse projects project permission for the project containing the comment. * If issue-level security is configured, issue-level security permission to view the issue.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/{issue_id_or_key}/comment",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "comment"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page."
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "wire": "orderBy",
+     "description": "Order the results by a field. Accepts created to sort comments by their created date. One of: created, -created, +created."
+    }
+   ]
+  },
+  {
+   "name": "add_comment",
+   "method": "POST",
+   "path": "/rest/api/3/issue/{issue}/comment",
+   "title": "Comment on an issue",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "objects": [
+    "comment",
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "issue",
+     "in": "path",
+     "type": "String",
+     "description": "The issue's key (ABC-123) or id."
+    },
+    {
+     "name": "text",
+     "wire": "body",
+     "in": "body",
+     "type": "Any",
+     "convert": "adf",
+     "description": "The comment, as plain text (blank lines start paragraphs) or an Atlassian document."
+    }
+   ],
+   "description": "Comment on an issue"
+  },
+  {
+   "name": "list_changes",
+   "title": "List an issue's history of changes",
+   "description": "Returns a paginated list of all changelogs for an issue sorted by date, starting from the oldest. This operation can be accessed anonymously. Permissions required: * Browse projects project permission for the project that the issue is in. * If issue-level security is configured, issue-level security permission to view the issue.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/{issue_id_or_key}/changelog",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "history",
+    "change"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page."
+    }
+   ]
+  },
+  {
+   "name": "list_worklogs",
+   "title": "List the work logged on an issue",
+   "description": "Returns worklogs for an issue (ordered by created time), starting from the oldest worklog or from the worklog started on or after a date and time. Time tracking must be enabled in Jira, otherwise this operation returns an error. For more information, see Configuring time tracking. This operation can be accessed anonymously.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/{issue_id_or_key}/worklog",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "worklog",
+    "time"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page."
+    },
+    {
+     "name": "started_after",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startedAfter",
+     "description": "The worklog start date and time, as a UNIX timestamp in milliseconds, after which worklogs are returned."
+    }
+   ]
+  },
+  {
+   "name": "log_work",
+   "method": "POST",
+   "path": "/rest/api/3/issue/{issue}/worklog",
+   "title": "Log time spent on an issue",
+   "body": "json",
+   "objects": [
+    "worklog",
+    "time"
+   ],
+   "params": [
+    {
+     "name": "issue",
+     "in": "path",
+     "type": "String",
+     "description": "The issue's key (ABC-123) or id."
+    },
+    {
+     "name": "time_spent",
+     "wire": "timeSpent",
+     "in": "body",
+     "type": "String",
+     "description": "Such as 2h 30m or 1d."
+    },
+    {
+     "name": "started",
+     "in": "body",
+     "type": "String?",
+     "description": "When the work started: 2026-12-29T09:00:00.000+0000."
+    },
+    {
+     "name": "comment",
+     "in": "body",
+     "type": "Any?",
+     "convert": "adf",
+     "description": "What was done, as plain text."
+    }
+   ],
+   "description": "Log time spent on an issue",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "list_watchers",
+   "title": "List an issue's watchers",
+   "description": "Returns the watchers for an issue. This operation requires the Allow users to watch issues option to be ON. This option is set in General configuration for Jira. See Configuring Jira application options for details. This operation can be accessed anonymously.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/{issue_id_or_key}/watchers",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "watcher",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "issue_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the issue."
+    }
+   ]
+  },
+  {
+   "name": "link_issues",
+   "title": "Link two issues (blocks, relates to, duplicates)",
+   "description": "Creates a link between two issues. Use this operation to indicate a relationship between two issues and optionally add a comment to the issue identified by inwardIssue. To use this resource the site must have Issue Linking enabled. This resource returns nothing on the creation of an issue link.",
+   "method": "POST",
+   "path": "/rest/api/3/issueLink",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "link",
+    "issue",
+    "dependency"
+   ],
+   "params": [
+    {
+     "name": "type",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The kind of link: {\"name\": \"Blocks\"}, Relates, Duplicate or Cloners."
+    },
+    {
+     "name": "inward_issue",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "wire": "inwardIssue",
+     "description": "{\"key\": \"ABC-1\"}: for Blocks, the issue that is blocked."
+    },
+    {
+     "name": "outward_issue",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "wire": "outwardIssue",
+     "description": "{\"key\": \"ABC-2\"}: for Blocks, the issue that blocks."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_create_metadata",
+   "title": "List a project's issue types and what creating one needs",
+   "description": "Returns a page of issue type metadata for a specified project. Use the information to populate the requests in Create issue and Create issues. This operation can be accessed anonymously. Permissions required: Create issues project permission in the requested projects.",
+   "method": "GET",
+   "path": "/rest/api/3/issue/createmeta/{project_id_or_key}/issuetypes",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "issue type",
+    "field",
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The ID or key of the project."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page."
+    }
+   ]
+  },
+  {
+   "name": "list_projects",
+   "title": "List projects",
+   "description": "Returns a paginated list of projects visible to the user. This operation can be accessed anonymously. Permissions required: Projects are returned only where the user has one of: * Browse Projects project permission for the project. * Administer Projects project permission for the project. * Administer Jira global permission.",
+   "method": "GET",
+   "path": "/rest/api/3/project/search",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results using a literal string. Projects with a matching key or name are returned (case insensitive)."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page. Must be less than or equal to 100. If a value greater than 100 is provided, the maxResults parameter will default to 100."
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "wire": "orderBy",
+     "description": "Order the results by a field. * category Sorts by project category. A complete list of category IDs is found using Get all project categories. One of: category, -category, +category, key, -key, +key, name, -name, +name, owner, …."
+    },
+    {
+     "name": "type_key",
+     "in": "query",
+     "type": "String?",
+     "wire": "typeKey",
+     "description": "Orders results by the project type. This parameter accepts a comma-separated list. Valid values are business, service_desk, and software."
+    }
+   ]
+  },
+  {
+   "name": "get_project",
+   "title": "Get a project",
+   "description": "Returns the project details for a project. This operation can be accessed anonymously. Permissions required: Browse projects project permission for the project.",
+   "method": "GET",
+   "path": "/rest/api/3/project/{project_id_or_key}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The project ID or project key (case sensitive)."
+    },
+    {
+     "name": "expand",
+     "in": "query",
+     "type": "String?",
+     "description": "Use expand to include additional information in the response. This parameter accepts a comma-separated list."
+    }
+   ]
+  },
+  {
+   "name": "list_project_statuses",
+   "title": "List a project's statuses by issue type",
+   "description": "Returns the valid statuses for a project. The statuses are grouped by issue type, as each project has a set of valid issue types and each issue type has a set of valid statuses. This operation can be accessed anonymously. Permissions required: Browse Projects project permission for the project.",
+   "method": "GET",
+   "path": "/rest/api/3/project/{project_id_or_key}/statuses",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "status",
+    "workflow"
+   ],
+   "params": [
+    {
+     "name": "project_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The project ID or project key (case sensitive)."
+    }
+   ]
+  },
+  {
+   "name": "list_project_versions",
+   "title": "List a project's versions (releases)",
+   "description": "Returns all versions in a project. The response is not paginated. Use Get project versions paginated if you want to get the versions in a project with pagination. This operation can be accessed anonymously. Permissions required: Browse Projects project permission for the project.",
+   "method": "GET",
+   "path": "/rest/api/3/project/{project_id_or_key}/versions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "version",
+    "release"
+   ],
+   "params": [
+    {
+     "name": "project_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The project ID or project key (case sensitive)."
+    },
+    {
+     "name": "expand",
+     "in": "query",
+     "type": "String?",
+     "description": "Use expand to include additional information in the response. This parameter accepts operations, which returns actions that can be performed on the version."
+    }
+   ]
+  },
+  {
+   "name": "update_version",
+   "title": "Change a version (rename it or mark it released)",
+   "description": "Updates a project version. This operation can be accessed anonymously. Permissions required: Administer Jira global permission or Administer Projects project permission for the project that contains the version.",
+   "method": "PUT",
+   "path": "/rest/api/3/version/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "version",
+    "release"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the version."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The unique name of the version. Required when creating a version. Optional when updating a version. The maximum length is 255 characters."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The description of the version. Optional when creating or updating a version. The maximum size is 16,384 bytes."
+    },
+    {
+     "name": "released",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates that the version is released. If the version is released a request to release again is ignored. Not applicable when creating a version. Optional when updating a version."
+    },
+    {
+     "name": "release_date",
+     "in": "body",
+     "type": "String?",
+     "wire": "releaseDate",
+     "description": "The release date of the version. Expressed in ISO 8601 format (yyyy-mm-dd). Optional when creating or updating a version."
+    },
+    {
+     "name": "archived",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates that the version is archived. Optional when creating or updating a version."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_project_components",
+   "title": "List a project's components",
+   "description": "Returns all components in a project. See the Get project components paginated resource if you want to get a full list of components with pagination. If your project uses Compass components, this API will return a paginated list of Compass components that are linked to issues in that project. This operation can be accessed anonymously.",
+   "method": "GET",
+   "path": "/rest/api/3/project/{project_id_or_key}/components",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "component"
+   ],
+   "params": [
+    {
+     "name": "project_id_or_key",
+     "in": "path",
+     "type": "String",
+     "description": "The project ID or project key (case sensitive)."
+    },
+    {
+     "name": "component_source",
+     "in": "query",
+     "type": "String?",
+     "wire": "componentSource",
+     "description": "The source of the components to return. Can be jira (default), compass or auto. One of: jira, compass, auto."
+    }
+   ]
+  },
+  {
+   "name": "list_issue_types",
+   "title": "List issue types",
+   "description": "Returns all issue types. This operation can be accessed anonymously. Permissions required: Issue types are only returned as follows: * if the user has the Administer Jira global permission, all issue types are returned. * if the user has the Browse projects project permission for one or more projects, the issue types associated with the projects the user has permission to browse are returned.",
+   "method": "GET",
+   "path": "/rest/api/3/issuetype",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "issue type"
+   ]
+  },
+  {
+   "name": "list_priorities",
+   "title": "List priorities",
+   "description": "Returns the list of all issue priorities. Deprecated: Use Search priorities instead. Permissions required: Permission to access Jira.",
+   "method": "GET",
+   "path": "/rest/api/3/priority",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "priority"
+   ]
+  },
+  {
+   "name": "list_fields",
+   "title": "List fields (custom fields' ids)",
+   "description": "Returns system and custom issue fields according to the following rules: * Fields that cannot be added to the issue navigator are always returned. * Fields that cannot be placed on an issue screen are always returned. * Fields that depend on global Jira settings are only returned if the setting is enabled. That is, timetracking fields, subtasks, votes, and watches.",
+   "method": "GET",
+   "path": "/rest/api/3/field",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "field",
+    "custom field"
+   ]
+  },
+  {
+   "name": "find_users",
+   "title": "Find people by name or email",
+   "description": "Returns a list of active users that match the search string and property. This operation first applies a filter to match the search string and property, and then takes the filtered users in the range defined by startAt and maxResults, up to the thousandth user. To get all the users who match the search string and property, use Get all users and filter the records in your code.",
+   "method": "GET",
+   "path": "/rest/api/3/user/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "user",
+    "person"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "A query string that is matched against user attributes ( displayName, and emailAddress) to find relevant users. The string can match the prefix of the attribute's value."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of filtered results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page."
+    }
+   ]
+  },
+  {
+   "name": "find_assignable_users",
+   "title": "Find people who can be assigned issues in a project",
+   "description": "Returns a list of users that can be assigned to an issue. Use this operation to find the list of users who can be assigned to: * a new issue, by providing the projectKeyOrId. * an updated issue, by providing the issueKey or issueId. * to an issue during a transition (workflow action), by providing the issueKey or issueId and the transition id in actionDescriptorId.",
+   "method": "GET",
+   "path": "/rest/api/3/user/assignable/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "user",
+    "assignee"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "A query string that is matched against user attributes, such as displayName, and emailAddress, to find relevant users. The string can match the prefix of the attribute's value."
+    },
+    {
+     "name": "project",
+     "in": "query",
+     "type": "String?",
+     "description": "The project ID or project key (case sensitive). Required, unless issueKey or issueId is specified."
+    },
+    {
+     "name": "issue_key",
+     "in": "query",
+     "type": "String?",
+     "wire": "issueKey",
+     "description": "The key of the issue. Required, unless issueId or project is specified."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return. This operation may return less than the maximum number of items even if more are available."
+    }
+   ]
+  },
+  {
+   "name": "list_filters",
+   "title": "List saved filters",
+   "description": "Returns a paginated list of filters. Use this operation to get: * specific filters, by defining id only. * filters that match all of the specified attributes. For example, all filters for a user with a particular word in their name. When multiple attributes are specified only filters matching all attributes are returned. This operation can be accessed anonymously.",
+   "method": "GET",
+   "path": "/rest/api/3/filter/search",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "filter",
+    "saved search"
+   ],
+   "params": [
+    {
+     "name": "filter_name",
+     "in": "query",
+     "type": "String?",
+     "wire": "filterName",
+     "description": "String used to perform a case-insensitive partial match with name."
+    },
+    {
+     "name": "start_at",
+     "in": "query",
+     "type": "Int?",
+     "wire": "startAt",
+     "description": "The index of the first item to return in a page of results (page offset)."
+    },
+    {
+     "name": "max_results",
+     "in": "query",
+     "type": "Int?",
+     "wire": "maxResults",
+     "description": "The maximum number of items to return per page."
+    },
+    {
+     "name": "expand",
+     "in": "query",
+     "type": "String?",
+     "description": "Use expand to include additional information about filter in the response. This parameter accepts a comma-separated list. Expand options include: * description Returns the description of the filter."
+    }
+   ]
+  }
+ ]
+}

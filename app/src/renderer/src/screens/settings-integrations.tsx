@@ -75,14 +75,15 @@ function KeyForm({ current, onDone }: { current: ApiKeySummary | null; onDone():
   const [urls, setUrls] = useState(current?.urls.join('\n') ?? '');
   const [header, setHeader] = useState(current?.header ?? 'Authorization');
   const [prefix, setPrefix] = useState(current?.prefix ?? 'Bearer ');
+  const [env, setEnv] = useState(current?.env ?? '');
   const [secret, setSecret] = useState('');
   const [invalid, setInvalid] = useState<string | null>(null);
   const save = useSaveKey();
   const submit = (): void => {
     setInvalid(null);
-    const parsed = ApiKeySaveSchema.safeParse({ name: name.trim(), urls: lines(urls), header: header.trim() || 'Authorization', prefix, ...(secret ? { secret } : {}) });
+    const parsed = ApiKeySaveSchema.safeParse({ name: name.trim(), urls: lines(urls), header: header.trim() || 'Authorization', prefix, ...(env.trim() ? { env: env.trim() } : {}), ...(secret ? { secret } : {}) });
     if (!parsed.success) {
-      setInvalid(t('settings.keys.invalid'));
+      setInvalid(parsed.error.issues.some((i) => i.path[0] === 'env') ? t('settings.keys.envInvalid') : t('settings.keys.invalid'));
       return;
     }
     save.mutate(parsed.data, { onSuccess: onDone });
@@ -127,6 +128,17 @@ function KeyForm({ current, onDone }: { current: ApiKeySummary | null; onDone():
           />
           <Input className="w-28" aria-label={t('settings.keys.prefix')} value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder={t('settings.keys.prefix')} data-testid="key-prefix" />
         </div>
+      </Field>
+      <Field label={t('settings.keys.env')} help={t('settings.keys.envHelp')}>
+        <Input
+          className="w-56 font-mono"
+          aria-label={t('settings.keys.env')}
+          spellCheck={false}
+          value={env}
+          onChange={(e) => setEnv(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))}
+          placeholder="GITHUB_TOKEN"
+          data-testid="key-env"
+        />
       </Field>
       <Field label={t('settings.keys.value')} help={t('settings.keys.valueHelp')}>
         <Input
@@ -187,6 +199,12 @@ export function ApiKeys(): React.JSX.Element {
               <p className="truncate text-sm text-fg-muted">
                 {t('settings.keys.where', { header: key.header, urls: key.urls.join(', ') })}
                 {key.usedBy.length > 0 && <> · {t('settings.keys.usedBy', { servers: key.usedBy.join(', ') })}</>}
+                {key.env && (
+                  <>
+                    {' · '}
+                    <span data-testid="key-env-shown">{t('settings.keys.envShown', { env: key.env })}</span>
+                  </>
+                )}
               </p>
             </div>
             {key.set ? (

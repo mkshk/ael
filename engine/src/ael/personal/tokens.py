@@ -101,6 +101,31 @@ class AppAccounts(AppJobs):
             self.cache[key] = (token, time.monotonic() + max(0.0, float(expires) - 60))
         return token
 
+    def connector_token(self, account: str, fresh: bool = False) -> str:
+        """An access token for a connector account the person signed in to with OAuth (ael.connectors, decision
+        0026): the app keeps the refresh token and answers the job; the engine keeps the access token in memory."""
+        key = f"connector:{account}"
+        with self.cache_lock:
+            hit = self.cache.get(key)
+            if hit and not fresh and hit[1] > time.monotonic():
+                return hit[0]
+        answer = self.submit({"op": "token", "kind": "connector", "account": account, "fresh": fresh}, 90,
+                             CapabilityError(f"connector account {account}: the app did not give a sign-in in time",
+                                             type="ConnectorNotReady", retryable=True))
+        error = answer.get("error") if isinstance(answer, dict) else {"code": "failed"}
+        if error:
+            message = str(error.get("message", ""))[:300] if isinstance(error, dict) else ""
+            raise CapabilityError(f"connector account {account}: {message or 'sign in to it in Settings → Connectors'}",
+                                  type="ConnectorNotReady", retryable=False)
+        token, expires = answer.get("access_token"), answer.get("expires_in", 300)
+        if not isinstance(token, str) or not 10 < len(token) < 16384 or not isinstance(expires, (int, float)) \
+                or any(c in token for c in "\r\n\0"):
+            raise CapabilityError(f"connector account {account}: the app sent no usable sign-in",
+                                  type="ConnectorNotReady", retryable=False)
+        with self.cache_lock:
+            self.cache[key] = (token, time.monotonic() + max(0.0, float(expires) - 60))
+        return token
+
     def linkedin_token(self, fresh: bool = False) -> tuple[str, str]:
         """The LinkedIn access token the app holds (decision 0015, item 3), and the member's id for
         urn:li:person:<id>, which the app read from OpenID Connect's userinfo when the person signed in."""

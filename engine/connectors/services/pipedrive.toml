@@ -1,0 +1,292 @@
+# Pipedrive: from Pipedrive's published OpenAPI descriptions of API v2 (deals, people, organizations, activities,
+# products, pipelines, search) and v1 (leads, notes, users, deal summaries), which share one base. Records change
+# freely once Pipedrive is on the task's plan, as the owner chose; deletes ask.
+service = "pipedrive"
+title = "Pipedrive"
+domain = "crm"
+version = "1.0.0"
+summary = "Deals, people, organizations, leads, activities, notes, products and pipelines"
+docs = "https://developers.pipedrive.com/docs/api/v1"
+base = "https://api.pipedrive.com"
+hosts = ["https://api.pipedrive.com"]
+check = "get_me"
+
+[source]
+kind = "openapi"
+url = "https://developers.pipedrive.com/docs/api/v1/openapi-v2.yaml"
+retrieved = "2026-12-29"
+licence = "Pipedrive's published API reference"
+
+[[source.specs]]
+name = "v2"
+url = "https://developers.pipedrive.com/docs/api/v1/openapi-v2.yaml"
+sha256 = "63a534d1a6decb485a654ca9f6ad26e8afa0c43ff87067a123fc9c175b3ca860"
+
+[[source.specs]]
+name = "v1"
+url = "https://developers.pipedrive.com/docs/api/v1/openapi.yaml"
+sha256 = "1f80078650601a8b939f3123a39652e0e5c4687a36b1bb5bb45c67f5193722bc"
+
+[auth]
+kind = "header"
+header = "x-api-token"
+value = "{api_token}"
+
+[[fields]]
+name = "api_token"
+label = "API token"
+secret = true
+pattern = "[a-f0-9]{40}"
+help = "Pipedrive → your profile picture → Personal preferences → API → Your personal API token."
+
+[ops.get_me]
+op = "getCurrentUser"
+title = "Get the signed-in user"
+objects = ["user"]
+
+[ops.list_users]
+op = "getUsers"
+title = "List the company's users"
+objects = ["user", "owner"]
+
+[ops.search]
+op = "searchItem"
+title = "Search deals, people, organizations, products and leads"
+params = ["term", "item_types", "fields", "exact_match", "limit", "cursor"]
+objects = ["search", "deal", "person", "organization"]
+phrases = ["find in Pipedrive", "look up the client in Pipedrive"]
+
+[ops.list_deals]
+op = "getDeals"
+title = "List deals"
+params = ["filter_id", "owner_id", "person_id", "org_id", "pipeline_id", "stage_id", "status", "updated_since", "sort_by", "sort_direction", "limit", "cursor"]
+objects = ["deal", "opportunity", "pipeline"]
+phrases = ["open deals in Pipedrive", "my sales pipeline"]
+
+[ops.get_deal]
+op = "getDeal"
+title = "Get a deal"
+objects = ["deal", "opportunity"]
+
+[ops.search_deals]
+op = "searchDeals"
+title = "Search deals"
+params = ["term", "fields", "exact_match", "person_id", "organization_id", "status", "limit", "cursor"]
+objects = ["deal", "search"]
+
+[ops.create_deal]
+op = "addDeal"
+title = "Create a deal"
+params = ["title", "value", "currency", "person_id", "org_id", "pipeline_id", "stage_id", "owner_id", "status", "expected_close_date", "probability"]
+objects = ["deal", "opportunity"]
+
+[ops.update_deal]
+op = "updateDeal"
+title = "Update a deal (stage, value, status)"
+params = ["title", "value", "currency", "person_id", "org_id", "pipeline_id", "stage_id", "owner_id", "status", "expected_close_date", "probability", "lost_reason", "won_time"]
+objects = ["deal", "stage", "won"]
+phrases = ["mark the Pipedrive deal won", "move the deal to the next stage"]
+
+[ops.delete_deal]
+op = "deleteDeal"
+title = "Delete a deal"
+objects = ["deal"]
+
+[ops.get_deals_summary]
+op = "getDealsSummary"
+title = "Summarize deals (counts and values by currency)"
+params = ["status", "filter_id", "user_id", "pipeline_id", "stage_id"]
+objects = ["deal", "summary", "revenue"]
+
+[ops.list_deal_updates]
+op = "getDealUpdates"
+title = "List a deal's history of changes"
+params = ["start", "limit", "all_changes", "items"]
+objects = ["deal", "history", "update"]
+
+[ops.list_deal_products]
+op = "getDealProducts"
+title = "List the products on a deal"
+params = ["sort_by", "sort_direction", "limit", "cursor"]
+objects = ["product", "deal", "line item"]
+
+[ops.add_deal_product]
+op = "addDealProduct"
+title = "Add a product to a deal"
+objects = ["product", "deal"]
+
+[ops.list_persons]
+op = "getPersons"
+title = "List people (contacts)"
+params = ["filter_id", "owner_id", "org_id", "updated_since", "sort_by", "sort_direction", "limit", "cursor"]
+objects = ["person", "contact", "people"]
+
+[ops.get_person]
+op = "getPerson"
+title = "Get a person"
+objects = ["person", "contact"]
+
+[ops.search_persons]
+op = "searchPersons"
+title = "Search people by name, email or phone"
+params = ["term", "fields", "exact_match", "organization_id", "limit", "cursor"]
+objects = ["person", "contact", "search"]
+
+[ops.create_person]
+op = "addPerson"
+title = "Add a person"
+params = ["name", "emails", "phones", "org_id", "owner_id", "label_ids", "visible_to"]
+objects = ["person", "contact"]
+
+[ops.update_person]
+op = "updatePerson"
+title = "Update a person"
+params = ["name", "emails", "phones", "org_id", "owner_id", "label_ids", "visible_to"]
+objects = ["person", "contact"]
+
+[ops.delete_person]
+op = "deletePerson"
+title = "Delete a person"
+objects = ["person", "contact"]
+
+[ops.list_organizations]
+op = "getOrganizations"
+title = "List organizations"
+params = ["filter_id", "owner_id", "updated_since", "sort_by", "sort_direction", "limit", "cursor"]
+objects = ["organization", "company", "account"]
+
+[ops.get_organization]
+op = "getOrganization"
+title = "Get an organization"
+objects = ["organization", "company"]
+
+[ops.search_organizations]
+op = "searchOrganization"
+title = "Search organizations"
+params = ["term", "fields", "exact_match", "limit", "cursor"]
+objects = ["organization", "company", "search"]
+
+[ops.create_organization]
+op = "addOrganization"
+title = "Add an organization"
+params = ["name", "owner_id", "address", "label_ids", "visible_to"]
+objects = ["organization", "company"]
+
+[ops.update_organization]
+op = "updateOrganization"
+title = "Update an organization"
+params = ["name", "owner_id", "address", "label_ids", "visible_to"]
+objects = ["organization", "company"]
+
+[ops.delete_organization]
+op = "deleteOrganization"
+title = "Delete an organization"
+objects = ["organization"]
+
+[ops.list_activities]
+op = "getActivities"
+title = "List activities (calls, meetings, tasks)"
+params = ["filter_id", "owner_id", "deal_id", "person_id", "org_id", "done", "updated_since", "sort_by", "sort_direction", "limit", "cursor"]
+objects = ["activity", "call", "meeting", "task"]
+phrases = ["my Pipedrive activities today", "follow-ups due in Pipedrive"]
+
+[ops.get_activity]
+op = "getActivity"
+title = "Get an activity"
+objects = ["activity"]
+
+[ops.create_activity]
+op = "addActivity"
+title = "Schedule an activity"
+params = ["subject", "type", "due_date", "due_time", "duration", "deal_id", "participants", "org_id", "lead_id", "owner_id", "note", "done", "location"]
+describe = { participants = "The people the activity is with: a list of {\"person_id\": 1, \"primary\": true}." }
+objects = ["activity", "call", "meeting", "follow-up"]
+
+[ops.update_activity]
+op = "updateActivity"
+title = "Update an activity (or mark it done)"
+params = ["subject", "type", "due_date", "due_time", "duration", "deal_id", "participants", "org_id", "owner_id", "note", "done", "location"]
+objects = ["activity", "done"]
+
+[ops.delete_activity]
+op = "deleteActivity"
+title = "Delete an activity"
+objects = ["activity"]
+
+[ops.list_leads]
+op = "getLeads"
+title = "List leads"
+params = ["limit", "start", "owner_id", "person_id", "organization_id", "filter_id", "updated_since", "sort"]
+objects = ["lead", "prospect"]
+
+[ops.get_lead]
+op = "getLead"
+title = "Get a lead"
+objects = ["lead"]
+
+[ops.search_leads]
+op = "searchLeads"
+title = "Search leads"
+params = ["term", "fields", "exact_match", "person_id", "organization_id", "limit", "cursor"]
+objects = ["lead", "search"]
+
+[ops.create_lead]
+op = "addLead"
+title = "Add a lead"
+objects = ["lead", "prospect"]
+
+[ops.update_lead]
+op = "updateLead"
+title = "Update a lead"
+objects = ["lead"]
+
+[ops.list_notes]
+op = "getNotes"
+title = "List notes"
+params = ["user_id", "lead_id", "deal_id", "person_id", "org_id", "start", "limit", "sort", "start_date", "end_date"]
+objects = ["note"]
+
+[ops.add_note]
+op = "addNote"
+title = "Add a note to a deal, person, organization or lead"
+params = ["content", "deal_id", "person_id", "org_id", "lead_id", "pinned_to_deal_flag"]
+objects = ["note"]
+
+[ops.update_note]
+op = "updateNote"
+title = "Change a note"
+params = ["content", "deal_id", "person_id", "org_id", "lead_id"]
+objects = ["note"]
+
+[ops.list_products]
+op = "getProducts"
+title = "List products"
+params = ["owner_id", "filter_id", "sort_by", "sort_direction", "limit", "cursor"]
+objects = ["product", "price"]
+
+[ops.search_products]
+op = "searchProducts"
+title = "Search products"
+params = ["term", "fields", "exact_match", "limit", "cursor"]
+objects = ["product", "search"]
+
+[ops.create_product]
+op = "addProduct"
+title = "Add a product"
+objects = ["product"]
+
+[ops.update_product]
+op = "updateProduct"
+title = "Update a product"
+objects = ["product", "price"]
+
+[ops.list_pipelines]
+op = "getPipelines"
+title = "List pipelines"
+objects = ["pipeline"]
+
+[ops.list_stages]
+op = "getStages"
+title = "List a pipeline's stages"
+params = ["pipeline_id", "sort_by", "sort_direction", "limit", "cursor"]
+objects = ["stage", "pipeline"]

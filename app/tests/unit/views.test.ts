@@ -229,6 +229,7 @@ describe('engine views (from real engine answers)', () => {
       cwd: 'site',
       where: 'host',
       rule: 'npm test',
+      keys: [],
       keepsRunning: false,
       changes: {
         projects: ['site'],
@@ -242,10 +243,49 @@ describe('engine views (from real engine answers)', () => {
         complete: true,
       },
     });
-    expect(dev!.preview).toMatchObject({ kind: 'command', keepsRunning: true, changes: null, rule: null, where: 'container node:24' });
+    expect(dev!.preview).toMatchObject({ kind: 'command', keepsRunning: true, changes: null, rule: null, keys: [], where: 'container node:24' });
+    // A command that gets saved keys names each key and its variable on the card (decision 0026, item 4).
+    const [keyed] = views.toApprovals({
+      approvals: [{ ...base, capability: 'terminal.run@1.0.0', effect: 'external', preview: { kind: 'command', command: 'gh pr list', cwd: '.', where: 'host', keys: [{ name: 'github', env: 'GH_TOKEN' }] } }],
+    });
+    expect(keyed!.preview).toMatchObject({ kind: 'command', rule: null, keys: [{ name: 'github', env: 'GH_TOKEN' }] });
     expect(project!.preview).toEqual(created);
     expect(pushed!.preview).toEqual(push);
     expect(invokeContract['approvals:list'].result.parse(ok([run, dev, project, pushed]))).toBeTruthy();
+  });
+
+  it("shows a connector operation's request as it would be sent, without credentials (decision 0026)", () => {
+    const base = { run_id: 'r', path: 'merged', capability: 'github.merge_pull_request@1.0.0', effect: 'external', args_hash: 'a'.repeat(64), status: 'pending', requested_at: 'now' };
+    const raw = {
+      kind: 'connector',
+      service: 'github',
+      title: 'GitHub',
+      account: 'work',
+      label: 'Work',
+      operation: 'merge_pull_request',
+      operation_title: 'Merge a pull request',
+      effect: 'external',
+      method: 'PUT',
+      url: 'https://api.github.com/repos/octo/site/pulls/7/merge',
+      body: '{\n  "merge_method": "squash"\n}',
+    };
+    const [merge, odd] = views.toApprovals({ approvals: [{ ...base, preview: raw }, { ...base, path: 'odd', preview: { ...raw, method: 'TRACE' } }] });
+    expect(merge!.preview).toEqual({
+      kind: 'connector',
+      service: 'github',
+      title: 'GitHub',
+      account: 'work',
+      label: 'Work',
+      operation: 'merge_pull_request',
+      operationTitle: 'Merge a pull request',
+      effect: 'external',
+      method: 'PUT',
+      url: 'https://api.github.com/repos/octo/site/pulls/7/merge',
+      body: raw.body,
+      recipients: null,
+    });
+    expect(odd!.preview).toBeUndefined();
+    expect(invokeContract['approvals:list'].result.parse(ok([merge, odd]))).toBeTruthy();
   });
 
   it("shows a mail.send approval's whole message, and what is left of the day's cap after it", () => {

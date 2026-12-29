@@ -1,0 +1,368 @@
+# PayPal: from PayPal's own OpenAPI descriptions (github.com/paypal/paypal-rest-api-specifications, Apache-2.0), one
+# file per product: invoicing, orders, payments, transactions, disputes, products and subscriptions. The account is
+# a REST app's client ID and secret, for the sandbox or the live site. Anything that moves money or reaches a
+# customer asks: sending or cancelling an invoice, reminders, captures, refunds, accepting a dispute, recording a
+# payment, changing a plan's pricing or a subscription; so do deletes and voids. Drafts and catalog edits do not.
+service = "paypal"
+title = "PayPal"
+domain = "payments"
+version = "1.0.0"
+summary = "Invoices, orders, captures and refunds, transactions and balances, disputes, products, plans and subscriptions"
+docs = "https://developer.paypal.com/api/rest/"
+base = "https://{host}"
+hosts = ["https://{host}"]
+check = "list_balances"
+idempotency = "PayPal-Request-Id"
+
+[source]
+kind = "openapi"
+url = "https://github.com/paypal/paypal-rest-api-specifications/tree/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi"
+retrieved = "2026-12-29"
+licence = "Apache-2.0"
+
+[[source.specs]]
+name = "invoicing_v2"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/invoicing_v2.json"
+sha256 = "b38ec179b0a904eed50825cd0b456e788569dc3fdb6efd08e131751f7cc19f52"
+
+[[source.specs]]
+name = "checkout_orders_v2"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/checkout_orders_v2.json"
+sha256 = "14db0b9e0d7440e38595b823724599edc7ab8b7a2b41ac442463e81b7d477fd6"
+
+[[source.specs]]
+name = "payments_payment_v2"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/payments_payment_v2.json"
+sha256 = "ecd8bc60e133bd4bc54de10daae3011a451e3a69e971ddf19c09213aa0f15c21"
+
+[[source.specs]]
+name = "reporting_transactions_v1"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/reporting_transactions_v1.json"
+sha256 = "40f2af0c02c204dde9227b14a6f9f91c2a6cc4222fe2c7c20983c6bc6f9e52b4"
+
+[[source.specs]]
+name = "customer_disputes_v1"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/customer_disputes_v1.json"
+sha256 = "a72134c1a48d800f4da69d5c331b5b74ddde3eb71c97fc61c8e221f3aebf035f"
+
+[[source.specs]]
+name = "catalogs_products_v1"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/catalogs_products_v1.json"
+sha256 = "32a729f6373cf2f2bf801ac577bb2cd87505959e5de543585cdfe7981b5ffb97"
+
+[[source.specs]]
+name = "billing_subscriptions_v1"
+url = "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/billing_subscriptions_v1.json"
+sha256 = "ef9d5dd5d81fba9d951c2dba2d76cf958ab1cd9d0a2dc6b8415df7fac5829a8b"
+
+[auth]
+kind = "client_credentials"
+token_url = "https://{host}/v1/oauth2/token"
+send = "basic"
+client_id = "{client_id}"
+client_secret = "{client_secret}"
+value = "Bearer {access_token}"
+
+[[fields]]
+name = "host"
+label = "Environment"
+choices = [["api-m.sandbox.paypal.com", "Sandbox (test money)"], ["api-m.paypal.com", "Live"]]
+help = "Sandbox for testing; Live moves real money."
+
+[[fields]]
+name = "client_id"
+label = "Client ID"
+pattern = "[A-Za-z0-9_-]{40,100}"
+help = "developer.paypal.com → Apps & Credentials → your app (Sandbox or Live) → Client ID."
+
+[[fields]]
+name = "client_secret"
+label = "Secret"
+secret = true
+pattern = "[A-Za-z0-9_-]{40,100}"
+help = "The same app's Secret key."
+
+[defaults]
+drop = ["PayPal-Request-Id", "Prefer", "PayPal-Partner-Attribution-Id", "PayPal-Client-Metadata-Id", "PayPal-Auth-Assertion"]
+
+[ops.list_balances]
+op = "balances.get"
+title = "List the account's balances by currency"
+objects = ["balance", "money"]
+phrases = ["PayPal balance"]
+
+[ops.list_transactions]
+op = "search.get"
+title = "List transactions in a date range (up to 31 days)"
+params = ["start_date", "end_date", "transaction_status", "transaction_type", "transaction_amount", "transaction_currency", "fields", "page_size", "page"]
+objects = ["transaction", "payment", "sale"]
+phrases = ["PayPal payments this month", "money received on PayPal"]
+
+[ops.list_invoices]
+op = "invoices.list"
+title = "List invoices"
+params = ["page", "page_size", "total_required", "fields"]
+objects = ["invoice"]
+
+[ops.search_invoices]
+op = "invoices.search-invoices"
+title = "Search invoices (by status, recipient, dates, amount)"
+effect = "read"
+verb = "search"
+objects = ["invoice", "search", "unpaid"]
+phrases = ["unpaid PayPal invoices"]
+
+[ops.get_invoice]
+op = "invoices.get"
+title = "Get an invoice"
+objects = ["invoice"]
+
+[ops.create_invoice_draft]
+op = "invoices.create"
+title = "Create a draft invoice"
+objects = ["invoice", "draft"]
+
+[ops.update_invoice]
+op = "invoices.update"
+title = "Replace an invoice's details (without emailing anyone)"
+drop = ["send_to_recipient", "send_to_invoicer"]
+query = { send_to_recipient = "false", send_to_invoicer = "false" }
+objects = ["invoice"]
+
+[ops.next_invoice_number]
+op = "invoicing.generate-next-invoice-number"
+title = "Get the next invoice number"
+effect = "read"
+verb = "read"
+objects = ["invoice", "number"]
+
+[ops.send_invoice]
+op = "invoices.send"
+title = "Send an invoice to its recipient"
+effect = "external"
+verb = "send"
+objects = ["invoice", "email"]
+
+[ops.remind_invoice]
+op = "invoices.remind"
+title = "Send a reminder for an invoice"
+effect = "external"
+verb = "send"
+objects = ["invoice", "reminder"]
+
+[ops.cancel_invoice]
+op = "invoices.cancel"
+title = "Cancel a sent invoice"
+effect = "external"
+verb = "update"
+objects = ["invoice", "cancel"]
+
+[ops.record_invoice_payment]
+op = "invoices.payments"
+title = "Record a payment made outside PayPal (cash, check)"
+effect = "external"
+verb = "create"
+objects = ["invoice", "payment"]
+
+[ops.record_invoice_refund]
+op = "invoices.refunds"
+title = "Record a refund made outside PayPal"
+effect = "external"
+verb = "create"
+objects = ["invoice", "refund"]
+
+[ops.delete_invoice]
+op = "invoices.delete"
+title = "Delete a draft or scheduled invoice"
+objects = ["invoice"]
+
+[ops.invoice_qr_code]
+op = "invoices.generate-qr-code"
+title = "Make a QR code that opens an invoice"
+effect = "read"
+verb = "read"
+objects = ["invoice", "qr code"]
+
+[ops.list_invoice_templates]
+op = "templates.list"
+title = "List invoice templates"
+params = ["fields", "page", "page_size"]
+objects = ["template", "invoice"]
+
+[ops.create_order]
+op = "orders.create"
+title = "Create an order for a buyer to approve"
+objects = ["order", "checkout", "payment link"]
+
+[ops.get_order]
+op = "orders.get"
+title = "Get an order"
+params = ["fields"]
+objects = ["order", "checkout"]
+
+[ops.update_order]
+op = "orders.patch"
+title = "Change an order before it is paid"
+objects = ["order"]
+
+[ops.capture_order]
+op = "orders.capture"
+title = "Capture an approved order's payment"
+effect = "external"
+verb = "run"
+objects = ["order", "payment", "capture"]
+
+[ops.get_capture]
+op = "captures.get"
+title = "Get a captured payment"
+objects = ["payment", "capture"]
+
+[ops.refund_capture]
+op = "captures.refund"
+title = "Refund a captured payment (in full or in part)"
+effect = "external"
+verb = "create"
+objects = ["refund", "payment"]
+phrases = ["refund the PayPal payment"]
+
+[ops.get_refund]
+op = "refunds.get"
+title = "Get a refund"
+objects = ["refund"]
+
+[ops.get_authorization]
+op = "authorizations.get"
+title = "Get an authorized payment"
+objects = ["authorization", "payment"]
+
+[ops.capture_authorization]
+op = "authorizations.capture"
+title = "Capture an authorized payment"
+effect = "external"
+verb = "run"
+objects = ["authorization", "capture", "payment"]
+
+[ops.void_authorization]
+op = "authorizations.void"
+title = "Void an authorized payment"
+effect = "irreversible"
+verb = "delete"
+objects = ["authorization", "void"]
+
+[ops.list_disputes]
+op = "disputes.list"
+title = "List disputes"
+params = ["start_time", "disputed_transaction_id", "page_size", "next_page_token", "dispute_state", "update_time_before", "update_time_after"]
+objects = ["dispute", "chargeback", "claim"]
+
+[ops.get_dispute]
+op = "disputes.get"
+title = "Get a dispute"
+objects = ["dispute", "claim"]
+
+[ops.accept_dispute_claim]
+op = "disputes.accept-claim"
+title = "Accept a dispute's claim (refunds the buyer)"
+effect = "external"
+verb = "update"
+objects = ["dispute", "refund"]
+
+[ops.list_products]
+op = "products.list"
+title = "List catalog products"
+params = ["page_size", "page", "total_required"]
+objects = ["product", "catalog"]
+
+[ops.get_product]
+op = "products.get"
+title = "Get a catalog product"
+objects = ["product"]
+
+[ops.create_product]
+op = "products.create"
+title = "Add a catalog product"
+objects = ["product"]
+
+[ops.update_product]
+op = "products.patch"
+title = "Change a catalog product"
+objects = ["product"]
+
+[ops.list_plans]
+op = "plans.list"
+title = "List subscription plans"
+params = ["product_id", "page_size", "page", "total_required"]
+objects = ["plan", "subscription"]
+
+[ops.get_plan]
+op = "plans.get"
+title = "Get a subscription plan"
+objects = ["plan"]
+
+[ops.create_plan]
+op = "plans.create"
+title = "Create a subscription plan"
+objects = ["plan", "pricing"]
+
+[ops.activate_plan]
+op = "plans.activate"
+title = "Make a plan available to subscribe to"
+verb = "update"
+objects = ["plan"]
+
+[ops.deactivate_plan]
+op = "plans.deactivate"
+title = "Stop new subscriptions to a plan"
+verb = "update"
+objects = ["plan"]
+
+[ops.update_plan_pricing]
+op = "plans.update-pricing-schemes"
+title = "Change a plan's prices (subscribers pay the new price)"
+effect = "external"
+verb = "update"
+objects = ["plan", "price", "pricing"]
+
+[ops.create_subscription]
+op = "subscriptions.create"
+title = "Create a subscription for a buyer to approve"
+objects = ["subscription"]
+
+[ops.get_subscription]
+op = "subscriptions.get"
+title = "Get a subscription"
+params = ["fields"]
+objects = ["subscription", "subscriber"]
+
+[ops.list_subscription_transactions]
+op = "subscriptions.transactions"
+title = "List a subscription's payments"
+objects = ["transaction", "subscription", "payment"]
+
+[ops.revise_subscription]
+op = "subscriptions.revise"
+title = "Change a subscription's plan or quantity"
+effect = "external"
+verb = "update"
+objects = ["subscription", "plan", "upgrade"]
+
+[ops.suspend_subscription]
+op = "subscriptions.suspend"
+title = "Pause a subscription"
+effect = "external"
+verb = "update"
+objects = ["subscription", "pause"]
+
+[ops.activate_subscription]
+op = "subscriptions.activate"
+title = "Resume a paused subscription"
+effect = "external"
+verb = "update"
+objects = ["subscription", "resume"]
+
+[ops.cancel_subscription]
+op = "subscriptions.cancel"
+title = "Cancel a subscription"
+effect = "irreversible"
+verb = "delete"
+objects = ["subscription", "cancel"]

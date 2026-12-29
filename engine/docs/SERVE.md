@@ -577,6 +577,31 @@ Servers, their `effects` and the `mcp.<name>` grant are policy sections, written
 (presence). An HTTP server's key is `AEL_APIKEY_<NAME>`, which the app passes when it starts the engine.
 
 
+### Connectors in the desktop app
+
+For Settings → Connectors (decision 0026; CONNECTORS.md).
+
+| Method and path | Token | Body | Answer |
+|---|---|---|---|
+| `GET /v1/connectors` | app | | `{services: [{service, title, domain, summary, docs, auth, fields, oauth, operations, effects, check}], accounts: [{name, service, label, settings, secrets, missing, oauth, grant, granted}], grants}` |
+| `PUT /v1/connectors/{account}/secrets/{field}` | app + presence | `{value}` (1 to 8,192 characters, one line, in the field's form) | `{account, field, set: true}` |
+| `DELETE /v1/connectors/{account}/secrets/{field}` | app + presence | | `{account, field, set: false}` |
+| `POST /v1/connectors/{account}/test` | app + presence | | `{account, ok, operation, error?: {type, message}}` |
+
+An account's `secrets` says only whether each secret field has a value, never the value. `missing` lists the
+fields still without one; an OAuth sign-in is the app's to check. `granted` says whether the policy's
+`connector.<service>` grant covers the account.
+
+`PUT .../secrets/{field}` hands a secret field the person has just saved to the running engine, as
+`PUT /keys/{name}` does for an API key. The engine keeps it in its environment as
+`AEL_CONNECTOR_<ACCOUNT>__<FIELD>`, masks it from then on, and never writes it to disk. The account must be in the
+policy first (`404 no_account`), and the field must be one of its service's secret fields (`400 bad_field`).
+`POST .../test` runs the service's check, a cheap read, with the account's credentials. A refusal is an answer
+with `ok: false` and the error, not a failed request. `409 no_check` means the service has no check.
+
+Connecting an account is a policy change: the app writes `[connectors.<account>]` and the account's name in the
+`connector.<service>` grant with `PUT /v1/policy`.
+
 API keys (`[keys]`), MCP servers (`[mcp.servers.*]`) and their `mcp.<name>` grants, and automations
 (`[[triggers]]`, `[webhooks]`) are policy sections too: `GET /v1/policy` returns them as parsed under
 `integrations` (`keys`, each with `set` but never its value; `mcp`, each with its `grants`; `triggers`;

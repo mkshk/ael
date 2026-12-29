@@ -1,0 +1,2013 @@
+{
+ "connector_version": 1,
+ "service": "gitlab",
+ "title": "GitLab",
+ "domain": "code",
+ "version": "1.0.0",
+ "summary": "Projects, issues, merge requests, pipelines and jobs, repository files, branches, commits and releases",
+ "docs": "https://docs.gitlab.com/api/rest/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/api/openapi/openapi_v2.yaml",
+  "sha256": "0031747462a53e6606e99ca05f6807dc821048c226eddc8c76cf4d2af5edbecf",
+  "retrieved": "2026-12-29",
+  "licence": "MIT"
+ },
+ "base": "https://{host}",
+ "hosts": [
+  "https://{host}/api/v4"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "Personal access token",
+   "secret": true,
+   "pattern": "glpat-[A-Za-z0-9_.-]{20,}",
+   "help": "GitLab → avatar → Edit profile → Access tokens → Add new token, with the api scope (read_api to only read)."
+  },
+  {
+   "name": "host",
+   "label": "GitLab address",
+   "pattern": "[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+",
+   "default": "gitlab.com",
+   "optional": true,
+   "help": "gitlab.com, or your own GitLab's host name."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {token}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "method": "GET",
+   "path": "/api/v4/user",
+   "title": "Get the signed-in user",
+   "objects": [
+    "user"
+   ],
+   "description": "Get the signed-in user",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_projects",
+   "title": "List projects",
+   "description": "Lists all projects. Unauthenticated requests return only public projects with a limited subset of attributes. You can filter responses by custom attributes.",
+   "method": "GET",
+   "path": "/api/v4/projects",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "repository"
+   ],
+   "phrases": [
+    "my GitLab projects"
+   ],
+   "params": [
+    {
+     "name": "membership",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Limit by projects that the current user is a member of"
+    },
+    {
+     "name": "owned",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Limit by owned by authenticated user"
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Return list of projects matching the search criteria"
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Return projects ordered by field. storage_size, repository_size, wiki_size, packages_size are only available to admins. One of: id, name, path, created_at, updated_at, last_activity_at, similarity, star_count, storage_size, repository_size, …."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Return projects sorted in ascending and descending order One of: asc, desc."
+    },
+    {
+     "name": "archived",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Limit by archived status"
+    },
+    {
+     "name": "visibility",
+     "in": "query",
+     "type": "String?",
+     "description": "Limit by visibility One of: private, internal, public."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "get_project",
+   "title": "Get a project",
+   "description": "Retrieves details on a specified project. This endpoint can be accessed without authentication if the project is publicly accessible.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "repository"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "statistics",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Include project statistics"
+    }
+   ]
+  },
+  {
+   "name": "list_groups",
+   "title": "List groups",
+   "description": "Lists all visible groups for the authenticated user. Unauthenticated requests return only public groups.",
+   "method": "GET",
+   "path": "/api/v4/groups",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "group",
+    "namespace"
+   ],
+   "params": [
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Search for a specific group"
+    },
+    {
+     "name": "owned",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Limit by owned by authenticated user"
+    },
+    {
+     "name": "min_access_level",
+     "in": "query",
+     "type": "Int?",
+     "description": "Minimum access level of authenticated user One of: 10, 15, 20, 25, 30, 40, 50."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "search",
+   "title": "Search projects, issues, merge requests or code",
+   "description": "Searches for a term across the entire GitLab instance. The response depends on the requested scope.",
+   "method": "GET",
+   "path": "/api/v4/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "search",
+    "code",
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "scope",
+     "in": "query",
+     "type": "String",
+     "description": "The scope of the search One of: wiki_blobs, blobs, commits, notes, projects, issues, work_items, merge_requests, milestones, snippet_titles, …."
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String",
+     "description": "The expression it should be searched for"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "list_issues",
+   "title": "List a project's issues",
+   "description": "Lists all issues for a specified project. If the project is private, you need to provide credentials to authorize. In most cases, you should authenticate with a personal access token.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/issues",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "issue",
+    "bug",
+    "ticket"
+   ],
+   "phrases": [
+    "open issues on GitLab"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "state",
+     "in": "query",
+     "type": "String?",
+     "description": "Return opened, closed, or all issues One of: opened, closed, all."
+    },
+    {
+     "name": "labels",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Comma-separated list of label names"
+    },
+    {
+     "name": "milestone",
+     "in": "query",
+     "type": "String?",
+     "description": "Milestone title"
+    },
+    {
+     "name": "assignee_username",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Return issues which are assigned to the user with the given username"
+    },
+    {
+     "name": "author_username",
+     "in": "query",
+     "type": "String?",
+     "description": "Return issues which are authored by the user with the given username"
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Search issues for text present in the title, description, or any combination of these"
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Return issues ordered by created_at, due_date, label_priority, milestone_due, popularity, priority, relative_position, title, or updated_at fields. One of: created_at, due_date, label_priority, milestone_due, popularity, priority, relative_position, title, updated_at, weight."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Return issues sorted in asc or desc order. One of: asc, desc."
+    },
+    {
+     "name": "created_after",
+     "in": "query",
+     "type": "String?",
+     "description": "Return issues created after the specified time"
+    },
+    {
+     "name": "updated_after",
+     "in": "query",
+     "type": "String?",
+     "description": "Return issues updated after the specified time"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "get_issue",
+   "title": "Get an issue",
+   "description": "Retrieves a specified issue for a project. If the project is private or the issue is confidential, you need to provide credentials to authorize. In most cases, you should authenticate with a personal access token.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/issues/{issue_iid}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "issue_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The internal ID of a project issue"
+    }
+   ]
+  },
+  {
+   "name": "create_issue",
+   "title": "Open an issue",
+   "description": "Creates an issue for a specified project.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/issues",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "issue",
+    "bug",
+    "ticket"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The title of an issue"
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The description of an issue"
+    },
+    {
+     "name": "labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Comma-separated list of label names"
+    },
+    {
+     "name": "assignee_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The array of user IDs to assign issue"
+    },
+    {
+     "name": "milestone_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of a milestone to assign issue"
+    },
+    {
+     "name": "due_date",
+     "in": "body",
+     "type": "String?",
+     "description": "Date string in the format YEAR-MONTH-DAY"
+    },
+    {
+     "name": "confidential",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Boolean parameter if the issue should be confidential"
+    },
+    {
+     "name": "issue_type",
+     "in": "body",
+     "type": "String?",
+     "description": "The type of the issue. Accepts: issue, incident, test_case, requirement, task, ticket One of: issue, incident, test_case, requirement, task, ticket."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_issue",
+   "title": "Edit, close or reopen an issue",
+   "description": "Updates a specified issue for a project. This request is also used to close or reopen an issue using the state_event parameter. At least one of the following parameters is required for the request to be successful: assignee_id, assignee_ids, confidential, created_at, description, discussion_locked, due_date, issue_type, labels, milestone_id, state_event, title.",
+   "method": "PUT",
+   "path": "/api/v4/projects/{id}/issues/{issue_iid}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "issue",
+    "close"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "issue_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The internal ID of a project issue"
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "The title of an issue"
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The description of an issue"
+    },
+    {
+     "name": "labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Comma-separated list of label names"
+    },
+    {
+     "name": "add_labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Comma-separated list of label names"
+    },
+    {
+     "name": "remove_labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Comma-separated list of label names"
+    },
+    {
+     "name": "assignee_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The array of user IDs to assign issue"
+    },
+    {
+     "name": "milestone_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of a milestone to assign issue"
+    },
+    {
+     "name": "state_event",
+     "in": "body",
+     "type": "String?",
+     "description": "close or reopen."
+    },
+    {
+     "name": "due_date",
+     "in": "body",
+     "type": "String?",
+     "description": "Date string in the format YEAR-MONTH-DAY"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_issue",
+   "title": "Delete an issue",
+   "description": "Deletes a specified issue.",
+   "method": "DELETE",
+   "path": "/api/v4/projects/{id}/issues/{issue_iid}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "issue_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The internal ID of a project issue"
+    }
+   ]
+  },
+  {
+   "name": "list_issue_notes",
+   "method": "GET",
+   "path": "/api/v4/projects/{project}/issues/{issue_iid}/notes",
+   "title": "List an issue's comments",
+   "objects": [
+    "comment",
+    "note",
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "wire": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "issue_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The issue's number in the project."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "asc or desc."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "How many, up to 100."
+    }
+   ],
+   "description": "List an issue's comments",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "comment_on_issue",
+   "method": "POST",
+   "path": "/api/v4/projects/{project}/issues/{issue_iid}/notes",
+   "title": "Comment on an issue",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "objects": [
+    "comment",
+    "note",
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "issue_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The issue's number in the project."
+    },
+    {
+     "name": "text",
+     "wire": "body",
+     "in": "body",
+     "type": "String",
+     "description": "The comment, in Markdown."
+    }
+   ],
+   "description": "Comment on an issue"
+  },
+  {
+   "name": "list_merge_requests",
+   "title": "List a project's merge requests",
+   "description": "Lists all project merge requests.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/merge_requests",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "merge request",
+    "pull request",
+    "review"
+   ],
+   "phrases": [
+    "open merge requests on GitLab"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "state",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns all merge requests or just those that are opened, closed, locked, or merged. One of: opened, closed, locked, merged, all."
+    },
+    {
+     "name": "labels",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Returns merge requests matching a comma-separated list of labels. None lists all merge requests with no labels. Any lists all merge requests with at least one label."
+    },
+    {
+     "name": "author_username",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns merge requests created by the given username. Mutually exclusive with author_id."
+    },
+    {
+     "name": "reviewer_username",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns merge requests which have the user as a reviewer with the given username. None returns merge requests with no reviewers. Any returns merge requests with any reviewer."
+    },
+    {
+     "name": "source_branch",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns merge requests with the given source branch"
+    },
+    {
+     "name": "target_branch",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns merge requests with the given target branch"
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Search merge requests against their title and description."
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns merge requests ordered by created_at, label_priority, milestone_due, popularity, priority, title, updated_at or merged_at fields. Introduced in GitLab 14.8. One of: created_at, label_priority, milestone_due, popularity, priority, title, updated_at, merged_at."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Returns merge requests sorted in asc or desc order. One of: asc, desc."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "get_merge_request",
+   "title": "Get a merge request",
+   "description": "Retrieves a merge request for a specified project.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/merge_requests/{merge_request_iid}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "merge request"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "merge_request_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The internal ID of the merge request."
+    },
+    {
+     "name": "render_html",
+     "in": "query",
+     "type": "Bool?",
+     "description": "If true, response includes rendered HTML for title and description."
+    },
+    {
+     "name": "include_diverged_commits_count",
+     "in": "query",
+     "type": "Bool?",
+     "description": "If true, response includes the commits behind the target branch."
+    },
+    {
+     "name": "include_rebase_in_progress",
+     "in": "query",
+     "type": "Bool?",
+     "description": "If true, response includes whether a rebase operation is in progress."
+    }
+   ]
+  },
+  {
+   "name": "get_merge_request_diffs",
+   "title": "Get a merge request's changes",
+   "description": "Lists all merge request diffs.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/merge_requests/{merge_request_iid}/diffs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "diff",
+    "change",
+    "merge request"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "merge_request_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The internal ID of the merge request."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "create_merge_request",
+   "title": "Open a merge request",
+   "description": "Creates a merge request for a project.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/merge_requests",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "merge request",
+    "pull request"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "source_branch",
+     "in": "body",
+     "type": "String",
+     "description": "The source branch."
+    },
+    {
+     "name": "target_branch",
+     "in": "body",
+     "type": "String",
+     "description": "The target branch."
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The title of the merge request."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "Description of the merge request. Limited to 1,048,576 characters."
+    },
+    {
+     "name": "labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Comma-separated label names for a merge request. Set to an empty string to unassign all labels."
+    },
+    {
+     "name": "assignee_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of the users to assign the merge request to, as a comma-separated list. Set to 0 or provide an empty value to unassign all assignees."
+    },
+    {
+     "name": "reviewer_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of the users to review the merge request, as a comma-separated list. Set to 0 or provide an empty value to unassign all reviewers."
+    },
+    {
+     "name": "remove_source_branch",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Flag indicating if a merge request should remove the source branch when merging."
+    },
+    {
+     "name": "squash",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Squash commits into a single commit when merging."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_merge_request",
+   "title": "Edit, close or reopen a merge request",
+   "description": "Updates a merge request for a specified project.",
+   "method": "PUT",
+   "path": "/api/v4/projects/{id}/merge_requests/{merge_request_iid}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "merge request"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "merge_request_iid",
+     "in": "path",
+     "type": "Int"
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "The title of the merge request."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "Description of the merge request. Limited to 1,048,576 characters."
+    },
+    {
+     "name": "labels",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Comma-separated label names for a merge request. Set to an empty string to unassign all labels."
+    },
+    {
+     "name": "target_branch",
+     "in": "body",
+     "type": "String?",
+     "description": "The target branch."
+    },
+    {
+     "name": "assignee_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of the users to assign the merge request to, as a comma-separated list. Set to 0 or provide an empty value to unassign all assignees."
+    },
+    {
+     "name": "reviewer_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of the users to review the merge request, as a comma-separated list. Set to 0 or provide an empty value to unassign all reviewers."
+    },
+    {
+     "name": "state_event",
+     "in": "body",
+     "type": "String?",
+     "description": "close or reopen."
+    },
+    {
+     "name": "squash",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Squash commits into a single commit when merging."
+    },
+    {
+     "name": "remove_source_branch",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Flag indicating if a merge request should remove the source branch when merging."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "merge_merge_request",
+   "title": "Merge a merge request",
+   "description": "Merges a merge request. Accepts and merges changes submitted with the merge request.",
+   "method": "PUT",
+   "path": "/api/v4/projects/{id}/merge_requests/{merge_request_iid}/merge",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "merge request",
+    "merge"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "merge_request_iid",
+     "in": "path",
+     "type": "Int"
+    },
+    {
+     "name": "merge_commit_message",
+     "in": "body",
+     "type": "String?",
+     "description": "Custom merge commit message."
+    },
+    {
+     "name": "squash",
+     "in": "body",
+     "type": "Bool?",
+     "description": "If true, the commits are squashed into a single commit on merge."
+    },
+    {
+     "name": "squash_commit_message",
+     "in": "body",
+     "type": "String?",
+     "description": "Custom squash commit message."
+    },
+    {
+     "name": "should_remove_source_branch",
+     "in": "body",
+     "type": "Bool?",
+     "description": "If true, removes the source branch."
+    },
+    {
+     "name": "merge_when_pipeline_succeeds",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Deprecated: Use auto_merge instead."
+    },
+    {
+     "name": "sha",
+     "in": "body",
+     "type": "String?",
+     "description": "If present, then this SHA must match the HEAD of the source branch, otherwise the merge fails."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_merge_request_notes",
+   "method": "GET",
+   "path": "/api/v4/projects/{project}/merge_requests/{merge_request_iid}/notes",
+   "title": "List a merge request's comments",
+   "objects": [
+    "comment",
+    "review",
+    "merge request"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "merge_request_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The merge request's number in the project."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "How many, up to 100."
+    }
+   ],
+   "description": "List a merge request's comments",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "comment_on_merge_request",
+   "method": "POST",
+   "path": "/api/v4/projects/{project}/merge_requests/{merge_request_iid}/notes",
+   "title": "Comment on a merge request",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "objects": [
+    "comment",
+    "review",
+    "merge request"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "merge_request_iid",
+     "in": "path",
+     "type": "Int",
+     "description": "The merge request's number in the project."
+    },
+    {
+     "name": "text",
+     "wire": "body",
+     "in": "body",
+     "type": "String",
+     "description": "The comment, in Markdown."
+    }
+   ],
+   "description": "Comment on a merge request"
+  },
+  {
+   "name": "list_pipelines",
+   "title": "List a project's pipelines (CI runs)",
+   "description": "Lists all pipelines in a project. By default, child pipelines are not included in the results. To return child pipelines, set source to parent_pipeline.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/pipelines",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pipeline",
+    "ci",
+    "build"
+   ],
+   "phrases": [
+    "did the GitLab pipeline pass"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "ref",
+     "in": "query",
+     "type": "String?",
+     "description": "The ref of pipelines"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "description": "The status of pipelines One of: created, waiting_for_resource, preparing, waiting_for_callback, pending, running, success, failed, canceling, canceled, …."
+    },
+    {
+     "name": "source",
+     "in": "query",
+     "type": "String?",
+     "description": "The source of pipelines One of: unknown, push, web, trigger, schedule, api, external, pipeline, chat, webide, …."
+    },
+    {
+     "name": "sha",
+     "in": "query",
+     "type": "String?",
+     "description": "The sha of pipelines"
+    },
+    {
+     "name": "updated_after",
+     "in": "query",
+     "type": "String?",
+     "description": "Return pipelines updated after the specified datetime. Format: ISO 8601 YYYY-MM-DDTHH:MM:SSZ"
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Order pipelines One of: id, status, ref, updated_at, user_id."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Sort pipelines One of: asc, desc."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "get_pipeline",
+   "title": "Get a pipeline",
+   "description": "Retrieves a specified pipeline from a project. You can also get a child pipeline.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/pipelines/{pipeline_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pipeline",
+    "ci"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "pipeline_id",
+     "in": "path",
+     "type": "Int",
+     "description": "The pipeline ID"
+    }
+   ]
+  },
+  {
+   "name": "list_pipeline_jobs",
+   "title": "List a pipeline's jobs",
+   "description": "Lists all jobs for a specified pipeline.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/pipelines/{pipeline_id}/jobs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "job",
+    "pipeline"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "pipeline_id",
+     "in": "path",
+     "type": "Int",
+     "description": "The pipeline ID"
+    },
+    {
+     "name": "scope",
+     "in": "query",
+     "type": "String?",
+     "description": "The scope of builds to show One of: created, waiting_for_resource, preparing, waiting_for_callback, pending, running, success, failed, canceling, canceled, …."
+    },
+    {
+     "name": "include_retried",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Includes retried jobs"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "get_job_log",
+   "title": "Get a job's log",
+   "description": "Retrieves a log file for a job.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/jobs/{job_id}/trace",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "log",
+    "job",
+    "build"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "job_id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of a job"
+    },
+    {
+     "name": "byte_offset",
+     "in": "query",
+     "type": "Int?",
+     "description": "Byte offset to start reading from"
+    },
+    {
+     "name": "byte_limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of bytes to return"
+    }
+   ]
+  },
+  {
+   "name": "run_pipeline",
+   "title": "Run a pipeline",
+   "description": "Creates a pipeline in the specified project.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/pipeline",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "pipeline",
+    "ci",
+    "deploy"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "ref",
+     "in": "body",
+     "type": "String",
+     "description": "Reference"
+    },
+    {
+     "name": "variables",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "Array of variables available in the pipeline"
+    },
+    {
+     "name": "inputs",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The list of inputs to be used to create the pipeline."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "retry_pipeline",
+   "title": "Retry a pipeline's failed jobs",
+   "description": "Retries failed or canceled jobs in a pipeline. If there are no failed or canceled jobs in the pipeline, calling this endpoint has no effect.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/pipelines/{pipeline_id}/retry",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "pipeline",
+    "retry"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "pipeline_id",
+     "in": "path",
+     "type": "Int",
+     "description": "The pipeline ID"
+    }
+   ]
+  },
+  {
+   "name": "cancel_pipeline",
+   "title": "Cancel a pipeline",
+   "description": "Cancels all jobs in a specified pipeline.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/pipelines/{pipeline_id}/cancel",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "pipeline",
+    "cancel"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "pipeline_id",
+     "in": "path",
+     "type": "Int",
+     "description": "The pipeline ID"
+    }
+   ]
+  },
+  {
+   "name": "list_tree",
+   "title": "List files and folders in a repository",
+   "description": "Lists all repository files and directories in a specified project. This endpoint can be accessed without authentication if the repository is publicly accessible. This command provides essentially the same features as the git ls-tree command. Use with_last_commit to include the last commit that changed each entry. with_last_commit cannot be combined with recursive.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/repository/tree",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "folder",
+    "tree"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "path",
+     "in": "query",
+     "type": "String?",
+     "description": "The path of the tree"
+    },
+    {
+     "name": "ref",
+     "in": "query",
+     "type": "String?",
+     "description": "The name of a repository branch or tag, if not given the default branch is used"
+    },
+    {
+     "name": "recursive",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Used to get a recursive tree"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "get_file",
+   "title": "Get a file from a repository",
+   "description": "Retrieves information about a specified file in a repository. This includes information like the name, size, and the file contents. File content is Base64 encoded.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/repository/files/{file_path}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "code"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "file_path",
+     "in": "path",
+     "type": "String",
+     "description": "The URL-encoded path to the file."
+    },
+    {
+     "name": "ref",
+     "in": "query",
+     "type": "String",
+     "description": "The name of branch, tag or commit"
+    }
+   ]
+  },
+  {
+   "name": "get_raw_file",
+   "title": "Get a file's raw content",
+   "description": "Retrieves the raw file contents for a specified file in a repository.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/repository/files/{file_path}/raw",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "code",
+    "content"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "file_path",
+     "in": "path",
+     "type": "String",
+     "description": "The URL-encoded path to the file."
+    },
+    {
+     "name": "ref",
+     "in": "query",
+     "type": "String?",
+     "description": "The name of branch, tag or commit"
+    }
+   ]
+  },
+  {
+   "name": "create_file",
+   "method": "POST",
+   "path": "/api/v4/projects/{project}/repository/files/{file_path}",
+   "title": "Commit a new file",
+   "description": "Commits a new file to a branch (from GitLab's reference: Repository files, Create new file).",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "objects": [
+    "file",
+    "commit"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "file_path",
+     "in": "path",
+     "type": "String",
+     "description": "The file's path in the repository, such as src/app.py."
+    },
+    {
+     "name": "branch",
+     "in": "body",
+     "type": "String",
+     "description": "The branch to commit to."
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String",
+     "description": "The file's whole new content."
+    },
+    {
+     "name": "commit_message",
+     "in": "body",
+     "type": "String",
+     "description": "The commit message."
+    },
+    {
+     "name": "encoding",
+     "in": "body",
+     "type": "String?",
+     "description": "text (the default) or base64."
+    },
+    {
+     "name": "start_branch",
+     "in": "body",
+     "type": "String?",
+     "description": "Create branch from this one first, when branch does not exist yet."
+    }
+   ]
+  },
+  {
+   "name": "update_file",
+   "method": "PUT",
+   "path": "/api/v4/projects/{project}/repository/files/{file_path}",
+   "title": "Commit a change to a file",
+   "description": "Commits a file's new content to a branch (from GitLab's reference: Repository files, Update existing file).",
+   "effect": "external",
+   "verb": "update",
+   "body": "json",
+   "objects": [
+    "file",
+    "commit"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "file_path",
+     "in": "path",
+     "type": "String",
+     "description": "The file's path in the repository, such as src/app.py."
+    },
+    {
+     "name": "branch",
+     "in": "body",
+     "type": "String",
+     "description": "The branch to commit to."
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String",
+     "description": "The file's whole new content."
+    },
+    {
+     "name": "commit_message",
+     "in": "body",
+     "type": "String",
+     "description": "The commit message."
+    },
+    {
+     "name": "encoding",
+     "in": "body",
+     "type": "String?",
+     "description": "text (the default) or base64."
+    },
+    {
+     "name": "start_branch",
+     "in": "body",
+     "type": "String?",
+     "description": "Create branch from this one first, when branch does not exist yet."
+    },
+    {
+     "name": "last_commit_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The file's last commit id from get_file: the commit is refused if the file changed since."
+    }
+   ]
+  },
+  {
+   "name": "list_branches",
+   "title": "List branches",
+   "description": "Lists all repository branches from a specified project, sorted alphabetically by name. Search by name, or use regular expressions to find specific branch patterns. Returns detailed information about the branch, including its protection status, merge status, and commit details.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/repository/branches",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "branch"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Return list of branches matching the search criteria"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "create_branch",
+   "title": "Create a branch",
+   "description": "Creates a branch in the repository.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/repository/branches",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "branch"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "branch",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the branch"
+    },
+    {
+     "name": "ref",
+     "in": "body",
+     "type": "String",
+     "description": "Create branch from commit sha or existing branch"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_commits",
+   "title": "List commits",
+   "description": "Lists all commits for a specified project repository.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/repository/commits",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "commit",
+    "history"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "ref_name",
+     "in": "query",
+     "type": "String?",
+     "description": "The name of a repository branch or tag, if not given the default branch is used"
+    },
+    {
+     "name": "since",
+     "in": "query",
+     "type": "String?",
+     "description": "Only commits after or on this date will be returned"
+    },
+    {
+     "name": "until",
+     "in": "query",
+     "type": "String?",
+     "description": "Only commits before or on this date will be returned"
+    },
+    {
+     "name": "path",
+     "in": "query",
+     "type": "String?",
+     "description": "The file path"
+    },
+    {
+     "name": "author",
+     "in": "query",
+     "type": "String?",
+     "description": "Search commits by commit author"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "compare",
+   "title": "Compare branches, tags or commits",
+   "description": "Compares branches, tags, or commits. Retrieves the differences between two branches, tags, or commits in a specified project.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/repository/compare",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "diff",
+    "compare"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "from",
+     "in": "query",
+     "type": "String",
+     "description": "The commit, branch name, or tag name to start comparison"
+    },
+    {
+     "name": "to",
+     "in": "query",
+     "type": "String",
+     "description": "The commit, branch name, or tag name to stop comparison"
+    },
+    {
+     "name": "straight",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Comparison method, true for direct comparison between from and to (from..to), false to compare using merge base (from...to)"
+    }
+   ]
+  },
+  {
+   "name": "list_releases",
+   "title": "List releases",
+   "description": "Lists all releases for a specified project. Sorted by released_at.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/releases",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "release",
+    "tag"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to use as order. Either released_at (default) or created_at One of: released_at, created_at."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "The direction of the order. Either desc (default) for descending order or asc for ascending order One of: asc, desc."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "create_release",
+   "title": "Publish a release",
+   "description": "Creates a release. Developer level access to the project is required to create a release.",
+   "method": "POST",
+   "path": "/api/v4/projects/{id}/releases",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "release",
+    "tag"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "tag_name",
+     "in": "body",
+     "type": "String",
+     "description": "The tag where the release is created from"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The release name"
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The description of the release. You can use Markdown"
+    },
+    {
+     "name": "ref",
+     "in": "body",
+     "type": "String?",
+     "description": "If a tag specified in tag_name doesn't exist, the release is created from ref and tagged with tag_name. It can be a commit SHA, another tag name, or a branch name."
+    },
+    {
+     "name": "released_at",
+     "in": "body",
+     "type": "String?",
+     "description": "Date and time for the release. Defaults to the current time. Expected in ISO 8601 format (2019-03-15T08:00:00Z). Only provide this field if creating an upcoming or historical release."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_members",
+   "title": "List a project's members",
+   "description": "Lists all direct members of a specified project viewable by the authenticated user. Does not return inherited members from ancestor groups or invited groups.",
+   "method": "GET",
+   "path": "/api/v4/projects/{id}/members",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "member",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "wire": "id",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "A query string to search for members"
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items per page"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Current page number"
+    }
+   ]
+  },
+  {
+   "name": "list_labels",
+   "method": "GET",
+   "path": "/api/v4/projects/{project}/labels",
+   "title": "List a project's labels",
+   "objects": [
+    "label"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Only labels whose name has this."
+    }
+   ],
+   "description": "List a project's labels",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_milestones",
+   "method": "GET",
+   "path": "/api/v4/projects/{project}/milestones",
+   "title": "List a project's milestones",
+   "objects": [
+    "milestone",
+    "sprint"
+   ],
+   "params": [
+    {
+     "name": "project",
+     "in": "path",
+     "type": "String",
+     "description": "The project: its numeric id or its path, such as my-group/my-project."
+    },
+    {
+     "name": "state",
+     "in": "query",
+     "type": "String?",
+     "description": "active or closed."
+    }
+   ],
+   "description": "List a project's milestones",
+   "effect": "read",
+   "verb": "read"
+  }
+ ]
+}

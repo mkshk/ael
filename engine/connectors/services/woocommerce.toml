@@ -1,0 +1,393 @@
+# WooCommerce: written from WooCommerce's REST API v3 reference (woocommerce.github.io/woocommerce-rest-api-docs).
+# The account is the store's address and a REST API key (read or read/write). Product, price, stock, order-status,
+# customer and coupon edits run freely; a note the customer is emailed, a refund and deletes ask. No sandbox exists:
+# the recordings use the reference's own examples.
+service = "woocommerce"
+title = "WooCommerce"
+domain = "commerce"
+version = "1.0.0"
+summary = "A WordPress store: products and variations, orders, notes and refunds, customers, coupons and sales reports"
+aliases = ["woo", "woo commerce"]
+docs = "https://woocommerce.github.io/woocommerce-rest-api-docs/"
+base = "https://{site}/wp-json/wc/v3"
+hosts = ["https://{site}/wp-json/wc/v3"]
+check = "get_sales_totals"
+
+[source]
+kind = "docs"
+url = "https://woocommerce.github.io/woocommerce-rest-api-docs/"
+retrieved = "2026-12-29"
+licence = "written from WooCommerce's API reference"
+
+[auth]
+kind = "basic"
+user = "{consumer_key}"
+password = "{consumer_secret}"
+
+[[fields]]
+name = "site"
+label = "Store address"
+pattern = "[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
+help = "The store's host name, such as shop.example.com (HTTPS only)."
+example = "shop.example.com"
+
+[[fields]]
+name = "consumer_key"
+label = "Consumer key"
+pattern = "ck_[a-f0-9]{40}"
+help = "WordPress admin → WooCommerce → Settings → Advanced → REST API → Add key (Read, or Read/Write)."
+
+[[fields]]
+name = "consumer_secret"
+label = "Consumer secret"
+secret = true
+pattern = "cs_[a-f0-9]{40}"
+help = "Shown once, next to the consumer key."
+
+[ops.get_sales_totals]
+method = "GET"
+path = "/reports/orders/totals"
+title = "Count orders by status"
+objects = ["report", "order", "status"]
+
+[ops.get_sales_report]
+method = "GET"
+path = "/reports/sales"
+title = "Sales report (revenue, orders, items) for a period"
+objects = ["report", "sales", "revenue"]
+phrases = ["WooCommerce sales this month", "how much did the shop sell"]
+params = [
+  { name = "period", in = "query", type = "String?", description = "week, month, last_month or year." },
+  { name = "date_min", in = "query", type = "String?", description = "From this day, YYYY-MM-DD (instead of period)." },
+  { name = "date_max", in = "query", type = "String?", description = "To this day, YYYY-MM-DD." },
+]
+
+[ops.get_top_sellers]
+method = "GET"
+path = "/reports/top_sellers"
+title = "Best-selling products for a period"
+objects = ["report", "top seller", "product"]
+params = [
+  { name = "period", in = "query", type = "String?", description = "week, month, last_month or year." },
+  { name = "date_min", in = "query", type = "String?", description = "From this day, YYYY-MM-DD." },
+  { name = "date_max", in = "query", type = "String?", description = "To this day, YYYY-MM-DD." },
+]
+
+[ops.list_categories]
+method = "GET"
+path = "/products/categories"
+title = "List product categories"
+objects = ["category", "product"]
+params = [
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100." },
+  { name = "search", in = "query", type = "String?", description = "Words in the name." },
+]
+
+[ops.list_variations]
+method = "GET"
+path = "/products/{product_id}/variations"
+title = "List a product's variations (sizes, colours)"
+objects = ["variation", "variant", "product"]
+params = [
+  { name = "product_id", in = "path", type = "Int", description = "The product's id." },
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100." },
+]
+
+[ops.update_variation]
+method = "PUT"
+path = "/products/{product_id}/variations/{id}"
+title = "Change a variation's price or stock"
+body = "json"
+objects = ["variation", "price", "stock"]
+params = [
+  { name = "product_id", in = "path", type = "Int", description = "The product's id." },
+  { name = "id", in = "path", type = "Int", description = "The variation's id." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "Such as {\"regular_price\": \"19.99\", \"stock_quantity\": 4}." },
+]
+
+[ops.list_order_notes]
+method = "GET"
+path = "/orders/{order_id}/notes"
+title = "List an order's notes"
+objects = ["note", "order"]
+params = [
+  { name = "order_id", in = "path", type = "Int", description = "The order's id." },
+]
+
+[ops.add_order_note]
+method = "POST"
+path = "/orders/{order_id}/notes"
+title = "Add a private note to an order"
+body = "json"
+constants = { customer_note = false }
+objects = ["note", "order"]
+params = [
+  { name = "order_id", in = "path", type = "Int", description = "The order's id." },
+  { name = "note", in = "body", type = "String", description = "The note, seen only in the admin." },
+]
+
+[ops.message_customer_on_order]
+method = "POST"
+path = "/orders/{order_id}/notes"
+title = "Add a note to an order that the customer is emailed"
+effect = "external"
+verb = "send"
+body = "json"
+constants = { customer_note = true }
+objects = ["note", "order", "email", "customer"]
+params = [
+  { name = "order_id", in = "path", type = "Int", description = "The order's id." },
+  { name = "note", in = "body", type = "String", description = "The message to the customer." },
+]
+
+[ops.refund_order]
+method = "POST"
+path = "/orders/{order_id}/refunds"
+title = "Refund an order (in full or in part)"
+effect = "external"
+verb = "create"
+body = "json"
+objects = ["refund", "order", "payment"]
+params = [
+  { name = "order_id", in = "path", type = "Int", description = "The order's id." },
+  { name = "amount", in = "body", type = "String", description = "How much, such as \"10.00\"." },
+  { name = "reason", in = "body", type = "String?", description = "Why." },
+  { name = "api_refund", in = "body", type = "Bool?", description = "True (the default) to refund through the payment gateway; false to only record it." },
+  { name = "line_items", in = "body", type = "List<Map<String, Any>>?", description = "Items refunded: [{\"id\": 1, \"quantity\": 1, \"refund_total\": 10}]." },
+]
+
+[ops.list_refunds]
+method = "GET"
+path = "/orders/{order_id}/refunds"
+title = "List an order's refunds"
+objects = ["refund", "order"]
+params = [
+  { name = "order_id", in = "path", type = "Int", description = "The order's id." },
+]
+
+[ops.list_products]
+method = "GET"
+path = "/products"
+title = "List or search products"
+objects = ["product", "inventory", "catalog"]
+params = [
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "page", in = "query", type = "Int?", description = "Which page." },
+  { name = "search", in = "query", type = "String?", description = "Words in the name or description." },
+  { name = "status", in = "query", type = "String?", description = "draft, pending, private or publish." },
+  { name = "sku", in = "query", type = "String?", description = "Only this SKU." },
+  { name = "category", in = "query", type = "String?", description = "A category id." },
+  { name = "stock_status", in = "query", type = "String?", description = "instock, outofstock or onbackorder." },
+  { name = "on_sale", in = "query", type = "Bool?", description = "Only products on sale." },
+  { name = "orderby", in = "query", type = "String?", description = "date, id, title or (orders) total." },
+  { name = "order", in = "query", type = "String?", description = "asc or desc." },
+]
+
+[ops.get_product]
+method = "GET"
+path = "/products/{id}"
+title = "Get a product"
+objects = ["product", "inventory", "catalog"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The product's id." },
+]
+
+[ops.create_product]
+method = "POST"
+path = "/products"
+title = "Create a product"
+body = "json"
+objects = ["product", "inventory", "catalog"]
+params = [
+  { name = "product", wire = "", in = "body", type = "Map<String, Any>", description = "The product, as WooCommerce's own object: {\"name\": \"Wool hat\", \"type\": \"simple\", \"regular_price\": \"24.00\", \"description\": \"...\", \"categories\": [{\"id\": 9}], \"manage_stock\": true, \"stock_quantity\": 10}." },
+]
+
+[ops.update_product]
+method = "PUT"
+path = "/products/{id}"
+title = "Change a product (price, stock, status…)"
+body = "json"
+objects = ["product", "inventory", "catalog"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The product's id." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, such as {\"regular_price\": \"19.99\", \"sale_price\": \"14.99\", \"stock_quantity\": 5}." },
+]
+
+[ops.delete_product]
+method = "DELETE"
+path = "/products/{id}"
+title = "Delete a product"
+objects = ["product", "inventory", "catalog"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The product's id." },
+  { name = "force", in = "query", type = "Bool?", description = "True to delete for good instead of moving it to the trash." },
+]
+
+[ops.list_orders]
+method = "GET"
+path = "/orders"
+title = "List or search orders"
+objects = ["order", "sale"]
+params = [
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "page", in = "query", type = "Int?", description = "Which page." },
+  { name = "status", in = "query", type = "String?", description = "pending, processing, on-hold, completed, cancelled, refunded or failed." },
+  { name = "customer", in = "query", type = "Int?", description = "Only this customer's." },
+  { name = "after_date", wire = "after", in = "query", type = "String?", description = "Only orders created after this time (ISO 8601)." },
+  { name = "before", in = "query", type = "String?", description = "Only orders created before this time." },
+  { name = "search", in = "query", type = "String?", description = "Words to look for." },
+  { name = "orderby", in = "query", type = "String?", description = "date, id, title or (orders) total." },
+  { name = "order", in = "query", type = "String?", description = "asc or desc." },
+]
+
+[ops.get_order]
+method = "GET"
+path = "/orders/{id}"
+title = "Get an order"
+objects = ["order", "sale"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The order's id." },
+]
+
+[ops.create_order]
+method = "POST"
+path = "/orders"
+title = "Create an order"
+body = "json"
+objects = ["order", "sale"]
+params = [
+  { name = "order", wire = "", in = "body", type = "Map<String, Any>", description = "The order, as WooCommerce's own object: {\"customer_id\": 1, \"line_items\": [{\"product_id\": 93, \"quantity\": 2}], \"billing\": {...}, \"set_paid\": false}." },
+]
+
+[ops.update_order]
+method = "PUT"
+path = "/orders/{id}"
+title = "Change an order or its status (WooCommerce may email the customer)"
+effect = "external"
+verb = "update"
+body = "json"
+objects = ["order", "sale"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The order's id." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, such as {\"status\": \"completed\"}." },
+]
+
+[ops.delete_order]
+method = "DELETE"
+path = "/orders/{id}"
+title = "Delete an order"
+objects = ["order", "sale"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The order's id." },
+  { name = "force", in = "query", type = "Bool?", description = "True to delete for good instead of moving it to the trash." },
+]
+
+[ops.list_customers]
+method = "GET"
+path = "/customers"
+title = "List or search customers"
+objects = ["customer", "buyer"]
+params = [
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "page", in = "query", type = "Int?", description = "Which page." },
+  { name = "search", in = "query", type = "String?", description = "Words in the name or email." },
+  { name = "email", in = "query", type = "String?", description = "Only this email address." },
+  { name = "role", in = "query", type = "String?", description = "customer (the default), all…" },
+  { name = "orderby", in = "query", type = "String?", description = "date, id, title or (orders) total." },
+  { name = "order", in = "query", type = "String?", description = "asc or desc." },
+]
+
+[ops.get_customer]
+method = "GET"
+path = "/customers/{id}"
+title = "Get a customer"
+objects = ["customer", "buyer"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The customer's id." },
+]
+
+[ops.create_customer]
+method = "POST"
+path = "/customers"
+title = "Create a customer"
+body = "json"
+objects = ["customer", "buyer"]
+params = [
+  { name = "customer", wire = "", in = "body", type = "Map<String, Any>", description = "The customer, as WooCommerce's own object: {\"email\": \"...\", \"first_name\": \"...\", \"last_name\": \"...\", \"billing\": {...}}." },
+]
+
+[ops.update_customer]
+method = "PUT"
+path = "/customers/{id}"
+title = "Change a customer"
+body = "json"
+objects = ["customer", "buyer"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The customer's id." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, such as those of create_customer." },
+]
+
+[ops.delete_customer]
+method = "DELETE"
+path = "/customers/{id}"
+title = "Delete a customer"
+objects = ["customer", "buyer"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The customer's id." },
+  { name = "force", in = "query", type = "Bool?", description = "True to delete for good instead of moving it to the trash." },
+]
+
+[ops.list_coupons]
+method = "GET"
+path = "/coupons"
+title = "List or search coupons"
+objects = ["coupon", "discount", "promotion"]
+params = [
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "page", in = "query", type = "Int?", description = "Which page." },
+  { name = "search", in = "query", type = "String?", description = "Words in the code." },
+  { name = "code", in = "query", type = "String?", description = "Only this code." },
+  { name = "orderby", in = "query", type = "String?", description = "date, id, title or (orders) total." },
+  { name = "order", in = "query", type = "String?", description = "asc or desc." },
+]
+
+[ops.get_coupon]
+method = "GET"
+path = "/coupons/{id}"
+title = "Get a coupon"
+objects = ["coupon", "discount", "promotion"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The coupon's id." },
+]
+
+[ops.create_coupon]
+method = "POST"
+path = "/coupons"
+title = "Create a coupon"
+body = "json"
+objects = ["coupon", "discount", "promotion"]
+params = [
+  { name = "coupon", wire = "", in = "body", type = "Map<String, Any>", description = "The coupon, as WooCommerce's own object: {\"code\": \"WINTER10\", \"discount_type\": \"percent\", \"amount\": \"10\", \"date_expires\": \"2027-01-31\"}." },
+]
+
+[ops.update_coupon]
+method = "PUT"
+path = "/coupons/{id}"
+title = "Change a coupon"
+body = "json"
+objects = ["coupon", "discount", "promotion"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The coupon's id." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, such as those of create_coupon." },
+]
+
+[ops.delete_coupon]
+method = "DELETE"
+path = "/coupons/{id}"
+title = "Delete a coupon"
+objects = ["coupon", "discount", "promotion"]
+params = [
+  { name = "id", in = "path", type = "Int", description = "The coupon's id." },
+  { name = "force", in = "query", type = "Bool?", description = "True to delete for good instead of moving it to the trash." },
+]
+

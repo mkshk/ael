@@ -7,7 +7,7 @@
 // the details list its inputs, output and the modules it depends on. A saved tool also has its earlier
 // versions, which can be looked at and brought back (as a new version). "Try it" is not built yet.
 import { getRouteApi } from '@tanstack/react-router';
-import { ChevronDown, CircleAlert, History, RotateCcw, Search, SearchX, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleAlert, History, RotateCcw, Search, SearchX, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { Capability } from '../../../shared/views';
 import { EffectBadge } from '../components/effect-badge';
@@ -205,6 +205,50 @@ function ToolCard({ cap, onVersions }: { cap: Capability; onVersions(): void }):
   );
 }
 
+/**
+ * The connectors category (some 900 operations of online services, decision 0026): one closed group per service,
+ * whose cards are drawn only once it is opened, or while a search narrows the list.
+ */
+function ServiceGroups({ caps, searching, onVersions }: { caps: Capability[]; searching: boolean; onVersions(name: string): void }): React.JSX.Element {
+  const services = new Map<string, Capability[]>();
+  for (const c of caps) {
+    const service = c.name.split('.')[0] ?? c.name;
+    services.set(service, [...(services.get(service) ?? []), c]);
+  }
+  const titled = [...services.entries()].map(([service, list]) => ({ service, title: list[0]!.displayName.split(':')[0]!.trim() || service, list }));
+  return (
+    <ul className="flex flex-col gap-2" data-testid="tool-services">
+      {titled
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .map((g) => (
+          <ServiceGroup key={g.service} service={g.service} title={g.title} caps={g.list} open={searching} onVersions={onVersions} />
+        ))}
+    </ul>
+  );
+}
+
+function ServiceGroup({ service, title, caps, open: forced, onVersions }: { service: string; title: string; caps: Capability[]; open: boolean; onVersions(name: string): void }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const shown = forced || open;
+  const id = `tool-service-${service}`;
+  return (
+    <li className="rounded-lg border border-line bg-canvas" data-testid="tool-service" data-service={service} data-open={shown}>
+      <button type="button" className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-hover" aria-expanded={shown} aria-controls={id} onClick={() => setOpen(!open)}>
+        <ChevronRight aria-hidden="true" className={`size-4 text-fg-muted transition-transform ${shown ? 'rotate-90' : ''}`} />
+        <span className="font-medium">{title}</span>
+        <span className="text-sm text-fg-subtle">{tn('tools.service.count', caps.length)}</span>
+      </button>
+      {shown && (
+        <ul id={id} className="grid gap-3 px-4 pb-4 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+          {caps.map((c) => (
+            <ToolCard key={c.name} cap={c} onVersions={() => onVersions(c.name)} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
 export function ToolsScreen(): React.JSX.Element {
   const capabilities = useCapabilities();
   const { category, q } = route.useSearch();
@@ -300,13 +344,17 @@ export function ToolsScreen(): React.JSX.Element {
                     <h2 id={`cat-${cat}`} className="mb-3 text-sm font-semibold text-fg-muted">
                       {categoryLabel(cat)}
                     </h2>
-                    <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
-                      {shown
-                        .filter((c) => c.category === cat)
-                        .map((c) => (
-                          <ToolCard key={c.name} cap={c} onVersions={() => setVersionsOf(c.name)} />
-                        ))}
-                    </ul>
+                    {cat === 'connectors' ? (
+                      <ServiceGroups caps={shown.filter((c) => c.category === cat)} searching={!!query} onVersions={setVersionsOf} />
+                    ) : (
+                      <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+                        {shown
+                          .filter((c) => c.category === cat)
+                          .map((c) => (
+                            <ToolCard key={c.name} cap={c} onVersions={() => setVersionsOf(c.name)} />
+                          ))}
+                      </ul>
+                    )}
                   </section>
                 ))
               )}

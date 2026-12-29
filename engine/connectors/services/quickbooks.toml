@@ -1,0 +1,484 @@
+# QuickBooks Online: written from Intuit's Accounting API reference (Intuit publishes no OpenAPI description). Sign-in:
+# OAuth 2.0 with the person's own Intuit app; Intuit wants the client secret at the token exchange and offers no PKCE,
+# so the app keeps the secret (decision 0026, item 2). The company's realm id comes back with the sign-in. Recording
+# a payment, sending an invoice or estimate, voids and deletes ask; drafts and ordinary bookkeeping entries do not.
+service = "quickbooks"
+title = "QuickBooks"
+domain = "accounting"
+version = "1.0.0"
+summary = "Invoices, estimates, customers, bills, vendors, items, expenses, payments, accounts, queries and reports"
+aliases = ["qbo"]
+docs = "https://developer.intuit.com/app/developer/qbo/docs/api/accounting/all-entities/account"
+base = "https://{host}/v3/company/{realm_id}"
+hosts = ["https://{host}/v3/company/{realm_id}"]
+check = "get_company_info"
+query = { minorversion = "75" }
+
+[source]
+kind = "docs"
+url = "https://developer.intuit.com/app/developer/qbo/docs/api/accounting/all-entities/account"
+retrieved = "2026-12-29"
+licence = "written from Intuit's API reference"
+
+[auth]
+kind = "oauth"
+authorize = "https://appcenter.intuit.com/connect/oauth2"
+token = "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer"
+scopes = ["com.intuit.quickbooks.accounting"]
+pkce = false
+client_secret = true
+register = "https://developer.intuit.com/app/developer/dashboard"
+value = "Bearer {access_token}"
+token_auth = "basic"  # the token endpoint takes the app's ID and secret in a Basic header
+
+[[fields]]
+name = "host"
+label = "Environment"
+choices = [["sandbox-quickbooks.api.intuit.com", "Sandbox company"], ["quickbooks.api.intuit.com", "Live company"]]
+help = "Sandbox for Intuit's test companies (development keys); Live for a real company (production keys)."
+
+[[fields]]
+name = "realm_id"
+label = "Company (realm) ID"
+pattern = "[0-9]{6,20}"
+help = "Filled in when you sign in: the company you chose."
+
+[ops.get_company_info]
+method = "GET"
+path = "/companyinfo/{field:realm_id}"
+title = "Get the company's details"
+objects = ["company", "business"]
+
+[ops.query]
+method = "GET"
+path = "/query"
+title = "Query records with QuickBooks' SQL-like language"
+verb = "search"
+objects = ["query", "invoice", "customer", "transaction"]
+phrases = ["unpaid invoices in QuickBooks", "find the customer in QuickBooks"]
+params = [
+  { name = "query", in = "query", type = "String", description = "Such as SELECT * FROM Invoice WHERE Balance > '0' ORDERBY DueDate, or SELECT * FROM Customer WHERE DisplayName LIKE 'Acme%' MAXRESULTS 20." },
+]
+
+[ops.send_invoice]
+method = "POST"
+path = "/invoice/{id}/send"
+title = "Email an invoice to the customer"
+effect = "external"
+verb = "send"
+objects = ["invoice", "email"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The invoice's Id." },
+  { name = "send_to", wire = "sendTo", in = "query", type = "String?", description = "An address other than the invoice's own BillEmail." },
+]
+
+[ops.get_invoice_pdf]
+method = "GET"
+path = "/invoice/{id}/pdf"
+title = "Get an invoice as a PDF"
+objects = ["invoice", "pdf"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The invoice's Id." },
+]
+
+[ops.void_invoice]
+method = "POST"
+path = "/invoice"
+title = "Void an invoice"
+effect = "irreversible"
+verb = "delete"
+body = "json"
+query = { operation = "void" }
+objects = ["invoice", "void"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The invoice's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_invoice." },
+]
+
+[ops.delete_invoice]
+method = "POST"
+path = "/invoice"
+title = "Delete an invoice"
+effect = "irreversible"
+verb = "delete"
+body = "json"
+query = { operation = "delete" }
+objects = ["invoice"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The invoice's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_invoice." },
+]
+
+[ops.send_estimate]
+method = "POST"
+path = "/estimate/{id}/send"
+title = "Email an estimate to the customer"
+effect = "external"
+verb = "send"
+objects = ["estimate", "quote", "email"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The estimate's Id." },
+  { name = "send_to", wire = "sendTo", in = "query", type = "String?", description = "An address other than the estimate's own BillEmail." },
+]
+
+[ops.report_profit_and_loss]
+method = "GET"
+path = "/reports/ProfitAndLoss"
+title = "Profit and loss report"
+objects = ["report", "profit and loss", "income"]
+phrases = ["profit and loss from QuickBooks"]
+params = [
+  { name = "start_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "end_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "date_macro", in = "query", type = "String?", description = "Instead of dates: This Month, Last Month, This Fiscal Quarter, This Fiscal Year-to-date…" },
+  { name = "accounting_method", in = "query", type = "String?", description = "Accrual or Cash." },
+  { name = "summarize_column_by", in = "query", type = "String?", description = "Total, Month, Quarter, Year, Customers, Vendors, Classes…" },
+]
+
+[ops.report_balance_sheet]
+method = "GET"
+path = "/reports/BalanceSheet"
+title = "Balance sheet report"
+objects = ["report", "balance sheet"]
+params = [
+  { name = "start_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "end_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "date_macro", in = "query", type = "String?", description = "Instead of dates: Today, This Month, Last Fiscal Year…" },
+  { name = "accounting_method", in = "query", type = "String?", description = "Accrual or Cash." },
+]
+
+[ops.report_cash_flow]
+method = "GET"
+path = "/reports/CashFlow"
+title = "Cash flow statement"
+objects = ["report", "cash flow", "cash"]
+params = [
+  { name = "start_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "end_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "date_macro", in = "query", type = "String?", description = "Instead of dates: This Month, This Fiscal Quarter…" },
+]
+
+[ops.report_aged_receivables]
+method = "GET"
+path = "/reports/AgedReceivables"
+title = "Aged receivables (who owes money, how late)"
+objects = ["report", "receivable", "overdue"]
+params = [
+  { name = "report_date", in = "query", type = "String?", description = "As of this day, YYYY-MM-DD (default today)." },
+  { name = "aging_period", in = "query", type = "Int?", description = "Days in each column (default 30)." },
+]
+
+[ops.report_aged_payables]
+method = "GET"
+path = "/reports/AgedPayables"
+title = "Aged payables (what we owe, how late)"
+objects = ["report", "payable", "bill"]
+params = [
+  { name = "report_date", in = "query", type = "String?", description = "As of this day, YYYY-MM-DD." },
+  { name = "aging_period", in = "query", type = "Int?", description = "Days in each column (default 30)." },
+]
+
+[ops.report_transactions]
+method = "GET"
+path = "/reports/TransactionList"
+title = "List transactions in a period (report)"
+objects = ["report", "transaction", "ledger"]
+params = [
+  { name = "start_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "end_date", in = "query", type = "String?", description = "YYYY-MM-DD." },
+  { name = "date_macro", in = "query", type = "String?", description = "Instead of dates: This Month, Last Month…" },
+]
+
+[ops.get_invoice]
+method = "GET"
+path = "/invoice/{id}"
+title = "Get an invoice"
+objects = ["invoice", "receivable"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The invoice's Id." },
+]
+
+[ops.create_invoice]
+method = "POST"
+path = "/invoice"
+title = "Create an invoice"
+body = "json"
+objects = ["invoice", "receivable"]
+params = [
+  { name = "invoice", wire = "", in = "body", type = "Map<String, Any>", description = "The invoice, as QuickBooks' own object: {\"CustomerRef\": {\"value\": \"1\"}, \"Line\": [{\"DetailType\": \"SalesItemLineDetail\", \"Amount\": 100, \"SalesItemLineDetail\": {\"ItemRef\": {\"value\": \"1\"}, \"Qty\": 1}}], \"DueDate\": \"2027-01-31\"}." },
+]
+
+[ops.update_invoice]
+method = "POST"
+path = "/invoice"
+title = "Change an invoice"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_invoice: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["invoice", "receivable"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The invoice's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_invoice." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_customer]
+method = "GET"
+path = "/customer/{id}"
+title = "Get a customer"
+objects = ["customer", "client"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The customer's Id." },
+]
+
+[ops.create_customer]
+method = "POST"
+path = "/customer"
+title = "Create a customer"
+body = "json"
+objects = ["customer", "client"]
+params = [
+  { name = "customer", wire = "", in = "body", type = "Map<String, Any>", description = "The customer, as QuickBooks' own object: {\"DisplayName\": \"Acme Ltd\", \"PrimaryEmailAddr\": {\"Address\": \"...\"}, \"CompanyName\": \"...\"}." },
+]
+
+[ops.update_customer]
+method = "POST"
+path = "/customer"
+title = "Change a customer"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_customer: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["customer", "client"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The customer's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_customer." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_estimate]
+method = "GET"
+path = "/estimate/{id}"
+title = "Get an estimate"
+objects = ["estimate", "quote"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The estimate's Id." },
+]
+
+[ops.create_estimate]
+method = "POST"
+path = "/estimate"
+title = "Create an estimate"
+body = "json"
+objects = ["estimate", "quote"]
+params = [
+  { name = "estimate", wire = "", in = "body", type = "Map<String, Any>", description = "The estimate, as QuickBooks' own object: {\"CustomerRef\": {\"value\": \"1\"}, \"Line\": [...]} as for an invoice." },
+]
+
+[ops.update_estimate]
+method = "POST"
+path = "/estimate"
+title = "Change an estimate"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_estimate: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["estimate", "quote"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The estimate's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_estimate." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_bill]
+method = "GET"
+path = "/bill/{id}"
+title = "Get a bill"
+objects = ["bill", "payable"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The bill's Id." },
+]
+
+[ops.create_bill]
+method = "POST"
+path = "/bill"
+title = "Create a bill"
+body = "json"
+objects = ["bill", "payable"]
+params = [
+  { name = "bill", wire = "", in = "body", type = "Map<String, Any>", description = "The bill, as QuickBooks' own object: {\"VendorRef\": {\"value\": \"1\"}, \"Line\": [{\"DetailType\": \"AccountBasedExpenseLineDetail\", \"Amount\": 50, \"AccountBasedExpenseLineDetail\": {\"AccountRef\": {\"value\": \"7\"}}}]}." },
+]
+
+[ops.update_bill]
+method = "POST"
+path = "/bill"
+title = "Change a bill"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_bill: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["bill", "payable"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The bill's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_bill." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_vendor]
+method = "GET"
+path = "/vendor/{id}"
+title = "Get a vendor"
+objects = ["vendor", "supplier"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The vendor's Id." },
+]
+
+[ops.create_vendor]
+method = "POST"
+path = "/vendor"
+title = "Create a vendor"
+body = "json"
+objects = ["vendor", "supplier"]
+params = [
+  { name = "vendor", wire = "", in = "body", type = "Map<String, Any>", description = "The vendor, as QuickBooks' own object: {\"DisplayName\": \"...\", \"PrimaryEmailAddr\": {\"Address\": \"...\"}}." },
+]
+
+[ops.update_vendor]
+method = "POST"
+path = "/vendor"
+title = "Change a vendor"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_vendor: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["vendor", "supplier"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The vendor's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_vendor." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_item]
+method = "GET"
+path = "/item/{id}"
+title = "Get an item"
+objects = ["item", "product", "service"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The item's Id." },
+]
+
+[ops.create_item]
+method = "POST"
+path = "/item"
+title = "Create an item"
+body = "json"
+objects = ["item", "product", "service"]
+params = [
+  { name = "item", wire = "", in = "body", type = "Map<String, Any>", description = "The item, as QuickBooks' own object: {\"Name\": \"Consulting\", \"Type\": \"Service\", \"IncomeAccountRef\": {\"value\": \"79\"}, \"UnitPrice\": 150}." },
+]
+
+[ops.update_item]
+method = "POST"
+path = "/item"
+title = "Change an item"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_item: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["item", "product", "service"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The item's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_item." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_expense]
+method = "GET"
+path = "/purchase/{id}"
+title = "Get an expense"
+objects = ["expense", "purchase", "spending"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The expense's Id." },
+]
+
+[ops.create_expense]
+method = "POST"
+path = "/purchase"
+title = "Create an expense"
+body = "json"
+objects = ["expense", "purchase", "spending"]
+params = [
+  { name = "expense", wire = "", in = "body", type = "Map<String, Any>", description = "The expense, as QuickBooks' own object: {\"PaymentType\": \"CreditCard\", \"AccountRef\": {\"value\": \"42\"}, \"Line\": [{\"DetailType\": \"AccountBasedExpenseLineDetail\", \"Amount\": 25, \"AccountBasedExpenseLineDetail\": {\"AccountRef\": {\"value\": \"13\"}}}]}." },
+]
+
+[ops.update_expense]
+method = "POST"
+path = "/purchase"
+title = "Change an expense"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_expense: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["expense", "purchase", "spending"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The expense's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_expense." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+
+[ops.get_payment]
+method = "GET"
+path = "/payment/{id}"
+title = "Get a payment"
+objects = ["payment", "receipt"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The payment's Id." },
+]
+
+[ops.record_payment]
+method = "POST"
+path = "/payment"
+title = "Record a payment"
+body = "json"
+objects = ["payment", "receipt"]
+effect = "external"
+verb = "create"
+params = [
+  { name = "payment", wire = "", in = "body", type = "Map<String, Any>", description = "The payment, as QuickBooks' own object: {\"CustomerRef\": {\"value\": \"1\"}, \"TotalAmt\": 100, \"Line\": [{\"Amount\": 100, \"LinkedTxn\": [{\"TxnId\": \"130\", \"TxnType\": \"Invoice\"}]}]}." },
+]
+
+[ops.get_account]
+method = "GET"
+path = "/account/{id}"
+title = "Get an account"
+objects = ["account", "chart of accounts"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The account's Id." },
+]
+
+[ops.create_account]
+method = "POST"
+path = "/account"
+title = "Create an account"
+body = "json"
+objects = ["account", "chart of accounts"]
+params = [
+  { name = "ledger_account", wire = "", in = "body", type = "Map<String, Any>", description = "The account, as QuickBooks' own object: {\"Name\": \"...\", \"AccountType\": \"Expense\"}." },
+]
+
+[ops.update_account]
+method = "POST"
+path = "/account"
+title = "Change an account"
+description = "Changes only the fields given (a sparse update). Id and SyncToken come from get_account: QuickBooks refuses a stale SyncToken."
+body = "json"
+constants = { sparse = true }
+verb = "update"
+objects = ["account", "chart of accounts"]
+params = [
+  { name = "id", wire = "Id", in = "body", type = "String", description = "The account's Id." },
+  { name = "sync_token", wire = "SyncToken", in = "body", type = "String", description = "Its SyncToken, from get_account." },
+  { name = "changes", wire = "", in = "body", type = "Map<String, Any>", description = "The fields to change, as QuickBooks names them." },
+]
+

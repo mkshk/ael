@@ -1,0 +1,223 @@
+# Resend: from Resend's own OpenAPI description (github.com/resend/resend-openapi, MIT). Sending mail follows the
+# handoff's outbound-mail rules: it always asks, counts toward the daily cap, skips the suppression list, and a
+# marketing message gets the CAN-SPAM footer and List-Unsubscribe header. Batch sends and sending a broadcast are
+# left out (they reach recipients the engine cannot check): broadcasts are drafted here and sent from Resend.
+service = "resend"
+title = "Resend"
+domain = "marketing"
+version = "1.0.0"
+summary = "Send email, see sent and received mail, domains, contacts, segments, templates and broadcast drafts"
+docs = "https://resend.com/docs/api-reference/introduction"
+base = "https://api.resend.com"
+hosts = ["https://api.resend.com"]
+check = "list_domains"
+idempotency = "Idempotency-Key"
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/resend/resend-openapi/fa5aa80419a9/resend.yaml"
+sha256 = "bbfb733dec079a7b5ce926a3dad41e8ab57fff881db4eb238cec509bde811304"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {api_key}"
+
+[[fields]]
+name = "api_key"
+label = "API key"
+secret = true
+pattern = "re_[A-Za-z0-9_]{16,}"
+help = "resend.com/api-keys → Create API key. Sending access is enough to send; Full access also reads domains and contacts."
+
+[ops.send_email]
+op = "emails/send"
+title = "Send an email"
+description = "Sends one email from a verified domain. It asks first; the daily cap and the suppression list apply."
+effect = "external"
+verb = "send"
+outbound_mail = true
+params = ["from", "to", "subject", "text", "html", "cc", "bcc", "reply_to", "scheduled_at", "headers", "tags", "attachments", "template"]
+types = { to = "List<String>", cc = "List<String>?", bcc = "List<String>?", reply_to = "List<String>?" }
+objects = ["email", "message"]
+phrases = ["email the customer through Resend", "send a transactional email"]
+extra_params = [
+  { name = "marketing", in = "engine", type = "Bool?", description = "True for a marketing or bulk message: the engine adds the unsubscribe footer (with the sender's postal address from Settings → Mail) and a List-Unsubscribe header." },
+]
+
+[ops.list_emails]
+op = "emails/list"
+title = "List sent emails"
+params = ["limit", "after", "before"]
+objects = ["email", "sent"]
+
+[ops.get_email]
+op = "emails/get"
+title = "Get a sent email and whether it was delivered"
+objects = ["email", "delivery"]
+
+[ops.reschedule_email]
+op = "emails/update"
+title = "Change when a scheduled email goes out"
+objects = ["email", "schedule"]
+
+[ops.cancel_scheduled_email]
+op = "emails/cancel"
+title = "Cancel a scheduled email"
+verb = "update"
+objects = ["email", "schedule"]
+
+[ops.list_received_emails]
+op = "emails/list-receiving"
+title = "List received emails"
+params = ["limit", "after", "before"]
+objects = ["email", "inbox"]
+
+[ops.get_received_email]
+op = "emails/get-receiving"
+title = "Get a received email"
+objects = ["email", "inbox"]
+
+[ops.get_email_metrics]
+op = "emails/metrics"
+title = "Email delivery metrics"
+objects = ["metrics", "delivery", "bounce"]
+
+[ops.list_domains]
+op = "domains/list"
+title = "List sending domains"
+objects = ["domain"]
+
+[ops.get_domain]
+op = "domains/get"
+title = "Get a domain and the DNS records it needs"
+objects = ["domain", "dns"]
+
+[ops.add_domain]
+op = "domains/create"
+title = "Add a sending domain"
+params = ["name", "region", "custom_return_path"]
+objects = ["domain"]
+
+[ops.verify_domain]
+op = "domains/verify"
+title = "Check a domain's DNS records again"
+verb = "run"
+objects = ["domain", "dns"]
+
+[ops.delete_domain]
+op = "domains/remove"
+title = "Remove a sending domain"
+objects = ["domain"]
+
+[ops.list_contacts]
+op = "contacts/list"
+title = "List contacts"
+params = ["limit", "after", "before"]
+objects = ["contact", "subscriber"]
+
+[ops.get_contact]
+op = "contacts/get"
+title = "Get a contact by id or email"
+objects = ["contact", "subscriber"]
+
+[ops.create_contact]
+op = "contacts/create"
+title = "Add a contact"
+params = ["email", "first_name", "last_name", "unsubscribed", "segments", "properties"]
+objects = ["contact", "subscriber"]
+
+[ops.update_contact]
+op = "contacts/update"
+title = "Update a contact (or unsubscribe one)"
+params = ["first_name", "last_name", "unsubscribed", "properties"]
+objects = ["contact", "subscriber", "unsubscribe"]
+
+[ops.delete_contact]
+op = "contacts/remove"
+title = "Delete a contact"
+objects = ["contact"]
+
+[ops.list_segments]
+op = "segments/list"
+title = "List segments"
+params = ["limit", "after", "before"]
+objects = ["segment", "audience", "list"]
+
+[ops.add_contact_to_segment]
+op = "contacts/add-segment"
+title = "Add a contact to a segment"
+objects = ["segment", "contact"]
+
+[ops.list_templates]
+op = "templates/list"
+title = "List email templates"
+params = ["limit", "after", "before"]
+objects = ["template"]
+
+[ops.get_template]
+op = "templates/get"
+title = "Get an email template"
+objects = ["template"]
+
+[ops.create_template]
+op = "templates/create"
+title = "Create an email template"
+objects = ["template"]
+
+[ops.update_template]
+op = "templates/update"
+title = "Update an email template"
+objects = ["template"]
+
+[ops.list_broadcasts]
+op = "broadcasts/list"
+title = "List broadcasts"
+params = ["limit", "after", "before"]
+objects = ["broadcast", "newsletter", "campaign"]
+
+[ops.get_broadcast]
+op = "broadcasts/get"
+title = "Get a broadcast"
+objects = ["broadcast", "newsletter"]
+
+[ops.draft_broadcast]
+op = "broadcasts/create"
+title = "Draft a broadcast (sent later from Resend)"
+description = "Creates a broadcast to a segment as a draft. AEL does not send broadcasts: the person reviews and sends it in Resend."
+drop = ["send", "scheduled_at"]
+objects = ["broadcast", "newsletter", "draft"]
+
+[ops.update_broadcast_draft]
+op = "broadcasts/update"
+title = "Change a broadcast draft"
+objects = ["broadcast", "draft"]
+
+[ops.list_suppressions]
+op = "suppressions/list"
+title = "List suppressed addresses"
+params = ["limit", "after", "before"]
+objects = ["suppression", "unsubscribe", "bounce"]
+
+[ops.add_suppression]
+op = "suppressions/add"
+title = "Stop sending to an address"
+objects = ["suppression", "unsubscribe"]
+
+[ops.list_webhooks]
+op = "webhooks/list"
+title = "List webhooks"
+objects = ["webhook"]
+
+[ops.list_logs]
+op = "logs/list"
+title = "List API request logs"
+params = ["limit", "after", "before"]
+objects = ["log"]
+
+[ops.get_usage]
+op = "usage/get"
+title = "Account usage this period"
+objects = ["usage", "quota"]

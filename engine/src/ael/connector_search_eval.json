@@ -1,0 +1,1010 @@
+{
+ "about": "Connector retrieval: a request and the connector operations that would do it. Without 'connected' the request names its service, and the person has no accounts; with it, the person has that account and the request does not name the service. Measured by ael.toolindex_eval.evaluate_connectors.",
+ "queries": [
+  {
+   "q": "how much money is in my Stripe balance",
+   "expect": [
+    "stripe.get_balance"
+   ]
+  },
+  {
+   "q": "refund the Stripe charge for order 1042",
+   "expect": [
+    "stripe.create_refund"
+   ]
+  },
+  {
+   "q": "find the Stripe customer with this email",
+   "expect": [
+    "stripe.search_customers",
+    "stripe.list_customers"
+   ]
+  },
+  {
+   "q": "cancel the customer's Stripe subscription",
+   "expect": [
+    "stripe.cancel_subscription"
+   ]
+  },
+  {
+   "q": "make a Stripe payment link for the workshop",
+   "expect": [
+    "stripe.create_payment_link"
+   ]
+  },
+  {
+   "q": "list this month's Stripe payouts",
+   "expect": [
+    "stripe.list_payouts"
+   ]
+  },
+  {
+   "q": "send the Stripe invoice to the client",
+   "expect": [
+    "stripe.send_invoice"
+   ]
+  },
+  {
+   "q": "open a GitHub issue about the login bug",
+   "expect": [
+    "github.create_issue"
+   ]
+  },
+  {
+   "q": "merge the pull request on GitHub",
+   "expect": [
+    "github.merge_pull_request"
+   ]
+  },
+  {
+   "q": "list open pull requests in the GitHub repo",
+   "expect": [
+    "github.list_pull_requests"
+   ]
+  },
+  {
+   "q": "rerun the failed GitHub Actions run",
+   "expect": [
+    "github.rerun_workflow_run"
+   ]
+  },
+  {
+   "q": "publish a GitHub release for v2.1",
+   "expect": [
+    "github.create_release"
+   ]
+  },
+  {
+   "q": "search GitHub code for the config loader",
+   "expect": [
+    "github.search_code"
+   ]
+  },
+  {
+   "q": "comment on the GitHub issue",
+   "expect": [
+    "github.comment_on_issue"
+   ]
+  },
+  {
+   "q": "deploy the site to Vercel",
+   "expect": [
+    "vercel.create_deployment"
+   ]
+  },
+  {
+   "q": "roll back the Vercel deployment",
+   "expect": [
+    "vercel.rollback_deployment"
+   ]
+  },
+  {
+   "q": "add an environment variable to the Vercel project",
+   "expect": [
+    "vercel.add_env_var"
+   ]
+  },
+  {
+   "q": "list my Vercel projects",
+   "expect": [
+    "vercel.list_projects"
+   ]
+  },
+  {
+   "q": "trigger a new Netlify build",
+   "expect": [
+    "netlify.start_build"
+   ]
+  },
+  {
+   "q": "show Netlify form submissions",
+   "expect": [
+    "netlify.list_submissions",
+    "netlify.list_form_submissions"
+   ]
+  },
+  {
+   "q": "roll back the Netlify site to the last deploy",
+   "expect": [
+    "netlify.rollback",
+    "netlify.restore_deploy"
+   ]
+  },
+  {
+   "q": "add a DNS record in Cloudflare",
+   "expect": [
+    "cloudflare.create_dns_record"
+   ]
+  },
+  {
+   "q": "purge the Cloudflare cache",
+   "expect": [
+    "cloudflare.purge_cache"
+   ]
+  },
+  {
+   "q": "list Cloudflare zones",
+   "expect": [
+    "cloudflare.list_zones"
+   ]
+  },
+  {
+   "q": "list the Cloudflare Pages deployments",
+   "expect": [
+    "cloudflare.list_pages_deployments"
+   ]
+  },
+  {
+   "q": "raise an invoice in Xero",
+   "expect": [
+    "xero.create_invoices"
+   ]
+  },
+  {
+   "q": "email the Xero invoice to the customer",
+   "expect": [
+    "xero.email_invoice"
+   ]
+  },
+  {
+   "q": "profit and loss report from Xero",
+   "expect": [
+    "xero.report_profit_and_loss"
+   ]
+  },
+  {
+   "q": "who owes us money in Xero (aged receivables)",
+   "expect": [
+    "xero.report_aged_receivables"
+   ]
+  },
+  {
+   "q": "add a contact to Xero",
+   "expect": [
+    "xero.create_contacts"
+   ]
+  },
+  {
+   "q": "post a message in the Slack channel",
+   "expect": [
+    "slack.post_message"
+   ]
+  },
+  {
+   "q": "reply in the Slack thread",
+   "expect": [
+    "slack.reply_in_thread"
+   ]
+  },
+  {
+   "q": "search Slack messages about the launch",
+   "expect": [
+    "slack.search_messages"
+   ]
+  },
+  {
+   "q": "set the topic of the Slack channel",
+   "expect": [
+    "slack.set_topic"
+   ]
+  },
+  {
+   "q": "read the latest messages in the Slack channel",
+   "expect": [
+    "slack.read_channel"
+   ]
+  },
+  {
+   "q": "schedule a Slack message for Monday",
+   "expect": [
+    "slack.schedule_message"
+   ]
+  },
+  {
+   "q": "send a message to the Discord channel",
+   "expect": [
+    "discord.send_message"
+   ]
+  },
+  {
+   "q": "create a Discord invite link",
+   "expect": [
+    "discord.create_invite"
+   ]
+  },
+  {
+   "q": "list the Discord server's members",
+   "expect": [
+    "discord.list_members",
+    "discord.search_members"
+   ]
+  },
+  {
+   "q": "start a thread in Discord",
+   "expect": [
+    "discord.start_thread",
+    "discord.start_thread_from_message"
+   ]
+  },
+  {
+   "q": "send an email with Resend",
+   "expect": [
+    "resend.send_email"
+   ]
+  },
+  {
+   "q": "add a sending domain to Resend",
+   "expect": [
+    "resend.add_domain"
+   ]
+  },
+  {
+   "q": "list Resend broadcasts",
+   "expect": [
+    "resend.list_broadcasts"
+   ]
+  },
+  {
+   "q": "add a contact to Resend",
+   "expect": [
+    "resend.create_contact"
+   ]
+  },
+  {
+   "q": "export the Figma frame as PNG",
+   "expect": [
+    "figma.export_images"
+   ]
+  },
+  {
+   "q": "comment on the Figma file",
+   "expect": [
+    "figma.post_comment"
+   ]
+  },
+  {
+   "q": "list the files in the Figma project",
+   "expect": [
+    "figma.list_project_files"
+   ]
+  },
+  {
+   "q": "run a read-only SQL query on Supabase",
+   "expect": [
+    "supabase.read_only_query"
+   ]
+  },
+  {
+   "q": "apply a database migration in Supabase",
+   "expect": [
+    "supabase.apply_migration"
+   ]
+  },
+  {
+   "q": "show the Supabase project's logs",
+   "expect": [
+    "supabase.get_logs"
+   ]
+  },
+  {
+   "q": "list the Supabase edge functions",
+   "expect": [
+    "supabase.list_functions"
+   ]
+  },
+  {
+   "q": "create a Neon branch for testing",
+   "expect": [
+    "neon.create_branch"
+   ]
+  },
+  {
+   "q": "list the Neon databases",
+   "expect": [
+    "neon.list_databases"
+   ]
+  },
+  {
+   "q": "suspend the Neon compute endpoint",
+   "expect": [
+    "neon.suspend_endpoint"
+   ]
+  },
+  {
+   "q": "create a deal in Pipedrive",
+   "expect": [
+    "pipedrive.create_deal"
+   ]
+  },
+  {
+   "q": "log a call activity in Pipedrive",
+   "expect": [
+    "pipedrive.create_activity"
+   ]
+  },
+  {
+   "q": "find the person in Pipedrive",
+   "expect": [
+    "pipedrive.search_persons"
+   ]
+  },
+  {
+   "q": "add a note to the Pipedrive deal",
+   "expect": [
+    "pipedrive.add_note"
+   ]
+  },
+  {
+   "q": "Pipedrive deals summary",
+   "expect": [
+    "pipedrive.get_deals_summary"
+   ]
+  },
+  {
+   "q": "add a subscriber to the Mailchimp audience",
+   "expect": [
+    "mailchimp.add_member"
+   ]
+  },
+  {
+   "q": "send a test of the Mailchimp campaign to me",
+   "expect": [
+    "mailchimp.send_test_email"
+   ]
+  },
+  {
+   "q": "Mailchimp campaign report: opens and clicks",
+   "expect": [
+    "mailchimp.get_report",
+    "mailchimp.list_reports"
+   ]
+  },
+  {
+   "q": "draft a Mailchimp campaign",
+   "expect": [
+    "mailchimp.draft_campaign"
+   ]
+  },
+  {
+   "q": "tag a Mailchimp member",
+   "expect": [
+    "mailchimp.tag_member"
+   ]
+  },
+  {
+   "q": "create a Jira issue for the bug",
+   "expect": [
+    "jira.create_issue"
+   ]
+  },
+  {
+   "q": "move the Jira ticket to Done",
+   "expect": [
+    "jira.transition_issue"
+   ]
+  },
+  {
+   "q": "assign the Jira issue to Sam",
+   "expect": [
+    "jira.assign_issue"
+   ]
+  },
+  {
+   "q": "search Jira with JQL for open bugs",
+   "expect": [
+    "jira.search_issues"
+   ]
+  },
+  {
+   "q": "log two hours of work on the Jira issue",
+   "expect": [
+    "jira.log_work"
+   ]
+  },
+  {
+   "q": "create a Confluence page for the meeting notes",
+   "expect": [
+    "confluence.create_page"
+   ]
+  },
+  {
+   "q": "search Confluence for the onboarding guide",
+   "expect": [
+    "confluence.search"
+   ]
+  },
+  {
+   "q": "update the Confluence page",
+   "expect": [
+    "confluence.update_page"
+   ]
+  },
+  {
+   "q": "publish a Confluence blog post",
+   "expect": [
+    "confluence.publish_blog_post"
+   ]
+  },
+  {
+   "q": "open a GitLab merge request",
+   "expect": [
+    "gitlab.create_merge_request"
+   ]
+  },
+  {
+   "q": "run the GitLab pipeline",
+   "expect": [
+    "gitlab.run_pipeline"
+   ]
+  },
+  {
+   "q": "show the GitLab job log",
+   "expect": [
+    "gitlab.get_job_log"
+   ]
+  },
+  {
+   "q": "create a GitLab issue",
+   "expect": [
+    "gitlab.create_issue"
+   ]
+  },
+  {
+   "q": "list files in Google Drive",
+   "expect": [
+    "google_drive.list_files"
+   ]
+  },
+  {
+   "q": "share the Google Drive file with the client",
+   "expect": [
+    "google_drive.share_file"
+   ]
+  },
+  {
+   "q": "create a Google Doc in Drive",
+   "expect": [
+    "google_drive.create_google_doc"
+   ]
+  },
+  {
+   "q": "export the Google Doc as PDF from Drive",
+   "expect": [
+    "google_drive.export_file"
+   ]
+  },
+  {
+   "q": "move the Google Drive file to another folder",
+   "expect": [
+    "google_drive.move_file"
+   ]
+  },
+  {
+   "q": "Google Analytics report of sessions by country",
+   "expect": [
+    "google_analytics.run_report"
+   ]
+  },
+  {
+   "q": "how many people are on the site now in Google Analytics",
+   "expect": [
+    "google_analytics.run_realtime_report"
+   ]
+  },
+  {
+   "q": "list my Google Analytics properties",
+   "expect": [
+    "google_analytics.list_properties"
+   ]
+  },
+  {
+   "q": "make a Canva design from the brand template",
+   "expect": [
+    "canva.autofill_template"
+   ]
+  },
+  {
+   "q": "export the Canva design as PDF",
+   "expect": [
+    "canva.export_design"
+   ]
+  },
+  {
+   "q": "list my Canva designs",
+   "expect": [
+    "canva.list_designs"
+   ]
+  },
+  {
+   "q": "resize the Canva design for Instagram",
+   "expect": [
+    "canva.resize_design"
+   ]
+  },
+  {
+   "q": "create a contact in HubSpot",
+   "expect": [
+    "hubspot.create_contact"
+   ]
+  },
+  {
+   "q": "search HubSpot companies by domain",
+   "expect": [
+    "hubspot.search_companies"
+   ]
+  },
+  {
+   "q": "update the HubSpot deal stage",
+   "expect": [
+    "hubspot.update_deal"
+   ]
+  },
+  {
+   "q": "create a HubSpot ticket",
+   "expect": [
+    "hubspot.create_ticket"
+   ]
+  },
+  {
+   "q": "add a note in HubSpot",
+   "expect": [
+    "hubspot.create_note"
+   ]
+  },
+  {
+   "q": "send a PayPal invoice",
+   "expect": [
+    "paypal.send_invoice"
+   ]
+  },
+  {
+   "q": "refund the PayPal payment",
+   "expect": [
+    "paypal.refund_capture"
+   ]
+  },
+  {
+   "q": "list PayPal transactions for last week",
+   "expect": [
+    "paypal.list_transactions"
+   ]
+  },
+  {
+   "q": "PayPal balance",
+   "expect": [
+    "paypal.list_balances"
+   ]
+  },
+  {
+   "q": "cancel the PayPal subscription",
+   "expect": [
+    "paypal.cancel_subscription"
+   ]
+  },
+  {
+   "q": "list Shopify products",
+   "expect": [
+    "shopify.list_products"
+   ]
+  },
+  {
+   "q": "change the price of the Shopify product variants",
+   "expect": [
+    "shopify.update_variant_prices"
+   ]
+  },
+  {
+   "q": "set Shopify inventory for the item",
+   "expect": [
+    "shopify.set_inventory"
+   ]
+  },
+  {
+   "q": "refund the Shopify order",
+   "expect": [
+    "shopify.refund_order"
+   ]
+  },
+  {
+   "q": "fulfil the Shopify order",
+   "expect": [
+    "shopify.create_fulfillment"
+   ]
+  },
+  {
+   "q": "create a Shopify discount code",
+   "expect": [
+    "shopify.create_discount_code"
+   ]
+  },
+  {
+   "q": "my Linear issues",
+   "expect": [
+    "linear.my_issues"
+   ]
+  },
+  {
+   "q": "create a Linear issue",
+   "expect": [
+    "linear.create_issue"
+   ]
+  },
+  {
+   "q": "post a Linear project update",
+   "expect": [
+    "linear.post_project_update"
+   ]
+  },
+  {
+   "q": "search Notion for the roadmap",
+   "expect": [
+    "notion.search"
+   ]
+  },
+  {
+   "q": "create a page in Notion",
+   "expect": [
+    "notion.create_page"
+   ]
+  },
+  {
+   "q": "query the Notion database for open tasks",
+   "expect": [
+    "notion.query_data_source"
+   ]
+  },
+  {
+   "q": "add text to the Notion page",
+   "expect": [
+    "notion.append_content"
+   ]
+  },
+  {
+   "q": "QuickBooks profit and loss for this year",
+   "expect": [
+    "quickbooks.report_profit_and_loss"
+   ]
+  },
+  {
+   "q": "create an invoice in QuickBooks",
+   "expect": [
+    "quickbooks.create_invoice"
+   ]
+  },
+  {
+   "q": "send the QuickBooks invoice",
+   "expect": [
+    "quickbooks.send_invoice"
+   ]
+  },
+  {
+   "q": "record a payment in QuickBooks",
+   "expect": [
+    "quickbooks.record_payment"
+   ]
+  },
+  {
+   "q": "WooCommerce sales report this month",
+   "expect": [
+    "woocommerce.get_sales_report"
+   ]
+  },
+  {
+   "q": "refund the WooCommerce order",
+   "expect": [
+    "woocommerce.refund_order"
+   ]
+  },
+  {
+   "q": "change the WooCommerce product's price",
+   "expect": [
+    "woocommerce.update_product",
+    "woocommerce.update_variation"
+   ]
+  },
+  {
+   "q": "create a WooCommerce coupon",
+   "expect": [
+    "woocommerce.create_coupon"
+   ]
+  },
+  {
+   "q": "Plausible top pages this week",
+   "expect": [
+    "plausible.top_pages"
+   ]
+  },
+  {
+   "q": "where does traffic come from in Plausible",
+   "expect": [
+    "plausible.top_sources"
+   ]
+  },
+  {
+   "q": "Plausible visitors per day",
+   "expect": [
+    "plausible.visitors_over_time"
+   ]
+  },
+  {
+   "q": "list my Dropbox folder",
+   "expect": [
+    "dropbox.list_folder"
+   ]
+  },
+  {
+   "q": "search Dropbox for the contract",
+   "expect": [
+    "dropbox.search"
+   ]
+  },
+  {
+   "q": "make a shared link to the Dropbox file",
+   "expect": [
+    "dropbox.share_link"
+   ]
+  },
+  {
+   "q": "restore an older version of the Dropbox file",
+   "expect": [
+    "dropbox.restore_version"
+   ]
+  },
+  {
+   "q": "refund the charge for order 1042",
+   "expect": [
+    "stripe.create_refund"
+   ],
+   "connected": [
+    "stripe"
+   ]
+  },
+  {
+   "q": "list my customers' subscriptions",
+   "expect": [
+    "stripe.list_subscriptions"
+   ],
+   "connected": [
+    "stripe"
+   ]
+  },
+  {
+   "q": "open an issue in the repo about the login bug",
+   "expect": [
+    "github.create_issue"
+   ],
+   "connected": [
+    "github"
+   ]
+  },
+  {
+   "q": "merge the pull request",
+   "expect": [
+    "github.merge_pull_request"
+   ],
+   "connected": [
+    "github"
+   ]
+  },
+  {
+   "q": "roll back the production deployment",
+   "expect": [
+    "vercel.rollback_deployment"
+   ],
+   "connected": [
+    "vercel"
+   ]
+  },
+  {
+   "q": "post the update in the team channel",
+   "expect": [
+    "slack.post_message"
+   ],
+   "connected": [
+    "slack"
+   ]
+  },
+  {
+   "q": "move the ticket to Done",
+   "expect": [
+    "jira.transition_issue"
+   ],
+   "connected": [
+    "jira"
+   ]
+  },
+  {
+   "q": "create a deal for the new lead",
+   "expect": [
+    "pipedrive.create_deal",
+    "pipedrive.create_lead"
+   ],
+   "connected": [
+    "pipedrive"
+   ]
+  },
+  {
+   "q": "add the subscriber to the newsletter audience",
+   "expect": [
+    "mailchimp.add_member"
+   ],
+   "connected": [
+    "mailchimp"
+   ]
+  },
+  {
+   "q": "raise an invoice for the client",
+   "expect": [
+    "xero.create_invoices"
+   ],
+   "connected": [
+    "xero"
+   ]
+  },
+  {
+   "q": "how many visitors did the website get this week",
+   "expect": [
+    "plausible.query",
+    "plausible.visitors_over_time"
+   ],
+   "connected": [
+    "plausible"
+   ]
+  },
+  {
+   "q": "top pages on the website this month",
+   "expect": [
+    "plausible.top_pages"
+   ],
+   "connected": [
+    "plausible"
+   ]
+  },
+  {
+   "q": "refund the order",
+   "expect": [
+    "shopify.refund_order"
+   ],
+   "connected": [
+    "shopify"
+   ]
+  },
+  {
+   "q": "set stock to 12 for the blue mug",
+   "expect": [
+    "shopify.set_inventory"
+   ],
+   "connected": [
+    "shopify"
+   ]
+  },
+  {
+   "q": "what did the shop sell this month",
+   "expect": [
+    "woocommerce.get_sales_report"
+   ],
+   "connected": [
+    "woocommerce"
+   ]
+  },
+  {
+   "q": "create a discount coupon for 10% off",
+   "expect": [
+    "woocommerce.create_coupon"
+   ],
+   "connected": [
+    "woocommerce"
+   ]
+  },
+  {
+   "q": "cancel the subscription",
+   "expect": [
+    "paypal.cancel_subscription"
+   ],
+   "connected": [
+    "paypal"
+   ]
+  },
+  {
+   "q": "profit and loss for this year",
+   "expect": [
+    "quickbooks.report_profit_and_loss"
+   ],
+   "connected": [
+    "quickbooks"
+   ]
+  },
+  {
+   "q": "purge the cache for the domain",
+   "expect": [
+    "cloudflare.purge_cache"
+   ],
+   "connected": [
+    "cloudflare"
+   ]
+  },
+  {
+   "q": "create a branch of the database for testing",
+   "expect": [
+    "neon.create_branch"
+   ],
+   "connected": [
+    "neon"
+   ]
+  },
+  {
+   "q": "run the pipeline on main",
+   "expect": [
+    "gitlab.run_pipeline"
+   ],
+   "connected": [
+    "gitlab"
+   ]
+  },
+  {
+   "q": "my assigned issues",
+   "expect": [
+    "linear.my_issues"
+   ],
+   "connected": [
+    "linear"
+   ]
+  },
+  {
+   "q": "export the design as a PDF",
+   "expect": [
+    "canva.export_design"
+   ],
+   "connected": [
+    "canva"
+   ]
+  },
+  {
+   "q": "create a contact for the new client in the CRM",
+   "expect": [
+    "hubspot.create_contact"
+   ],
+   "connected": [
+    "hubspot"
+   ]
+  },
+  {
+   "q": "make a shared link to the contract",
+   "expect": [
+    "dropbox.share_link"
+   ],
+   "connected": [
+    "dropbox"
+   ]
+  },
+  {
+   "q": "share the proposal with the client",
+   "expect": [
+    "google_drive.share_file"
+   ],
+   "connected": [
+    "google_drive"
+   ]
+  }
+ ]
+}

@@ -5,6 +5,7 @@ import type { CloudInfo, CloudKey, CloudProvider, CloudUse } from './cloud';
 import type { SearchInfo, SearchKey, SearchKeyProvider, SearchUse } from './search';
 import type { AccountSave, AccountsInfo, FolderChoice, MailSettings } from './accounts';
 import type { ApiKeySave, CatalogAdd, Effect, IntegrationsInfo, McpCheck, McpServerSave } from './integrations';
+import type { ConnectorPage, ConnectorSave, ConnectorsInfo, ConnectorTest } from './connectors';
 import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
 import type { PackChoose, PackGrant, PackInspection, PackRun, PacksInfo, PackTestResults, RowSave, TablePage, TableSummary, TrustKey } from './packs';
 import type { ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
@@ -419,6 +420,21 @@ export interface AelApi {
     cancelSignIn(): Promise<IpcResult<null>>;
     signOut(name: string): Promise<IpcResult<IntegrationsInfo>>;
     onChange(listener: (info: IntegrationsInfo) => void): () => void;
+  };
+  connectors: {
+    /** The services AEL has connectors for, and the accounts connected (never a secret: only whether each is saved). */
+    info(): Promise<IpcResult<ConnectorsInfo>>;
+    /** Adds or changes an account; secrets go to the key store and the running engine. Needs a click just before. */
+    save(save: ConnectorSave): Promise<IpcResult<ConnectorsInfo>>;
+    remove(name: string): Promise<IpcResult<ConnectorsInfo>>;
+    /** Runs the service's check with the account. Needs a click just before. */
+    test(name: string): Promise<IpcResult<ConnectorTest>>;
+    /** Signs the account in with the person's developer app, in the system browser. Needs a click just before. */
+    signIn(name: string): Promise<IpcResult<ConnectorsInfo>>;
+    cancelSignIn(): Promise<IpcResult<null>>;
+    /** Opens the service's API documentation, or where a developer app is registered, in the system browser. */
+    open(service: string, page: ConnectorPage): Promise<IpcResult<null>>;
+    onChange(listener: (info: ConnectorsInfo) => void): () => void;
   };
   automations: {
     info(): Promise<IpcResult<AutomationsInfo>>;

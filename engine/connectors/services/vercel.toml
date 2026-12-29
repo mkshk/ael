@@ -1,0 +1,218 @@
+# Vercel: from Vercel's own OpenAPI description (openapi.vercel.sh). Deploys, promotions, rollbacks, domains and
+# DNS changes ask (they change what the public reaches); so do buying a domain and every delete. Reading an
+# environment variable's value is left out: it returns the secret itself.
+service = "vercel"
+title = "Vercel"
+domain = "hosting"
+version = "1.0.0"
+summary = "Projects, deployments, domains, DNS records and environment variables"
+docs = "https://vercel.com/docs/rest-api"
+base = "https://api.vercel.com"
+hosts = ["https://api.vercel.com"]
+check = "get_me"
+query = { teamId = "{team_id}" }
+
+[source]
+kind = "openapi"
+url = "https://openapi.vercel.sh/"
+sha256 = "553baf425da02c457822035253420f6e4bb65bb5cd3ab898fcebd349c8129223"
+retrieved = "2026-12-29"
+licence = "published by Vercel for its API's clients"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Access token"
+secret = true
+pattern = "[A-Za-z0-9_-]{20,100}"
+help = "Vercel → Account Settings → Tokens. Scope it to the team the tasks work in."
+
+[[fields]]
+name = "team_id"
+label = "Team ID (for a team's projects)"
+optional = true
+pattern = "team_[A-Za-z0-9]{10,40}"
+example = "team_..."
+help = "Leave it empty for your own projects. Team Settings → General shows a team's ID."
+
+[defaults]
+drop = ["teamId", "slug"]
+
+[ops.get_me]
+op = "getAuthUser"
+title = "Get the signed-in user"
+objects = ["user", "account"]
+
+[ops.list_teams]
+op = "getTeams"
+title = "List my teams"
+params = ["limit", "since", "until"]
+objects = ["team"]
+
+[ops.list_projects]
+op = "getProjects"
+title = "List projects"
+params = ["limit", "search", "from"]
+objects = ["project", "site"]
+phrases = ["my Vercel projects", "which sites are on Vercel"]
+
+[ops.get_project]
+op = "getProject"
+title = "Get a project"
+objects = ["project", "site"]
+
+[ops.create_project]
+op = "createProject"
+title = "Create a project"
+params = ["name", "framework", "gitRepository", "buildCommand", "outputDirectory", "rootDirectory", "installCommand", "devCommand"]
+objects = ["project", "site"]
+
+[ops.update_project]
+op = "updateProject"
+title = "Update a project's settings"
+params = ["name", "framework", "buildCommand", "outputDirectory", "rootDirectory", "installCommand", "devCommand", "nodeVersion"]
+objects = ["project", "settings"]
+
+[ops.delete_project]
+op = "deleteProject"
+title = "Delete a project"
+objects = ["project", "site"]
+
+[ops.list_deployments]
+op = "getDeployments"
+title = "List deployments"
+params = ["projectId", "limit", "state", "target", "since", "until", "app"]
+objects = ["deployment", "deploy", "build"]
+phrases = ["did my Vercel deploy succeed", "recent Vercel deployments"]
+
+[ops.get_deployment]
+op = "getDeployment"
+title = "Get a deployment"
+params = ["withGitRepoInfo"]
+objects = ["deployment", "deploy"]
+
+[ops.get_deployment_events]
+op = "getDeploymentEvents"
+title = "Get a deployment's build logs"
+params = ["limit", "since", "until", "direction", "builds"]
+objects = ["log", "build", "deployment"]
+phrases = ["why did my Vercel build fail", "Vercel build logs"]
+
+[ops.create_deployment]
+op = "createDeployment"
+title = "Deploy"
+effect = "external"
+verb = "run"
+params = ["name", "project", "target", "gitSource", "files", "projectSettings", "meta", "deploymentId", "forceNew"]
+objects = ["deployment", "deploy", "site"]
+phrases = ["deploy my site to Vercel", "publish to Vercel"]
+
+[ops.cancel_deployment]
+op = "cancelDeployment"
+title = "Cancel a deployment that is building"
+verb = "run"
+objects = ["deployment", "build"]
+
+[ops.delete_deployment]
+op = "deleteDeployment"
+title = "Delete a deployment"
+params = ["url"]
+objects = ["deployment"]
+
+[ops.promote_deployment]
+op = "requestPromote"
+title = "Send production traffic to a deployment"
+effect = "external"
+verb = "run"
+objects = ["deployment", "production"]
+
+[ops.rollback_deployment]
+op = "requestRollback"
+title = "Roll production back to an earlier deployment"
+effect = "external"
+verb = "run"
+params = ["description"]
+objects = ["deployment", "rollback", "production"]
+
+[ops.list_deployment_aliases]
+op = "listDeploymentAliases"
+title = "List a deployment's addresses"
+objects = ["alias", "url", "deployment"]
+
+[ops.list_project_domains]
+op = "getProjectDomains"
+title = "List a project's domains"
+params = ["production", "target", "verified", "limit"]
+objects = ["domain", "project"]
+
+[ops.add_project_domain]
+op = "addProjectDomain"
+title = "Add a domain to a project"
+effect = "external"
+verb = "create"
+params = ["name", "gitBranch", "redirect", "redirectStatusCode"]
+objects = ["domain", "project"]
+
+[ops.list_domains]
+op = "getDomains"
+title = "List my domains"
+params = ["limit", "since", "until"]
+objects = ["domain"]
+
+[ops.get_domain_config]
+op = "getDomainConfig"
+title = "Get a domain's configuration"
+objects = ["domain", "dns"]
+phrases = ["is my domain set up right on Vercel"]
+
+[ops.list_dns_records]
+op = "getRecords"
+title = "List a domain's DNS records"
+params = ["limit", "since", "until"]
+objects = ["dns", "record", "domain"]
+
+[ops.create_dns_record]
+op = "createRecord"
+title = "Add a DNS record"
+effect = "external"
+verb = "create"
+objects = ["dns", "record", "domain"]
+
+[ops.delete_dns_record]
+op = "removeRecord"
+title = "Delete a DNS record"
+objects = ["dns", "record"]
+
+[ops.check_domain]
+op = "getDomainAvailability"
+title = "Check whether a domain is available"
+objects = ["domain"]
+
+[ops.get_domain_price]
+op = "getDomainPrice"
+title = "Get a domain's price"
+params = ["years"]
+objects = ["domain", "price"]
+
+[ops.buy_domain]
+op = "buySingleDomain"
+title = "Buy a domain"
+effect = "external"
+verb = "create"
+objects = ["domain", "purchase"]
+
+[ops.add_env_var]
+op = "createProjectEnv"
+title = "Add environment variables to a project"
+params = ["upsert", "key", "value", "type", "target", "gitBranch", "comment"]
+objects = ["environment variable", "env", "setting"]
+
+[ops.delete_env_var]
+op = "removeProjectEnv"
+title = "Delete an environment variable"
+params = ["customEnvironmentId"]
+objects = ["environment variable", "env"]

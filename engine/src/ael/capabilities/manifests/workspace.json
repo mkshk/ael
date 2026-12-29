@@ -243,7 +243,8 @@
       "input": {
         "command": {"type": "String", "description": "the command line"},
         "cwd": {"type": "Path", "default": ".", "description": "the folder to run it in, relative to the workspace"},
-        "timeout_s": {"type": "Int", "default": 600, "description": "stop it after this many seconds (at most 3600)"}
+        "timeout_s": {"type": "Int", "default": 600, "description": "stop it after this many seconds (at most 3600)"},
+        "keys": {"type": "List<String>?", "description": "saved API keys the command needs, by name: each goes in the environment variable the person chose for it (Settings → API keys); a command with keys always waits for the person's approval"}
       },
       "output": "CommandResult",
       "effect": "irreversible",

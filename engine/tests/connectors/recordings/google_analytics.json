@@ -1,0 +1,389 @@
+{
+ "service": "google_analytics",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "list_properties",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "accountSummaries": [
+      {
+       "name": "accountSummaries/111111111",
+       "account": "accounts/111111111",
+       "displayName": "Demo account",
+       "propertySummaries": [
+        {
+         "property": "properties/123456789",
+         "displayName": "example.com",
+         "propertyType": "PROPERTY_TYPE_ORDINARY",
+         "parent": "accounts/111111111"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "run_report",
+   "args": {
+    "property_id": "123456789",
+    "date_ranges": [
+     {
+      "startDate": "28daysAgo",
+      "endDate": "today"
+     }
+    ],
+    "metrics": [
+     {
+      "name": "sessions"
+     }
+    ],
+    "dimensions": [
+     {
+      "name": "country"
+     }
+    ]
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+    "body": {
+     "dateRanges": [
+      {
+       "startDate": "28daysAgo",
+       "endDate": "today"
+      }
+     ],
+     "metrics": [
+      {
+       "name": "sessions"
+      }
+     ],
+     "dimensions": [
+      {
+       "name": "country"
+      }
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "dimensionHeaders": [
+      {
+       "name": "country"
+      }
+     ],
+     "metricHeaders": [
+      {
+       "name": "sessions",
+       "type": "TYPE_INTEGER"
+      }
+     ],
+     "rows": [
+      {
+       "dimensionValues": [
+        {
+         "value": "United Kingdom"
+        }
+       ],
+       "metricValues": [
+        {
+         "value": "1204"
+        }
+       ]
+      },
+      {
+       "dimensionValues": [
+        {
+         "value": "France"
+        }
+       ],
+       "metricValues": [
+        {
+         "value": "311"
+        }
+       ]
+      }
+     ],
+     "rowCount": 2,
+     "metadata": {
+      "currencyCode": "GBP",
+      "timeZone": "Europe/London"
+     },
+     "kind": "analyticsData#runReport"
+    }
+   }
+  },
+  {
+   "op": "run_realtime_report",
+   "args": {
+    "property_id": "123456789",
+    "metrics": [
+     {
+      "name": "activeUsers"
+     }
+    ]
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runRealtimeReport",
+    "body": {
+     "metrics": [
+      {
+       "name": "activeUsers"
+      }
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "metricHeaders": [
+      {
+       "name": "activeUsers",
+       "type": "TYPE_INTEGER"
+      }
+     ],
+     "rows": [
+      {
+       "metricValues": [
+        {
+         "value": "17"
+        }
+       ]
+      }
+     ],
+     "rowCount": 1,
+     "kind": "analyticsData#runRealtimeReport"
+    }
+   }
+  },
+  {
+   "op": "run_pivot_report",
+   "args": {
+    "property_id": "123456789",
+    "date_ranges": [
+     {
+      "startDate": "7daysAgo",
+      "endDate": "today"
+     }
+    ],
+    "metrics": [
+     {
+      "name": "sessions"
+     }
+    ],
+    "dimensions": [
+     {
+      "name": "deviceCategory"
+     },
+     {
+      "name": "country"
+     }
+    ],
+    "pivots": [
+     {
+      "fieldNames": [
+       "deviceCategory"
+      ],
+      "limit": 3
+     },
+     {
+      "fieldNames": [
+       "country"
+      ],
+      "limit": 5
+     }
+    ]
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runPivotReport",
+    "body": {
+     "dateRanges": [
+      {
+       "startDate": "7daysAgo",
+       "endDate": "today"
+      }
+     ],
+     "metrics": [
+      {
+       "name": "sessions"
+      }
+     ],
+     "dimensions": [
+      {
+       "name": "deviceCategory"
+      },
+      {
+       "name": "country"
+      }
+     ],
+     "pivots": [
+      {
+       "fieldNames": [
+        "deviceCategory"
+       ],
+       "limit": 3
+      },
+      {
+       "fieldNames": [
+        "country"
+       ],
+       "limit": 5
+      }
+     ]
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "pivotHeaders": [
+      {
+       "pivotDimensionHeaders": [
+        {
+         "dimensionValues": [
+          {
+           "value": "desktop"
+          }
+         ]
+        },
+        {
+         "dimensionValues": [
+          {
+           "value": "mobile"
+          }
+         ]
+        }
+       ],
+       "rowCount": 2
+      }
+     ],
+     "dimensionHeaders": [
+      {
+       "name": "deviceCategory"
+      },
+      {
+       "name": "country"
+      }
+     ],
+     "metricHeaders": [
+      {
+       "name": "sessions",
+       "type": "TYPE_INTEGER"
+      }
+     ],
+     "rows": [
+      {
+       "dimensionValues": [
+        {
+         "value": "desktop"
+        },
+        {
+         "value": "United Kingdom"
+        }
+       ],
+       "metricValues": [
+        {
+         "value": "640"
+        }
+       ]
+      }
+     ],
+     "kind": "analyticsData#runPivotReport"
+    }
+   }
+  },
+  {
+   "op": "get_metadata",
+   "args": {
+    "property_id": "123456789"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789/metadata",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "properties/123456789/metadata",
+     "dimensions": [
+      {
+       "apiName": "country",
+       "uiName": "Country",
+       "description": "The country from which the user activity originated.",
+       "category": "Geography"
+      }
+     ],
+     "metrics": [
+      {
+       "apiName": "sessions",
+       "uiName": "Sessions",
+       "description": "The number of sessions that began on your site or app.",
+       "type": "TYPE_INTEGER",
+       "category": "Session"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "check_compatibility",
+   "args": {
+    "property_id": "123456789"
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:checkCompatibility",
+    "body": {}
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "dimensionCompatibilities": [
+      {
+       "dimensionMetadata": {
+        "apiName": "country",
+        "uiName": "Country"
+       },
+       "compatibility": "COMPATIBLE"
+      }
+     ],
+     "metricCompatibilities": [
+      {
+       "metricMetadata": {
+        "apiName": "sessions",
+        "uiName": "Sessions"
+       },
+       "compatibility": "COMPATIBLE"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

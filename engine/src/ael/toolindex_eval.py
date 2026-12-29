@@ -24,6 +24,12 @@ def labelled() -> list[dict]:
     return json.loads(resources.files("ael").joinpath("tool_search_eval.json").read_text(encoding="utf-8"))["queries"]
 
 
+def connector_queries() -> list[dict]:
+    """Requests for a connector's operations: {"q", "expect", "connected"?} (connector_search_eval.json)."""
+    return json.loads(resources.files("ael").joinpath("connector_search_eval.json").read_text(encoding="utf-8"))[
+        "queries"]
+
+
 def planner_tasks() -> list[dict]:
     """{"q", "need": [[alternatives], ...], "from"} for each planner eval task."""
     data = json.loads(resources.files("ael.planner").joinpath("eval_tasks.json").read_text(encoding="utf-8"))
@@ -52,6 +58,9 @@ def pack_tasks(folder: str | Path) -> list[dict]:
 
 
 def evaluate(searcher: Searcher, queries: list[dict], tasks: list[dict], **search_kw) -> dict:
+    """Recall, MRR and coverage. Searches are as a task's are with no connector account connected (`connected`
+    empty), unless the caller says otherwise: a connector's tools take part only where a query names its service."""
+    search_kw.setdefault("connected", ())
     ks = (1, 5, 10)
     found = {k: 0 for k in ks}
     reciprocal, misses, times, modes = [], [], [], set()
@@ -92,3 +101,24 @@ def evaluate(searcher: Searcher, queries: list[dict], tasks: list[dict], **searc
         "misses": misses,
         "task_misses": task_misses,
     }
+
+
+def evaluate_connectors(searcher: Searcher, queries: list[dict]) -> dict:
+    """Recall and MRR on requests for connector operations, each searched as its person would: with the account
+    it says it has (`connected`), or none (the request names its service)."""
+    ks = (1, 5, 10)
+    found = {k: 0 for k in ks}
+    reciprocal, misses = [], []
+    for item in queries:
+        hits, _ = searcher.search(item["q"], limit=10, connected=tuple(item.get("connected", ())))
+        names = [h.record["name"] for h in hits]
+        rank = next((i for i, n in enumerate(names, 1) if n in item["expect"]), None)
+        for k in ks:
+            found[k] += rank is not None and rank <= k
+        reciprocal.append(1 / rank if rank else 0.0)
+        if rank != 1:
+            misses.append({"q": item["q"], "expect": item["expect"], "rank": rank, "got": names[:5]})
+    n = max(1, len(queries))
+    return {"queries": len(queries), "unnamed": sum(1 for q in queries if q.get("connected")),
+            "recall": {f"@{k}": round(found[k] / n, 4) for k in ks}, "mrr": round(sum(reciprocal) / n, 4),
+            "misses": misses}

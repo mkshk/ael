@@ -1,0 +1,244 @@
+# Confluence Cloud: from Atlassian's published OpenAPI description of the Confluence REST API v2, with search (CQL,
+# still in API v1) written from Atlassian's reference. Pages are written in Confluence's storage format (XHTML).
+# Writing and editing pages runs freely, as the owner chose for documents; comments and blog posts ask (people are
+# notified), as deletes do.
+service = "confluence"
+title = "Confluence"
+domain = "knowledge"
+version = "1.0.0"
+summary = "Spaces, pages and their children, blog posts, comments, labels, attachments and CQL search"
+docs = "https://developer.atlassian.com/cloud/confluence/rest/v2/"
+base = "https://{site}.atlassian.net"
+hosts = ["https://{site}.atlassian.net/wiki"]
+path_prefix = "/wiki/api/v2"
+check = "list_spaces"
+
+[source]
+kind = "openapi"
+url = "https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json"
+sha256 = "3955b88ad4e11bedb3c1bbdc366ffd3d274a1f1a4937c1aa32831b13dbfe1319"
+retrieved = "2026-12-29"
+licence = "Atlassian's published API reference"
+
+[auth]
+kind = "basic"
+user = "{email}"
+password = "{token}"
+
+[[fields]]
+name = "site"
+label = "Site"
+pattern = "[a-z0-9][a-z0-9-]{0,62}"
+help = "The name before .atlassian.net in your Confluence address."
+example = "your-team"
+
+[[fields]]
+name = "email"
+label = "Atlassian account email"
+pattern = "[^@\\s]+@[^@\\s]+\\.[^@\\s]+"
+help = "The email address you sign in to Atlassian with."
+
+[[fields]]
+name = "token"
+label = "API token"
+secret = true
+pattern = "[A-Za-z0-9_=+/-]{20,300}"
+help = "id.atlassian.com/manage-profile/security/api-tokens → Create API token. One token works for Jira and Confluence."
+
+[ops.search]
+method = "GET"
+path = "/wiki/rest/api/search"
+title = "Search with CQL"
+description = "Searches pages, blog posts and comments with CQL (from Atlassian's reference: Search content by CQL)."
+objects = ["search", "page", "document"]
+phrases = ["find the Confluence page about", "search the wiki"]
+params = [
+  { name = "cql", in = "query", type = "String", description = "A CQL query, such as type = page AND space = ENG AND text ~ \"onboarding\" ORDER BY lastmodified DESC." },
+  { name = "limit", in = "query", type = "Int?", description = "How many results, up to 250 (default 25)." },
+  { name = "cursor", in = "query", type = "String?", description = "The next page's cursor, from the last answer's _links.next." },
+  { name = "excerpt", in = "query", type = "String?", description = "highlight, indexed or none." },
+]
+
+[ops.list_spaces]
+op = "getSpaces"
+title = "List spaces"
+params = ["keys", "type", "status", "limit", "cursor"]
+objects = ["space", "wiki"]
+
+[ops.get_space]
+op = "getSpaceById"
+title = "Get a space"
+objects = ["space"]
+
+[ops.list_space_pages]
+op = "getPagesInSpace"
+title = "List a space's pages"
+params = ["depth", "sort", "status", "title", "limit", "cursor"]
+objects = ["page", "space"]
+phrases = ["pages in the Confluence space"]
+
+[ops.list_pages]
+op = "getPages"
+title = "List pages (by title, space or id)"
+params = ["id", "space-id", "title", "status", "sort", "limit", "cursor"]
+objects = ["page"]
+
+[ops.get_page]
+op = "getPageById"
+title = "Get a page and its content"
+params = ["body-format", "version", "include-labels"]
+describe = { "body-format" = "storage (XHTML, for editing), atlas_doc_format or view (rendered HTML). Without it, no content is returned." }
+objects = ["page", "content", "document"]
+phrases = ["read the Confluence page"]
+
+[ops.create_page]
+method = "POST"
+path = "/wiki/api/v2/pages"
+title = "Create a page"
+body = "json"
+constants = { "body.representation" = "storage" }
+objects = ["page", "document"]
+phrases = ["write a Confluence page", "add a page to the wiki"]
+params = [
+  { name = "space_id", wire = "spaceId", in = "body", type = "String", description = "The space's id, from list_spaces." },
+  { name = "page_title", wire = "title", in = "body", type = "String", description = "The page's title." },
+  { name = "content", wire = "body.value", in = "body", type = "String", description = "The page in Confluence's storage format: XHTML such as <h2>Goals</h2><p>Text</p><ul><li>Item</li></ul>." },
+  { name = "parent_id", wire = "parentId", in = "body", type = "String?", description = "The parent page's id, to put it under another page." },
+  { name = "status", in = "body", type = "String?", description = "current (published, the default) or draft." },
+]
+
+[ops.update_page]
+method = "PUT"
+path = "/wiki/api/v2/pages/{id}"
+title = "Replace a page's content"
+description = "Saves a new version of a page. Get the page first: version_number is its current version plus one."
+body = "json"
+constants = { "body.representation" = "storage", "status" = "current", "id" = "{input:id}" }
+objects = ["page", "document", "edit"]
+params = [
+  { name = "id", in = "path", type = "String", description = "The page's id." },
+  { name = "page_title", wire = "title", in = "body", type = "String", description = "The page's title (the old one, to keep it)." },
+  { name = "content", wire = "body.value", in = "body", type = "String", description = "The whole new page in storage format (XHTML)." },
+  { name = "version_number", wire = "version.number", in = "body", type = "Int", description = "The current version's number plus one." },
+  { name = "version_message", wire = "version.message", in = "body", type = "String?", description = "What changed." },
+]
+
+[ops.delete_page]
+op = "deletePage"
+title = "Delete a page"
+params = []
+objects = ["page"]
+
+[ops.list_child_pages]
+op = "getChildPages"
+title = "List a page's child pages"
+params = ["sort", "limit", "cursor"]
+objects = ["page", "child"]
+
+[ops.list_page_ancestors]
+op = "getPageAncestors"
+title = "List a page's parents up to the space"
+objects = ["page", "parent"]
+
+[ops.list_page_versions]
+op = "getPageVersions"
+title = "List a page's versions"
+params = ["body-format", "limit", "cursor", "sort"]
+objects = ["version", "history"]
+
+[ops.list_page_labels]
+op = "getPageLabels"
+title = "List a page's labels"
+params = ["prefix", "limit", "cursor"]
+objects = ["label", "tag"]
+
+[ops.list_labels]
+op = "getLabels"
+title = "List labels"
+params = ["prefix", "limit", "cursor"]
+objects = ["label", "tag"]
+
+[ops.list_label_pages]
+op = "getLabelPages"
+title = "List the pages with a label"
+params = ["space-id", "body-format", "limit", "cursor"]
+objects = ["page", "label"]
+
+[ops.list_page_attachments]
+op = "getPageAttachments"
+title = "List a page's attachments"
+params = ["filename", "mediaType", "limit", "cursor"]
+objects = ["attachment", "file"]
+
+[ops.list_page_comments]
+op = "getPageFooterComments"
+title = "List a page's comments"
+params = ["body-format", "limit", "cursor"]
+objects = ["comment"]
+
+[ops.add_page_comment]
+method = "POST"
+path = "/wiki/api/v2/footer-comments"
+title = "Comment on a page"
+effect = "external"
+verb = "create"
+body = "json"
+constants = { "body.representation" = "storage" }
+objects = ["comment", "page"]
+params = [
+  { name = "page_id", wire = "pageId", in = "body", type = "String?", description = "The page commented on." },
+  { name = "parent_comment_id", wire = "parentCommentId", in = "body", type = "String?", description = "The comment replied to, instead of a page." },
+  { name = "content", wire = "body.value", in = "body", type = "String", description = "The comment in storage format: <p>Looks good.</p>" },
+]
+
+[ops.list_inline_comments]
+op = "getInlineComments"
+title = "List inline comments"
+params = ["body-format", "limit", "cursor"]
+objects = ["comment", "inline"]
+
+[ops.list_blog_posts]
+op = "getBlogPosts"
+title = "List blog posts"
+params = ["space-id", "title", "status", "sort", "limit", "cursor"]
+objects = ["blog post", "announcement"]
+
+[ops.get_blog_post]
+op = "getBlogPostById"
+title = "Get a blog post"
+params = ["body-format", "version"]
+objects = ["blog post"]
+
+[ops.publish_blog_post]
+method = "POST"
+path = "/wiki/api/v2/blogposts"
+title = "Publish a blog post"
+effect = "external"
+verb = "create"
+body = "json"
+constants = { "body.representation" = "storage" }
+objects = ["blog post", "announcement"]
+params = [
+  { name = "space_id", wire = "spaceId", in = "body", type = "String", description = "The space's id." },
+  { name = "post_title", wire = "title", in = "body", type = "String", description = "The post's title." },
+  { name = "content", wire = "body.value", in = "body", type = "String", description = "The post in storage format (XHTML)." },
+  { name = "status", in = "body", type = "String?", description = "current (published, the default) or draft." },
+]
+
+[ops.list_tasks]
+op = "getTasks"
+title = "List tasks (checkboxes in pages)"
+params = ["status", "assigned-to", "space-id", "page-id", "due-at-to", "limit", "cursor"]
+objects = ["task", "to-do"]
+
+[ops.update_task]
+op = "updateTask"
+title = "Tick or untick a task"
+params = ["status"]
+describe = { status = "complete or incomplete." }
+objects = ["task", "done"]
+
+[ops.create_folder]
+op = "createFolder"
+title = "Create a folder"
+objects = ["folder"]

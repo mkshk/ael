@@ -12,6 +12,17 @@ export const KeyNameSchema = z.string().regex(KEY_NAME);
 export const SERVER_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 export const ServerNameSchema = z.string().regex(SERVER_NAME);
 
+/**
+ * The environment variable a terminal command may get a key in (engine/src/ael/keys.py, ENV_VAR and RESERVED_VARS;
+ * decision 0026, item 4). The engine checks again and refuses a few more.
+ */
+export const COMMAND_ENV = /^[A-Z_][A-Z0-9_]{1,63}$/;
+const RESERVED_ENV = /^(AEL_|LD_|DYLD_|BASH_FUNC_)|^(PATH|HOME|SHELL|USER|LOGNAME|TMPDIR|TEMP|TMP|PWD|LANG|TERM|NODE_OPTIONS|PYTHONPATH|PYTHONHOME|GIT_SSH_COMMAND|COMSPEC|SYSTEMROOT|PATHEXT|APPDATA|USERPROFILE)$/;
+export const CommandEnvSchema = z
+  .string()
+  .regex(COMMAND_ENV)
+  .refine((name) => !RESERVED_ENV.test(name), { message: 'AEL keeps that variable for itself: choose another name.' });
+
 /** An HTTP field name (RFC 9110, 5.6.2). */
 export const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
 
@@ -22,6 +33,8 @@ export const ApiKeySummarySchema = z
     urls: z.array(z.string()),
     header: z.string(),
     prefix: z.string(),
+    /** The variable a terminal command you approve may get it in, if you chose one. */
+    env: z.string().nullable(),
     /** Whether its value is saved. */
     set: z.boolean(),
     /** MCP servers that sign in with it. */
@@ -36,6 +49,8 @@ export const ApiKeySaveSchema = z
     urls: z.array(z.string().min(1).max(500)).min(1).max(20),
     header: z.string().regex(HEADER_NAME).optional(),
     prefix: z.string().max(40).regex(/^[^\r\n]*$/).optional(),
+    /** The variable a terminal command may get it in; left out, commands cannot have it. */
+    env: CommandEnvSchema.optional(),
     /** The key itself; left out to keep the saved one. */
     secret: z.string().min(1).max(8192).optional(),
   })

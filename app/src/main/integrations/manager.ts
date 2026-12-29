@@ -122,6 +122,7 @@ export function keyTable(save: ApiKeySave): string {
   if (header !== 'Authorization') lines.push(`header = ${str(header)}`);
   const prefix = save.prefix ?? (header === 'Authorization' ? 'Bearer ' : '');
   if (prefix !== 'Bearer ') lines.push(`prefix = ${str(prefix)}`);
+  if (save.env) lines.push(`env = ${str(save.env)}`);
   return lines.join('\n') + '\n';
 }
 
@@ -185,7 +186,7 @@ function withGrant(text: string, scope: string, line: string | null): string {
 
 // ---------------------------------------------------------------- what the engine says
 
-const KeyAnswer = z.looseObject({ name: z.string(), urls: z.array(z.string()), header: z.string(), prefix: z.string() });
+const KeyAnswer = z.looseObject({ name: z.string(), urls: z.array(z.string()), header: z.string(), prefix: z.string(), env: z.string().nullish() });
 const ServerAnswer = z.looseObject({
   name: z.string(),
   transport: z.enum(['stdio', 'http']),
@@ -417,6 +418,7 @@ export class IntegrationsManager {
         urls: k.urls,
         header: k.header,
         prefix: k.prefix,
+        env: k.env ?? null,
         set: names.has(`apikey:${k.name}`),
         usedBy: Object.values(section.mcp).filter((s) => s.key === k.name).map((s) => s.name),
       }));
@@ -457,7 +459,7 @@ export class IntegrationsManager {
     const { section } = await this.policy();
     const current = section.keys[card.name];
     const urls = [...new Set([...(current?.urls ?? []), ...card.urls])].slice(0, 20);
-    await this.saveKey({ name: card.name, urls, ...(current ? { header: current.header, prefix: current.prefix } : {}), secret: card.secret }, grant);
+    await this.saveKey({ name: card.name, urls, ...(current ? { header: current.header, prefix: current.prefix, ...(current.env ? { env: current.env } : {}) } : {}), secret: card.secret }, grant);
   }
 
   /** Gives a key just saved to the running engine (PUT /v1/keys); an engine that predates it is restarted. */

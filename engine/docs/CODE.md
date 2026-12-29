@@ -91,6 +91,23 @@ project's own files by `ael.code.project`: `package.json` and its lock file, `py
 `requirements.txt`, `setup.py`, `go.mod`, `Cargo.toml`), and `process.start`. The approval card shows the
 command line, the folder, and where it runs (this computer, or a container).
 
+**Keys in commands** (decision 0026, item 4). `terminal.run` and `process.start` take `keys`: the names of saved
+API keys the command needs, at most 8. A key goes into the environment variable its `[keys.<name>]` table names
+with `env` ("Commands get it as" in Settings → API keys). A key without one cannot be given to a command. A command
+with keys always waits for approval, even under an allow rule. Its card names each key and its variable. The
+value goes only into the command's environment: never into the command line, the model's context, the run's
+record or the log. In a container it is passed by name (`--env GITHUB_TOKEN`). The command's output is masked
+where it holds a key's value, and a run that resumes checks that the keys are still the ones approved
+(`ApprovalStale`). AEL refuses variables it keeps for itself: `PATH`, `HOME`, `SHELL`, `LD_PRELOAD`,
+`NODE_OPTIONS`, `PYTHONPATH`, `GIT_SSH_COMMAND` and others, and names that start with `AEL_`, `LD_`, `DYLD_` or
+`BASH_FUNC_`.
+
+```toml
+[keys.github]
+urls = ["https://api.github.com"]
+env = "GH_TOKEN"            # a command you approve may get it as $GH_TOKEN
+```
+
 **git.** `git.commit` and `git.push` are always approved; the push card names the remote, its address, the
 branch and the commits it sends. `git.clone` and `git.pull` fetch from the network (effect `external`,
 approved by default). `git.pull` only fast-forwards and a push is never forced. `git.checkout` (git refuses

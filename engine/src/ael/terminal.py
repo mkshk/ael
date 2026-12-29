@@ -294,8 +294,12 @@ def prepare(command: str, cwd: str, environ: Mapping[str, str], runtimes: list[s
 class Output:
     """A command's output: everything is streamed (up to STREAM_LIMIT), the head and the tail are kept."""
 
-    def __init__(self, emit: Callable[[str], None]):
+    def __init__(self, emit: Callable[[str], None], secrets: tuple[str, ...] = ()):
         self.emit = emit
+        # secret values the command was given (saved keys): masked before any of the output is kept or streamed;
+        # the last few characters wait for the next chunk, so a value split between two chunks is masked too
+        self.secrets = tuple(sorted({s for s in secrets if s}, key=len, reverse=True))
+        self.carry = ""
         self.head = ""
         self.tail = ""
         self.total = 0
@@ -304,8 +308,24 @@ class Output:
         self.last_flush = time.monotonic()
         self.lock = threading.Lock()
 
-    def add(self, text: str) -> None:
+    def _masked(self, text: str, final: bool = False) -> str:
+        if not self.secrets:
+            return text
+        buf = self.carry + text
+        cut = len(buf) if final else max(0, len(buf) - (len(self.secrets[0]) - 1))
+        for secret in self.secrets:  # a value that starts before the cut and ends after it waits whole
+            start = buf.find(secret, max(0, cut - len(secret) + 1))
+            while 0 <= start < cut < start + len(secret):
+                cut = start
+                start = buf.find(secret, max(0, cut - len(secret) + 1))
+        self.carry = buf[cut:]
+        from . import redact
+
+        return redact.text(buf[:cut], list(self.secrets))
+
+    def add(self, text: str, final: bool = False) -> None:
         with self.lock:
+            text = self._masked(text, final)
             self.total += len(text)
             if len(self.head) < OUTPUT_HEAD:
                 room = OUTPUT_HEAD - len(self.head)
@@ -325,6 +345,8 @@ class Output:
         self.last_flush = time.monotonic()
 
     def flush(self) -> None:
+        if self.carry:
+            self.add("", final=True)
         with self.lock:
             self._flush()
 

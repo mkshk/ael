@@ -1,0 +1,488 @@
+# HubSpot: written from HubSpot's CRM API v3 reference (developers.hubspot.com/docs/api-reference/crm): contacts,
+# companies, deals and tickets, with notes and tasks on them, owners, pipelines, properties and associations. A key
+# is a Service Key (HubSpot replaced legacy private apps with them in 2026). Records change freely once HubSpot is on
+# the task's plan, as the owner chose; archiving a record asks. No marketing email is sent from here.
+service = "hubspot"
+title = "HubSpot"
+domain = "crm"
+version = "1.0.0"
+summary = "CRM records: contacts, companies, deals and tickets, their notes and tasks, owners, pipelines and properties"
+docs = "https://developers.hubspot.com/docs/api-reference/crm"
+base = "https://api.hubapi.com"
+hosts = ["https://api.hubapi.com"]
+check = "get_account"
+
+[source]
+kind = "docs"
+url = "https://developers.hubspot.com/docs/api-reference/crm"
+retrieved = "2026-12-29"
+licence = "written from HubSpot's API reference"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Service key"
+secret = true
+pattern = "pat-[a-z0-9]{2,4}-[a-f0-9-]{30,}"
+help = "HubSpot → Settings → Integrations → Service Keys → Create service key, with the CRM scopes the tasks need."
+
+[ops.get_account]
+method = "GET"
+path = "/account-info/v3/details"
+title = "Get the HubSpot account's details"
+objects = ["account", "portal"]
+
+[ops.list_owners]
+method = "GET"
+path = "/crm/v3/owners"
+title = "List owners (the people records are assigned to)"
+objects = ["owner", "user", "sales rep"]
+params = [
+  { name = "email", in = "query", type = "String?", description = "Only the owner with this email address." },
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 500." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.list_pipelines]
+method = "GET"
+path = "/crm/v3/pipelines/{object_type}"
+title = "List deal or ticket pipelines and their stages"
+objects = ["pipeline", "stage"]
+params = [
+  { name = "object_type", in = "path", type = "String", description = "deals or tickets." },
+]
+
+[ops.list_properties]
+method = "GET"
+path = "/crm/v3/properties/{object_type}"
+title = "List an object type's properties (fields)"
+objects = ["property", "field", "custom field"]
+params = [
+  { name = "object_type", in = "path", type = "String", description = "contacts, companies, deals, tickets, notes or tasks." },
+]
+
+[ops.link_records]
+method = "PUT"
+path = "/crm/v4/objects/{from_type}/{from_id}/associations/default/{to_type}/{to_id}"
+title = "Link two records (a contact to a company or a deal)"
+verb = "update"
+objects = ["association", "link"]
+params = [
+  { name = "from_type", in = "path", type = "String", description = "contacts, companies, deals, tickets, notes or tasks." },
+  { name = "from_id", in = "path", type = "String", description = "The first record's id." },
+  { name = "to_type", in = "path", type = "String", description = "The other record's type." },
+  { name = "to_id", in = "path", type = "String", description = "The other record's id." },
+]
+
+[ops.list_links]
+method = "GET"
+path = "/crm/v4/objects/{from_type}/{from_id}/associations/{to_type}"
+title = "List the records linked to a record"
+objects = ["association", "link"]
+params = [
+  { name = "from_type", in = "path", type = "String", description = "contacts, companies, deals, tickets, notes or tasks." },
+  { name = "from_id", in = "path", type = "String", description = "The record's id." },
+  { name = "to_type", in = "path", type = "String", description = "The linked records' type." },
+]
+
+[ops.list_contacts]
+method = "GET"
+path = "/crm/v3/objects/contacts"
+title = "List contacts"
+objects = ["contact", "person", "lead"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor, from the last answer's paging.next.after." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include, such as contacts or deals." },
+]
+
+[ops.get_contact]
+method = "GET"
+path = "/crm/v3/objects/contacts/{record_id}"
+title = "Get a contact"
+objects = ["contact", "person", "lead"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The contact's id." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include." },
+]
+
+[ops.search_contacts]
+method = "POST"
+path = "/crm/v3/objects/contacts/search"
+title = "Search contacts"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["contact", "person", "lead", "search"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words to look for in the default searchable properties." },
+  { name = "filter_groups", wire = "filterGroups", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"filters\": [{\"propertyName\": \"createdate\", \"operator\": \"GTE\", \"value\": \"2026-12-01\"}]}]; groups are ORed, filters in a group ANDed." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"propertyName\": \"createdate\", \"direction\": \"DESCENDING\"}]." },
+  { name = "properties", in = "body", type = "List<String>?", description = "The properties to return." },
+  { name = "limit", in = "body", type = "Int?", description = "How many, up to 200." },
+  { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_contact]
+method = "POST"
+path = "/crm/v3/objects/contacts"
+title = "Create a contact"
+body = "json"
+objects = ["contact", "person", "lead"]
+params = [
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Its properties, such as email, firstname, lastname, phone, company, lifecyclestage." },
+  { name = "associations", in = "body", type = "List<Map<String, Any>>?", description = "Records to link it to: [{\"to\": {\"id\": \"123\"}, \"types\": [{\"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 3}]}]." },
+]
+
+[ops.update_contact]
+method = "PATCH"
+path = "/crm/v3/objects/contacts/{record_id}"
+title = "Update a contact"
+body = "json"
+objects = ["contact", "person", "lead"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The contact's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "The properties to change, such as email, firstname, lastname, phone, company, lifecyclestage." },
+]
+
+[ops.archive_contact]
+method = "DELETE"
+path = "/crm/v3/objects/contacts/{record_id}"
+title = "Archive (delete) a contact"
+objects = ["contact", "person", "lead"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The contact's id." },
+]
+
+[ops.list_companies]
+method = "GET"
+path = "/crm/v3/objects/companies"
+title = "List companies"
+objects = ["company", "organization", "account"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor, from the last answer's paging.next.after." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include, such as contacts or deals." },
+]
+
+[ops.get_company]
+method = "GET"
+path = "/crm/v3/objects/companies/{record_id}"
+title = "Get a company"
+objects = ["company", "organization", "account"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The company's id." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include." },
+]
+
+[ops.search_companies]
+method = "POST"
+path = "/crm/v3/objects/companies/search"
+title = "Search companies"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["company", "organization", "account", "search"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words to look for in the default searchable properties." },
+  { name = "filter_groups", wire = "filterGroups", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"filters\": [{\"propertyName\": \"createdate\", \"operator\": \"GTE\", \"value\": \"2026-12-01\"}]}]; groups are ORed, filters in a group ANDed." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"propertyName\": \"createdate\", \"direction\": \"DESCENDING\"}]." },
+  { name = "properties", in = "body", type = "List<String>?", description = "The properties to return." },
+  { name = "limit", in = "body", type = "Int?", description = "How many, up to 200." },
+  { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_company]
+method = "POST"
+path = "/crm/v3/objects/companies"
+title = "Create a company"
+body = "json"
+objects = ["company", "organization", "account"]
+params = [
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Its properties, such as name, domain, industry, city, country, numberofemployees." },
+  { name = "associations", in = "body", type = "List<Map<String, Any>>?", description = "Records to link it to: [{\"to\": {\"id\": \"123\"}, \"types\": [{\"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 3}]}]." },
+]
+
+[ops.update_company]
+method = "PATCH"
+path = "/crm/v3/objects/companies/{record_id}"
+title = "Update a company"
+body = "json"
+objects = ["company", "organization", "account"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The company's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "The properties to change, such as name, domain, industry, city, country, numberofemployees." },
+]
+
+[ops.archive_company]
+method = "DELETE"
+path = "/crm/v3/objects/companies/{record_id}"
+title = "Archive (delete) a company"
+objects = ["company", "organization", "account"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The company's id." },
+]
+
+[ops.list_deals]
+method = "GET"
+path = "/crm/v3/objects/deals"
+title = "List deals"
+objects = ["deal", "opportunity", "pipeline"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor, from the last answer's paging.next.after." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include, such as contacts or deals." },
+]
+
+[ops.get_deal]
+method = "GET"
+path = "/crm/v3/objects/deals/{record_id}"
+title = "Get a deal"
+objects = ["deal", "opportunity", "pipeline"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The deal's id." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include." },
+]
+
+[ops.search_deals]
+method = "POST"
+path = "/crm/v3/objects/deals/search"
+title = "Search deals"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["deal", "opportunity", "pipeline", "search"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words to look for in the default searchable properties." },
+  { name = "filter_groups", wire = "filterGroups", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"filters\": [{\"propertyName\": \"createdate\", \"operator\": \"GTE\", \"value\": \"2026-12-01\"}]}]; groups are ORed, filters in a group ANDed." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"propertyName\": \"createdate\", \"direction\": \"DESCENDING\"}]." },
+  { name = "properties", in = "body", type = "List<String>?", description = "The properties to return." },
+  { name = "limit", in = "body", type = "Int?", description = "How many, up to 200." },
+  { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_deal]
+method = "POST"
+path = "/crm/v3/objects/deals"
+title = "Create a deal"
+body = "json"
+objects = ["deal", "opportunity", "pipeline"]
+params = [
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Its properties, such as dealname, amount, dealstage, pipeline, closedate, hubspot_owner_id." },
+  { name = "associations", in = "body", type = "List<Map<String, Any>>?", description = "Records to link it to: [{\"to\": {\"id\": \"123\"}, \"types\": [{\"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 3}]}]." },
+]
+
+[ops.update_deal]
+method = "PATCH"
+path = "/crm/v3/objects/deals/{record_id}"
+title = "Update a deal"
+body = "json"
+objects = ["deal", "opportunity", "pipeline"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The deal's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "The properties to change, such as dealname, amount, dealstage, pipeline, closedate, hubspot_owner_id." },
+]
+
+[ops.archive_deal]
+method = "DELETE"
+path = "/crm/v3/objects/deals/{record_id}"
+title = "Archive (delete) a deal"
+objects = ["deal", "opportunity", "pipeline"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The deal's id." },
+]
+
+[ops.list_tickets]
+method = "GET"
+path = "/crm/v3/objects/tickets"
+title = "List tickets"
+objects = ["ticket", "support", "case"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor, from the last answer's paging.next.after." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include, such as contacts or deals." },
+]
+
+[ops.get_ticket]
+method = "GET"
+path = "/crm/v3/objects/tickets/{record_id}"
+title = "Get a ticket"
+objects = ["ticket", "support", "case"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The ticket's id." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include." },
+]
+
+[ops.search_tickets]
+method = "POST"
+path = "/crm/v3/objects/tickets/search"
+title = "Search tickets"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["ticket", "support", "case", "search"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words to look for in the default searchable properties." },
+  { name = "filter_groups", wire = "filterGroups", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"filters\": [{\"propertyName\": \"createdate\", \"operator\": \"GTE\", \"value\": \"2026-12-01\"}]}]; groups are ORed, filters in a group ANDed." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"propertyName\": \"createdate\", \"direction\": \"DESCENDING\"}]." },
+  { name = "properties", in = "body", type = "List<String>?", description = "The properties to return." },
+  { name = "limit", in = "body", type = "Int?", description = "How many, up to 200." },
+  { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_ticket]
+method = "POST"
+path = "/crm/v3/objects/tickets"
+title = "Create a ticket"
+body = "json"
+objects = ["ticket", "support", "case"]
+params = [
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Its properties, such as subject, content, hs_pipeline, hs_pipeline_stage, hs_ticket_priority." },
+  { name = "associations", in = "body", type = "List<Map<String, Any>>?", description = "Records to link it to: [{\"to\": {\"id\": \"123\"}, \"types\": [{\"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 3}]}]." },
+]
+
+[ops.update_ticket]
+method = "PATCH"
+path = "/crm/v3/objects/tickets/{record_id}"
+title = "Update a ticket"
+body = "json"
+objects = ["ticket", "support", "case"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The ticket's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "The properties to change, such as subject, content, hs_pipeline, hs_pipeline_stage, hs_ticket_priority." },
+]
+
+[ops.archive_ticket]
+method = "DELETE"
+path = "/crm/v3/objects/tickets/{record_id}"
+title = "Archive (delete) a ticket"
+objects = ["ticket", "support", "case"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The ticket's id." },
+]
+
+[ops.list_notes]
+method = "GET"
+path = "/crm/v3/objects/notes"
+title = "List notes"
+objects = ["note", "activity"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor, from the last answer's paging.next.after." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include, such as contacts or deals." },
+]
+
+[ops.get_note]
+method = "GET"
+path = "/crm/v3/objects/notes/{record_id}"
+title = "Get a note"
+objects = ["note", "activity"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The note's id." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include." },
+]
+
+[ops.search_notes]
+method = "POST"
+path = "/crm/v3/objects/notes/search"
+title = "Search notes"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["note", "activity", "search"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words to look for in the default searchable properties." },
+  { name = "filter_groups", wire = "filterGroups", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"filters\": [{\"propertyName\": \"createdate\", \"operator\": \"GTE\", \"value\": \"2026-12-01\"}]}]; groups are ORed, filters in a group ANDed." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"propertyName\": \"createdate\", \"direction\": \"DESCENDING\"}]." },
+  { name = "properties", in = "body", type = "List<String>?", description = "The properties to return." },
+  { name = "limit", in = "body", type = "Int?", description = "How many, up to 200." },
+  { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_note]
+method = "POST"
+path = "/crm/v3/objects/notes"
+title = "Create a note"
+body = "json"
+objects = ["note", "activity"]
+params = [
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Its properties, such as hs_note_body, hs_timestamp." },
+  { name = "associations", in = "body", type = "List<Map<String, Any>>?", description = "Records to link it to: [{\"to\": {\"id\": \"123\"}, \"types\": [{\"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 3}]}]." },
+]
+
+[ops.list_tasks]
+method = "GET"
+path = "/crm/v3/objects/tasks"
+title = "List tasks"
+objects = ["task", "to-do", "follow-up"]
+params = [
+  { name = "limit", in = "query", type = "Int?", description = "How many, up to 100 (default 10)." },
+  { name = "after_id", wire = "after", in = "query", type = "String?", description = "The next page's cursor, from the last answer's paging.next.after." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include, such as contacts or deals." },
+]
+
+[ops.get_task]
+method = "GET"
+path = "/crm/v3/objects/tasks/{record_id}"
+title = "Get a task"
+objects = ["task", "to-do", "follow-up"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The task's id." },
+  { name = "properties", in = "query", type = "List<String>?", description = "The properties to return (default: a few basic ones)." },
+  { name = "associations", in = "query", type = "List<String>?", description = "Object types whose linked ids to include." },
+]
+
+[ops.search_tasks]
+method = "POST"
+path = "/crm/v3/objects/tasks/search"
+title = "Search tasks"
+effect = "read"
+verb = "search"
+body = "json"
+objects = ["task", "to-do", "follow-up", "search"]
+params = [
+  { name = "query", in = "body", type = "String?", description = "Words to look for in the default searchable properties." },
+  { name = "filter_groups", wire = "filterGroups", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"filters\": [{\"propertyName\": \"createdate\", \"operator\": \"GTE\", \"value\": \"2026-12-01\"}]}]; groups are ORed, filters in a group ANDed." },
+  { name = "sorts", in = "body", type = "List<Map<String, Any>>?", description = "Such as [{\"propertyName\": \"createdate\", \"direction\": \"DESCENDING\"}]." },
+  { name = "properties", in = "body", type = "List<String>?", description = "The properties to return." },
+  { name = "limit", in = "body", type = "Int?", description = "How many, up to 200." },
+  { name = "after_id", wire = "after", in = "body", type = "String?", description = "The next page's cursor." },
+]
+
+[ops.create_task]
+method = "POST"
+path = "/crm/v3/objects/tasks"
+title = "Create a task"
+body = "json"
+objects = ["task", "to-do", "follow-up"]
+params = [
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "Its properties, such as hs_task_subject, hs_task_body, hs_timestamp (due), hs_task_status, hs_task_priority." },
+  { name = "associations", in = "body", type = "List<Map<String, Any>>?", description = "Records to link it to: [{\"to\": {\"id\": \"123\"}, \"types\": [{\"associationCategory\": \"HUBSPOT_DEFINED\", \"associationTypeId\": 3}]}]." },
+]
+
+[ops.update_task]
+method = "PATCH"
+path = "/crm/v3/objects/tasks/{record_id}"
+title = "Update a task"
+body = "json"
+objects = ["task", "to-do", "follow-up"]
+params = [
+  { name = "record_id", in = "path", type = "String", description = "The task's id." },
+  { name = "properties", in = "body", type = "Map<String, Any>", description = "The properties to change, such as hs_task_subject, hs_task_body, hs_timestamp (due), hs_task_status, hs_task_priority." },
+]
+

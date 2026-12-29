@@ -1,0 +1,736 @@
+{
+ "service": "figma",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/me",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "handle": "example",
+     "img_url": "example",
+     "email": "example"
+    }
+   }
+  },
+  {
+   "op": "get_file",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "example",
+     "role": "owner",
+     "lastModified": "2026-01-01T00:00:00Z",
+     "editorType": "figma",
+     "version": "example",
+     "document": {
+      "type": "example",
+      "children": [
+       {}
+      ],
+      "id": "example",
+      "name": "example",
+      "scrollBehavior": "SCROLLS"
+     },
+     "components": {},
+     "componentSets": {},
+     "schemaVersion": 0,
+     "styles": {}
+    }
+   }
+  },
+  {
+   "op": "get_file_nodes",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV",
+    "ids": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/nodes?ids=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "example",
+     "role": "owner",
+     "lastModified": "2026-01-01T00:00:00Z",
+     "editorType": "figma",
+     "thumbnailUrl": "example",
+     "version": "example",
+     "nodes": {}
+    }
+   }
+  },
+  {
+   "op": "get_file_meta",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/meta",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "file": {
+      "name": "example",
+      "last_touched_at": "2026-01-01T00:00:00Z",
+      "creator": {
+       "id": "example",
+       "handle": "example",
+       "img_url": "example"
+      },
+      "editorType": "figma"
+     }
+    }
+   }
+  },
+  {
+   "op": "export_images",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV",
+    "ids": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/images/aBcDeFgHiJkLmNoPqRsTuV?ids=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "images": {}
+    }
+   }
+  },
+  {
+   "op": "get_image_fills",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/images",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "error": false,
+     "status": 200,
+     "meta": {
+      "images": {}
+     }
+    }
+   }
+  },
+  {
+   "op": "list_file_versions",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/versions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "versions": [
+      {
+       "id": "example",
+       "created_at": "2026-01-01T00:00:00Z",
+       "label": "example",
+       "description": "example",
+       "user": {
+        "id": "example",
+        "handle": "example",
+        "img_url": "example"
+       }
+      }
+     ],
+     "pagination": {
+      "prev_page": "example",
+      "next_page": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_comments",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/comments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "comments": [
+      {
+       "id": "example",
+       "client_meta": {
+        "x": 1.5,
+        "y": 1.5
+       },
+       "file_key": "example",
+       "user": {
+        "id": "example",
+        "handle": "example",
+        "img_url": "example"
+       },
+       "created_at": "2026-01-01T00:00:00Z",
+       "message": "example",
+       "reactions": [
+        {
+         "user": {},
+         "emoji": "example",
+         "created_at": "2026-01-01T00:00:00Z"
+        }
+       ],
+       "order_id": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_comment_reactions",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV",
+    "comment_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/comments/id-123/reactions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "reactions": [
+      {
+       "user": {
+        "id": "example",
+        "handle": "example",
+        "img_url": "example"
+       },
+       "emoji": "example",
+       "created_at": "2026-01-01T00:00:00Z"
+      }
+     ],
+     "pagination": {
+      "prev_page": "example",
+      "next_page": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_team",
+   "args": {
+    "team_id": "team_example0001"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/teams/team_example0001",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "name": "example",
+     "description": "example",
+     "sharing_audience_control": "org_view",
+     "org_discoverability": "hidden",
+     "workspace_id": "example",
+     "owner_user_id": "example",
+     "created_at": "2026-01-01T00:00:00Z"
+    }
+   }
+  },
+  {
+   "op": "list_team_projects",
+   "args": {
+    "team_id": "team_example0001"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/teams/team_example0001/projects",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "example",
+     "projects": [
+      {
+       "id": "example",
+       "name": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_project_files",
+   "args": {
+    "project_id": "demo-project-123456"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/projects/demo-project-123456/files",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "example",
+     "files": [
+      {
+       "key": "example",
+       "name": "example",
+       "last_modified": "2026-01-01T00:00:00Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_team_folders",
+   "args": {
+    "team_id": "team_example0001"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v2/teams/team_example0001/folders",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "example",
+     "folders": [
+      {
+       "id": "example",
+       "name": "example",
+       "parent_folder_id": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_folder_files",
+   "args": {
+    "folder_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v2/folders/id-123/files",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "name": "example",
+     "files": [
+      {
+       "key": "example",
+       "name": "example",
+       "last_modified": "2026-01-01T00:00:00Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_team_components",
+   "args": {
+    "team_id": "team_example0001"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/teams/team_example0001/components",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "components": [
+       {
+        "key": "example",
+        "file_key": "example",
+        "node_id": "example",
+        "name": "example",
+        "description": "example",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "user": {
+         "id": "example",
+         "handle": "example",
+         "img_url": "example"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "list_file_components",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/components",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "components": [
+       {
+        "key": "example",
+        "file_key": "example",
+        "node_id": "example",
+        "name": "example",
+        "description": "example",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "user": {
+         "id": "example",
+         "handle": "example",
+         "img_url": "example"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "get_component",
+   "args": {
+    "key": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/components/example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "key": "example",
+      "file_key": "example",
+      "node_id": "example",
+      "name": "example",
+      "description": "example",
+      "created_at": "2026-01-01T00:00:00Z",
+      "updated_at": "2026-01-01T00:00:00Z",
+      "user": {
+       "id": "example",
+       "handle": "example",
+       "img_url": "example"
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "list_team_component_sets",
+   "args": {
+    "team_id": "team_example0001"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/teams/team_example0001/component_sets",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "component_sets": [
+       {
+        "key": "example",
+        "file_key": "example",
+        "node_id": "example",
+        "name": "example",
+        "description": "example",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "user": {
+         "id": "example",
+         "handle": "example",
+         "img_url": "example"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "list_team_styles",
+   "args": {
+    "team_id": "team_example0001"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/teams/team_example0001/styles",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "styles": [
+       {
+        "key": "example",
+        "file_key": "example",
+        "node_id": "example",
+        "style_type": "FILL",
+        "name": "example",
+        "description": "example",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "user": {
+         "id": "example",
+         "handle": "example",
+         "img_url": "example"
+        },
+        "sort_position": "example"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "list_file_styles",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/styles",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "styles": [
+       {
+        "key": "example",
+        "file_key": "example",
+        "node_id": "example",
+        "style_type": "FILL",
+        "name": "example",
+        "description": "example",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "user": {
+         "id": "example",
+         "handle": "example",
+         "img_url": "example"
+        },
+        "sort_position": "example"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "get_local_variables",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/variables/local",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "variables": {},
+      "variableCollections": {}
+     }
+    }
+   }
+  },
+  {
+   "op": "get_published_variables",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/variables/published",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": 200,
+     "error": false,
+     "meta": {
+      "variables": {},
+      "variableCollections": {}
+     }
+    }
+   }
+  },
+  {
+   "op": "list_dev_resources",
+   "args": {
+    "file_key": "aBcDeFgHiJkLmNoPqRsTuV"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v1/files/aBcDeFgHiJkLmNoPqRsTuV/dev_resources",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "dev_resources": [
+      {
+       "id": "example",
+       "name": "example",
+       "url": "example",
+       "file_key": "example",
+       "node_id": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_webhooks",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.figma.com/v2/webhooks",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "webhooks": [
+      {
+       "id": "example",
+       "event_type": "PING",
+       "team_id": "example",
+       "context": "example",
+       "context_id": "example",
+       "plan_api_id": "example",
+       "status": "ACTIVE",
+       "client_id": "example",
+       "passcode": "example",
+       "endpoint": "example",
+       "description": "example"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

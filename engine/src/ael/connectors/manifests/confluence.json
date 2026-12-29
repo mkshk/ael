@@ -1,0 +1,1148 @@
+{
+ "connector_version": 1,
+ "service": "confluence",
+ "title": "Confluence",
+ "domain": "knowledge",
+ "version": "1.0.0",
+ "summary": "Spaces, pages and their children, blog posts, comments, labels, attachments and CQL search",
+ "docs": "https://developer.atlassian.com/cloud/confluence/rest/v2/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json",
+  "sha256": "3955b88ad4e11bedb3c1bbdc366ffd3d274a1f1a4937c1aa32831b13dbfe1319",
+  "retrieved": "2026-12-29",
+  "licence": "Atlassian's published API reference"
+ },
+ "base": "https://{site}.atlassian.net",
+ "hosts": [
+  "https://{site}.atlassian.net/wiki"
+ ],
+ "fields": [
+  {
+   "name": "site",
+   "label": "Site",
+   "pattern": "[a-z0-9][a-z0-9-]{0,62}",
+   "help": "The name before .atlassian.net in your Confluence address.",
+   "example": "your-team"
+  },
+  {
+   "name": "email",
+   "label": "Atlassian account email",
+   "pattern": "[^@\\s]+@[^@\\s]+\\.[^@\\s]+",
+   "help": "The email address you sign in to Atlassian with."
+  },
+  {
+   "name": "token",
+   "label": "API token",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_=+/-]{20,300}",
+   "help": "id.atlassian.com/manage-profile/security/api-tokens → Create API token. One token works for Jira and Confluence."
+  }
+ ],
+ "auth": {
+  "kind": "basic",
+  "user": "{email}",
+  "password": "{token}"
+ },
+ "check": "list_spaces",
+ "operations": [
+  {
+   "name": "search",
+   "method": "GET",
+   "path": "/wiki/rest/api/search",
+   "title": "Search with CQL",
+   "description": "Searches pages, blog posts and comments with CQL (from Atlassian's reference: Search content by CQL).",
+   "objects": [
+    "search",
+    "page",
+    "document"
+   ],
+   "phrases": [
+    "find the Confluence page about",
+    "search the wiki"
+   ],
+   "params": [
+    {
+     "name": "cql",
+     "in": "query",
+     "type": "String",
+     "description": "A CQL query, such as type = page AND space = ENG AND text ~ \"onboarding\" ORDER BY lastmodified DESC."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "How many results, up to 250 (default 25)."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "The next page's cursor, from the last answer's _links.next."
+    },
+    {
+     "name": "excerpt",
+     "in": "query",
+     "type": "String?",
+     "description": "highlight, indexed or none."
+    }
+   ],
+   "effect": "read",
+   "verb": "search"
+  },
+  {
+   "name": "list_spaces",
+   "title": "List spaces",
+   "description": "Returns all spaces. The results will be sorted by id ascending. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission). Only spaces that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/spaces",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "space",
+    "wiki"
+   ],
+   "params": [
+    {
+     "name": "keys",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Filter the results to spaces based on their keys. Multiple keys can be specified as a comma-separated list."
+    },
+    {
+     "name": "type",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to spaces based on their type. One of: global, collaboration, knowledge_base, personal, system, onboarding, xflow_sample_space."
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to spaces based on their status. One of: current, archived, trashed."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of spaces per result to return. If more results exist, use the Link response header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "get_space",
+   "title": "Get a space",
+   "description": "Returns a specific space. Permissions required: Permission to view the space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/spaces/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "space"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the space to be returned."
+    },
+    {
+     "name": "description_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "description-format",
+     "description": "The content format type to be returned in the description field of the response. If available, the representation will be available under a response field of the same name under the description field. One of: plain, view."
+    },
+    {
+     "name": "include_icon",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-icon",
+     "description": "If the icon for the space should be fetched or not."
+    },
+    {
+     "name": "include_operations",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-operations",
+     "description": "Includes operations associated with this space in the response, as defined in the Operation object. The number of results will be limited to 50 and sorted in the default sort order."
+    },
+    {
+     "name": "include_properties",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-properties",
+     "description": "Includes space properties associated with this space in the response. The number of results will be limited to 50 and sorted in the default sort order."
+    },
+    {
+     "name": "include_permissions",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-permissions",
+     "description": "Includes space permissions associated with this space in the response. The number of results will be limited to 50 and sorted in the default sort order."
+    },
+    {
+     "name": "include_role_assignments",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-role-assignments",
+     "description": "Includes role assignments associated with this space in the response. This parameter is only accepted for EAP sites. The number of results will be limited to 50 and sorted in the default sort order."
+    },
+    {
+     "name": "include_labels",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-labels",
+     "description": "Includes labels associated with this space in the response. The number of results will be limited to 50 and sorted in the default sort order."
+    }
+   ]
+  },
+  {
+   "name": "list_space_pages",
+   "title": "List a space's pages",
+   "description": "Returns all pages in a space. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission) and 'View' permission for the space. Only pages that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/spaces/{id}/pages",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page",
+    "space"
+   ],
+   "phrases": [
+    "pages in the Confluence space"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the space for which pages should be returned."
+    },
+    {
+     "name": "depth",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to pages at the root level of the space or to all pages in the space. One of: all, root."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Used to sort the result by a particular field. One of: id, -id, created-date, -created-date, modified-date, -modified-date, title, -title."
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Filter the results to pages based on their status. By default, current and archived are used. One of: current, archived, deleted, trashed."
+    },
+    {
+     "name": "title",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to pages based on their title."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of pages per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_pages",
+   "title": "List pages (by title, space or id)",
+   "description": "Returns all pages. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission). Only pages that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "query",
+     "type": "List<Int>?",
+     "description": "Filter the results based on page ids. Multiple page ids can be specified as a comma-separated list."
+    },
+    {
+     "name": "space_id",
+     "in": "query",
+     "type": "List<Int>?",
+     "wire": "space-id",
+     "description": "Filter the results based on space ids. Multiple space ids can be specified as a comma-separated list."
+    },
+    {
+     "name": "title",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to pages based on their title."
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Filter the results to pages based on their status. By default, current and archived are used. One of: current, archived, deleted, trashed."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Used to sort the result by a particular field. One of: id, -id, created-date, -created-date, modified-date, -modified-date, title, -title."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of pages per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "get_page",
+   "title": "Get a page and its content",
+   "description": "Returns a specific page. Permissions required: Permission to view the page and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page",
+    "content",
+    "document"
+   ],
+   "phrases": [
+    "read the Confluence page"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page to be returned. If you don't know the page ID, use Get pages and filter the results."
+    },
+    {
+     "name": "body_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "body-format",
+     "description": "storage (XHTML, for editing), atlas_doc_format or view (rendered HTML). Without it, no content is returned."
+    },
+    {
+     "name": "version",
+     "in": "query",
+     "type": "Int?",
+     "description": "Allows you to retrieve a previously published version. Specify the previous version's number to retrieve its details."
+    },
+    {
+     "name": "include_labels",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "include-labels",
+     "description": "Includes labels associated with this page in the response. The number of results will be limited to 50 and sorted in the default sort order."
+    }
+   ]
+  },
+  {
+   "name": "create_page",
+   "method": "POST",
+   "path": "/wiki/api/v2/pages",
+   "title": "Create a page",
+   "body": "json",
+   "constants": {
+    "body.representation": "storage"
+   },
+   "objects": [
+    "page",
+    "document"
+   ],
+   "phrases": [
+    "write a Confluence page",
+    "add a page to the wiki"
+   ],
+   "params": [
+    {
+     "name": "space_id",
+     "wire": "spaceId",
+     "in": "body",
+     "type": "String",
+     "description": "The space's id, from list_spaces."
+    },
+    {
+     "name": "page_title",
+     "wire": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The page's title."
+    },
+    {
+     "name": "content",
+     "wire": "body.value",
+     "in": "body",
+     "type": "String",
+     "description": "The page in Confluence's storage format: XHTML such as <h2>Goals</h2><p>Text</p><ul><li>Item</li></ul>."
+    },
+    {
+     "name": "parent_id",
+     "wire": "parentId",
+     "in": "body",
+     "type": "String?",
+     "description": "The parent page's id, to put it under another page."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "current (published, the default) or draft."
+    }
+   ],
+   "description": "Create a page",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "update_page",
+   "method": "PUT",
+   "path": "/wiki/api/v2/pages/{id}",
+   "title": "Replace a page's content",
+   "description": "Saves a new version of a page. Get the page first: version_number is its current version plus one.",
+   "body": "json",
+   "constants": {
+    "body.representation": "storage",
+    "status": "current",
+    "id": "{input:id}"
+   },
+   "objects": [
+    "page",
+    "document",
+    "edit"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The page's id."
+    },
+    {
+     "name": "page_title",
+     "wire": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The page's title (the old one, to keep it)."
+    },
+    {
+     "name": "content",
+     "wire": "body.value",
+     "in": "body",
+     "type": "String",
+     "description": "The whole new page in storage format (XHTML)."
+    },
+    {
+     "name": "version_number",
+     "wire": "version.number",
+     "in": "body",
+     "type": "Int",
+     "description": "The current version's number plus one."
+    },
+    {
+     "name": "version_message",
+     "wire": "version.message",
+     "in": "body",
+     "type": "String?",
+     "description": "What changed."
+    }
+   ],
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "delete_page",
+   "title": "Delete a page",
+   "description": "Delete a page by id. By default this will delete pages that are non-drafts. To delete a page that is a draft, the endpoint must be called on a draft with the following param draft=true. Discarded drafts are not sent to the trash and are permanently deleted. Deleting a page moves the page to the trash, where it can be restored later.",
+   "method": "DELETE",
+   "path": "/wiki/api/v2/pages/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "page"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page to be deleted."
+    }
+   ]
+  },
+  {
+   "name": "list_child_pages",
+   "title": "List a page's child pages",
+   "description": "Returns all child pages for given page id. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission). Only pages that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}/children",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page",
+    "child"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the parent page. If you don't know the page ID, use Get pages and filter the results."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Used to sort the result by a particular field."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of pages per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_page_ancestors",
+   "title": "List a page's parents up to the space",
+   "description": "Returns all ancestors for a given page by ID in top-to-bottom order (that is, the highest ancestor is the first item in the response payload). The number of results is limited by the limit parameter and additional results (if available) will be available by calling this endpoint with the ID of first ancestor in the response payload. This endpoint returns minimal information about each ancestor.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}/ancestors",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page",
+    "parent"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of pages per result to return. If more results exist, call this endpoint with the highest ancestor's ID to fetch the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_page_versions",
+   "title": "List a page's versions",
+   "description": "Returns the versions of specific page. Permissions required: Permission to view the page and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}/versions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "version",
+    "history"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page to be queried for its versions. If you don't know the page ID, use Get pages and filter the results."
+    },
+    {
+     "name": "body_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "body-format",
+     "description": "The content format types to be returned in the body field of the response. If available, the representation will be available under a response field of the same name under the body field. One of: storage, atlas_doc_format."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of versions per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Used to sort the result by a particular field. One of: modified-date, -modified-date."
+    }
+   ]
+  },
+  {
+   "name": "list_page_labels",
+   "title": "List a page's labels",
+   "description": "Returns the labels of specific page. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to view the content of the page and its corresponding space. Only labels that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}/labels",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "label",
+    "tag"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page for which labels should be returned."
+    },
+    {
+     "name": "prefix",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to labels based on their prefix. One of: my, team, global, system."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of labels per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_labels",
+   "title": "List labels",
+   "description": "Returns all labels. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission). Only labels that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/labels",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "label",
+    "tag"
+   ],
+   "params": [
+    {
+     "name": "prefix",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Filters on label prefix. Multiple IDs can be specified as a comma-separated list."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of labels per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_label_pages",
+   "title": "List the pages with a label",
+   "description": "Returns the pages of specified label. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to view the content of the page and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/labels/{id}/pages",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page",
+    "label"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the label for which pages should be returned."
+    },
+    {
+     "name": "space_id",
+     "in": "query",
+     "type": "List<Int>?",
+     "wire": "space-id",
+     "description": "Filter the results based on space ids. Multiple space ids can be specified as a comma-separated list."
+    },
+    {
+     "name": "body_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "body-format",
+     "description": "The content format types to be returned in the body field of the response. If available, the representation will be available under a response field of the same name under the body field. One of: storage, atlas_doc_format."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of pages per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_page_attachments",
+   "title": "List a page's attachments",
+   "description": "Returns the attachments of specific page. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to view the content of the page and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}/attachments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "attachment",
+    "file"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page for which attachments should be returned."
+    },
+    {
+     "name": "filename",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters on the file-name of attachments. Only one may be specified."
+    },
+    {
+     "name": "media_type",
+     "in": "query",
+     "type": "String?",
+     "wire": "mediaType",
+     "description": "Filters on the mediaType of attachments. Only one may be specified."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of attachments per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_page_comments",
+   "title": "List a page's comments",
+   "description": "Returns the root footer comments of specific page. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to view the content of the page and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/pages/{id}/footer-comments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "comment"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the page for which footer comments should be returned."
+    },
+    {
+     "name": "body_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "body-format",
+     "description": "The content format type to be returned in the body field of the response. If available, the representation will be available under a response field of the same name under the body field. One of: storage, atlas_doc_format."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of footer comments per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "add_page_comment",
+   "method": "POST",
+   "path": "/wiki/api/v2/footer-comments",
+   "title": "Comment on a page",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "constants": {
+    "body.representation": "storage"
+   },
+   "objects": [
+    "comment",
+    "page"
+   ],
+   "params": [
+    {
+     "name": "page_id",
+     "wire": "pageId",
+     "in": "body",
+     "type": "String?",
+     "description": "The page commented on."
+    },
+    {
+     "name": "parent_comment_id",
+     "wire": "parentCommentId",
+     "in": "body",
+     "type": "String?",
+     "description": "The comment replied to, instead of a page."
+    },
+    {
+     "name": "content",
+     "wire": "body.value",
+     "in": "body",
+     "type": "String",
+     "description": "The comment in storage format: <p>Looks good.</p>"
+    }
+   ],
+   "description": "Comment on a page"
+  },
+  {
+   "name": "list_inline_comments",
+   "title": "List inline comments",
+   "description": "Returns all inline comments. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to view the content of the page and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/inline-comments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "comment",
+    "inline"
+   ],
+   "params": [
+    {
+     "name": "body_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "body-format",
+     "description": "The content format type to be returned in the body field of the response. If available, the representation will be available under a response field of the same name under the body field. One of: storage, atlas_doc_format."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of footer comments per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "list_blog_posts",
+   "title": "List blog posts",
+   "description": "Returns all blog posts. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission). Only blog posts that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/blogposts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "blog post",
+    "announcement"
+   ],
+   "params": [
+    {
+     "name": "space_id",
+     "in": "query",
+     "type": "List<Int>?",
+     "wire": "space-id",
+     "description": "Filter the results based on space ids. Multiple space ids can be specified as a comma-separated list."
+    },
+    {
+     "name": "title",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the results to blog posts based on their title."
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Filter the results to blog posts based on their status. By default, current is used. One of: current, deleted, trashed."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Used to sort the result by a particular field. One of: id, -id, created-date, -created-date, modified-date, -modified-date."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of blog posts per result to return. If more results exist, use the Link response header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "get_blog_post",
+   "title": "Get a blog post",
+   "description": "Returns a specific blog post. Permissions required: Permission to view the blog post and its corresponding space.",
+   "method": "GET",
+   "path": "/wiki/api/v2/blogposts/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "blog post"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the blog post to be returned. If you don't know the blog post ID, use Get blog posts and filter the results."
+    },
+    {
+     "name": "body_format",
+     "in": "query",
+     "type": "String?",
+     "wire": "body-format",
+     "description": "The content format types to be returned in the body field of the response. If available, the representation will be available under a response field of the same name under the body field. One of: storage, atlas_doc_format, view, export_view, anonymous_export_view, styled_view, editor."
+    },
+    {
+     "name": "version",
+     "in": "query",
+     "type": "Int?",
+     "description": "Allows you to retrieve a previously published version. Specify the previous version's number to retrieve its details."
+    }
+   ]
+  },
+  {
+   "name": "publish_blog_post",
+   "method": "POST",
+   "path": "/wiki/api/v2/blogposts",
+   "title": "Publish a blog post",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "constants": {
+    "body.representation": "storage"
+   },
+   "objects": [
+    "blog post",
+    "announcement"
+   ],
+   "params": [
+    {
+     "name": "space_id",
+     "wire": "spaceId",
+     "in": "body",
+     "type": "String",
+     "description": "The space's id."
+    },
+    {
+     "name": "post_title",
+     "wire": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The post's title."
+    },
+    {
+     "name": "content",
+     "wire": "body.value",
+     "in": "body",
+     "type": "String",
+     "description": "The post in storage format (XHTML)."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "current (published, the default) or draft."
+    }
+   ],
+   "description": "Publish a blog post"
+  },
+  {
+   "name": "list_tasks",
+   "title": "List tasks (checkboxes in pages)",
+   "description": "Returns all tasks. The number of results is limited by the limit parameter and additional results (if available) will be available through the next URL present in the Link response header. Permissions required: Permission to access the Confluence site ('Can use' global permission). Only tasks that the user has permission to view will be returned.",
+   "method": "GET",
+   "path": "/wiki/api/v2/tasks",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "task",
+    "to-do"
+   ],
+   "params": [
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters on the status of the task. One of: complete, incomplete."
+    },
+    {
+     "name": "assigned_to",
+     "in": "query",
+     "type": "List<String>?",
+     "wire": "assigned-to",
+     "description": "Filters on the Account ID of the user to whom this task is assigned. Multiple IDs can be specified."
+    },
+    {
+     "name": "space_id",
+     "in": "query",
+     "type": "List<Int>?",
+     "wire": "space-id",
+     "description": "Filters on the space ID of the task. Multiple IDs can be specified."
+    },
+    {
+     "name": "page_id",
+     "in": "query",
+     "type": "List<Int>?",
+     "wire": "page-id",
+     "description": "Filters on the page ID of the task. Multiple IDs can be specified. Note - page and blog post filters can be used in conjunction."
+    },
+    {
+     "name": "due_at_to",
+     "in": "query",
+     "type": "Int?",
+     "wire": "due-at-to",
+     "description": "Filters on end of date-time range of task based on due date (inclusive). Input is epoch time in milliseconds."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of tasks per result to return. If more results exist, use the Link header to retrieve a relative URL that will return the next set of results."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Used for pagination, this opaque cursor will be returned in the next URL in the Link response header. Use the relative URL in the Link header to retrieve the next set of results."
+    }
+   ]
+  },
+  {
+   "name": "update_task",
+   "title": "Tick or untick a task",
+   "description": "Update a task by id. This endpoint currently only supports updating task status. Permissions required: Permission to edit the containing page or blog post and view its corresponding space.",
+   "method": "PUT",
+   "path": "/wiki/api/v2/tasks/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "task",
+    "done"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the task to be updated. If you don't know the task ID, use Get tasks and filter the results."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String",
+     "description": "complete or incomplete."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "create_folder",
+   "title": "Create a folder",
+   "description": "Creates a folder in the space. Permissions required: Permission to view the corresponding space. Permission to create a folder in the space.",
+   "method": "POST",
+   "path": "/wiki/api/v2/folders",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "space_id",
+     "in": "body",
+     "type": "String",
+     "wire": "spaceId",
+     "description": "ID of the space."
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "Title of the folder."
+    },
+    {
+     "name": "parent_id",
+     "in": "body",
+     "type": "String?",
+     "wire": "parentId",
+     "description": "The parent content ID of the folder."
+    }
+   ],
+   "body": "json"
+  }
+ ]
+}

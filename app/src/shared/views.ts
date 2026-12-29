@@ -197,6 +197,8 @@ export const CommandPreviewSchema = z
     where: z.string(),
     /** The person's allow rule that matches it (it still asks while there are changes to review). */
     rule: z.string().nullable(),
+    /** Saved API keys the command gets, each in its variable (decision 0026, item 4): such a command always asks. */
+    keys: z.array(z.object({ name: z.string(), env: z.string() }).strict()),
     /** process.start: it keeps running after the step (a dev server). */
     keepsRunning: z.boolean(),
     changes: z
@@ -275,6 +277,27 @@ export const EventPreviewSchema = z
   .strict();
 export type EventPreview = z.infer<typeof EventPreviewSchema>;
 
+/** A connector operation that asks (decision 0026, item 1): the account, and the request as it would be sent. */
+export const ConnectorPreviewSchema = z
+  .object({
+    kind: z.literal('connector'),
+    service: z.string(),
+    title: z.string(),
+    account: z.string(),
+    label: z.string(),
+    operation: z.string(),
+    operationTitle: z.string(),
+    effect: EffectSchema,
+    method: z.string(),
+    url: z.string(),
+    /** The body as sent (JSON indented), or what a file upload carries; null: none. */
+    body: z.string().nullable(),
+    /** An operation that sends email: who it goes to. */
+    recipients: z.array(z.string()).nullable(),
+  })
+  .strict();
+export type ConnectorPreview = z.infer<typeof ConnectorPreviewSchema>;
+
 export const ApprovalSchema = z
   .object({
     runId: RunIdSchema,
@@ -299,6 +322,7 @@ export const ApprovalSchema = z
         NewProjectPreviewSchema,
         PushPreviewSchema,
         DocPreviewSchema,
+        ConnectorPreviewSchema,
       ])
       .optional(),
   })

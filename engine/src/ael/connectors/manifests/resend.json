@@ -1,0 +1,1280 @@
+{
+ "connector_version": 1,
+ "service": "resend",
+ "title": "Resend",
+ "domain": "marketing",
+ "version": "1.0.0",
+ "summary": "Send email, see sent and received mail, domains, contacts, segments, templates and broadcast drafts",
+ "docs": "https://resend.com/docs/api-reference/introduction",
+ "source": {
+  "kind": "openapi",
+  "url": "https://raw.githubusercontent.com/resend/resend-openapi/fa5aa80419a9/resend.yaml",
+  "sha256": "bbfb733dec079a7b5ce926a3dad41e8ab57fff881db4eb238cec509bde811304",
+  "retrieved": "2026-12-29",
+  "licence": "MIT"
+ },
+ "base": "https://api.resend.com",
+ "hosts": [
+  "https://api.resend.com"
+ ],
+ "fields": [
+  {
+   "name": "api_key",
+   "label": "API key",
+   "secret": true,
+   "pattern": "re_[A-Za-z0-9_]{16,}",
+   "help": "resend.com/api-keys → Create API key. Sending access is enough to send; Full access also reads domains and contacts."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {api_key}"
+ },
+ "idempotency": "Idempotency-Key",
+ "check": "list_domains",
+ "operations": [
+  {
+   "name": "send_email",
+   "title": "Send an email",
+   "description": "Sends one email from a verified domain. It asks first; the daily cap and the suppression list apply.",
+   "method": "POST",
+   "path": "/emails",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "email",
+    "message"
+   ],
+   "phrases": [
+    "email the customer through Resend",
+    "send a transactional email"
+   ],
+   "outbound_mail": true,
+   "params": [
+    {
+     "name": "from",
+     "in": "body",
+     "type": "String",
+     "description": "Sender email address. To include a friendly name, use the format \"Your Name <sender@domain.com>\"."
+    },
+    {
+     "name": "to",
+     "in": "body",
+     "type": "List<String>",
+     "description": "Recipient email address. For multiple addresses, send as an array of strings. Max 50."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String",
+     "description": "Email subject."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "The plain text version of the message."
+    },
+    {
+     "name": "html",
+     "in": "body",
+     "type": "String?",
+     "description": "The HTML version of the message."
+    },
+    {
+     "name": "cc",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Cc recipient email address. For multiple addresses, send as an array of strings."
+    },
+    {
+     "name": "bcc",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Bcc recipient email address. For multiple addresses, send as an array of strings."
+    },
+    {
+     "name": "reply_to",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Reply-to email address. For multiple addresses, send as an array of strings."
+    },
+    {
+     "name": "scheduled_at",
+     "in": "body",
+     "type": "String?",
+     "description": "Schedule email to be sent later. The date should be in ISO 8601 format."
+    },
+    {
+     "name": "headers",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Custom headers to add to the email."
+    },
+    {
+     "name": "tags",
+     "in": "body",
+     "type": "List<Map<String, Any>>?"
+    },
+    {
+     "name": "attachments",
+     "in": "body",
+     "type": "List<Map<String, Any>>?"
+    },
+    {
+     "name": "template",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "marketing",
+     "in": "engine",
+     "type": "Bool?",
+     "description": "True for a marketing or bulk message: the engine adds the unsubscribe footer (with the sender's postal address from Settings → Mail) and a List-Unsubscribe header."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_emails",
+   "title": "List sent emails",
+   "description": "Retrieve a list of emails",
+   "method": "GET",
+   "path": "/emails",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "email",
+    "sent"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "get_email",
+   "title": "Get a sent email and whether it was delivered",
+   "description": "Retrieve a single email",
+   "method": "GET",
+   "path": "/emails/{email_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "email",
+    "delivery"
+   ],
+   "params": [
+    {
+     "name": "email_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the email."
+    }
+   ]
+  },
+  {
+   "name": "reschedule_email",
+   "title": "Change when a scheduled email goes out",
+   "description": "Update a single email",
+   "method": "PATCH",
+   "path": "/emails/{email_id}",
+   "effect": "write",
+   "verb": "send",
+   "objects": [
+    "email",
+    "schedule"
+   ],
+   "params": [
+    {
+     "name": "email_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the email."
+    },
+    {
+     "name": "scheduled_at",
+     "in": "body",
+     "type": "String",
+     "description": "Schedule email to be sent later. The date should be in ISO 8601 format."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "cancel_scheduled_email",
+   "title": "Cancel a scheduled email",
+   "description": "Cancel the schedule of the e-mail.",
+   "method": "POST",
+   "path": "/emails/{email_id}/cancel",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "email",
+    "schedule"
+   ],
+   "params": [
+    {
+     "name": "email_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the email."
+    }
+   ]
+  },
+  {
+   "name": "list_received_emails",
+   "title": "List received emails",
+   "description": "Retrieve a list of received emails",
+   "method": "GET",
+   "path": "/emails/receiving",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "email",
+    "inbox"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of received emails to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Pagination cursor to fetch results after this email ID. Cannot be used with 'before'."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Pagination cursor to fetch results before this email ID. Cannot be used with 'after'."
+    }
+   ]
+  },
+  {
+   "name": "get_received_email",
+   "title": "Get a received email",
+   "description": "Retrieve a single received email",
+   "method": "GET",
+   "path": "/emails/receiving/{email_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "email",
+    "inbox"
+   ],
+   "params": [
+    {
+     "name": "email_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the received email."
+    },
+    {
+     "name": "html_format",
+     "in": "query",
+     "type": "String?",
+     "description": "How inline images appear in html. data_uri embeds them as base64 data: URIs. cid keeps the cid: references, which match the content_id of the attachments. One of: data_uri, cid."
+    }
+   ]
+  },
+  {
+   "name": "get_email_metrics",
+   "title": "Email delivery metrics",
+   "description": "Retrieve account-level email metrics",
+   "method": "GET",
+   "path": "/emails/metrics",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "metrics",
+    "delivery",
+    "bounce"
+   ],
+   "params": [
+    {
+     "name": "start_date",
+     "in": "query",
+     "type": "String?",
+     "description": "The start of the date range, as an ISO 8601 date or datetime. Must be on or before end_date. Defaults to 6 days before end_date."
+    },
+    {
+     "name": "end_date",
+     "in": "query",
+     "type": "String?",
+     "description": "The end of the date range, as an ISO 8601 date or datetime. Values in the future are clamped to the current time. Defaults to now."
+    },
+    {
+     "name": "timezone",
+     "in": "query",
+     "type": "String?",
+     "description": "The IANA timezone (e.g. America/New_York) used to bucket periods when period is in dimensions."
+    },
+    {
+     "name": "granularity",
+     "in": "query",
+     "type": "String?",
+     "description": "The bucket size used when period is in dimensions. The date range can't produce more than 10,000 periods at the chosen granularity. One of: hourly, daily, weekly, monthly."
+    },
+    {
+     "name": "metrics",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "List of metrics to include in the response. Defaults to all metrics. Accepts a comma-separated value, the parameter repeated, or a mix of both. One of: received, delivered, complained, suppressed, bounced, bounced_transient, bounced_permanent, bounced_undetermined, opened, clicked, …."
+    },
+    {
+     "name": "dimensions",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "List of dimensions to break the response down by. email cannot be combined with broadcast. Defaults to [], returning a single totals row for the whole range, with no data. One of: period, domain, email, broadcast."
+    },
+    {
+     "name": "domain_id",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "List of sending domain IDs to restrict the response to, up to 100. Accepts a comma-separated value, the parameter repeated, or a mix of both."
+    },
+    {
+     "name": "email_id",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "List of email IDs to restrict the response to, up to 100. Cannot be combined with the broadcast dimension or broadcast_id. Accepts a comma-separated value, the parameter repeated, or a mix of both."
+    },
+    {
+     "name": "broadcast_id",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "List of broadcast IDs to restrict the response to, up to 100. Cannot be combined with the email dimension or email_id. Accepts a comma-separated value, the parameter repeated, or a mix of both."
+    }
+   ]
+  },
+  {
+   "name": "list_domains",
+   "title": "List sending domains",
+   "description": "Retrieve a list of domains",
+   "method": "GET",
+   "path": "/domains",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "get_domain",
+   "title": "Get a domain and the DNS records it needs",
+   "description": "Retrieve a single domain",
+   "method": "GET",
+   "path": "/domains/{domain_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain",
+    "dns"
+   ],
+   "params": [
+    {
+     "name": "domain_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the domain."
+    }
+   ]
+  },
+  {
+   "name": "add_domain",
+   "title": "Add a sending domain",
+   "description": "Create a new domain",
+   "method": "POST",
+   "path": "/domains",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the domain you want to create."
+    },
+    {
+     "name": "region",
+     "in": "body",
+     "type": "String?",
+     "description": "The region where emails will be sent from. Possible values are us-east-1 | eu-west-1 | sa-east-1 | ap-northeast-1 One of: us-east-1, eu-west-1, sa-east-1, ap-northeast-1."
+    },
+    {
+     "name": "custom_return_path",
+     "in": "body",
+     "type": "String?",
+     "description": "For advanced use cases, choose a subdomain for the Return-Path address. Defaults to 'send' (i.e., send.yourdomain.tld)."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "verify_domain",
+   "title": "Check a domain's DNS records again",
+   "description": "Triggers verification of the domain's DNS records including DKIM, SPF, and the tracking CNAME (if a tracking subdomain is configured). Pass scope to limit the check to specific records.",
+   "method": "POST",
+   "path": "/domains/{domain_id}/verify",
+   "effect": "write",
+   "verb": "run",
+   "objects": [
+    "domain",
+    "dns"
+   ],
+   "params": [
+    {
+     "name": "domain_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the domain."
+    },
+    {
+     "name": "scope",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Limit the check to specific records. The only supported value is forge: only the Forge record is checked, and the other records keep their current status. One of: forge."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_domain",
+   "title": "Remove a sending domain",
+   "description": "Remove an existing domain",
+   "method": "DELETE",
+   "path": "/domains/{domain_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "domain_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the domain."
+    }
+   ]
+  },
+  {
+   "name": "list_contacts",
+   "title": "List contacts",
+   "description": "Retrieve a list of contacts",
+   "method": "GET",
+   "path": "/contacts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "contact",
+    "subscriber"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "get_contact",
+   "title": "Get a contact by id or email",
+   "description": "Retrieve a single contact by ID or email",
+   "method": "GET",
+   "path": "/contacts/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "contact",
+    "subscriber"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Contact ID or email address."
+    }
+   ]
+  },
+  {
+   "name": "create_contact",
+   "title": "Add a contact",
+   "description": "Create a new contact",
+   "method": "POST",
+   "path": "/contacts",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "contact",
+    "subscriber"
+   ],
+   "params": [
+    {
+     "name": "email",
+     "in": "body",
+     "type": "String",
+     "description": "Email address of the contact."
+    },
+    {
+     "name": "first_name",
+     "in": "body",
+     "type": "String?",
+     "description": "First name of the contact."
+    },
+    {
+     "name": "last_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Last name of the contact."
+    },
+    {
+     "name": "unsubscribed",
+     "in": "body",
+     "type": "Bool?",
+     "description": "The Contact's global subscription status. If set to true, the contact will be unsubscribed from all Broadcasts."
+    },
+    {
+     "name": "segments",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "Array of segment IDs to add the contact to."
+    },
+    {
+     "name": "properties",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "A map of custom property keys and values to create."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_contact",
+   "title": "Update a contact (or unsubscribe one)",
+   "description": "Update a single contact by ID or email",
+   "method": "PATCH",
+   "path": "/contacts/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "contact",
+    "subscriber",
+    "unsubscribe"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Contact ID or email address."
+    },
+    {
+     "name": "first_name",
+     "in": "body",
+     "type": "String?",
+     "description": "First name of the contact."
+    },
+    {
+     "name": "last_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Last name of the contact."
+    },
+    {
+     "name": "unsubscribed",
+     "in": "body",
+     "type": "Bool?",
+     "description": "The Contact's global subscription status. If set to true, the contact will be unsubscribed from all Broadcasts."
+    },
+    {
+     "name": "properties",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "A map of custom property keys and values to update."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_contact",
+   "title": "Delete a contact",
+   "description": "Remove an existing contact by ID or email",
+   "method": "DELETE",
+   "path": "/contacts/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Contact ID or email address."
+    }
+   ]
+  },
+  {
+   "name": "list_segments",
+   "title": "List segments",
+   "description": "Retrieve a list of segments",
+   "method": "GET",
+   "path": "/segments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "segment",
+    "audience",
+    "list"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "add_contact_to_segment",
+   "title": "Add a contact to a segment",
+   "description": "Add a contact to a segment",
+   "method": "POST",
+   "path": "/contacts/{contact_id}/segments/{segment_id}",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "segment",
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "contact_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Contact ID or email address."
+    },
+    {
+     "name": "segment_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Segment ID."
+    }
+   ]
+  },
+  {
+   "name": "list_templates",
+   "title": "List email templates",
+   "description": "Retrieve a list of templates",
+   "method": "GET",
+   "path": "/templates",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "template"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "get_template",
+   "title": "Get an email template",
+   "description": "Retrieve a single template",
+   "method": "GET",
+   "path": "/templates/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "template"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Template ID or alias."
+    }
+   ]
+  },
+  {
+   "name": "create_template",
+   "title": "Create an email template",
+   "description": "Create a template",
+   "method": "POST",
+   "path": "/templates",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "template"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the template."
+    },
+    {
+     "name": "html",
+     "in": "body",
+     "type": "String",
+     "description": "The HTML version of the template."
+    },
+    {
+     "name": "alias",
+     "in": "body",
+     "type": "String?",
+     "description": "The alias of the template."
+    },
+    {
+     "name": "from",
+     "in": "body",
+     "type": "String?",
+     "description": "Sender email address. To include a friendly name, use the format \"Your Name <sender@domain.com>\"."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "Email subject."
+    },
+    {
+     "name": "reply_to",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Reply-to email addresses."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "The plain text version of the template."
+    },
+    {
+     "name": "variables",
+     "in": "body",
+     "type": "List<Map<String, Any>>?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_template",
+   "title": "Update an email template",
+   "description": "Update an existing template",
+   "method": "PATCH",
+   "path": "/templates/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "template"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Template ID or alias."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the template."
+    },
+    {
+     "name": "alias",
+     "in": "body",
+     "type": "String?",
+     "description": "The alias of the template."
+    },
+    {
+     "name": "from",
+     "in": "body",
+     "type": "String?",
+     "description": "Sender email address. To include a friendly name, use the format \"Your Name <sender@domain.com>\"."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "Email subject."
+    },
+    {
+     "name": "reply_to",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Reply-to email addresses."
+    },
+    {
+     "name": "html",
+     "in": "body",
+     "type": "String?",
+     "description": "The HTML version of the template."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "The plain text version of the template."
+    },
+    {
+     "name": "variables",
+     "in": "body",
+     "type": "List<Map<String, Any>>?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_broadcasts",
+   "title": "List broadcasts",
+   "description": "Retrieve a list of broadcasts",
+   "method": "GET",
+   "path": "/broadcasts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "broadcast",
+    "newsletter",
+    "campaign"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "get_broadcast",
+   "title": "Get a broadcast",
+   "description": "Retrieve a single broadcast",
+   "method": "GET",
+   "path": "/broadcasts/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "broadcast",
+    "newsletter"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Broadcast ID."
+    }
+   ]
+  },
+  {
+   "name": "draft_broadcast",
+   "title": "Draft a broadcast (sent later from Resend)",
+   "description": "Creates a broadcast to a segment as a draft. AEL does not send broadcasts: the person reviews and sends it in Resend.",
+   "method": "POST",
+   "path": "/broadcasts",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "broadcast",
+    "newsletter",
+    "draft"
+   ],
+   "params": [
+    {
+     "name": "segment_id",
+     "in": "body",
+     "type": "String",
+     "description": "Unique identifier of the segment this broadcast will be sent to."
+    },
+    {
+     "name": "from",
+     "in": "body",
+     "type": "String",
+     "description": "The email address of the sender."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String",
+     "description": "The subject line of the email."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "Name of the broadcast."
+    },
+    {
+     "name": "audience_id",
+     "in": "body",
+     "type": "String?",
+     "description": "Use segment_id instead. Unique identifier of the segment this broadcast will be sent to."
+    },
+    {
+     "name": "reply_to",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The email addresses to which replies should be sent."
+    },
+    {
+     "name": "preview_text",
+     "in": "body",
+     "type": "String?",
+     "description": "The preview text of the email."
+    },
+    {
+     "name": "html",
+     "in": "body",
+     "type": "String?",
+     "description": "The HTML version of the message."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "The plain text version of the message."
+    },
+    {
+     "name": "topic_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The topic ID that the broadcast will be scoped to."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_broadcast_draft",
+   "title": "Change a broadcast draft",
+   "description": "Update an existing broadcast",
+   "method": "PATCH",
+   "path": "/broadcasts/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "broadcast",
+    "draft"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The Broadcast ID."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "Name of the broadcast."
+    },
+    {
+     "name": "audience_id",
+     "in": "body",
+     "type": "String?",
+     "description": "Use segment_id instead. Unique identifier of the audience this broadcast will be sent to."
+    },
+    {
+     "name": "segment_id",
+     "in": "body",
+     "type": "String?",
+     "description": "Unique identifier of the segment this broadcast will be sent to."
+    },
+    {
+     "name": "from",
+     "in": "body",
+     "type": "String?",
+     "description": "The email address of the sender."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "The subject line of the email."
+    },
+    {
+     "name": "reply_to",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The email addresses to which replies should be sent."
+    },
+    {
+     "name": "preview_text",
+     "in": "body",
+     "type": "String?",
+     "description": "The preview text of the email."
+    },
+    {
+     "name": "html",
+     "in": "body",
+     "type": "String?",
+     "description": "The HTML version of the message."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "The plain text version of the message."
+    },
+    {
+     "name": "topic_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The topic ID that the broadcast will be scoped to."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_suppressions",
+   "title": "List suppressed addresses",
+   "description": "Retrieve a list of suppressions",
+   "method": "GET",
+   "path": "/suppressions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "suppression",
+    "unsubscribe",
+    "bounce"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "add_suppression",
+   "title": "Stop sending to an address",
+   "description": "Create a suppression",
+   "method": "POST",
+   "path": "/suppressions",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "suppression",
+    "unsubscribe"
+   ],
+   "params": [
+    {
+     "name": "email",
+     "in": "body",
+     "type": "String",
+     "description": "Email address to suppress."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_webhooks",
+   "title": "List webhooks",
+   "description": "Retrieve a list of webhooks",
+   "method": "GET",
+   "path": "/webhooks",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "webhook"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Maximum number of webhooks to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Pagination cursor to fetch results after this webhook ID. Cannot be used with 'before'."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Pagination cursor to fetch results before this webhook ID. Cannot be used with 'after'."
+    }
+   ]
+  },
+  {
+   "name": "list_logs",
+   "title": "List API request logs",
+   "description": "Retrieve a list of logs",
+   "method": "GET",
+   "path": "/logs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "log"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after",
+     "description": "Return items after this cursor."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?",
+     "description": "Return items before this cursor."
+    }
+   ]
+  },
+  {
+   "name": "get_usage",
+   "title": "Account usage this period",
+   "description": "Retrieve your account's current usage and plan limits.",
+   "method": "GET",
+   "path": "/usage",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "usage",
+    "quota"
+   ]
+  }
+ ]
+}

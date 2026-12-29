@@ -274,11 +274,11 @@ class RunManager:
         search = getattr(self, "tool_search", None)  # serve.tools_api.ToolSearch, set by the app
         if search is None:
             return None
-        from ..runtime.loop import ToolFinder
+        from ..runtime.loop import ToolFinder, connected_services
 
         def find(query: str, limit: int) -> list[str]:
             searcher, _ = search.searcher()
-            hits, _mode = searcher.search(query, limit=limit)
+            hits, _mode = searcher.search(query, limit=limit, connected=connected_services(policy))
             return [h.record["name"] for h in hits]
 
         return ToolFinder(find, self.registry)

@@ -38,6 +38,7 @@ import { SettingsScreen } from './screens/settings';
 import { AutomationsScreen } from './screens/automations';
 import { useAutomationsEvents } from './lib/automations';
 import { useIntegrationsEvents } from './lib/integrations';
+import { useConnectorsEvents } from './lib/connectors';
 import { SetupScreen } from './screens/setup';
 import { SignInScreen } from './screens/sign-in';
 import { useAuthView } from './lib/auth';
@@ -88,6 +89,7 @@ function AppShell(): React.JSX.Element {
   useSearchEvents();
   useAccountsEvents();
   useIntegrationsEvents();
+  useConnectorsEvents();
   useAutomationsEvents();
   useComputerEvents();
   usePacksEvents();

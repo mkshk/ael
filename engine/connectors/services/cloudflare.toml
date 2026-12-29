@@ -1,0 +1,230 @@
+# Cloudflare: from Cloudflare's own OpenAPI description (github.com/cloudflare/api-schemas, BSD-3-Clause).
+# DNS changes, Pages deploys, rollbacks and custom domains ask (they change what the public reaches), as every
+# delete does. Uploading files for a direct Pages deploy (a multipart body) is left out: a task deploys a linked
+# repository with retry_pages_deployment, or with wrangler and a key (decision 0026).
+service = "cloudflare"
+title = "Cloudflare"
+domain = "hosting"
+version = "1.0.0"
+summary = "Zones and DNS records, cache purges, Pages projects and deployments, Workers and R2 buckets"
+docs = "https://developers.cloudflare.com/api/"
+base = "https://api.cloudflare.com/client/v4"
+hosts = ["https://api.cloudflare.com/client/v4"]
+check = "verify_token"
+fields_in_path = ["account_id"]
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/cloudflare/api-schemas/2b56d7f1e030/openapi.json"
+sha256 = "19b60b07520c5df390f0ebef21be4a2827e76ecce50066c7e3dd09af27881a1b"
+retrieved = "2026-12-29"
+licence = "BSD-3-Clause"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "API token"
+secret = true
+pattern = "[A-Za-z0-9_-]{30,60}"
+help = "Cloudflare dashboard → My Profile → API Tokens → Create Token. Give it only the zones and permissions the tasks need."
+
+[[fields]]
+name = "account_id"
+label = "Account ID"
+pattern = "[0-9a-f]{32}"
+help = "Cloudflare dashboard → any domain → Overview: Account ID, in the right-hand column."
+
+[ops.verify_token]
+op = "user-api-tokens-verify-token"
+title = "Check the API token"
+objects = ["token"]
+
+[ops.get_me]
+op = "user-user-details"
+title = "Get the signed-in user"
+objects = ["user", "account"]
+
+[ops.list_accounts]
+op = "accounts-list-accounts"
+title = "List accounts"
+params = ["name", "page", "per_page"]
+objects = ["account"]
+
+[ops.list_zones]
+op = "zones-get"
+title = "List zones (domains)"
+params = ["name", "status", "page", "per_page"]
+objects = ["zone", "domain"]
+phrases = ["my domains on Cloudflare"]
+
+[ops.get_zone]
+op = "zones-0-get"
+title = "Get a zone"
+objects = ["zone", "domain"]
+
+[ops.list_dns_records]
+op = "dns-records-for-a-zone-list-dns-records"
+title = "List DNS records"
+params = ["name", "type", "content", "page", "per_page"]
+objects = ["dns", "record"]
+phrases = ["Cloudflare DNS records for my domain"]
+
+[ops.get_dns_record]
+op = "dns-records-for-a-zone-dns-record-details"
+title = "Get a DNS record"
+objects = ["dns", "record"]
+
+[ops.create_dns_record]
+method = "POST"
+path = "/zones/{zone_id}/dns_records"
+title = "Add a DNS record"
+description = "Adds a DNS record to a zone (from Cloudflare's API reference: Create DNS Record)."
+effect = "external"
+verb = "create"
+body = "json"
+params = [
+  { name = "zone_id", in = "path", type = "String", description = "The zone (domain) the record is in: its id from list_zones." },
+  { name = "type", in = "body", type = "String", description = "The record type. One of: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA." },
+  { name = "name", in = "body", type = "String", description = "The record's name, such as www or the domain itself (@ or example.com)." },
+  { name = "content", in = "body", type = "String", description = "The record's value: an address for A and AAAA, a host name for CNAME and MX, the text for TXT." },
+  { name = "ttl", in = "body", type = "Int?", description = "Time to live in seconds; 1 means automatic." },
+  { name = "proxied", in = "body", type = "Bool?", description = "Whether Cloudflare proxies the traffic (A, AAAA and CNAME only)." },
+  { name = "priority", in = "body", type = "Int?", description = "The priority of an MX record." },
+  { name = "comment", in = "body", type = "String?", description = "A note on the record." },
+]
+objects = ["dns", "record"]
+
+[ops.update_dns_record]
+method = "PATCH"
+path = "/zones/{zone_id}/dns_records/{dns_record_id}"
+title = "Change a DNS record"
+description = "Changes the fields given of a DNS record (from Cloudflare's API reference: Update DNS Record)."
+effect = "external"
+verb = "update"
+body = "json"
+params = [
+  { name = "zone_id", in = "path", type = "String", description = "The zone (domain) the record is in: its id from list_zones." },
+  { name = "dns_record_id", in = "path", type = "String", description = "The record's id, from list_dns_records." },
+  { name = "type", in = "body", type = "String?", description = "The record type. One of: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA." },
+  { name = "name", in = "body", type = "String?", description = "The record's name, such as www or the domain itself (@ or example.com)." },
+  { name = "content", in = "body", type = "String?", description = "The record's value: an address for A and AAAA, a host name for CNAME and MX, the text for TXT." },
+  { name = "ttl", in = "body", type = "Int?", description = "Time to live in seconds; 1 means automatic." },
+  { name = "proxied", in = "body", type = "Bool?", description = "Whether Cloudflare proxies the traffic (A, AAAA and CNAME only)." },
+  { name = "priority", in = "body", type = "Int?", description = "The priority of an MX record." },
+  { name = "comment", in = "body", type = "String?", description = "A note on the record." },
+]
+objects = ["dns", "record"]
+
+[ops.delete_dns_record]
+op = "dns-records-for-a-zone-delete-dns-record"
+title = "Delete a DNS record"
+objects = ["dns", "record"]
+
+[ops.purge_cache]
+op = "zone-purge"
+title = "Purge cached files"
+verb = "run"
+objects = ["cache"]
+
+[ops.get_zone_settings]
+op = "zone-settings-get-all-zone-settings"
+title = "Get a zone's settings"
+objects = ["settings", "zone"]
+
+[ops.list_pages_projects]
+op = "pages-project-get-projects"
+title = "List Pages projects"
+params = ["page", "per_page"]
+objects = ["pages", "project", "site"]
+phrases = ["my Cloudflare Pages sites"]
+
+[ops.get_pages_project]
+op = "pages-project-get-project"
+title = "Get a Pages project"
+objects = ["pages", "project"]
+
+[ops.create_pages_project]
+op = "pages-project-create-project"
+title = "Create a Pages project"
+params = ["name", "production_branch", "build_config", "source", "deployment_configs"]
+objects = ["pages", "project", "site"]
+
+[ops.update_pages_project]
+op = "pages-project-update-project"
+title = "Change a Pages project's settings"
+params = ["production_branch", "build_config", "deployment_configs"]
+objects = ["pages", "project", "settings"]
+
+[ops.delete_pages_project]
+op = "pages-project-delete-project"
+title = "Delete a Pages project"
+objects = ["pages", "project"]
+
+[ops.list_pages_deployments]
+op = "pages-deployment-get-deployments"
+title = "List a Pages project's deployments"
+params = ["env", "page", "per_page"]
+objects = ["deployment", "deploy", "pages"]
+
+[ops.get_pages_deployment]
+op = "pages-deployment-get-deployment-info"
+title = "Get a Pages deployment"
+objects = ["deployment", "pages"]
+
+[ops.get_pages_deployment_logs]
+op = "pages-deployment-get-deployment-logs"
+title = "Get a Pages deployment's build log"
+objects = ["log", "build", "deployment"]
+
+[ops.retry_pages_deployment]
+op = "pages-deployment-retry-deployment"
+title = "Build and deploy a Pages deployment again"
+effect = "external"
+verb = "run"
+objects = ["deployment", "deploy", "build"]
+
+[ops.rollback_pages_deployment]
+op = "pages-deployment-rollback-deployment"
+title = "Roll production back to a Pages deployment"
+effect = "external"
+verb = "run"
+objects = ["deployment", "rollback"]
+
+[ops.delete_pages_deployment]
+op = "pages-deployment-delete-deployment"
+title = "Delete a Pages deployment"
+params = ["force"]
+objects = ["deployment"]
+
+[ops.list_pages_domains]
+op = "pages-domains-get-domains"
+title = "List a Pages project's custom domains"
+objects = ["domain", "pages"]
+
+[ops.add_pages_domain]
+op = "pages-domains-add-domain"
+title = "Add a custom domain to a Pages project"
+effect = "external"
+verb = "create"
+objects = ["domain", "pages"]
+
+[ops.list_workers]
+op = "worker-script-list-workers"
+title = "List Workers"
+objects = ["worker", "script"]
+
+[ops.list_r2_buckets]
+op = "r2-list-buckets"
+title = "List R2 buckets"
+params = ["name_contains", "per_page", "cursor"]
+objects = ["bucket", "storage"]
+
+[ops.create_r2_bucket]
+op = "r2-create-bucket"
+title = "Create an R2 bucket"
+params = ["name", "locationHint", "storageClass"]
+objects = ["bucket", "storage"]

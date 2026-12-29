@@ -13,7 +13,8 @@ from ael import toolindex as ti
 from ael.capabilities import Registry
 from ael.mcp import ServerConfig, contract
 from ael.toolindex import Searcher, ToolIndex, ToolIndexError, records
-from ael.toolindex_eval import evaluate, labelled, pack_tasks, planner_tasks
+from ael.toolindex_eval import (connector_queries, evaluate, evaluate_connectors, labelled, pack_tasks,
+                                planner_tasks)
 
 REG = Registry.default()
 PACKS = Path(__file__).resolve().parents[2] / "packs"
@@ -79,7 +80,7 @@ def test_sync_adds_updates_and_removes_by_content_hash():
     changed[0]["phrases"].append("a brand new way to say it")
     assert idx.sync(changed[:-1])["updated"] == 1 and idx.status()["tools"] == len(recs) - 1
     assert idx.describe(recs[-1]["name"]) is None and idx.describe(recs[0]["name"]) == changed[0]
-    assert names(idx.search("brand new way"))[0] == recs[0]["name"]
+    assert names(idx.search("brand new way", connected=()))[0] == recs[0]["name"]
 
 
 def test_keyword_search_finds_tools_by_their_words(index):
@@ -123,7 +124,7 @@ def test_hybrid_search_uses_embeddings_and_a_changed_record_is_embedded_again():
     assert idx.embed_pending(bag_of_words, "bow", batch=10) == len(recs)
     assert idx.pending("bow") == [] and idx.status("bow")["embedded"] == len(recs)
     searcher = Searcher(idx, bag_of_words, "bow")
-    hits, mode = searcher.search("rename a file")
+    hits, mode = searcher.search("rename a file", connected=())
     assert mode == "hybrid" and "filesystem.move" in names(hits[:3])
     move = next(h for h in hits if h.record["name"] == "filesystem.move")
     assert move.to_dict()["matched"] == ["keyword", "meaning"] and move.keyword_rank == 1
@@ -199,6 +200,38 @@ def test_keyword_retrieval_meets_the_gate(index):
     assert report["mode"] == "keyword" and report["queries"] >= 100 and report["tasks"] >= 25
     assert report["recall"]["@10"] >= 0.90 and report["recall"]["@5"] >= 0.87 and report["mrr"] >= 0.72, report
     assert report["coverage"]["@20"] >= 0.75, report
+
+
+def test_connector_retrieval_meets_the_gate(index):
+    """Requests for connector operations: named services, and services the person has but the request does not
+    name. Keyword-only; the bounds sit just under the results (docs/TOOLS.md)."""
+    queries = connector_queries()
+    known = set(REG.names())
+    assert len(queries) >= 150 and all(q["expect"] and set(q["expect"]) <= known for q in queries)
+    report = evaluate_connectors(Searcher(index), queries)
+    assert report["unnamed"] >= 25
+    assert report["recall"]["@1"] >= 0.82 and report["recall"]["@5"] >= 0.95 and report["mrr"] >= 0.88, report
+    unnamed = evaluate_connectors(Searcher(index), [q for q in queries if q.get("connected")])
+    assert unnamed["recall"]["@5"] >= 0.84 and unnamed["mrr"] >= 0.77, unnamed
+
+
+def test_every_account_connected_leaves_the_built_in_tools_first(index):
+    """A person with an account at every service: the built-in eval is barely changed, as a connector's tool
+    comes after the person's own unless it matches more of the request (ael.toolindex.UNNAMED_CONNECTOR)."""
+    from ael.connectors import spec
+
+    report = evaluate(Searcher(index), labelled(), planner_tasks() + pack_tasks(PACKS),
+                      connected=tuple(spec.services()))
+    assert report["recall"]["@10"] >= 0.90 and report["recall"]["@5"] >= 0.87 and report["mrr"] >= 0.72, report
+    assert report["coverage"]["@20"] >= 0.75, report
+
+
+def test_a_request_that_does_not_name_a_service_prefers_the_persons_own_tools(index):
+    dropbox = ("dropbox",)
+    assert names(index.search("rename a file", connected=dropbox))[0] == "filesystem.move"
+    assert names(index.search("rename the file in Dropbox", connected=dropbox))[0] == "dropbox.move"
+    assert names(index.search("refund the order", connected=("shopify",)))[0] == "shopify.refund_order"
+    assert not any(n.startswith("shopify.") for n in names(index.search("refund the order", connected=())))
 
 
 def test_a_thousand_tools_are_searched_quickly():

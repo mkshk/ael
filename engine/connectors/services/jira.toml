@@ -1,0 +1,277 @@
+# Jira Cloud: from Atlassian's published OpenAPI description of the Jira platform REST API v3. Creating and editing
+# issues take flat fields (summary, description as plain text) that the engine nests and turns into Atlassian's
+# document format. Comments ask (watchers are notified), as deletes do; creating, editing, assigning and moving
+# issues along their workflow do not.
+service = "jira"
+title = "Jira"
+domain = "projects"
+version = "1.0.0"
+summary = "Issues: search with JQL, create, edit, assign, transition, comment, log work; projects, versions and users"
+docs = "https://developer.atlassian.com/cloud/jira/platform/rest/v3/"
+base = "https://{site}.atlassian.net"
+hosts = ["https://{site}.atlassian.net"]
+check = "get_me"
+
+[source]
+kind = "openapi"
+url = "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json"
+sha256 = "28575f2f238f94d938b157d34d4658d2b5467ce02237e869d7a772861bca24f3"
+retrieved = "2026-12-29"
+licence = "Atlassian's published API reference"
+
+[auth]
+kind = "basic"
+user = "{email}"
+password = "{token}"
+
+[[fields]]
+name = "site"
+label = "Site"
+pattern = "[a-z0-9][a-z0-9-]{0,62}"
+help = "The name before .atlassian.net in your Jira address."
+example = "your-team"
+
+[[fields]]
+name = "email"
+label = "Atlassian account email"
+pattern = "[^@\\s]+@[^@\\s]+\\.[^@\\s]+"
+help = "The email address you sign in to Atlassian with."
+
+[[fields]]
+name = "token"
+label = "API token"
+secret = true
+pattern = "[A-Za-z0-9_=+/-]{20,300}"
+help = "id.atlassian.com/manage-profile/security/api-tokens → Create API token. One token works for Jira and Confluence."
+
+[ops.get_me]
+op = "getCurrentUser"
+title = "Get the signed-in user"
+params = []
+objects = ["user"]
+
+[ops.get_server_info]
+op = "getServerInfo"
+title = "Get the Jira site's details"
+objects = ["site", "version"]
+
+[ops.search_issues]
+op = "searchAndReconsileIssuesUsingJql"
+title = "Search issues with JQL"
+params = ["jql", "fields", "maxResults", "nextPageToken", "expand"]
+required = ["jql"]
+describe = { jql = "A JQL query, such as project = ABC AND status != Done ORDER BY updated DESC, or assignee = currentUser() AND resolution = Unresolved.", fields = "The fields to return, such as summary,status,assignee (default: the navigable ones)." }
+objects = ["issue", "ticket", "bug", "story"]
+phrases = ["my open Jira tickets", "bugs in the Jira project", "what is in the current sprint"]
+
+[ops.pick_issues]
+op = "getIssuePickerResource"
+title = "Find issues by words in their summary"
+params = ["query", "currentJQL", "showSubTasks"]
+objects = ["issue", "search"]
+
+[ops.get_issue]
+op = "getIssue"
+title = "Get an issue"
+params = ["fields", "expand"]
+objects = ["issue", "ticket"]
+
+[ops.create_issue]
+method = "POST"
+path = "/rest/api/3/issue"
+title = "Create an issue"
+description = "Creates an issue (a task, bug or story). get_create_metadata gives a project's issue types and their required fields."
+body = "json"
+objects = ["issue", "ticket", "bug", "task"]
+phrases = ["file a Jira ticket", "create a bug in Jira"]
+params = [
+  { name = "project_key", wire = "fields.project.key", in = "body", type = "String", description = "The project's key, such as ABC." },
+  { name = "summary", wire = "fields.summary", in = "body", type = "String", description = "A one-line title." },
+  { name = "issue_type", wire = "fields.issuetype.name", in = "body", type = "String", description = "Task, Bug, Story, Epic or another type the project has." },
+  { name = "details", wire = "fields.description", in = "body", type = "Any?", convert = "adf", description = "The description, as plain text (blank lines start paragraphs) or an Atlassian document." },
+  { name = "assignee_id", wire = "fields.assignee.accountId", in = "body", type = "String?", description = "The assignee's account id, from find_users." },
+  { name = "priority", wire = "fields.priority.name", in = "body", type = "String?", description = "Highest, High, Medium, Low or Lowest." },
+  { name = "labels", wire = "fields.labels", in = "body", type = "List<String>?", description = "Labels, without spaces." },
+  { name = "parent_key", wire = "fields.parent.key", in = "body", type = "String?", description = "The parent issue (an epic, or the issue a sub-task belongs to)." },
+  { name = "due_date", wire = "fields.duedate", in = "body", type = "String?", description = "YYYY-MM-DD." },
+  { name = "other_fields", wire = "", in = "body", type = "Map<String, Any>?", description = "Anything else, as Jira's own body: {\"fields\": {\"customfield_10020\": 5}}." },
+]
+
+[ops.update_issue]
+method = "PUT"
+path = "/rest/api/3/issue/{issue}"
+title = "Edit an issue's fields"
+body = "json"
+objects = ["issue", "ticket"]
+params = [
+  { name = "issue", in = "path", type = "String", description = "The issue's key (ABC-123) or id." },
+  { name = "summary", wire = "fields.summary", in = "body", type = "String?", description = "A new title." },
+  { name = "details", wire = "fields.description", in = "body", type = "Any?", convert = "adf", description = "A new description, as plain text or an Atlassian document." },
+  { name = "priority", wire = "fields.priority.name", in = "body", type = "String?", description = "Highest, High, Medium, Low or Lowest." },
+  { name = "labels", wire = "fields.labels", in = "body", type = "List<String>?", description = "The labels, replacing the old ones." },
+  { name = "due_date", wire = "fields.duedate", in = "body", type = "String?", description = "YYYY-MM-DD." },
+  { name = "other_fields", wire = "", in = "body", type = "Map<String, Any>?", description = "Anything else, as Jira's own body: {\"fields\": {...}} or {\"update\": {...}}." },
+  { name = "notify_users", wire = "notifyUsers", in = "query", type = "Bool?", description = "Whether watchers get an email (default true)." },
+]
+
+[ops.delete_issue]
+op = "deleteIssue"
+title = "Delete an issue"
+objects = ["issue"]
+
+[ops.assign_issue]
+op = "assignIssue"
+title = "Assign an issue"
+params = ["accountId"]
+describe = { accountId = "The assignee's account id, from find_assignable_users; null to unassign, -1 for the project's default." }
+objects = ["issue", "assignee"]
+
+[ops.list_transitions]
+op = "getTransitions"
+title = "List the statuses an issue can move to"
+params = []
+objects = ["transition", "status", "workflow"]
+
+[ops.transition_issue]
+method = "POST"
+path = "/rest/api/3/issue/{issue}/transitions"
+title = "Move an issue to another status"
+description = "Moves an issue along its workflow (To Do → In Progress → Done). list_transitions gives the ids."
+body = "json"
+verb = "update"
+objects = ["issue", "status", "done"]
+phrases = ["mark the Jira ticket done", "move the issue to in progress"]
+params = [
+  { name = "issue", in = "path", type = "String", description = "The issue's key (ABC-123) or id." },
+  { name = "transition_id", wire = "transition.id", in = "body", type = "String", description = "The transition's id, from list_transitions." },
+  { name = "resolution", wire = "fields.resolution.name", in = "body", type = "String?", description = "A resolution, when the transition needs one: Done, Won't Do, Duplicate." },
+]
+
+[ops.list_comments]
+op = "getComments"
+title = "List an issue's comments"
+params = ["startAt", "maxResults", "orderBy"]
+objects = ["comment"]
+
+[ops.add_comment]
+method = "POST"
+path = "/rest/api/3/issue/{issue}/comment"
+title = "Comment on an issue"
+effect = "external"
+verb = "create"
+body = "json"
+objects = ["comment", "issue"]
+params = [
+  { name = "issue", in = "path", type = "String", description = "The issue's key (ABC-123) or id." },
+  { name = "text", wire = "body", in = "body", type = "Any", convert = "adf", description = "The comment, as plain text (blank lines start paragraphs) or an Atlassian document." },
+]
+
+[ops.list_changes]
+op = "getChangeLogs"
+title = "List an issue's history of changes"
+params = ["startAt", "maxResults"]
+objects = ["history", "change"]
+
+[ops.list_worklogs]
+op = "getIssueWorklog"
+title = "List the work logged on an issue"
+params = ["startAt", "maxResults", "startedAfter"]
+objects = ["worklog", "time"]
+
+[ops.log_work]
+method = "POST"
+path = "/rest/api/3/issue/{issue}/worklog"
+title = "Log time spent on an issue"
+body = "json"
+objects = ["worklog", "time"]
+params = [
+  { name = "issue", in = "path", type = "String", description = "The issue's key (ABC-123) or id." },
+  { name = "time_spent", wire = "timeSpent", in = "body", type = "String", description = "Such as 2h 30m or 1d." },
+  { name = "started", in = "body", type = "String?", description = "When the work started: 2026-12-29T09:00:00.000+0000." },
+  { name = "comment", in = "body", type = "Any?", convert = "adf", description = "What was done, as plain text." },
+]
+
+[ops.list_watchers]
+op = "getIssueWatchers"
+title = "List an issue's watchers"
+objects = ["watcher", "user"]
+
+[ops.link_issues]
+op = "linkIssues"
+title = "Link two issues (blocks, relates to, duplicates)"
+params = ["type", "inwardIssue", "outwardIssue"]
+describe = { type = "The kind of link: {\"name\": \"Blocks\"}, Relates, Duplicate or Cloners.", inwardIssue = "{\"key\": \"ABC-1\"}: for Blocks, the issue that is blocked.", outwardIssue = "{\"key\": \"ABC-2\"}: for Blocks, the issue that blocks." }
+objects = ["link", "issue", "dependency"]
+
+[ops.get_create_metadata]
+op = "getCreateIssueMetaIssueTypes"
+title = "List a project's issue types and what creating one needs"
+params = ["startAt", "maxResults"]
+objects = ["issue type", "field", "project"]
+
+[ops.list_projects]
+op = "searchProjects"
+title = "List projects"
+params = ["query", "startAt", "maxResults", "orderBy", "typeKey"]
+objects = ["project"]
+
+[ops.get_project]
+op = "getProject"
+title = "Get a project"
+params = ["expand"]
+objects = ["project"]
+
+[ops.list_project_statuses]
+op = "getAllStatuses"
+title = "List a project's statuses by issue type"
+objects = ["status", "workflow"]
+
+[ops.list_project_versions]
+op = "getProjectVersions"
+title = "List a project's versions (releases)"
+params = ["expand"]
+objects = ["version", "release"]
+
+[ops.update_version]
+op = "updateVersion"
+title = "Change a version (rename it or mark it released)"
+params = ["name", "description", "released", "releaseDate", "archived"]
+objects = ["version", "release"]
+
+[ops.list_project_components]
+op = "getProjectComponents"
+title = "List a project's components"
+objects = ["component"]
+
+[ops.list_issue_types]
+op = "getIssueAllTypes"
+title = "List issue types"
+objects = ["issue type"]
+
+[ops.list_priorities]
+op = "getPriorities"
+title = "List priorities"
+objects = ["priority"]
+
+[ops.list_fields]
+op = "getFields"
+title = "List fields (custom fields' ids)"
+objects = ["field", "custom field"]
+
+[ops.find_users]
+op = "findUsers"
+title = "Find people by name or email"
+params = ["query", "startAt", "maxResults"]
+objects = ["user", "person"]
+
+[ops.find_assignable_users]
+op = "findAssignableUsers"
+title = "Find people who can be assigned issues in a project"
+params = ["query", "project", "issueKey", "startAt", "maxResults"]
+objects = ["user", "assignee"]
+
+[ops.list_filters]
+op = "getFiltersPaginated"
+title = "List saved filters"
+params = ["filterName", "startAt", "maxResults", "expand"]
+objects = ["filter", "saved search"]

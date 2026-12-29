@@ -1,0 +1,721 @@
+{
+ "get_company_info": {
+  "answer": {
+   "CompanyInfo": {
+    "Id": "1",
+    "SyncToken": "0",
+    "CompanyName": "Sandbox Company_US_1",
+    "LegalName": "Sandbox Company_US_1",
+    "Country": "US",
+    "FiscalYearStartMonth": "January",
+    "CompanyAddr": {
+     "City": "Mountain View",
+     "CountrySubDivisionCode": "CA",
+     "PostalCode": "94043"
+    },
+    "MetaData": {
+     "CreateTime": "2026-01-01T00:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "query": {
+  "args": {
+   "query": "select * from Invoice where Balance > '0' maxresults 10"
+  },
+  "answer": {
+   "QueryResponse": {
+    "Invoice": [
+     {
+      "Id": "130",
+      "SyncToken": "0",
+      "DocNumber": "1037",
+      "TxnDate": "2026-11-01",
+      "DueDate": "2026-12-01",
+      "CustomerRef": {
+       "value": "58",
+       "name": "Acme Ltd"
+      },
+      "Line": [
+       {
+        "Id": "1",
+        "LineNum": 1,
+        "Amount": 250.0,
+        "DetailType": "SalesItemLineDetail",
+        "SalesItemLineDetail": {
+         "ItemRef": {
+          "value": "1",
+          "name": "Services"
+         },
+         "Qty": 1,
+         "UnitPrice": 250
+        }
+       }
+      ],
+      "TotalAmt": 250.0,
+      "Balance": 250.0,
+      "EmailStatus": "NotSet",
+      "CurrencyRef": {
+       "value": "USD",
+       "name": "United States Dollar"
+      },
+      "MetaData": {
+       "CreateTime": "2026-11-01T09:00:00-08:00",
+       "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+      }
+     }
+    ],
+    "startPosition": 1,
+    "maxResults": 1
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_invoice_pdf": {
+  "args": {
+   "id": "130"
+  },
+  "content_type": "application/pdf",
+  "answer": "%PDF-1.4\n% an invoice PDF, cut short in this recording\n"
+ },
+ "report_profit_and_loss": {
+  "args": {
+   "date_macro": "This Fiscal Year"
+  },
+  "answer": {
+   "Header": {
+    "Time": "2026-12-29T09:00:00.000-08:00",
+    "ReportName": "ProfitAndLoss",
+    "StartPeriod": "2026-01-01",
+    "EndPeriod": "2026-12-29",
+    "Currency": "USD",
+    "Option": [
+     {
+      "Name": "NoReportData",
+      "Value": "false"
+     }
+    ]
+   },
+   "Columns": {
+    "Column": [
+     {
+      "ColTitle": "",
+      "ColType": "Account"
+     },
+     {
+      "ColTitle": "Total",
+      "ColType": "Money"
+     }
+    ]
+   },
+   "Rows": {
+    "Row": [
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Total Income"
+        },
+        {
+         "value": "18250.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "TotalIncome"
+     },
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Total Expenses"
+        },
+        {
+         "value": "6410.50"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "TotalExpenses"
+     },
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Net Income"
+        },
+        {
+         "value": "11839.50"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "NetIncome"
+     }
+    ]
+   }
+  }
+ },
+ "report_balance_sheet": {
+  "answer": {
+   "Header": {
+    "Time": "2026-12-29T09:00:00.000-08:00",
+    "ReportName": "BalanceSheet",
+    "StartPeriod": "2026-01-01",
+    "EndPeriod": "2026-12-29",
+    "Currency": "USD",
+    "Option": [
+     {
+      "Name": "NoReportData",
+      "Value": "false"
+     }
+    ]
+   },
+   "Columns": {
+    "Column": [
+     {
+      "ColTitle": "",
+      "ColType": "Account"
+     },
+     {
+      "ColTitle": "Total",
+      "ColType": "Money"
+     }
+    ]
+   },
+   "Rows": {
+    "Row": [
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Total Assets"
+        },
+        {
+         "value": "24000.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "TotalAssets"
+     },
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Total Liabilities and Equity"
+        },
+        {
+         "value": "24000.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "TotalLiabilitiesandEquity"
+     }
+    ]
+   }
+  }
+ },
+ "report_cash_flow": {
+  "answer": {
+   "Header": {
+    "Time": "2026-12-29T09:00:00.000-08:00",
+    "ReportName": "CashFlow",
+    "StartPeriod": "2026-01-01",
+    "EndPeriod": "2026-12-29",
+    "Currency": "USD",
+    "Option": [
+     {
+      "Name": "NoReportData",
+      "Value": "false"
+     }
+    ]
+   },
+   "Columns": {
+    "Column": [
+     {
+      "ColTitle": "",
+      "ColType": "Account"
+     },
+     {
+      "ColTitle": "Total",
+      "ColType": "Money"
+     }
+    ]
+   },
+   "Rows": {
+    "Row": [
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Net cash provided by operating activities"
+        },
+        {
+         "value": "9800.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "Netcashprovidedbyoperatingactivities"
+     },
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "Cash at end of period"
+        },
+        {
+         "value": "15200.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "Cashatendofperiod"
+     }
+    ]
+   }
+  }
+ },
+ "report_aged_receivables": {
+  "answer": {
+   "Header": {
+    "Time": "2026-12-29T09:00:00.000-08:00",
+    "ReportName": "AgedReceivables",
+    "StartPeriod": "2026-01-01",
+    "EndPeriod": "2026-12-29",
+    "Currency": "USD",
+    "Option": [
+     {
+      "Name": "NoReportData",
+      "Value": "false"
+     }
+    ]
+   },
+   "Columns": {
+    "Column": [
+     {
+      "ColTitle": "",
+      "ColType": "Account"
+     },
+     {
+      "ColTitle": "Total",
+      "ColType": "Money"
+     }
+    ]
+   },
+   "Rows": {
+    "Row": [
+     {
+      "ColData": [
+       {
+        "value": "Acme Ltd",
+        "id": "58"
+       },
+       {
+        "value": "250.00"
+       }
+      ]
+     },
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "TOTAL"
+        },
+        {
+         "value": "250.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "TOTAL"
+     }
+    ]
+   }
+  }
+ },
+ "report_aged_payables": {
+  "answer": {
+   "Header": {
+    "Time": "2026-12-29T09:00:00.000-08:00",
+    "ReportName": "AgedPayables",
+    "StartPeriod": "2026-01-01",
+    "EndPeriod": "2026-12-29",
+    "Currency": "USD",
+    "Option": [
+     {
+      "Name": "NoReportData",
+      "Value": "false"
+     }
+    ]
+   },
+   "Columns": {
+    "Column": [
+     {
+      "ColTitle": "",
+      "ColType": "Account"
+     },
+     {
+      "ColTitle": "Total",
+      "ColType": "Money"
+     }
+    ]
+   },
+   "Rows": {
+    "Row": [
+     {
+      "ColData": [
+       {
+        "value": "Paper Supplies Co",
+        "id": "30"
+       },
+       {
+        "value": "120.00"
+       }
+      ]
+     },
+     {
+      "Summary": {
+       "ColData": [
+        {
+         "value": "TOTAL"
+        },
+        {
+         "value": "120.00"
+        }
+       ]
+      },
+      "type": "Section",
+      "group": "TOTAL"
+     }
+    ]
+   }
+  }
+ },
+ "report_transactions": {
+  "args": {
+   "start_date": "2026-11-01",
+   "end_date": "2026-11-30"
+  },
+  "answer": {
+   "Header": {
+    "Time": "2026-12-29T09:00:00.000-08:00",
+    "ReportName": "TransactionList",
+    "StartPeriod": "2026-01-01",
+    "EndPeriod": "2026-12-29",
+    "Currency": "USD",
+    "Option": [
+     {
+      "Name": "NoReportData",
+      "Value": "false"
+     }
+    ]
+   },
+   "Columns": {
+    "Column": [
+     {
+      "ColTitle": "",
+      "ColType": "Account"
+     },
+     {
+      "ColTitle": "Total",
+      "ColType": "Money"
+     }
+    ]
+   },
+   "Rows": {
+    "Row": [
+     {
+      "ColData": [
+       {
+        "value": "2026-11-01"
+       },
+       {
+        "value": "Invoice"
+       },
+       {
+        "value": "1037"
+       },
+       {
+        "value": "Acme Ltd"
+       },
+       {
+        "value": "250.00"
+       }
+      ],
+      "type": "Data"
+     }
+    ]
+   }
+  }
+ },
+ "get_invoice": {
+  "args": {
+   "id": "130"
+  },
+  "answer": {
+   "Invoice": {
+    "Id": "130",
+    "SyncToken": "0",
+    "DocNumber": "1037",
+    "TxnDate": "2026-11-01",
+    "DueDate": "2026-12-01",
+    "CustomerRef": {
+     "value": "58",
+     "name": "Acme Ltd"
+    },
+    "Line": [
+     {
+      "Id": "1",
+      "LineNum": 1,
+      "Amount": 250.0,
+      "DetailType": "SalesItemLineDetail",
+      "SalesItemLineDetail": {
+       "ItemRef": {
+        "value": "1",
+        "name": "Services"
+       },
+       "Qty": 1,
+       "UnitPrice": 250
+      }
+     }
+    ],
+    "TotalAmt": 250.0,
+    "Balance": 250.0,
+    "EmailStatus": "NotSet",
+    "CurrencyRef": {
+     "value": "USD",
+     "name": "United States Dollar"
+    },
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_customer": {
+  "args": {
+   "id": "58"
+  },
+  "answer": {
+   "Customer": {
+    "Id": "58",
+    "SyncToken": "0",
+    "DisplayName": "Acme Ltd",
+    "CompanyName": "Acme Ltd",
+    "PrimaryEmailAddr": {
+     "Address": "accounts@acme.example"
+    },
+    "Balance": 250.0,
+    "Active": true,
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_estimate": {
+  "args": {
+   "id": "41"
+  },
+  "answer": {
+   "Estimate": {
+    "Id": "41",
+    "SyncToken": "0",
+    "DocNumber": "1001",
+    "TxnDate": "2026-10-20",
+    "TxnStatus": "Pending",
+    "CustomerRef": {
+     "value": "58",
+     "name": "Acme Ltd"
+    },
+    "TotalAmt": 900.0,
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_bill": {
+  "args": {
+   "id": "25"
+  },
+  "answer": {
+   "Bill": {
+    "Id": "25",
+    "SyncToken": "0",
+    "TxnDate": "2026-11-03",
+    "DueDate": "2026-12-03",
+    "VendorRef": {
+     "value": "30",
+     "name": "Paper Supplies Co"
+    },
+    "TotalAmt": 120.0,
+    "Balance": 120.0,
+    "Line": [
+     {
+      "Id": "1",
+      "Amount": 120.0,
+      "DetailType": "AccountBasedExpenseLineDetail",
+      "AccountBasedExpenseLineDetail": {
+       "AccountRef": {
+        "value": "7",
+        "name": "Office expenses"
+       }
+      }
+     }
+    ],
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_vendor": {
+  "args": {
+   "id": "30"
+  },
+  "answer": {
+   "Vendor": {
+    "Id": "30",
+    "SyncToken": "0",
+    "DisplayName": "Paper Supplies Co",
+    "CompanyName": "Paper Supplies Co",
+    "Balance": 120.0,
+    "Active": true,
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_item": {
+  "args": {
+   "id": "1"
+  },
+  "answer": {
+   "Item": {
+    "Id": "1",
+    "SyncToken": "0",
+    "Name": "Services",
+    "Type": "Service",
+    "UnitPrice": 250,
+    "IncomeAccountRef": {
+     "value": "1",
+     "name": "Services"
+    },
+    "Active": true,
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_expense": {
+  "args": {
+   "id": "52"
+  },
+  "answer": {
+   "Purchase": {
+    "Id": "52",
+    "SyncToken": "0",
+    "TxnDate": "2026-11-04",
+    "PaymentType": "CreditCard",
+    "AccountRef": {
+     "value": "42",
+     "name": "Visa"
+    },
+    "TotalAmt": 35.5,
+    "Line": [
+     {
+      "Id": "1",
+      "Amount": 35.5,
+      "DetailType": "AccountBasedExpenseLineDetail",
+      "AccountBasedExpenseLineDetail": {
+       "AccountRef": {
+        "value": "13",
+        "name": "Meals and Entertainment"
+       }
+      }
+     }
+    ],
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_payment": {
+  "args": {
+   "id": "160"
+  },
+  "answer": {
+   "Payment": {
+    "Id": "160",
+    "SyncToken": "0",
+    "TxnDate": "2026-11-20",
+    "CustomerRef": {
+     "value": "58",
+     "name": "Acme Ltd"
+    },
+    "TotalAmt": 250.0,
+    "UnappliedAmt": 0,
+    "Line": [
+     {
+      "Amount": 250.0,
+      "LinkedTxn": [
+       {
+        "TxnId": "130",
+        "TxnType": "Invoice"
+       }
+      ]
+     }
+    ],
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ },
+ "get_account": {
+  "args": {
+   "id": "7"
+  },
+  "answer": {
+   "Account": {
+    "Id": "7",
+    "SyncToken": "0",
+    "Name": "Office expenses",
+    "AccountType": "Expense",
+    "AccountSubType": "OfficeGeneralAdministrativeExpenses",
+    "Classification": "Expense",
+    "CurrentBalance": 0,
+    "Active": true,
+    "MetaData": {
+     "CreateTime": "2026-11-01T09:00:00-08:00",
+     "LastUpdatedTime": "2026-11-02T10:00:00-08:00"
+    }
+   },
+   "time": "2026-12-29T09:00:00.000-08:00"
+  }
+ }
+}

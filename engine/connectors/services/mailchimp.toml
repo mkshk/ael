@@ -1,0 +1,393 @@
+# Mailchimp: written from Mailchimp's Marketing API reference (mailchimp.com/developer/marketing/api/): its
+# published Swagger file only points to 187 other files. Campaigns are drafted, filled and checked here and sent from
+# Mailchimp: AEL does not send or schedule a campaign (decision 0026). A test email to the person's own addresses
+# follows the outbound-mail rules (it asks, counts toward the daily cap, skips suppressed addresses).
+service = "mailchimp"
+title = "Mailchimp"
+domain = "marketing"
+version = "1.0.0"
+summary = "Audiences and their members, tags and segments, campaign drafts and content, reports and templates"
+docs = "https://mailchimp.com/developer/marketing/api/"
+base = "https://{dc}.api.mailchimp.com/3.0"
+hosts = ["https://{dc}.api.mailchimp.com/3.0"]
+check = "ping"
+
+[source]
+kind = "docs"
+url = "https://mailchimp.com/developer/marketing/api/"
+retrieved = "2026-12-29"
+licence = "written from Mailchimp's API reference"
+
+[auth]
+kind = "basic"
+user = "ael"
+password = "{api_key}"
+
+[[fields]]
+name = "api_key"
+label = "API key"
+secret = true
+pattern = "[a-f0-9]{32}-[a-z]{2}[0-9]{1,2}"
+help = "Mailchimp → profile → Extras → API keys → Create A Key. The part after the dash (us21) is your data centre."
+
+[[fields]]
+name = "dc"
+label = "Data centre"
+derive = { from = "api_key", pattern = "-([a-z]{2}[0-9]{1,2})$" }
+
+[ops.ping]
+method = "GET"
+path = "/ping"
+title = "Check the API key"
+objects = ["status"]
+
+[ops.get_account]
+method = "GET"
+path = "/"
+title = "Get the account's details"
+objects = ["account"]
+
+[ops.list_audiences]
+method = "GET"
+path = "/lists"
+title = "List audiences"
+objects = ["audience", "list", "subscriber"]
+phrases = ["my Mailchimp audiences", "how many subscribers on Mailchimp"]
+params = [
+  { name = "count", in = "query", type = "Int?", description = "How many to return, up to 1000 (default 10)." },
+  { name = "offset", in = "query", type = "Int?", description = "How many to skip." },
+]
+
+[ops.get_audience]
+method = "GET"
+path = "/lists/{list_id}"
+title = "Get an audience and its stats"
+objects = ["audience", "list", "stats"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id, from list_audiences." },
+]
+
+[ops.get_audience_growth]
+method = "GET"
+path = "/lists/{list_id}/growth-history"
+title = "An audience's growth month by month"
+objects = ["growth", "subscriber", "audience"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "count", in = "query", type = "Int?", description = "How many months to return." },
+]
+
+[ops.get_audience_activity]
+method = "GET"
+path = "/lists/{list_id}/activity"
+title = "An audience's daily activity (sends, opens, subscribes)"
+objects = ["activity", "audience"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "count", in = "query", type = "Int?", description = "How many days to return." },
+]
+
+[ops.list_members]
+method = "GET"
+path = "/lists/{list_id}/members"
+title = "List an audience's members"
+objects = ["member", "subscriber", "contact"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "status", in = "query", type = "String?", description = "Only members with this status: subscribed, unsubscribed, cleaned, pending, transactional or archived." },
+  { name = "since_last_changed", in = "query", type = "String?", description = "Only members changed after this time (ISO 8601)." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return, up to 1000 (default 10)." },
+  { name = "offset", in = "query", type = "Int?", description = "How many to skip." },
+]
+
+[ops.get_member]
+method = "GET"
+path = "/lists/{list_id}/members/{member}"
+title = "Get a member by email address"
+objects = ["member", "subscriber"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "member", in = "path", type = "String", description = "The member's email address (or the MD5 hash of it in lower case, or its contact id)." },
+]
+
+[ops.search_members]
+method = "GET"
+path = "/search-members"
+title = "Search members by name or email"
+objects = ["member", "subscriber", "search"]
+params = [
+  { name = "query", in = "query", type = "String", description = "A name or an email address, or part of one." },
+  { name = "list_id", in = "query", type = "String?", description = "Only in this audience." },
+]
+
+[ops.add_member]
+method = "POST"
+path = "/lists/{list_id}/members"
+title = "Add a member to an audience"
+description = "Adds someone to an audience. Use status pending to send them Mailchimp's confirmation email unless they already agreed to be subscribed."
+body = "json"
+objects = ["member", "subscriber", "contact"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "email_address", in = "body", type = "String", description = "Their email address." },
+  { name = "status", in = "body", type = "String", description = "subscribed (they agreed), pending (Mailchimp asks them to confirm), unsubscribed or transactional." },
+  { name = "merge_fields", in = "body", type = "Map<String, Any>?", description = "Fields such as {\"FNAME\": \"Ada\", \"LNAME\": \"Lovelace\"}." },
+  { name = "tags", in = "body", type = "List<String>?", description = "Tags to give them." },
+  { name = "language", in = "body", type = "String?", description = "Their language code, such as en or fr." },
+]
+
+[ops.update_member]
+method = "PATCH"
+path = "/lists/{list_id}/members/{member}"
+title = "Update a member (or unsubscribe them)"
+body = "json"
+objects = ["member", "subscriber", "unsubscribe"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "member", in = "path", type = "String", description = "The member's email address (or its MD5 hash in lower case)." },
+  { name = "status", in = "body", type = "String?", description = "subscribed, unsubscribed, cleaned or pending." },
+  { name = "email_address", in = "body", type = "String?", description = "A new email address." },
+  { name = "merge_fields", in = "body", type = "Map<String, Any>?", description = "Fields to change, such as {\"FNAME\": \"Ada\"}." },
+  { name = "language", in = "body", type = "String?", description = "Their language code." },
+]
+
+[ops.archive_member]
+method = "DELETE"
+path = "/lists/{list_id}/members/{member}"
+title = "Archive a member"
+objects = ["member", "subscriber"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "member", in = "path", type = "String", description = "The member's email address (or its MD5 hash in lower case)." },
+]
+
+[ops.tag_member]
+method = "POST"
+path = "/lists/{list_id}/members/{member}/tags"
+title = "Add or remove a member's tags"
+body = "json"
+objects = ["tag", "member"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "member", in = "path", type = "String", description = "The member's email address (or its MD5 hash in lower case)." },
+  { name = "tags", in = "body", type = "List<Map<String, Any>>", description = "Each {\"name\": \"vip\", \"status\": \"active\"} to add a tag, or status inactive to remove it." },
+]
+
+[ops.add_member_note]
+method = "POST"
+path = "/lists/{list_id}/members/{member}/notes"
+title = "Add a note to a member"
+body = "json"
+objects = ["note", "member"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "member", in = "path", type = "String", description = "The member's email address (or its MD5 hash in lower case)." },
+  { name = "note", in = "body", type = "String", description = "The note, up to 1000 characters." },
+]
+
+[ops.list_segments]
+method = "GET"
+path = "/lists/{list_id}/segments"
+title = "List an audience's segments and tags"
+objects = ["segment", "tag", "audience"]
+params = [
+  { name = "list_id", in = "path", type = "String", description = "The audience's id." },
+  { name = "type", in = "query", type = "String?", description = "saved, static or fuzzy." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return." },
+]
+
+[ops.list_campaigns]
+method = "GET"
+path = "/campaigns"
+title = "List campaigns"
+objects = ["campaign", "newsletter", "email"]
+phrases = ["my Mailchimp campaigns", "the last newsletter we sent"]
+params = [
+  { name = "status", in = "query", type = "String?", description = "save (draft), paused, schedule, sending or sent." },
+  { name = "type", in = "query", type = "String?", description = "regular, plaintext, absplit, rss or variate." },
+  { name = "list_id", in = "query", type = "String?", description = "Only campaigns to this audience." },
+  { name = "since_send_time", in = "query", type = "String?", description = "Only campaigns sent after this time (ISO 8601)." },
+  { name = "sort_field", in = "query", type = "String?", description = "create_time or send_time." },
+  { name = "sort_dir", in = "query", type = "String?", description = "ASC or DESC." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return, up to 1000 (default 10)." },
+  { name = "offset", in = "query", type = "Int?", description = "How many to skip." },
+]
+
+[ops.search_campaigns]
+method = "GET"
+path = "/search-campaigns"
+title = "Search campaigns"
+objects = ["campaign", "search"]
+params = [
+  { name = "query", in = "query", type = "String", description = "Words in the campaign's title, subject or content." },
+]
+
+[ops.get_campaign]
+method = "GET"
+path = "/campaigns/{campaign_id}"
+title = "Get a campaign"
+objects = ["campaign"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+]
+
+[ops.draft_campaign]
+method = "POST"
+path = "/campaigns"
+title = "Draft a campaign (sent later from Mailchimp)"
+description = "Creates a campaign as a draft. Fill it with set_campaign_content, check it with get_send_checklist; the person sends it in Mailchimp."
+body = "json"
+objects = ["campaign", "newsletter", "draft"]
+params = [
+  { name = "type", in = "body", type = "String", description = "regular (HTML) or plaintext." },
+  { name = "recipients", in = "body", type = "Map<String, Any>", description = "{\"list_id\": \"...\"} and optionally segment_opts ({\"saved_segment_id\": 1})." },
+  { name = "settings", in = "body", type = "Map<String, Any>", description = "subject_line, preview_text, title, from_name and reply_to." },
+]
+
+[ops.update_campaign_draft]
+method = "PATCH"
+path = "/campaigns/{campaign_id}"
+title = "Change a campaign draft's audience or settings"
+body = "json"
+objects = ["campaign", "draft", "subject"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+  { name = "recipients", in = "body", type = "Map<String, Any>?", description = "{\"list_id\": \"...\"} and optionally segment_opts." },
+  { name = "settings", in = "body", type = "Map<String, Any>?", description = "subject_line, preview_text, title, from_name and reply_to." },
+]
+
+[ops.get_campaign_content]
+method = "GET"
+path = "/campaigns/{campaign_id}/content"
+title = "Get a campaign's content"
+objects = ["campaign", "content", "html"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+]
+
+[ops.set_campaign_content]
+method = "PUT"
+path = "/campaigns/{campaign_id}/content"
+title = "Set a campaign draft's content"
+body = "json"
+objects = ["campaign", "content", "html"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+  { name = "html", in = "body", type = "String?", description = "The email's HTML. Mailchimp adds the required footer and unsubscribe link." },
+  { name = "plain_text", in = "body", type = "String?", description = "The plain-text version." },
+  { name = "template", in = "body", type = "Map<String, Any>?", description = "Use a saved template instead: {\"id\": 123, \"sections\": {...}}." },
+]
+
+[ops.get_send_checklist]
+method = "GET"
+path = "/campaigns/{campaign_id}/send-checklist"
+title = "Check whether a campaign is ready to send"
+objects = ["campaign", "checklist"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+]
+
+[ops.send_test_email]
+method = "POST"
+path = "/campaigns/{campaign_id}/actions/test"
+title = "Send a test of a campaign to your own addresses"
+effect = "external"
+verb = "send"
+outbound_mail = true
+body = "json"
+objects = ["campaign", "test", "email"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+  { name = "to", wire = "test_emails", in = "body", type = "List<String>", description = "The addresses to send the test to." },
+  { name = "send_type", in = "body", type = "String", description = "html or plaintext." },
+]
+
+[ops.copy_campaign]
+method = "POST"
+path = "/campaigns/{campaign_id}/actions/replicate"
+title = "Copy a campaign as a new draft"
+verb = "create"
+objects = ["campaign", "copy", "draft"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign to copy." },
+]
+
+[ops.delete_campaign]
+method = "DELETE"
+path = "/campaigns/{campaign_id}"
+title = "Delete a campaign"
+objects = ["campaign"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+]
+
+[ops.list_reports]
+method = "GET"
+path = "/reports"
+title = "List sent campaigns' reports"
+objects = ["report", "open rate", "click"]
+phrases = ["Mailchimp open rates", "how did the newsletter do"]
+params = [
+  { name = "type", in = "query", type = "String?", description = "regular, plaintext, absplit, rss or variate." },
+  { name = "since_send_time", in = "query", type = "String?", description = "Only campaigns sent after this time (ISO 8601)." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return." },
+  { name = "offset", in = "query", type = "Int?", description = "How many to skip." },
+]
+
+[ops.get_report]
+method = "GET"
+path = "/reports/{campaign_id}"
+title = "A sent campaign's report (opens, clicks, bounces)"
+objects = ["report", "open rate", "click", "bounce"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+]
+
+[ops.get_click_details]
+method = "GET"
+path = "/reports/{campaign_id}/click-details"
+title = "Which links in a campaign were clicked"
+objects = ["click", "link", "report"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+  { name = "count", in = "query", type = "Int?", description = "How many links to return." },
+]
+
+[ops.list_unsubscribes]
+method = "GET"
+path = "/reports/{campaign_id}/unsubscribed"
+title = "Who unsubscribed after a campaign"
+objects = ["unsubscribe", "report"]
+params = [
+  { name = "campaign_id", in = "path", type = "String", description = "The campaign's id." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return." },
+]
+
+[ops.list_templates]
+method = "GET"
+path = "/templates"
+title = "List email templates"
+objects = ["template"]
+params = [
+  { name = "type", in = "query", type = "String?", description = "user, base or gallery." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return." },
+]
+
+[ops.get_template]
+method = "GET"
+path = "/templates/{template_id}"
+title = "Get an email template"
+objects = ["template"]
+params = [
+  { name = "template_id", in = "path", type = "String", description = "The template's id." },
+]
+
+[ops.list_automations]
+method = "GET"
+path = "/automations"
+title = "List classic automations"
+objects = ["automation", "journey"]
+params = [
+  { name = "status", in = "query", type = "String?", description = "save, paused or sending." },
+  { name = "count", in = "query", type = "Int?", description = "How many to return." },
+]

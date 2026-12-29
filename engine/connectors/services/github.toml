@@ -1,0 +1,321 @@
+# GitHub: from GitHub's own OpenAPI description (github.com/github/rest-api-description, MIT).
+# Publishing acts ask (decision 0026, item 1): comments and reviews (they notify people), commits to a repository,
+# merges, releases, workflow runs and deployments. Ordinary edits (an issue, a pull request, labels) do not.
+service = "github"
+title = "GitHub"
+domain = "code"
+version = "1.0.0"
+summary = "Repositories, issues, pull requests, releases and Actions workflows"
+docs = "https://docs.github.com/en/rest"
+base = "https://api.github.com"
+hosts = ["https://api.github.com"]
+check = "get_me"
+headers = { "X-GitHub-Api-Version" = "2022-11-28", "Accept" = "application/vnd.github+json" }
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/github/rest-api-description/969698b2f8d0d511d3ed208a3868d0772d4f5df6/descriptions/api.github.com/api.github.com.json"
+sha256 = "4dce9e1717057156657c7206ad42bff60f6ca1e6982a4525d75ad5fcc2f1ceb3"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Personal access token"
+secret = true
+pattern = "(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})"
+example = "github_pat_..."
+help = "GitHub → Settings → Developer settings → Fine-grained tokens. Give it only the repositories and permissions the tasks need."
+
+[ops.get_me]
+op = "users/get-authenticated"
+title = "Get the signed-in user"
+objects = ["user", "account"]
+
+[ops.list_my_repos]
+op = "repos/list-for-authenticated-user"
+title = "List my repositories"
+params = ["visibility", "affiliation", "sort", "per_page", "page"]
+objects = ["repository", "repo"]
+phrases = ["my GitHub repositories", "which repos do I have on GitHub"]
+
+[ops.get_repo]
+op = "repos/get"
+title = "Get a repository"
+objects = ["repository", "repo"]
+
+[ops.create_repo]
+op = "repos/create-for-authenticated-user"
+title = "Create a repository"
+params = ["name", "description", "private", "auto_init", "homepage", "gitignore_template", "license_template"]
+objects = ["repository", "repo"]
+
+[ops.delete_repo]
+op = "repos/delete"
+title = "Delete a repository"
+objects = ["repository", "repo"]
+
+[ops.list_branches]
+op = "repos/list-branches"
+title = "List branches"
+params = ["protected", "per_page", "page"]
+objects = ["branch"]
+
+[ops.list_commits]
+op = "repos/list-commits"
+title = "List commits"
+params = ["sha", "path", "author", "since", "until", "per_page", "page"]
+objects = ["commit"]
+
+[ops.get_commit]
+op = "repos/get-commit"
+title = "Get a commit"
+params = []
+objects = ["commit"]
+
+[ops.get_file]
+op = "repos/get-content"
+title = "Get a file or folder's contents"
+params = ["ref"]
+slashes = ["path"]
+objects = ["file", "folder", "content"]
+phrases = ["read a file from a GitHub repository"]
+
+[ops.write_file]
+op = "repos/create-or-update-file-contents"
+title = "Create or update a file (commits it)"
+effect = "external"
+verb = "update"
+params = ["message", "content", "sha", "branch"]
+slashes = ["path"]
+objects = ["file", "commit"]
+
+[ops.list_tags]
+op = "repos/list-tags"
+title = "List tags"
+params = ["per_page", "page"]
+objects = ["tag"]
+
+[ops.list_collaborators]
+op = "repos/list-collaborators"
+title = "List collaborators"
+params = ["affiliation", "per_page", "page"]
+objects = ["collaborator", "user"]
+
+[ops.list_releases]
+op = "repos/list-releases"
+title = "List releases"
+params = ["per_page", "page"]
+objects = ["release"]
+
+[ops.get_latest_release]
+op = "repos/get-latest-release"
+title = "Get the latest release"
+objects = ["release"]
+
+[ops.create_release]
+op = "repos/create-release"
+title = "Publish a release"
+effect = "external"
+verb = "create"
+params = ["tag_name", "target_commitish", "name", "body", "draft", "prerelease", "generate_release_notes"]
+objects = ["release"]
+
+[ops.list_issues]
+op = "issues/list-for-repo"
+title = "List issues"
+params = ["state", "labels", "assignee", "creator", "since", "sort", "direction", "per_page", "page"]
+objects = ["issue"]
+phrases = ["open GitHub issues", "bugs reported on GitHub"]
+
+[ops.get_issue]
+op = "issues/get"
+title = "Get an issue"
+objects = ["issue"]
+
+[ops.create_issue]
+op = "issues/create"
+title = "Open an issue"
+params = ["title", "body", "labels", "assignees", "milestone"]
+objects = ["issue", "bug"]
+
+[ops.update_issue]
+op = "issues/update"
+title = "Update an issue (or close it)"
+params = ["title", "body", "state", "state_reason", "labels", "assignees"]
+objects = ["issue"]
+
+[ops.list_issue_comments]
+op = "issues/list-comments"
+title = "List an issue's comments"
+params = ["since", "per_page", "page"]
+objects = ["comment", "issue"]
+
+[ops.comment_on_issue]
+op = "issues/create-comment"
+title = "Comment on an issue or pull request"
+effect = "external"
+verb = "send"
+params = ["body"]
+objects = ["comment", "issue"]
+
+[ops.add_labels]
+op = "issues/add-labels"
+title = "Add labels to an issue"
+params = ["labels"]
+objects = ["label", "issue"]
+
+[ops.list_labels]
+op = "issues/list-labels-for-repo"
+title = "List a repository's labels"
+params = ["per_page", "page"]
+objects = ["label"]
+
+[ops.list_pull_requests]
+op = "pulls/list"
+title = "List pull requests"
+params = ["state", "head", "base", "sort", "direction", "per_page", "page"]
+objects = ["pull request", "pr"]
+
+[ops.get_pull_request]
+op = "pulls/get"
+title = "Get a pull request"
+objects = ["pull request", "pr"]
+
+[ops.create_pull_request]
+op = "pulls/create"
+title = "Open a pull request"
+params = ["title", "head", "base", "body", "draft", "maintainer_can_modify"]
+objects = ["pull request", "pr"]
+
+[ops.update_pull_request]
+op = "pulls/update"
+title = "Update a pull request"
+params = ["title", "body", "state", "base"]
+objects = ["pull request", "pr"]
+
+[ops.list_pull_request_files]
+op = "pulls/list-files"
+title = "List a pull request's changed files"
+params = ["per_page", "page"]
+objects = ["file", "pull request", "diff"]
+
+[ops.merge_pull_request]
+op = "pulls/merge"
+title = "Merge a pull request"
+effect = "external"
+verb = "run"
+params = ["commit_title", "commit_message", "merge_method", "sha"]
+objects = ["pull request", "merge"]
+
+[ops.list_reviews]
+op = "pulls/list-reviews"
+title = "List a pull request's reviews"
+params = ["per_page", "page"]
+objects = ["review", "pull request"]
+
+[ops.review_pull_request]
+op = "pulls/create-review"
+title = "Review a pull request"
+effect = "external"
+verb = "send"
+params = ["body", "event", "commit_id", "comments"]
+objects = ["review", "pull request"]
+
+[ops.list_workflows]
+op = "actions/list-repo-workflows"
+title = "List Actions workflows"
+params = ["per_page", "page"]
+objects = ["workflow", "ci"]
+
+[ops.run_workflow]
+op = "actions/create-workflow-dispatch"
+title = "Run an Actions workflow"
+effect = "external"
+verb = "run"
+params = ["ref", "inputs"]
+objects = ["workflow", "ci", "deploy"]
+
+[ops.list_workflow_runs]
+op = "actions/list-workflow-runs-for-repo"
+title = "List workflow runs"
+params = ["actor", "branch", "event", "status", "head_sha", "per_page", "page"]
+objects = ["workflow run", "ci", "build"]
+phrases = ["did the GitHub build pass", "GitHub Actions runs"]
+
+[ops.get_workflow_run]
+op = "actions/get-workflow-run"
+title = "Get a workflow run"
+params = []
+objects = ["workflow run", "ci"]
+
+[ops.list_run_jobs]
+op = "actions/list-jobs-for-workflow-run"
+title = "List a workflow run's jobs"
+params = ["filter", "per_page", "page"]
+objects = ["job", "workflow run"]
+
+[ops.rerun_workflow_run]
+op = "actions/re-run-workflow"
+title = "Re-run a workflow run"
+effect = "external"
+verb = "run"
+params = ["enable_debug_logging"]
+objects = ["workflow run", "ci"]
+
+[ops.cancel_workflow_run]
+op = "actions/cancel-workflow-run"
+title = "Cancel a workflow run"
+verb = "run"
+objects = ["workflow run", "ci"]
+
+[ops.list_deployments]
+op = "repos/list-deployments"
+title = "List deployments"
+params = ["sha", "ref", "task", "environment", "per_page", "page"]
+objects = ["deployment", "deploy"]
+
+[ops.create_deployment]
+op = "repos/create-deployment"
+title = "Create a deployment"
+effect = "external"
+verb = "run"
+params = ["ref", "task", "auto_merge", "required_contexts", "payload", "environment", "description"]
+objects = ["deployment", "deploy"]
+
+[ops.search_repos]
+op = "search/repos"
+title = "Search repositories"
+params = ["q", "sort", "order", "per_page", "page"]
+objects = ["repository", "repo"]
+
+[ops.search_issues]
+op = "search/issues-and-pull-requests"
+title = "Search issues and pull requests"
+params = ["q", "sort", "order", "per_page", "page"]
+objects = ["issue", "pull request"]
+
+[ops.search_code]
+op = "search/code"
+title = "Search code"
+params = ["q", "sort", "order", "per_page", "page"]
+objects = ["code", "file"]
+
+[ops.list_gists]
+op = "gists/list"
+title = "List my gists"
+params = ["since", "per_page", "page"]
+objects = ["gist", "snippet"]
+
+[ops.create_gist]
+op = "gists/create"
+title = "Publish a gist"
+effect = "external"
+verb = "create"
+params = ["description", "files", "public"]
+objects = ["gist", "snippet"]

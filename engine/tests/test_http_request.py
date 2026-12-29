@@ -261,11 +261,14 @@ def test_the_keys_policy_section(monkeypatch):
     assert not p.keys["maps"].covers("https://maps.example.com.evil.org/a")
     monkeypatch.delenv("AEL_APIKEY_GITHUB", raising=False)
     assert p.keys["github"].to_dict() == {"name": "github", "urls": ["https://api.github.com"],
-                                          "header": "Authorization", "prefix": "Bearer ", "set": False}
+                                          "header": "Authorization", "prefix": "Bearer ", "env": None, "set": False}
     for bad in ({"Bad": {"urls": ["a.com"]}}, {"x": {"urls": []}}, {"x": {"urls": ["*"]}},
                 {"x": {"urls": ["*.com"]}}, {"x": {"urls": ["https://*/"]}}, {"x": {"urls": ["/path"]}},
                 {"x": {"urls": ["a.com"], "header": "Host"}}, {"x": {"urls": ["a.com"], "header": "Cookie"}},
                 {"x": {"urls": ["a.com"], "header": "Proxy-Authorization"}},
+                {"x": {"urls": ["a.com"], "env": "PATH"}}, {"x": {"urls": ["a.com"], "env": "LD_PRELOAD"}},
+                {"x": {"urls": ["a.com"], "env": "AEL_APIKEY_X"}}, {"x": {"urls": ["a.com"], "env": "lower"}},
+                {"x": {"urls": ["a.com"], "env": "NODE_OPTIONS"}}, {"x": {"urls": ["a.com"], "env": "A B"}},
                 {"x": {"urls": ["a.com"], "prefix": "a\nb"}}, {"x": {"urls": ["a.com"], "secret": "no"}},
                 {"x": "a.com"}, []):
         with pytest.raises(PolicyError):

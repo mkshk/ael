@@ -17,6 +17,7 @@ import { ComputerActionPreview, ComputerSessionCard } from '../computer-preview'
 import { DiffView } from '../diff-view';
 import { EffectBadge } from '../effect-badge';
 import { EventCreatePreview, MailSendPreview } from '../mail-preview';
+import { ConnectorRequestPreview } from '../connector-preview';
 import { errorText } from '../settings-parts';
 import { ValueTable } from '../value-view';
 import { Button } from '../ui/button';
@@ -534,6 +535,7 @@ export function ApprovalCard({ approval }: { approval: Approval }): React.JSX.El
       {approval.preview?.kind === 'browser' && <BrowserActionPreview preview={approval.preview} />}
       {approval.preview?.kind === 'mail' && <MailSendPreview preview={approval.preview} />}
       {approval.preview?.kind === 'event' && <EventCreatePreview preview={approval.preview} />}
+      {approval.preview?.kind === 'connector' && <ConnectorRequestPreview preview={approval.preview} />}
       {(approval.preview?.kind === 'command' || approval.preview?.kind === 'new_project' || approval.preview?.kind === 'push') && <CodePreview preview={approval.preview} />}
       {Object.keys(approval.args).length > 0 && approval.preview?.kind !== 'browser' && ( // the preview names the page's element; a ref means nothing to the person
         <div className="rounded-lg border border-line bg-canvas px-3">

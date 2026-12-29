@@ -78,7 +78,7 @@ function keepLogsOfFailure(dataDir: string): void {
 }
 
 /** The encrypted key stores (src/main/setup/secrets.ts): the one place a saved secret is meant to be. */
-const SECRET_STORES = new Set(['secrets.json', 'auth.json', 'cloud-keys.json', 'search-keys.json', 'account-secrets.json', 'integration-secrets.json', 'linkedin-secrets.json']);
+const SECRET_STORES = new Set(['secrets.json', 'auth.json', 'cloud-keys.json', 'search-keys.json', 'account-secrets.json', 'integration-secrets.json', 'connector-secrets.json', 'linkedin-secrets.json']);
 
 /**
  * No secret is anywhere in the data folder (SECURITY.md, "Secrets and logs"): not in a log, the run

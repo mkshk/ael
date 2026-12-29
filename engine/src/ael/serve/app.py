@@ -44,6 +44,7 @@ from .automations import Automations
 from .triggers_api import triggers_routes
 from .memory_api import memory_routes
 from .tools_api import tools_search_routes
+from .connectors_api import connectors_routes
 from .keys_api import keys_routes
 from .processes_api import processes_routes, stop_run_processes
 from .profile import RUN_ID, Profile, write_private
@@ -824,6 +825,7 @@ def build_app(profile: Profile, store, tokens: Tokens, *, manifests: list[str] |
         *packs_routes(manager, profile, desk),
         *modules_routes(),
         *keys_routes(manager),
+        *connectors_routes(manager),
         *processes_routes(),
         *documents_routes(profile, manager.policy),
     ]

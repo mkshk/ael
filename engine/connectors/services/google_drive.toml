@@ -1,0 +1,207 @@
+# Google Drive: from Google's discovery document for the Drive API v3. Sign-in: OAuth 2.0 with PKCE and the person's
+# own Google Cloud client ("Desktop app"; Google gives it a secret that is not secret, which the app keeps; decision
+# 0026, item 2). Sharing a file and comments ask (other people see them), as permanent deletes do; moving to the
+# trash, renaming, copying and making folders do not. Uploading a file's bytes is not included yet.
+service = "google_drive"
+title = "Google Drive"
+domain = "storage"
+version = "1.0.0"
+summary = "Files and folders: search, read, export Google Docs as text, copy, move, rename, share and comment"
+aliases = ["google docs", "google doc", "google sheets", "google sheet", "google slides", "gdrive", "my drive"]
+docs = "https://developers.google.com/workspace/drive/api/reference/rest/v3"
+base = "https://www.googleapis.com/drive/v3"
+hosts = ["https://www.googleapis.com/drive/v3"]
+check = "get_about"
+
+[source]
+kind = "discovery"
+url = "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"
+sha256 = "2b86afd6b0f4807eaeabc0cc0ee6a291804037dff7e2d55d702305e68e5f00ca"
+retrieved = "2026-12-29"
+licence = "Google's published API reference"
+
+[auth]
+kind = "oauth"
+authorize = "https://accounts.google.com/o/oauth2/v2/auth"
+token = "https://oauth2.googleapis.com/token"
+scopes = ["https://www.googleapis.com/auth/drive"]
+pkce = true
+client_secret = true
+register = "https://console.cloud.google.com/apis/credentials"
+value = "Bearer {access_token}"
+
+[defaults]
+drop = ["alt", "fields", "key", "oauth_token", "prettyPrint", "quotaUser", "upload_protocol", "uploadType", "callback", "$.xgafv", "access_token", "includePermissionsForView", "includeLabels", "enforceSingleParent", "supportsTeamDrives", "teamDriveId", "includeTeamDriveItems", "ignoreDefaultVisibility", "keepRevisionForever", "ocrLanguage", "useContentAsIndexableText"]
+
+[ops.get_about]
+op = "drive.about.get"
+title = "Get the signed-in user and the Drive's storage"
+query = { fields = "user,storageQuota" }
+objects = ["user", "storage", "quota"]
+
+[ops.list_files]
+op = "drive.files.list"
+title = "Search files and folders"
+params = ["q", "pageSize", "pageToken", "orderBy", "corpora", "driveId", "includeItemsFromAllDrives", "supportsAllDrives", "spaces"]
+query = { fields = "nextPageToken,files(id,name,mimeType,parents,modifiedTime,size,webViewLink,owners(displayName,emailAddress),shared)" }
+describe = { q = "A Drive query, such as name contains 'budget' and trashed = false, or 'FOLDER_ID' in parents, or mimeType = 'application/vnd.google-apps.folder'.", orderBy = "Such as modifiedTime desc or name." }
+objects = ["file", "folder", "document", "search"]
+phrases = ["find the file in my Google Drive", "what is in the Drive folder"]
+
+[ops.get_file]
+op = "drive.files.get"
+title = "Get a file's details"
+params = ["supportsAllDrives"]
+query = { fields = "id,name,mimeType,parents,createdTime,modifiedTime,size,webViewLink,owners(displayName,emailAddress),shared,trashed,description" }
+objects = ["file", "metadata"]
+
+[ops.read_file]
+method = "GET"
+path = "/files/{file_id}"
+title = "Read a file's content (not a Google Doc)"
+description = "The file's bytes: text as text, anything else as base64. For a Google Doc, Sheet or Slides, use export_file."
+query = { alt = "media" }
+objects = ["file", "content", "download"]
+params = [
+  { name = "file_id", wire = "file_id", in = "path", type = "String", description = "The file's id, from list_files." },
+  { name = "supports_all_drives", wire = "supportsAllDrives", in = "query", type = "Bool?", description = "True for a file in a shared drive." },
+]
+
+[ops.export_file]
+op = "drive.files.export"
+title = "Export a Google Doc, Sheet or Slides file"
+describe = { mimeType = "text/plain or text/markdown for a Doc, text/csv for a Sheet's first sheet, application/pdf for any." }
+objects = ["document", "export", "text", "pdf"]
+phrases = ["read the Google Doc", "get the Google Sheet as CSV"]
+
+[ops.create_folder]
+method = "POST"
+path = "/files"
+title = "Create a folder"
+body = "json"
+constants = { mimeType = "application/vnd.google-apps.folder" }
+query = { fields = "id,name,webViewLink" }
+objects = ["folder"]
+params = [
+  { name = "name", in = "body", type = "String", description = "The folder's name." },
+  { name = "parents", in = "body", type = "List<String>?", description = "The folder it goes in: a list of one folder id (default: My Drive)." },
+]
+
+[ops.create_google_doc]
+method = "POST"
+path = "/files"
+title = "Create an empty Google Doc, Sheet or Slides file"
+body = "json"
+query = { fields = "id,name,webViewLink" }
+objects = ["document", "spreadsheet", "file"]
+params = [
+  { name = "name", in = "body", type = "String", description = "The file's name." },
+  { name = "mime_type", wire = "mimeType", in = "body", type = "String", description = "application/vnd.google-apps.document, .spreadsheet or .presentation." },
+  { name = "parents", in = "body", type = "List<String>?", description = "The folder it goes in: a list of one folder id." },
+]
+
+[ops.update_file]
+op = "drive.files.update"
+title = "Rename, describe, star or trash a file"
+params = ["name", "description", "starred", "trashed", "supportsAllDrives"]
+describe = { trashed = "True moves it to the trash (Google keeps it 30 days); false takes it back out." }
+objects = ["file", "rename", "trash"]
+
+[ops.move_file]
+op = "drive.files.update"
+title = "Move a file to another folder"
+params = ["addParents", "removeParents", "supportsAllDrives"]
+required = ["addParents"]
+describe = { addParents = "The folder id to move it into.", removeParents = "The folder id it is in now (from get_file's parents)." }
+objects = ["file", "folder", "move"]
+
+[ops.copy_file]
+op = "drive.files.copy"
+title = "Copy a file"
+params = ["name", "parents", "supportsAllDrives"]
+objects = ["file", "copy"]
+
+[ops.delete_file]
+op = "drive.files.delete"
+title = "Delete a file for good (skipping the trash)"
+params = ["supportsAllDrives"]
+objects = ["file"]
+
+[ops.list_permissions]
+op = "drive.permissions.list"
+title = "List who a file is shared with"
+params = ["supportsAllDrives", "pageSize", "pageToken"]
+query = { fields = "permissions(id,type,role,emailAddress,domain,displayName)" }
+objects = ["permission", "sharing", "access"]
+
+[ops.share_file]
+op = "drive.permissions.create"
+title = "Share a file with a person, a group, a domain or anyone with the link"
+effect = "external"
+verb = "create"
+params = ["type", "role", "sendNotificationEmail", "emailMessage", "supportsAllDrives"]
+required = ["type", "role"]
+extra_params = [
+  { name = "email_address", wire = "emailAddress", in = "body", type = "String?", description = "For a user or a group: their email address." },
+  { name = "domain", in = "body", type = "String?", description = "For a domain: the domain, such as example.com." },
+]
+describe = { type = "user, group, domain or anyone (anyone with the link).", role = "reader, commenter, writer or organizer." }
+objects = ["sharing", "permission", "access"]
+phrases = ["share the Google Drive file with"]
+
+[ops.change_permission]
+op = "drive.permissions.update"
+title = "Change someone's access to a file"
+effect = "external"
+params = ["role", "supportsAllDrives"]
+objects = ["permission", "access"]
+
+[ops.unshare_file]
+op = "drive.permissions.delete"
+title = "Remove someone's access to a file"
+params = ["supportsAllDrives"]
+objects = ["permission", "access", "sharing"]
+
+[ops.list_comments]
+op = "drive.comments.list"
+title = "List a file's comments"
+params = ["pageSize", "pageToken", "includeDeleted", "startModifiedTime"]
+query = { fields = "comments(id,content,author(displayName),createdTime,resolved,quotedFileContent,replies(content,author(displayName))),nextPageToken" }
+objects = ["comment", "feedback"]
+
+[ops.add_comment]
+op = "drive.comments.create"
+title = "Comment on a file"
+effect = "external"
+verb = "create"
+params = ["content"]
+required = ["content"]
+query = { fields = "id,content" }
+objects = ["comment"]
+
+[ops.reply_to_comment]
+op = "drive.replies.create"
+title = "Reply to a comment"
+effect = "external"
+verb = "create"
+params = ["content", "action"]
+query = { fields = "id,content" }
+describe = { action = "resolve to resolve the comment, reopen to reopen it." }
+objects = ["reply", "comment"]
+
+[ops.list_revisions]
+op = "drive.revisions.list"
+title = "List a file's versions"
+params = ["pageSize", "pageToken"]
+objects = ["revision", "version", "history"]
+
+[ops.list_shared_drives]
+op = "drive.drives.list"
+title = "List shared drives"
+params = ["q", "pageSize", "pageToken"]
+objects = ["shared drive", "team drive"]
+
+[ops.get_shared_drive]
+op = "drive.drives.get"
+title = "Get a shared drive"
+objects = ["shared drive"]

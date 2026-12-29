@@ -1,0 +1,2564 @@
+{
+ "connector_version": 1,
+ "service": "pipedrive",
+ "title": "Pipedrive",
+ "domain": "crm",
+ "version": "1.0.0",
+ "summary": "Deals, people, organizations, leads, activities, notes, products and pipelines",
+ "docs": "https://developers.pipedrive.com/docs/api/v1",
+ "source": {
+  "kind": "openapi",
+  "url": "https://developers.pipedrive.com/docs/api/v1/openapi-v2.yaml",
+  "retrieved": "2026-12-29",
+  "licence": "Pipedrive's published API reference",
+  "specs": [
+   {
+    "name": "v2",
+    "url": "https://developers.pipedrive.com/docs/api/v1/openapi-v2.yaml",
+    "sha256": "63a534d1a6decb485a654ca9f6ad26e8afa0c43ff87067a123fc9c175b3ca860"
+   },
+   {
+    "name": "v1",
+    "url": "https://developers.pipedrive.com/docs/api/v1/openapi.yaml",
+    "sha256": "1f80078650601a8b939f3123a39652e0e5c4687a36b1bb5bb45c67f5193722bc"
+   }
+  ]
+ },
+ "base": "https://api.pipedrive.com",
+ "hosts": [
+  "https://api.pipedrive.com"
+ ],
+ "fields": [
+  {
+   "name": "api_token",
+   "label": "API token",
+   "secret": true,
+   "pattern": "[a-f0-9]{40}",
+   "help": "Pipedrive → your profile picture → Personal preferences → API → Your personal API token."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "x-api-token",
+  "value": "{api_token}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user",
+   "description": "Returns data about an authorized user within the company with bound company data: company ID, company name, and domain. Note that the locale property means 'Date/number format' in the Pipedrive account settings, not the chosen language.",
+   "method": "GET",
+   "path": "/v1/users/me",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user"
+   ]
+  },
+  {
+   "name": "list_users",
+   "title": "List the company's users",
+   "description": "Returns data about all users within the company.",
+   "method": "GET",
+   "path": "/v1/users",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "owner"
+   ]
+  },
+  {
+   "name": "search",
+   "title": "Search deals, people, organizations, products and leads",
+   "description": "Performs a search from your choice of item types and fields.",
+   "method": "GET",
+   "path": "/api/v2/itemSearch",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "search",
+    "deal",
+    "person",
+    "organization"
+   ],
+   "phrases": [
+    "find in Pipedrive",
+    "look up the client in Pipedrive"
+   ],
+   "params": [
+    {
+     "name": "term",
+     "in": "query",
+     "type": "String",
+     "description": "The search term to look for. Minimum 2 characters (or 1 if using exact_match) and maximum 100 characters. Please note that the search term has to be URL encoded."
+    },
+    {
+     "name": "item_types",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The type of items to perform the search from. Defaults to all. One of: deal, person, organization, product, lead, file, mail_attachment, project."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The fields to perform the search from. Defaults to all. One of: address, code, custom_fields, email, name, notes, phone, title, description."
+    },
+    {
+     "name": "exact_match",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When enabled, only full exact matches against the given term are returned. It is not case sensitive."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 100 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "list_deals",
+   "title": "List deals",
+   "description": "Returns data about all not archived deals.",
+   "method": "GET",
+   "path": "/api/v2/deals",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deal",
+    "opportunity",
+    "pipeline"
+   ],
+   "phrases": [
+    "open deals in Pipedrive",
+    "my sales pipeline"
+   ],
+   "params": [
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only deals matching the specified filter are returned"
+    },
+    {
+     "name": "owner_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only deals owned by the specified user are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "person_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only deals linked to the specified person are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "org_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only deals linked to the specified organization are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "pipeline_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only deals in the specified pipeline are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "stage_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only deals in the specified stage are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Only fetch deals with a specific status. Allowed values: open, won, lost, deleted. If omitted, all not deleted deals are returned, so omit it instead of sending all_not_deleted. One of: open, won, lost, deleted."
+    },
+    {
+     "name": "updated_since",
+     "in": "query",
+     "type": "String?",
+     "description": "If set, only deals with an update_time later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, update_time, add_time. One of: id, update_time, add_time."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "get_deal",
+   "title": "Get a deal",
+   "description": "Returns the details of a specific deal.",
+   "method": "GET",
+   "path": "/api/v2/deals/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deal",
+    "opportunity"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the deal"
+    },
+    {
+     "name": "include_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don't list them here. One of: next_activity_id, last_activity_id, first_won_time, products_count, files_count, notes_count, followers_count, email_messages_count, activ"
+    },
+    {
+     "name": "custom_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of custom field keys to include in the response. Only keys (field_code) of custom fields that exist for this entity in the company are accepted;"
+    },
+    {
+     "name": "include_option_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with a 'true' value, single option and multiple option custom fields values contain objects in the form of '{ id: number, label: string }' instead of plain id"
+    },
+    {
+     "name": "include_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with 'true' value, response will include an array of label objects in the form of '{ id: number, label: string }'"
+    }
+   ]
+  },
+  {
+   "name": "search_deals",
+   "title": "Search deals",
+   "description": "Searches all deals by title, notes and/or custom fields. This endpoint is a wrapper of /v1/itemSearch with a narrower OAuth scope. Found deals can be filtered by the person ID and the organization ID.",
+   "method": "GET",
+   "path": "/api/v2/deals/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "deal",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "term",
+     "in": "query",
+     "type": "String",
+     "description": "The search term to look for. Minimum 2 characters (or 1 if using exact_match) and maximum 100 characters. Please note that the search term has to be URL encoded."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The fields to perform the search from. Defaults to all of them. One of: custom_fields, notes, title."
+    },
+    {
+     "name": "exact_match",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When enabled, only full exact matches against the given term are returned. It is not case sensitive."
+    },
+    {
+     "name": "person_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Will filter deals by the provided person ID. The upper limit of found deals associated with the person is 2000."
+    },
+    {
+     "name": "organization_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Will filter deals by the provided organization ID. The upper limit of found deals associated with the organization is 2000."
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "description": "Will filter deals by the provided specific status. open = Open, won = Won, lost = Lost. The upper limit of found deals associated with the status is 2000. One of: open, won, lost."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 100 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "create_deal",
+   "title": "Create a deal",
+   "description": "Adds a new deal.",
+   "method": "POST",
+   "path": "/api/v2/deals",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "deal",
+    "opportunity"
+   ],
+   "params": [
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The title of the deal"
+    },
+    {
+     "name": "value",
+     "in": "body",
+     "type": "Float?",
+     "description": "The value of the deal"
+    },
+    {
+     "name": "currency",
+     "in": "body",
+     "type": "String?",
+     "description": "The currency associated with the deal"
+    },
+    {
+     "name": "person_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the person linked to the deal"
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization linked to the deal"
+    },
+    {
+     "name": "pipeline_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the pipeline associated with the deal"
+    },
+    {
+     "name": "stage_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the deal stage"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the deal"
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "The status of the deal One of: open, won, lost."
+    },
+    {
+     "name": "expected_close_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The expected close date of the deal"
+    },
+    {
+     "name": "probability",
+     "in": "body",
+     "type": "Int?",
+     "description": "The success probability percentage of the deal"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_deal",
+   "title": "Update a deal (stage, value, status)",
+   "description": "Updates the properties of a deal.",
+   "method": "PATCH",
+   "path": "/api/v2/deals/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "deal",
+    "stage",
+    "won"
+   ],
+   "phrases": [
+    "mark the Pipedrive deal won",
+    "move the deal to the next stage"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the deal"
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "The title of the deal"
+    },
+    {
+     "name": "value",
+     "in": "body",
+     "type": "Float?",
+     "description": "The value of the deal"
+    },
+    {
+     "name": "currency",
+     "in": "body",
+     "type": "String?",
+     "description": "The currency associated with the deal"
+    },
+    {
+     "name": "person_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the person linked to the deal"
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization linked to the deal"
+    },
+    {
+     "name": "pipeline_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the pipeline associated with the deal"
+    },
+    {
+     "name": "stage_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the deal stage"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the deal"
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "The status of the deal One of: open, won, lost."
+    },
+    {
+     "name": "expected_close_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The expected close date of the deal"
+    },
+    {
+     "name": "probability",
+     "in": "body",
+     "type": "Int?",
+     "description": "The success probability percentage of the deal. Set it only when deal probability is enabled for the deal's pipeline (the pipeline_id in this request, or the deal's current pipeline);"
+    },
+    {
+     "name": "lost_reason",
+     "in": "body",
+     "type": "String?",
+     "description": "The reason for losing the deal. Can only be set if deal status is lost."
+    },
+    {
+     "name": "won_time",
+     "in": "body",
+     "type": "String?",
+     "description": "The date and time of changing the deal status as won. Can only be set if deal status is won. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_deal",
+   "title": "Delete a deal",
+   "description": "Marks a deal as deleted. After 30 days, the deal will be permanently deleted.",
+   "method": "DELETE",
+   "path": "/api/v2/deals/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "deal"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the deal"
+    }
+   ]
+  },
+  {
+   "name": "get_deals_summary",
+   "title": "Summarize deals (counts and values by currency)",
+   "description": "Returns a summary of all not archived deals.",
+   "method": "GET",
+   "path": "/v1/deals/summary",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deal",
+    "summary",
+    "revenue"
+   ],
+   "params": [
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "description": "Only fetch deals with a specific status. open = Open, won = Won, lost = Lost. One of: open, won, lost."
+    },
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "user_id will not be considered. Only deals matching the given filter will be returned."
+    },
+    {
+     "name": "user_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Only deals matching the given user will be returned. user_id will not be considered if you use filter_id."
+    },
+    {
+     "name": "pipeline_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Only deals within the given pipeline will be returned"
+    },
+    {
+     "name": "stage_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Only deals within the given stage will be returned"
+    }
+   ]
+  },
+  {
+   "name": "list_deal_updates",
+   "title": "List a deal's history of changes",
+   "description": "Lists updates about a deal.",
+   "method": "GET",
+   "path": "/v1/deals/{id}/flow",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deal",
+    "history",
+    "update"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the deal"
+    },
+    {
+     "name": "start",
+     "in": "query",
+     "type": "Int?",
+     "description": "Pagination start"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Items shown per page"
+    },
+    {
+     "name": "all_changes",
+     "in": "query",
+     "type": "String?",
+     "description": "Whether to show custom field updates or not. 1 = Include custom field changes. If omitted returns changes without custom field updates."
+    },
+    {
+     "name": "items",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string for filtering out item specific updates. (Possible values - call, activity, plannedActivity, change, note, deal, file, dealChange, personChange, organizationChange, follower, …"
+    }
+   ]
+  },
+  {
+   "name": "list_deal_products",
+   "title": "List the products on a deal",
+   "description": "Lists products attached to a deal.",
+   "method": "GET",
+   "path": "/api/v2/deals/{id}/products",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "product",
+    "deal",
+    "line item"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the deal"
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, add_time, update_time, order_nr. One of: id, add_time, update_time, order_nr."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "add_deal_product",
+   "title": "Add a product to a deal",
+   "description": "Adds a product to a deal, creating a new item called a deal-product.",
+   "method": "POST",
+   "path": "/api/v2/deals/{id}/products",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "product",
+    "deal"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the deal"
+    },
+    {
+     "name": "product_id",
+     "in": "body",
+     "type": "Int",
+     "description": "The ID of the product"
+    },
+    {
+     "name": "item_price",
+     "in": "body",
+     "type": "Float",
+     "description": "The price value of the product"
+    },
+    {
+     "name": "quantity",
+     "in": "body",
+     "type": "Float",
+     "description": "The quantity of the product"
+    },
+    {
+     "name": "tax",
+     "in": "body",
+     "type": "Float?",
+     "description": "The product tax"
+    },
+    {
+     "name": "comments",
+     "in": "body",
+     "type": "String?",
+     "description": "The comments of the product"
+    },
+    {
+     "name": "discount",
+     "in": "body",
+     "type": "Float?",
+     "description": "The value of the discount. The discount_type field can be used to specify whether the value is an amount or a percentage"
+    },
+    {
+     "name": "is_enabled",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether this product is enabled for the deal Not possible to disable the product if the deal has installments associated and the product is the last one enabled Not possible to enable the product if …"
+    },
+    {
+     "name": "tax_method",
+     "in": "body",
+     "type": "String?",
+     "description": "The tax option to be applied to the products. When using inclusive, the tax percentage will already be included in the price. When using exclusive, the tax will not be included in the price. One of: exclusive, inclusive, none."
+    },
+    {
+     "name": "discount_type",
+     "in": "body",
+     "type": "String?",
+     "description": "The value of the discount. The discount_type field can be used to specify whether the value is an amount or a percentage One of: percentage, amount."
+    },
+    {
+     "name": "product_variation_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the product variation"
+    },
+    {
+     "name": "custom_fields",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to null."
+    },
+    {
+     "name": "billing_frequency",
+     "in": "body",
+     "type": "String?",
+     "description": "Only available in Growth and above plans How often a customer is billed for access to a service or product To set billing_frequency different than one-time, the deal must not have installments … One of: one-time, annually, semi-annually, quarterly, monthly, weekly."
+    },
+    {
+     "name": "billing_frequency_cycles",
+     "in": "body",
+     "type": "Int?",
+     "description": "Only available in Growth and above plans The number of times the billing frequency repeats for a product in a deal When billing_frequency is set to one-time, this field must be null When …"
+    },
+    {
+     "name": "billing_start_date",
+     "in": "body",
+     "type": "String?",
+     "description": "Only available in Growth and above plans The billing start date. Must be between 10 years in the past and 10 years in the future"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_persons",
+   "title": "List people (contacts)",
+   "description": "Returns data about all persons. Fields ims, postal_address, notes, birthday, and job_title are only included if contact sync is enabled for the company.",
+   "method": "GET",
+   "path": "/api/v2/persons",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "person",
+    "contact",
+    "people"
+   ],
+   "params": [
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only persons matching the specified filter are returned"
+    },
+    {
+     "name": "owner_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only persons owned by the specified user are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "org_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only persons linked to the specified organization are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "updated_since",
+     "in": "query",
+     "type": "String?",
+     "description": "If set, only persons with an update_time later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, update_time, add_time. One of: id, update_time, add_time."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "get_person",
+   "title": "Get a person",
+   "description": "Returns the details of a specific person. Fields ims, postal_address, notes, birthday, and job_title are only included if contact sync is enabled for the company.",
+   "method": "GET",
+   "path": "/api/v2/persons/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "person",
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the person"
+    },
+    {
+     "name": "include_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don't list them here. One of: next_activity_id, last_activity_id, open_deals_count, related_open_deals_count, closed_deals_count, related_closed_deals_count, participan"
+    },
+    {
+     "name": "custom_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of custom field keys to include in the response. Only keys (field_code) of custom fields that exist for this entity in the company are accepted;"
+    },
+    {
+     "name": "include_option_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with a 'true' value, single option and multiple option custom fields values contain objects in the form of '{ id: number, label: string }' instead of plain id"
+    },
+    {
+     "name": "include_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with 'true' value, response will include an array of label objects in the form of '{ id: number, label: string }'"
+    }
+   ]
+  },
+  {
+   "name": "search_persons",
+   "title": "Search people by name, email or phone",
+   "description": "Searches all persons by name, email, phone, notes and/or custom fields. This endpoint is a wrapper of /v1/itemSearch with a narrower OAuth scope. Found persons can be filtered by organization ID.",
+   "method": "GET",
+   "path": "/api/v2/persons/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "person",
+    "contact",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "term",
+     "in": "query",
+     "type": "String",
+     "description": "The search term to look for. Minimum 2 characters (or 1 if using exact_match) and maximum 100 characters. Please note that the search term has to be URL encoded."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The fields to perform the search from. Defaults to all of them. One of: custom_fields, email, notes, phone, name."
+    },
+    {
+     "name": "exact_match",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When enabled, only full exact matches against the given term are returned. It is not case sensitive."
+    },
+    {
+     "name": "organization_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Will filter persons by the provided organization ID. The upper limit of found persons associated with the organization is 2000."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 100 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "create_person",
+   "title": "Add a person",
+   "description": "Adds a new person. The im, postal_address, notes, birthday and job_title fields don't exist by default in Pipedrive and are only created when you set up your contact sync — attempting to set any of them without contact sync enabled returns a 403. If the company uses the Campaigns product, then this endpoint will also accept and return the marketing_status field.",
+   "method": "POST",
+   "path": "/api/v2/persons",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "person",
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the person. Required unless both first_name and last_name are given; do not combine it with them."
+    },
+    {
+     "name": "emails",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The emails of the person"
+    },
+    {
+     "name": "phones",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The phones of the person"
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization linked to the person"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the person"
+    },
+    {
+     "name": "label_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of labels assigned to the person"
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "Int?",
+     "description": "The visibility of the person"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_person",
+   "title": "Update a person",
+   "description": "Updates the properties of a person. The im, postal_address, notes, birthday and job_title fields don't exist by default in Pipedrive and are only created when you set up your contact sync — attempting to set any of them without contact sync enabled returns a 403. If the company uses the Campaigns product, then this endpoint will also accept and return the marketing_status field.",
+   "method": "PATCH",
+   "path": "/api/v2/persons/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "person",
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the person"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the person. Cannot be combined with first_name or last_name."
+    },
+    {
+     "name": "emails",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The emails of the person"
+    },
+    {
+     "name": "phones",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The phones of the person"
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization linked to the person"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the person"
+    },
+    {
+     "name": "label_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of labels assigned to the person"
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "Int?",
+     "description": "The visibility of the person"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_person",
+   "title": "Delete a person",
+   "description": "Marks a person as deleted. After 30 days, the person will be permanently deleted.",
+   "method": "DELETE",
+   "path": "/api/v2/persons/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "person",
+    "contact"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the person"
+    }
+   ]
+  },
+  {
+   "name": "list_organizations",
+   "title": "List organizations",
+   "description": "Returns data about all organizations.",
+   "method": "GET",
+   "path": "/api/v2/organizations",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "organization",
+    "company",
+    "account"
+   ],
+   "params": [
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only organizations matching the specified filter are returned"
+    },
+    {
+     "name": "owner_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only organizations owned by the specified user are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "updated_since",
+     "in": "query",
+     "type": "String?",
+     "description": "If set, only organizations with an update_time later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, update_time, add_time. One of: id, update_time, add_time."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "get_organization",
+   "title": "Get an organization",
+   "description": "Returns the details of a specific organization.",
+   "method": "GET",
+   "path": "/api/v2/organizations/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "organization",
+    "company"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the organization"
+    },
+    {
+     "name": "include_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don't list them here. One of: next_activity_id, last_activity_id, open_deals_count, related_open_deals_count, closed_deals_count, related_closed_deals_count, email_mess"
+    },
+    {
+     "name": "custom_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of custom field keys to include in the response. Only keys (field_code) of custom fields that exist for this entity in the company are accepted;"
+    },
+    {
+     "name": "include_option_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with a 'true' value, single option and multiple option custom fields values contain objects in the form of '{ id: number, label: string }' instead of plain id"
+    },
+    {
+     "name": "include_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with 'true' value, response will include an array of label objects in the form of '{ id: number, label: string }'"
+    }
+   ]
+  },
+  {
+   "name": "search_organizations",
+   "title": "Search organizations",
+   "description": "Searches all organizations by name, address, notes and/or custom fields. This endpoint is a wrapper of /v1/itemSearch with a narrower OAuth scope.",
+   "method": "GET",
+   "path": "/api/v2/organizations/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "organization",
+    "company",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "term",
+     "in": "query",
+     "type": "String",
+     "description": "The search term to look for. Minimum 2 characters (or 1 if using exact_match) and maximum 100 characters. Please note that the search term has to be URL encoded."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The fields to perform the search from. Defaults to all of them. One of: address, custom_fields, notes, name."
+    },
+    {
+     "name": "exact_match",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When enabled, only full exact matches against the given term are returned. It is not case sensitive."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 100 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "create_organization",
+   "title": "Add an organization",
+   "description": "Adds a new organization.",
+   "method": "POST",
+   "path": "/api/v2/organizations",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "organization",
+    "company"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the organization"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the organization"
+    },
+    {
+     "name": "address",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The address of the organization"
+    },
+    {
+     "name": "label_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of labels assigned to the organization"
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "Int?",
+     "description": "The visibility of the organization"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_organization",
+   "title": "Update an organization",
+   "description": "Updates the properties of an organization.",
+   "method": "PATCH",
+   "path": "/api/v2/organizations/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "organization",
+    "company"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the organization"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the organization"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the organization"
+    },
+    {
+     "name": "address",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The address of the organization. To clear the address, send an empty object {}"
+    },
+    {
+     "name": "label_ids",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The IDs of labels assigned to the organization"
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "Int?",
+     "description": "The visibility of the organization"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_organization",
+   "title": "Delete an organization",
+   "description": "Marks an organization as deleted. After 30 days, the organization will be permanently deleted.",
+   "method": "DELETE",
+   "path": "/api/v2/organizations/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "organization"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the organization"
+    }
+   ]
+  },
+  {
+   "name": "list_activities",
+   "title": "List activities (calls, meetings, tasks)",
+   "description": "Returns data about all activities.",
+   "method": "GET",
+   "path": "/api/v2/activities",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "activity",
+    "call",
+    "meeting",
+    "task"
+   ],
+   "phrases": [
+    "my Pipedrive activities today",
+    "follow-ups due in Pipedrive"
+   ],
+   "params": [
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only activities matching the specified filter are returned"
+    },
+    {
+     "name": "owner_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only activities owned by the specified user are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "deal_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only activities linked to the specified deal are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "person_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only activities whose primary participant is the given person are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "org_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only activities linked to the specified organization are returned. If filter_id is provided, this is ignored."
+    },
+    {
+     "name": "done",
+     "in": "query",
+     "type": "Bool?",
+     "description": "If supplied, only activities with the specified done flag value are returned. Use true or false."
+    },
+    {
+     "name": "updated_since",
+     "in": "query",
+     "type": "String?",
+     "description": "If set, only activities with an update_time later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, update_time, add_time, due_date. One of: id, update_time, add_time, due_date."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "get_activity",
+   "title": "Get an activity",
+   "description": "Returns the details of a specific activity.",
+   "method": "GET",
+   "path": "/api/v2/activities/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "activity"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the activity"
+    },
+    {
+     "name": "include_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don't list them here. One of: attendees."
+    },
+    {
+     "name": "custom_fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Optional comma separated string array of custom field keys to include in the response. Only keys (field_code) of custom fields that exist for this entity in the company are accepted;"
+    },
+    {
+     "name": "include_option_labels",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When provided with a 'true' value, single option and multiple option custom fields values contain objects in the form of '{ id: number, label: string }' instead of plain id"
+    }
+   ]
+  },
+  {
+   "name": "create_activity",
+   "title": "Schedule an activity",
+   "description": "Adds a new activity.",
+   "method": "POST",
+   "path": "/api/v2/activities",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "activity",
+    "call",
+    "meeting",
+    "follow-up"
+   ],
+   "params": [
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "The subject of the activity"
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String?",
+     "description": "The type of the activity. Must be the key_string of an active activity type, matched case-sensitively (key strings are lowercase, for example call or meeting), not its display name."
+    },
+    {
+     "name": "due_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The due date of the activity"
+    },
+    {
+     "name": "due_time",
+     "in": "body",
+     "type": "String?",
+     "description": "The due time of the activity, in H:MM or HH:MM format (24-hour), for example 09:30."
+    },
+    {
+     "name": "duration",
+     "in": "body",
+     "type": "String?",
+     "description": "The duration of the activity, in H:MM format, for example 1:30."
+    },
+    {
+     "name": "deal_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the deal linked to the activity"
+    },
+    {
+     "name": "participants",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The people the activity is with: a list of {\"person_id\": 1, \"primary\": true}."
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization linked to the activity"
+    },
+    {
+     "name": "lead_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the lead linked to the activity"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the activity"
+    },
+    {
+     "name": "note",
+     "in": "body",
+     "type": "String?",
+     "description": "The note of the activity"
+    },
+    {
+     "name": "done",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether the activity is marked as done or not"
+    },
+    {
+     "name": "location",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Location of the activity"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_activity",
+   "title": "Update an activity (or mark it done)",
+   "description": "Updates the properties of an activity.",
+   "method": "PATCH",
+   "path": "/api/v2/activities/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "activity",
+    "done"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the activity"
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "The subject of the activity"
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String?",
+     "description": "The type of the activity. Must be the key_string of an active activity type, matched case-sensitively (key strings are lowercase, for example call or meeting), not its display name."
+    },
+    {
+     "name": "due_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The due date of the activity"
+    },
+    {
+     "name": "due_time",
+     "in": "body",
+     "type": "String?",
+     "description": "The due time of the activity, in H:MM or HH:MM format (24-hour), for example 09:30."
+    },
+    {
+     "name": "duration",
+     "in": "body",
+     "type": "String?",
+     "description": "The duration of the activity, in H:MM format, for example 1:30."
+    },
+    {
+     "name": "deal_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the deal linked to the activity"
+    },
+    {
+     "name": "participants",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The participants of the activity. Use this to set the activity's person — a primary participant (primary: true) sets person_id on the activity."
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization linked to the activity"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who owns the activity"
+    },
+    {
+     "name": "note",
+     "in": "body",
+     "type": "String?",
+     "description": "The note of the activity"
+    },
+    {
+     "name": "done",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether the activity is marked as done or not"
+    },
+    {
+     "name": "location",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Location of the activity"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_activity",
+   "title": "Delete an activity",
+   "description": "Marks an activity as deleted. After 30 days, the activity will be permanently deleted.",
+   "method": "DELETE",
+   "path": "/api/v2/activities/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "activity"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the activity"
+    }
+   ]
+  },
+  {
+   "name": "list_leads",
+   "title": "List leads",
+   "description": "Returns multiple not archived leads. Leads are sorted by the time they were created, from oldest to newest. Pagination can be controlled using limit and start query parameters. If a lead contains custom fields, the fields' values will be included in the response in the same format as with the Deals endpoints. If a custom field's value hasn't been set for the lead, it won't appear in the response.",
+   "method": "GET",
+   "path": "/v1/leads",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "lead",
+    "prospect"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned."
+    },
+    {
+     "name": "start",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the position that represents the first result for the page"
+    },
+    {
+     "name": "owner_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only leads matching the given user will be returned. However, filter_id takes precedence over owner_id when supplied."
+    },
+    {
+     "name": "person_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only leads matching the given person will be returned. However, filter_id takes precedence over person_id when supplied."
+    },
+    {
+     "name": "organization_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only leads matching the given organization will be returned. However, filter_id takes precedence over organization_id when supplied."
+    },
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the filter to use"
+    },
+    {
+     "name": "updated_since",
+     "in": "query",
+     "type": "String?",
+     "description": "If set, only leads with an update_time later than or equal to this time are returned. In ISO 8601 format, e.g. 2025-01-01T10:20:00Z."
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "The field names and sorting mode separated by a comma (field_name_1 ASC, field_name_2 DESC). Only first-level field keys are supported (no nested keys)."
+    }
+   ]
+  },
+  {
+   "name": "get_lead",
+   "title": "Get a lead",
+   "description": "Returns details of a specific lead. If a lead contains custom fields, the fields' values will be included in the response in the same format as with the Deals endpoints. If a custom field's value hasn't been set for the lead, it won't appear in the response. Please note that leads do not have a separate set of custom fields, instead they inherit the custom fields’ structure from deals.",
+   "method": "GET",
+   "path": "/v1/leads/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "lead"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the lead"
+    }
+   ]
+  },
+  {
+   "name": "search_leads",
+   "title": "Search leads",
+   "description": "Searches all leads by title, notes and/or custom fields. This endpoint is a wrapper of /v1/itemSearch with a narrower OAuth scope. Found leads can be filtered by the person ID and the organization ID.",
+   "method": "GET",
+   "path": "/api/v2/leads/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "lead",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "term",
+     "in": "query",
+     "type": "String",
+     "description": "The search term to look for. Minimum 2 characters (or 1 if using exact_match) and maximum 100 characters. Please note that the search term has to be URL encoded."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The fields to perform the search from. Defaults to all of them. One of: custom_fields, notes, title."
+    },
+    {
+     "name": "exact_match",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When enabled, only full exact matches against the given term are returned. It is not case sensitive."
+    },
+    {
+     "name": "person_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Will filter leads by the provided person ID. The upper limit of found leads associated with the person is 2000."
+    },
+    {
+     "name": "organization_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "Will filter leads by the provided organization ID. The upper limit of found leads associated with the organization is 2000."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 100 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "create_lead",
+   "title": "Add a lead",
+   "description": "Creates a lead. A lead always has to be linked to a person or an organization or both. All leads created through the Pipedrive API will have a lead source and origin set to API. Here's the tutorial for adding a lead. If a lead contains custom fields, the fields' values will be included in the response in the same format as with the Deals endpoints.",
+   "method": "POST",
+   "path": "/v1/leads",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "lead",
+    "prospect"
+   ],
+   "params": [
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the lead"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user which will be the owner of the created lead. If not provided, the user making the request will be used."
+    },
+    {
+     "name": "label_ids",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The IDs of the lead labels which will be associated with the lead"
+    },
+    {
+     "name": "person_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of a person which this lead will be linked to. If the person does not exist yet, it needs to be created first. This property is required unless organization_id is specified."
+    },
+    {
+     "name": "organization_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of an organization which this lead will be linked to. If the organization does not exist yet, it needs to be created first. This property is required unless person_id is specified."
+    },
+    {
+     "name": "value",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The potential value of the lead represented by a JSON object: { \"amount\": 200, \"currency\": \"EUR\" }. Both amount and currency are required."
+    },
+    {
+     "name": "expected_close_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The date of when the deal which will be created from the lead is expected to be closed. In ISO 8601 format: YYYY-MM-DD."
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "String?",
+     "description": "The visibility of the lead. If omitted, the visibility will be set to the default visibility setting of this item type for the authorized user. Read more about visibility groups here."
+    },
+    {
+     "name": "was_seen",
+     "in": "body",
+     "type": "Bool?",
+     "description": "A flag indicating whether the lead was seen by someone in the Pipedrive UI"
+    },
+    {
+     "name": "origin_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The optional ID to further distinguish the origin of the lead - e.g. Which API integration created this lead. If omitted, origin_id will be set to null."
+    },
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of Marketing channel this lead was created from. Provided value must be one of the channels configured for your company. You can fetch allowed values with GET /v1/dealFields."
+    },
+    {
+     "name": "channel_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The optional ID to further distinguish the Marketing channel. If omitted, channel_id will be set to null."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_lead",
+   "title": "Update a lead",
+   "description": "Updates one or more properties of a lead. Only properties included in the request will be updated. Send null to unset a property (applicable for example for value, person_id or organization_id). If a lead contains custom fields, the fields' values will be included in the response in the same format as with the Deals endpoints.",
+   "method": "PATCH",
+   "path": "/v1/leads/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "lead"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the lead"
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the lead"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user which will be the owner of the created lead. If not provided, the user making the request will be used."
+    },
+    {
+     "name": "label_ids",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The IDs of the lead labels which will be associated with the lead"
+    },
+    {
+     "name": "person_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of a person which this lead will be linked to. If the person does not exist yet, it needs to be created first. A lead always has to be linked to a person or organization or both."
+    },
+    {
+     "name": "organization_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of an organization which this lead will be linked to. If the organization does not exist yet, it needs to be created first. A lead always has to be linked to a person or organization or both."
+    },
+    {
+     "name": "is_archived",
+     "in": "body",
+     "type": "Bool?",
+     "description": "A flag indicating whether the lead is archived or not"
+    },
+    {
+     "name": "archive_reason",
+     "in": "body",
+     "type": "String?",
+     "description": "The reason for archiving the lead. Can only be provided when is_archived is being set to true in the same request, or when updating a lead that's already archived — providing it otherwise will return …"
+    },
+    {
+     "name": "value",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The potential value of the lead represented by a JSON object: { \"amount\": 200, \"currency\": \"EUR\" }. Both amount and currency are required."
+    },
+    {
+     "name": "expected_close_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The date of when the deal which will be created from the lead is expected to be closed. In ISO 8601 format: YYYY-MM-DD."
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "String?",
+     "description": "The visibility of the lead. If omitted, the visibility will be set to the default visibility setting of this item type for the authorized user. Read more about visibility groups here."
+    },
+    {
+     "name": "was_seen",
+     "in": "body",
+     "type": "Bool?",
+     "description": "A flag indicating whether the lead was seen by someone in the Pipedrive UI"
+    },
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of Marketing channel this lead was created from. Provided value must be one of the channels configured for your company which you can fetch with GET /v1/dealFields."
+    },
+    {
+     "name": "channel_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The optional ID to further distinguish the Marketing channel."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_notes",
+   "title": "List notes",
+   "description": "Returns all notes.",
+   "method": "GET",
+   "path": "/v1/notes",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "note"
+   ],
+   "params": [
+    {
+     "name": "user_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the user whose notes to fetch. If omitted, notes by all users will be returned."
+    },
+    {
+     "name": "lead_id",
+     "in": "query",
+     "type": "String?",
+     "description": "The ID of the lead which notes to fetch. If omitted, notes about all leads will be returned."
+    },
+    {
+     "name": "deal_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the deal which notes to fetch. If omitted, notes about all deals will be returned."
+    },
+    {
+     "name": "person_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the person whose notes to fetch. If omitted, notes about all persons will be returned."
+    },
+    {
+     "name": "org_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the organization which notes to fetch. If omitted, notes about all organizations will be returned."
+    },
+    {
+     "name": "start",
+     "in": "query",
+     "type": "Int?",
+     "description": "Pagination start"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Items shown per page"
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "The field names and sorting mode separated by a comma (field_name_1 ASC, field_name_2 DESC). Only first-level field keys are supported (no nested keys)."
+    },
+    {
+     "name": "start_date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date in format of YYYY-MM-DD from which notes to fetch"
+    },
+    {
+     "name": "end_date",
+     "in": "query",
+     "type": "String?",
+     "description": "The date in format of YYYY-MM-DD until which notes to fetch to"
+    }
+   ]
+  },
+  {
+   "name": "add_note",
+   "title": "Add a note to a deal, person, organization or lead",
+   "description": "Adds a new note.",
+   "method": "POST",
+   "path": "/v1/notes",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "note"
+   ],
+   "params": [
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String",
+     "description": "The content of the note in HTML format. Subject to sanitization on the back-end."
+    },
+    {
+     "name": "deal_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the deal the note will be attached to. This property is required unless one of (lead_id/person_id/org_id/project_id/task_id) is specified."
+    },
+    {
+     "name": "person_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the person this note will be attached to. This property is required unless one of (deal_id/lead_id/org_id/project_id/task_id) is specified."
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization this note will be attached to. This property is required unless one of (deal_id/lead_id/person_id/project_id/task_id) is specified."
+    },
+    {
+     "name": "lead_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the lead the note will be attached to. This property is required unless one of (deal_id/person_id/org_id/project_id/task_id) is specified."
+    },
+    {
+     "name": "pinned_to_deal_flag",
+     "in": "body",
+     "type": "Float?",
+     "description": "Whether the note is pinned to the deal. Send the number 1 to pin or 0 to unpin. The note must be linked to it via deal_id."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_note",
+   "title": "Change a note",
+   "description": "Updates a note.",
+   "method": "PUT",
+   "path": "/v1/notes/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "note"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the note"
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String?",
+     "description": "The content of the note in HTML format. Subject to sanitization on the back-end."
+    },
+    {
+     "name": "deal_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the deal the note will be attached to"
+    },
+    {
+     "name": "person_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the person the note will be attached to"
+    },
+    {
+     "name": "org_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the organization the note will be attached to"
+    },
+    {
+     "name": "lead_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the lead the note will be attached to"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_products",
+   "title": "List products",
+   "description": "Returns data about all products.",
+   "method": "GET",
+   "path": "/api/v2/products",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "product",
+    "price"
+   ],
+   "params": [
+    {
+     "name": "owner_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "If supplied, only products owned by the given user will be returned"
+    },
+    {
+     "name": "filter_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the filter to use"
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, name, add_time, update_time. One of: id, name, add_time, update_time."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "search_products",
+   "title": "Search products",
+   "description": "Searches all products by name, code and/or custom fields. This endpoint is a wrapper of /v1/itemSearch with a narrower OAuth scope.",
+   "method": "GET",
+   "path": "/api/v2/products/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "product",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "term",
+     "in": "query",
+     "type": "String",
+     "description": "The search term to look for. Minimum 2 characters (or 1 if using exact_match) and maximum 100 characters. Please note that the search term has to be URL encoded."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "A comma-separated string array. The fields to perform the search from. Defaults to all of them. One of: code, custom_fields, name."
+    },
+    {
+     "name": "exact_match",
+     "in": "query",
+     "type": "Bool?",
+     "description": "When enabled, only full exact matches against the given term are returned. It is not case sensitive."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 100 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "create_product",
+   "title": "Add a product",
+   "description": "Adds a new product to the Products inventory. For more information, see the tutorial for adding a product.",
+   "method": "POST",
+   "path": "/api/v2/products",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "product"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the product. Cannot be an empty string"
+    },
+    {
+     "name": "code",
+     "in": "body",
+     "type": "String?",
+     "description": "The product code"
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The product description"
+    },
+    {
+     "name": "unit",
+     "in": "body",
+     "type": "String?",
+     "description": "The unit in which this product is sold"
+    },
+    {
+     "name": "tax",
+     "in": "body",
+     "type": "Float?",
+     "description": "The tax percentage"
+    },
+    {
+     "name": "category",
+     "in": "body",
+     "type": "Float?",
+     "description": "The category of the product"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who will be marked as the owner of this product. When omitted, the authorized user ID will be used"
+    },
+    {
+     "name": "is_linkable",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether this product can be added to a deal or not"
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "Float?",
+     "description": "The visibility of the product. If omitted, the visibility will be set to the default visibility setting of this item type for the authorized user. Read more about visibility groups here."
+    },
+    {
+     "name": "prices",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The prices of the product in different currencies. Note that there can only be one price per product per currency."
+    },
+    {
+     "name": "custom_fields",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to null."
+    },
+    {
+     "name": "billing_frequency",
+     "in": "body",
+     "type": "String?",
+     "description": "Only available in Growth and above plans How often a customer is billed for access to a service or product One of: one-time, annually, semi-annually, quarterly, monthly, weekly."
+    },
+    {
+     "name": "billing_frequency_cycles",
+     "in": "body",
+     "type": "Int?",
+     "description": "Only available in Growth and above plans The number of times the billing frequency repeats for a product in a deal When billing_frequency is set to one-time, this field must be null When …"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_product",
+   "title": "Update a product",
+   "description": "Updates product data.",
+   "method": "PATCH",
+   "path": "/api/v2/products/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "product",
+    "price"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "Int",
+     "description": "The ID of the product"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the product. Cannot be an empty string"
+    },
+    {
+     "name": "code",
+     "in": "body",
+     "type": "String?",
+     "description": "The product code"
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The product description"
+    },
+    {
+     "name": "unit",
+     "in": "body",
+     "type": "String?",
+     "description": "The unit in which this product is sold"
+    },
+    {
+     "name": "tax",
+     "in": "body",
+     "type": "Float?",
+     "description": "The tax percentage"
+    },
+    {
+     "name": "category",
+     "in": "body",
+     "type": "Float?",
+     "description": "The category of the product"
+    },
+    {
+     "name": "owner_id",
+     "in": "body",
+     "type": "Int?",
+     "description": "The ID of the user who will be marked as the owner of this product. When omitted, the authorized user ID will be used"
+    },
+    {
+     "name": "is_linkable",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether this product can be added to a deal or not"
+    },
+    {
+     "name": "visible_to",
+     "in": "body",
+     "type": "Float?",
+     "description": "The visibility of the product. If omitted, the visibility will be set to the default visibility setting of this item type for the authorized user. Read more about visibility groups here."
+    },
+    {
+     "name": "prices",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The prices of the product in different currencies. Note that there can only be one price per product per currency."
+    },
+    {
+     "name": "custom_fields",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to null."
+    },
+    {
+     "name": "billing_frequency",
+     "in": "body",
+     "type": "String?",
+     "description": "Only available in Growth and above plans How often a customer is billed for access to a service or product One of: one-time, annually, semi-annually, quarterly, monthly, weekly."
+    },
+    {
+     "name": "billing_frequency_cycles",
+     "in": "body",
+     "type": "Int?",
+     "description": "Only available in Growth and above plans The number of times the billing frequency repeats for a product in a deal When billing_frequency is set to one-time, this field must be null When …"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_pipelines",
+   "title": "List pipelines",
+   "description": "Returns data about all pipelines.",
+   "method": "GET",
+   "path": "/api/v2/pipelines",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pipeline"
+   ],
+   "params": [
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, update_time, add_time. One of: id, update_time, add_time."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  },
+  {
+   "name": "list_stages",
+   "title": "List a pipeline's stages",
+   "description": "Returns data about all stages.",
+   "method": "GET",
+   "path": "/api/v2/stages",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "stage",
+    "pipeline"
+   ],
+   "params": [
+    {
+     "name": "pipeline_id",
+     "in": "query",
+     "type": "Int?",
+     "description": "The ID of the pipeline to fetch stages for. If omitted, stages for all pipelines will be fetched."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "The field to sort by. Supported fields: id, update_time, add_time, order_nr. One of: id, update_time, add_time, order_nr."
+    },
+    {
+     "name": "sort_direction",
+     "in": "query",
+     "type": "String?",
+     "description": "The sorting direction. Supported values: asc, desc. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "For pagination, the marker (an opaque string value) representing the first item on the next page"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "get_me": {"answer": {"id": 101, "username": "ada.example", "name": "Ada Example", "state": "active", "locked": false,
+   "avatar_url": "https://gitlab.example.com/uploads/avatar.png", "web_url": "https://gitlab.com/ada.example",
+   "created_at": "2024-03-01T10:00:00.000Z", "public_email": "", "two_factor_enabled": true}},
+ "list_issue_notes": {"args": {"project": "demo-group/demo-project", "issue_iid": 7},
+  "answer": [{"id": 3021, "type": null, "body": "Reproduced on main; fix in !12.", "author": {"id": 101, "username": "ada.example", "name": "Ada Example"},
+   "created_at": "2026-11-03T14:20:00.000Z", "updated_at": "2026-11-03T14:20:00.000Z", "system": false, "noteable_id": 55, "noteable_type": "Issue", "noteable_iid": 7, "resolvable": false, "confidential": false, "internal": false}]},
+ "list_merge_request_notes": {"args": {"project": "demo-group/demo-project", "merge_request_iid": 12},
+  "answer": [{"id": 3040, "body": "Looks good to me.", "author": {"id": 102, "username": "sam.example", "name": "Sam Example"},
+   "created_at": "2026-11-04T09:00:00.000Z", "system": false, "noteable_type": "MergeRequest", "noteable_iid": 12, "resolvable": true, "resolved": false}]},
+ "list_labels": {"args": {"project": "demo-group/demo-project"},
+  "answer": [{"id": 11, "name": "bug", "color": "#d9534f", "text_color": "#FFFFFF", "description": "Something is broken", "open_issues_count": 3, "closed_issues_count": 9, "open_merge_requests_count": 1, "subscribed": false, "priority": 1, "is_project_label": true}]},
+ "list_milestones": {"args": {"project": "demo-group/demo-project"},
+  "answer": [{"id": 21, "iid": 2, "project_id": 4, "title": "v1.2", "description": "The December release", "state": "active",
+   "created_at": "2026-10-01T08:00:00.000Z", "updated_at": "2026-11-01T08:00:00.000Z", "due_date": "2026-12-15", "start_date": "2026-11-01", "expired": false, "web_url": "https://gitlab.com/demo-group/demo-project/-/milestones/2"}]}
+}

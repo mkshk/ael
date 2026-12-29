@@ -1,0 +1,21 @@
+{
+ "list_properties": {"answer": {"accountSummaries": [{"name": "accountSummaries/111111111", "account": "accounts/111111111", "displayName": "Demo account",
+   "propertySummaries": [{"property": "properties/123456789", "displayName": "example.com", "propertyType": "PROPERTY_TYPE_ORDINARY", "parent": "accounts/111111111"}]}]}},
+ "run_report": {"args": {"property_id": "123456789", "date_ranges": [{"startDate": "28daysAgo", "endDate": "today"}], "metrics": [{"name": "sessions"}], "dimensions": [{"name": "country"}]},
+  "answer": {"dimensionHeaders": [{"name": "country"}], "metricHeaders": [{"name": "sessions", "type": "TYPE_INTEGER"}],
+   "rows": [{"dimensionValues": [{"value": "United Kingdom"}], "metricValues": [{"value": "1204"}]}, {"dimensionValues": [{"value": "France"}], "metricValues": [{"value": "311"}]}],
+   "rowCount": 2, "metadata": {"currencyCode": "GBP", "timeZone": "Europe/London"}, "kind": "analyticsData#runReport"}},
+ "run_realtime_report": {"args": {"property_id": "123456789", "metrics": [{"name": "activeUsers"}]},
+  "answer": {"metricHeaders": [{"name": "activeUsers", "type": "TYPE_INTEGER"}], "rows": [{"metricValues": [{"value": "17"}]}], "rowCount": 1, "kind": "analyticsData#runRealtimeReport"}},
+ "run_pivot_report": {"args": {"property_id": "123456789", "date_ranges": [{"startDate": "7daysAgo", "endDate": "today"}], "metrics": [{"name": "sessions"}],
+   "dimensions": [{"name": "deviceCategory"}, {"name": "country"}], "pivots": [{"fieldNames": ["deviceCategory"], "limit": 3}, {"fieldNames": ["country"], "limit": 5}]},
+  "answer": {"pivotHeaders": [{"pivotDimensionHeaders": [{"dimensionValues": [{"value": "desktop"}]}, {"dimensionValues": [{"value": "mobile"}]}], "rowCount": 2}],
+   "dimensionHeaders": [{"name": "deviceCategory"}, {"name": "country"}], "metricHeaders": [{"name": "sessions", "type": "TYPE_INTEGER"}],
+   "rows": [{"dimensionValues": [{"value": "desktop"}, {"value": "United Kingdom"}], "metricValues": [{"value": "640"}]}], "kind": "analyticsData#runPivotReport"}},
+ "get_metadata": {"args": {"property_id": "123456789"},
+  "answer": {"name": "properties/123456789/metadata", "dimensions": [{"apiName": "country", "uiName": "Country", "description": "The country from which the user activity originated.", "category": "Geography"}],
+   "metrics": [{"apiName": "sessions", "uiName": "Sessions", "description": "The number of sessions that began on your site or app.", "type": "TYPE_INTEGER", "category": "Session"}]}},
+ "check_compatibility": {"args": {"property_id": "123456789"},
+  "answer": {"dimensionCompatibilities": [{"dimensionMetadata": {"apiName": "country", "uiName": "Country"}, "compatibility": "COMPATIBLE"}],
+   "metricCompatibilities": [{"metricMetadata": {"apiName": "sessions", "uiName": "Sessions"}, "compatibility": "COMPATIBLE"}]}}
+}

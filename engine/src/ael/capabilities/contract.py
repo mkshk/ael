@@ -44,6 +44,7 @@ CATEGORIES = {
     "social": "posting to your own social profiles",
     "tools": "your saved tools",
     "person": "asking you: questions, files, folders, permissions and keys",
+    "connectors": "online services you connect: stores, payments, hosting, accounting and more",
 }
 UI_KEYS = {"display_name": 60, "category": 0, "icon": 40, "summary": 160}
 
@@ -278,8 +279,12 @@ def _requirements(raw: Any, source: str, where: str) -> dict | None:
     if raw is None:
         return None
     _expect(isinstance(raw, dict), source, f"{where}: requirements must be an object")
-    unknown = set(raw) - {"modules", "hardware"}
+    unknown = set(raw) - {"modules", "hardware", "connector"}
     _expect(not unknown, source, f"{where}: unknown requirements keys {', '.join(sorted(unknown))}")
+    # a connector's tools need an account of that service (ael.connectors): ready once one is connected
+    _expect(raw.get("connector") is None or (isinstance(raw["connector"], str)
+                                             and re.fullmatch(r"[a-z][a-z0-9_]{1,30}", raw["connector"])), source,
+            f"{where}: requirements.connector must name a connector's service, e.g. \"stripe\"")
     modules = raw.get("modules", [])
     # a plain name is something the engine checks itself (readiness.MODULES); a capability name is one an
     # installable module provides (ael.modules: ready once a module that provides it is installed)

@@ -178,10 +178,16 @@ class ToolFinder:
                     searcher.index.embed_pending(embed, model)
                 except Exception:  # noqa: BLE001 - no embedding model: words alone
                     pass
-            hits, _ = searcher.search(query, limit=n)
+            hits, _ = searcher.search(query, limit=n, connected=connected_services(policy))
             return [h.record["name"] for h in hits]
 
         return cls(search, lambda: registry)
+
+
+def connected_services(policy) -> set[str]:
+    """The connectors' services the policy has an account with: a task's searches find their tools (and those of
+    a service its query names), not every service AEL can connect to (ael.toolindex.ToolIndex.search)."""
+    return {a.service for a in (getattr(policy, "connectors", None) or {}).values()}
 
 
 def found_tool(spec: "CapabilitySpec", source_trusted: bool) -> dict:

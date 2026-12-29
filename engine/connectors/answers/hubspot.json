@@ -1,0 +1,575 @@
+{
+ "get_account": {
+  "answer": {
+   "portalId": 12345678,
+   "accountType": "DEVELOPER_TEST",
+   "timeZone": "Europe/London",
+   "companyCurrency": "GBP",
+   "additionalCurrencies": [],
+   "utcOffset": "+00:00",
+   "utcOffsetMilliseconds": 0,
+   "uiDomain": "app-eu1.hubspot.com",
+   "dataHostingLocation": "eu1"
+  }
+ },
+ "list_owners": {
+  "answer": {
+   "results": [
+    {
+     "id": "77001",
+     "email": "ada@example.com",
+     "type": "PERSON",
+     "firstName": "Ada",
+     "lastName": "Example",
+     "userId": 9001,
+     "createdAt": "2026-01-01T09:00:00Z",
+     "updatedAt": "2026-01-01T09:00:00Z",
+     "archived": false,
+     "teams": []
+    }
+   ]
+  }
+ },
+ "list_pipelines": {
+  "args": {
+   "object_type": "deals"
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "default",
+     "label": "Sales Pipeline",
+     "displayOrder": 0,
+     "archived": false,
+     "stages": [
+      {
+       "id": "appointmentscheduled",
+       "label": "Appointment scheduled",
+       "displayOrder": 0,
+       "metadata": {
+        "probability": "0.2"
+       },
+       "archived": false
+      },
+      {
+       "id": "closedwon",
+       "label": "Closed won",
+       "displayOrder": 5,
+       "metadata": {
+        "isClosed": "true",
+        "probability": "1.0"
+       },
+       "archived": false
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "list_properties": {
+  "args": {
+   "object_type": "contacts"
+  },
+  "answer": {
+   "results": [
+    {
+     "name": "lifecyclestage",
+     "label": "Lifecycle Stage",
+     "type": "enumeration",
+     "fieldType": "radio",
+     "groupName": "contactinformation",
+     "options": [
+      {
+       "label": "Lead",
+       "value": "lead",
+       "displayOrder": 1,
+       "hidden": false
+      }
+     ],
+     "hidden": false,
+     "formField": true
+    }
+   ]
+  }
+ },
+ "list_links": {
+  "args": {
+   "from_type": "contacts",
+   "from_id": "1501",
+   "to_type": "companies"
+  },
+  "answer": {
+   "results": [
+    {
+     "toObjectId": 2201,
+     "associationTypes": [
+      {
+       "category": "HUBSPOT_DEFINED",
+       "typeId": 279,
+       "label": null
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "list_contacts": {
+  "args": {
+   "limit": 10
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "1501",
+     "properties": {
+      "email": "ada@example.com",
+      "firstname": "Ada",
+      "lastname": "Example",
+      "company": "Acme Ltd",
+      "lifecyclestage": "lead",
+      "hs_object_id": "1501",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ],
+   "paging": {
+    "next": {
+     "after": "1502",
+     "link": "https://api.hubapi.com/crm/v3/objects/contacts?after=1502"
+    }
+   }
+  }
+ },
+ "get_contact": {
+  "args": {
+   "record_id": "1501"
+  },
+  "answer": {
+   "id": "1501",
+   "properties": {
+    "email": "ada@example.com",
+    "firstname": "Ada",
+    "lastname": "Example",
+    "company": "Acme Ltd",
+    "lifecyclestage": "lead",
+    "hs_object_id": "1501",
+    "createdate": "2026-10-01T09:00:00Z",
+    "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+   },
+   "createdAt": "2026-10-01T09:00:00Z",
+   "updatedAt": "2026-11-02T10:00:00Z",
+   "archived": false
+  }
+ },
+ "search_contacts": {
+  "args": {
+   "query": "acme",
+   "limit": 10
+  },
+  "answer": {
+   "total": 1,
+   "results": [
+    {
+     "id": "1501",
+     "properties": {
+      "email": "ada@example.com",
+      "firstname": "Ada",
+      "lastname": "Example",
+      "company": "Acme Ltd",
+      "lifecyclestage": "lead",
+      "hs_object_id": "1501",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ]
+  }
+ },
+ "list_companies": {
+  "args": {
+   "limit": 10
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "2201",
+     "properties": {
+      "name": "Acme Ltd",
+      "domain": "acme.example",
+      "industry": "COMPUTER_SOFTWARE",
+      "city": "Leeds",
+      "hs_object_id": "2201",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ],
+   "paging": {
+    "next": {
+     "after": "2202",
+     "link": "https://api.hubapi.com/crm/v3/objects/companies?after=2202"
+    }
+   }
+  }
+ },
+ "get_company": {
+  "args": {
+   "record_id": "2201"
+  },
+  "answer": {
+   "id": "2201",
+   "properties": {
+    "name": "Acme Ltd",
+    "domain": "acme.example",
+    "industry": "COMPUTER_SOFTWARE",
+    "city": "Leeds",
+    "hs_object_id": "2201",
+    "createdate": "2026-10-01T09:00:00Z",
+    "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+   },
+   "createdAt": "2026-10-01T09:00:00Z",
+   "updatedAt": "2026-11-02T10:00:00Z",
+   "archived": false
+  }
+ },
+ "search_companies": {
+  "args": {
+   "query": "acme",
+   "limit": 10
+  },
+  "answer": {
+   "total": 1,
+   "results": [
+    {
+     "id": "2201",
+     "properties": {
+      "name": "Acme Ltd",
+      "domain": "acme.example",
+      "industry": "COMPUTER_SOFTWARE",
+      "city": "Leeds",
+      "hs_object_id": "2201",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ]
+  }
+ },
+ "list_deals": {
+  "args": {
+   "limit": 10
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "3301",
+     "properties": {
+      "dealname": "Acme annual plan",
+      "amount": "12000",
+      "dealstage": "appointmentscheduled",
+      "pipeline": "default",
+      "closedate": "2027-01-31T00:00:00Z",
+      "hs_object_id": "3301",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ],
+   "paging": {
+    "next": {
+     "after": "3302",
+     "link": "https://api.hubapi.com/crm/v3/objects/deals?after=3302"
+    }
+   }
+  }
+ },
+ "get_deal": {
+  "args": {
+   "record_id": "3301"
+  },
+  "answer": {
+   "id": "3301",
+   "properties": {
+    "dealname": "Acme annual plan",
+    "amount": "12000",
+    "dealstage": "appointmentscheduled",
+    "pipeline": "default",
+    "closedate": "2027-01-31T00:00:00Z",
+    "hs_object_id": "3301",
+    "createdate": "2026-10-01T09:00:00Z",
+    "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+   },
+   "createdAt": "2026-10-01T09:00:00Z",
+   "updatedAt": "2026-11-02T10:00:00Z",
+   "archived": false
+  }
+ },
+ "search_deals": {
+  "args": {
+   "query": "acme",
+   "limit": 10
+  },
+  "answer": {
+   "total": 1,
+   "results": [
+    {
+     "id": "3301",
+     "properties": {
+      "dealname": "Acme annual plan",
+      "amount": "12000",
+      "dealstage": "appointmentscheduled",
+      "pipeline": "default",
+      "closedate": "2027-01-31T00:00:00Z",
+      "hs_object_id": "3301",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ]
+  }
+ },
+ "list_tickets": {
+  "args": {
+   "limit": 10
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "4401",
+     "properties": {
+      "subject": "Cannot export invoices",
+      "content": "Export button greys out",
+      "hs_pipeline": "0",
+      "hs_pipeline_stage": "1",
+      "hs_ticket_priority": "HIGH",
+      "hs_object_id": "4401",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ],
+   "paging": {
+    "next": {
+     "after": "4402",
+     "link": "https://api.hubapi.com/crm/v3/objects/tickets?after=4402"
+    }
+   }
+  }
+ },
+ "get_ticket": {
+  "args": {
+   "record_id": "4401"
+  },
+  "answer": {
+   "id": "4401",
+   "properties": {
+    "subject": "Cannot export invoices",
+    "content": "Export button greys out",
+    "hs_pipeline": "0",
+    "hs_pipeline_stage": "1",
+    "hs_ticket_priority": "HIGH",
+    "hs_object_id": "4401",
+    "createdate": "2026-10-01T09:00:00Z",
+    "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+   },
+   "createdAt": "2026-10-01T09:00:00Z",
+   "updatedAt": "2026-11-02T10:00:00Z",
+   "archived": false
+  }
+ },
+ "search_tickets": {
+  "args": {
+   "query": "acme",
+   "limit": 10
+  },
+  "answer": {
+   "total": 1,
+   "results": [
+    {
+     "id": "4401",
+     "properties": {
+      "subject": "Cannot export invoices",
+      "content": "Export button greys out",
+      "hs_pipeline": "0",
+      "hs_pipeline_stage": "1",
+      "hs_ticket_priority": "HIGH",
+      "hs_object_id": "4401",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ]
+  }
+ },
+ "list_notes": {
+  "args": {
+   "limit": 10
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "5501",
+     "properties": {
+      "hs_note_body": "Called Ada; she wants the annual plan.",
+      "hs_timestamp": "2026-11-02T10:00:00Z",
+      "hs_object_id": "5501",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ],
+   "paging": {
+    "next": {
+     "after": "5502",
+     "link": "https://api.hubapi.com/crm/v3/objects/notes?after=5502"
+    }
+   }
+  }
+ },
+ "get_note": {
+  "args": {
+   "record_id": "5501"
+  },
+  "answer": {
+   "id": "5501",
+   "properties": {
+    "hs_note_body": "Called Ada; she wants the annual plan.",
+    "hs_timestamp": "2026-11-02T10:00:00Z",
+    "hs_object_id": "5501",
+    "createdate": "2026-10-01T09:00:00Z",
+    "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+   },
+   "createdAt": "2026-10-01T09:00:00Z",
+   "updatedAt": "2026-11-02T10:00:00Z",
+   "archived": false
+  }
+ },
+ "search_notes": {
+  "args": {
+   "query": "acme",
+   "limit": 10
+  },
+  "answer": {
+   "total": 1,
+   "results": [
+    {
+     "id": "5501",
+     "properties": {
+      "hs_note_body": "Called Ada; she wants the annual plan.",
+      "hs_timestamp": "2026-11-02T10:00:00Z",
+      "hs_object_id": "5501",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ]
+  }
+ },
+ "list_tasks": {
+  "args": {
+   "limit": 10
+  },
+  "answer": {
+   "results": [
+    {
+     "id": "6601",
+     "properties": {
+      "hs_task_subject": "Send the proposal",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_priority": "MEDIUM",
+      "hs_timestamp": "2026-11-05T09:00:00Z",
+      "hs_object_id": "6601",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ],
+   "paging": {
+    "next": {
+     "after": "6602",
+     "link": "https://api.hubapi.com/crm/v3/objects/tasks?after=6602"
+    }
+   }
+  }
+ },
+ "get_task": {
+  "args": {
+   "record_id": "6601"
+  },
+  "answer": {
+   "id": "6601",
+   "properties": {
+    "hs_task_subject": "Send the proposal",
+    "hs_task_status": "NOT_STARTED",
+    "hs_task_priority": "MEDIUM",
+    "hs_timestamp": "2026-11-05T09:00:00Z",
+    "hs_object_id": "6601",
+    "createdate": "2026-10-01T09:00:00Z",
+    "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+   },
+   "createdAt": "2026-10-01T09:00:00Z",
+   "updatedAt": "2026-11-02T10:00:00Z",
+   "archived": false
+  }
+ },
+ "search_tasks": {
+  "args": {
+   "query": "acme",
+   "limit": 10
+  },
+  "answer": {
+   "total": 1,
+   "results": [
+    {
+     "id": "6601",
+     "properties": {
+      "hs_task_subject": "Send the proposal",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_priority": "MEDIUM",
+      "hs_timestamp": "2026-11-05T09:00:00Z",
+      "hs_object_id": "6601",
+      "createdate": "2026-10-01T09:00:00Z",
+      "hs_lastmodifieddate": "2026-11-02T10:00:00Z"
+     },
+     "createdAt": "2026-10-01T09:00:00Z",
+     "updatedAt": "2026-11-02T10:00:00Z",
+     "archived": false
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,266 @@
+# Xero: from Xero's own OpenAPI description of the Accounting API (github.com/XeroAPI/Xero-OpenAPI, MIT).
+# Sign-in: OAuth 2.0 with PKCE and the person's own Xero app ("Mobile or desktop app", no secret; decision 0026,
+# item 2). Emailing an invoice (a send) and recording a payment ask, as every delete does; drafts, contacts and
+# ordinary bookkeeping entries do not.
+service = "xero"
+title = "Xero"
+domain = "accounting"
+version = "1.0.0"
+summary = "Invoices and bills, contacts, payments, bank transactions, the chart of accounts and reports"
+docs = "https://developer.xero.com/documentation/api/accounting/overview"
+base = "https://api.xero.com"
+hosts = ["https://api.xero.com"]
+path_prefix = "/api.xro/2.0"
+check = "get_organisation"
+idempotency = "Idempotency-Key"
+headers = { "xero-tenant-id" = "{tenant_id}" }
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/154bf85f474d/xero_accounting.yaml"
+sha256 = "723234a2435bf02aaf33372a357dd7e7a47589dfcf67653145894a751357d541"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "oauth"
+authorize = "https://login.xero.com/identity/connect/authorize"
+token = "https://identity.xero.com/connect/token"
+scopes = ["offline_access", "accounting.transactions", "accounting.contacts", "accounting.settings", "accounting.reports.read"]
+pkce = true
+client_secret = false
+register = "https://developer.xero.com/app/manage"
+value = "Bearer {access_token}"
+
+[[fields]]
+name = "tenant_id"
+label = "Organisation (tenant) ID"
+pattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+help = "Filled in when you sign in: the organisation you chose. list_connections shows the others."
+
+[defaults]
+drop = ["xero-tenant-id", "If-Modified-Since", "Idempotency-Key", "summarizeErrors", "unitdp"]
+
+[ops.list_connections]
+method = "GET"
+path = "/connections"
+title = "List the organisations this sign-in reaches"
+description = "The Xero organisations (tenants) the sign-in can use, with their ids (from Xero's OAuth 2.0 documentation: connections)."
+objects = ["organisation", "tenant"]
+
+[ops.get_organisation]
+op = "getOrganisations"
+title = "Get the organisation's details"
+objects = ["organisation", "company"]
+
+[ops.list_accounts]
+op = "getAccounts"
+title = "List the chart of accounts"
+params = ["where", "order"]
+objects = ["account", "chart of accounts"]
+
+[ops.list_invoices]
+op = "getInvoices"
+title = "List invoices and bills"
+params = ["where", "order", "IDs", "InvoiceNumbers", "ContactIDs", "Statuses", "page", "pageSize", "createdByMyApp"]
+objects = ["invoice", "bill"]
+phrases = ["unpaid invoices in Xero", "Xero bills this month"]
+
+[ops.get_invoice]
+op = "getInvoice"
+title = "Get an invoice or bill"
+objects = ["invoice", "bill"]
+
+[ops.create_invoices]
+op = "createInvoices"
+title = "Create invoices or bills (drafts unless their status says)"
+objects = ["invoice", "bill"]
+phrases = ["raise a sales invoice in Xero", "bill a customer"]
+params = ["Invoices"]
+required = ["Invoices"]
+describe = { Invoices = "The invoices or bills: each an object with Type (ACCREC for a sales invoice, ACCPAY for a bill), Contact ({ContactID}), LineItems (Description, Quantity, UnitAmount, AccountCode), Date, DueDate, Reference and Status (DRAFT, SUBMITTED or AUTHORISED)." }
+
+[ops.update_invoice]
+op = "updateInvoice"
+title = "Update an invoice or bill"
+objects = ["invoice", "bill"]
+params = ["Invoices"]
+required = ["Invoices"]
+describe = { Invoices = "A list of one invoice: the fields to change, as an object with Type (ACCREC for a sales invoice, ACCPAY for a bill), Contact ({ContactID}), LineItems (Description, Quantity, UnitAmount, AccountCode), Date, DueDate, Reference and Status (DRAFT, SUBMITTED or AUTHORISED)." }
+
+[ops.email_invoice]
+op = "emailInvoice"
+title = "Email an invoice to its contact"
+effect = "external"
+verb = "send"
+objects = ["invoice", "email"]
+drop = ["Status"]
+
+[ops.list_contacts]
+op = "getContacts"
+title = "List contacts (customers and suppliers)"
+params = ["where", "order", "IDs", "page", "pageSize", "includeArchived", "searchTerm"]
+objects = ["contact", "customer", "supplier"]
+
+[ops.get_contact]
+op = "getContact"
+title = "Get a contact"
+objects = ["contact", "customer", "supplier"]
+
+[ops.create_contacts]
+op = "createContacts"
+title = "Create contacts"
+objects = ["contact", "customer", "supplier"]
+params = ["Contacts"]
+required = ["Contacts"]
+describe = { Contacts = "The contacts: each an object with Name, EmailAddress, FirstName, LastName, Phones, Addresses, IsCustomer, IsSupplier and AccountNumber." }
+
+[ops.update_contact]
+op = "updateContact"
+title = "Update a contact"
+objects = ["contact"]
+params = ["Contacts"]
+required = ["Contacts"]
+describe = { Contacts = "A list of one contact: the fields to change, as an object with Name, EmailAddress, FirstName, LastName, Phones, Addresses, IsCustomer, IsSupplier and AccountNumber." }
+
+[ops.list_payments]
+op = "getPayments"
+title = "List payments"
+params = ["where", "order", "page", "pageSize"]
+objects = ["payment"]
+
+[ops.record_payment]
+op = "createPayment"
+title = "Record a payment against an invoice"
+effect = "external"
+verb = "create"
+objects = ["payment", "invoice"]
+params = ["Invoice", "Account", "Amount", "Date", "Reference", "CurrencyRate"]
+rename = { Account = "bank_account" }
+required = ["Invoice", "Account", "Amount"]
+describe = { Invoice = "The invoice paid: {InvoiceID} or {InvoiceNumber}.", Account = "The bank account the money went into: {Code} or {AccountID}." }
+
+[ops.delete_payment]
+op = "deletePayment"
+title = "Delete (void) a payment"
+effect = "irreversible"
+verb = "delete"
+objects = ["payment"]
+
+[ops.list_bank_transactions]
+op = "getBankTransactions"
+title = "List bank transactions (money spent and received)"
+params = ["where", "order", "page", "pageSize"]
+objects = ["bank transaction", "expense", "transaction"]
+phrases = ["what did we spend money on in Xero", "Xero spend money transactions"]
+
+[ops.create_bank_transactions]
+op = "createBankTransactions"
+title = "Record bank transactions"
+objects = ["bank transaction", "expense"]
+params = ["BankTransactions"]
+required = ["BankTransactions"]
+describe = { BankTransactions = "The transactions: each an object with Type (SPEND or RECEIVE), Contact ({ContactID}), BankAccount ({Code} or {AccountID}), LineItems (Description, Quantity, UnitAmount, AccountCode), Date and Reference." }
+
+[ops.list_bank_transfers]
+op = "getBankTransfers"
+title = "List bank transfers"
+params = ["where", "order"]
+objects = ["transfer", "bank"]
+
+[ops.list_credit_notes]
+op = "getCreditNotes"
+title = "List credit notes"
+params = ["where", "order", "page", "pageSize"]
+objects = ["credit note"]
+
+[ops.list_items]
+op = "getItems"
+title = "List items (products and services)"
+params = ["where", "order"]
+objects = ["item", "product"]
+
+[ops.list_purchase_orders]
+op = "getPurchaseOrders"
+title = "List purchase orders"
+params = ["Status", "DateFrom", "DateTo", "order", "page", "pageSize"]
+objects = ["purchase order"]
+
+[ops.list_quotes]
+op = "getQuotes"
+title = "List quotes"
+params = ["DateFrom", "DateTo", "ExpiryDateFrom", "ExpiryDateTo", "ContactID", "Status", "page", "order", "QuoteNumber"]
+objects = ["quote"]
+
+[ops.list_journals]
+op = "getJournals"
+title = "List journals"
+params = ["offset", "paymentsOnly"]
+objects = ["journal", "ledger"]
+
+[ops.list_manual_journals]
+op = "getManualJournals"
+title = "List manual journals"
+params = ["where", "order", "page", "pageSize"]
+objects = ["journal"]
+
+[ops.list_tax_rates]
+op = "getTaxRates"
+title = "List tax rates"
+params = ["where", "order"]
+objects = ["tax rate", "vat"]
+
+[ops.list_tracking_categories]
+op = "getTrackingCategories"
+title = "List tracking categories"
+params = ["where", "order", "includeArchived"]
+objects = ["tracking category", "department"]
+
+[ops.list_currencies]
+op = "getCurrencies"
+title = "List currencies"
+params = ["where", "order"]
+objects = ["currency"]
+
+[ops.report_profit_and_loss]
+op = "getReportProfitAndLoss"
+title = "Profit and loss report"
+params = ["fromDate", "toDate", "periods", "timeframe", "trackingCategoryID", "standardLayout", "paymentsOnly"]
+objects = ["report", "profit and loss", "income"]
+phrases = ["profit and loss from Xero", "how much did we make this quarter"]
+
+[ops.report_balance_sheet]
+op = "getReportBalanceSheet"
+title = "Balance sheet report"
+params = ["date", "periods", "timeframe", "standardLayout", "paymentsOnly"]
+objects = ["report", "balance sheet"]
+
+[ops.report_trial_balance]
+op = "getReportTrialBalance"
+title = "Trial balance report"
+params = ["date", "paymentsOnly"]
+objects = ["report", "trial balance"]
+
+[ops.report_aged_receivables]
+op = "getReportAgedReceivablesByContact"
+title = "Aged receivables report for a contact"
+params = ["date", "fromDate", "toDate"]
+objects = ["report", "receivable", "debtor"]
+
+[ops.report_aged_payables]
+op = "getReportAgedPayablesByContact"
+title = "Aged payables report for a contact"
+params = ["date", "fromDate", "toDate"]
+objects = ["report", "payable", "creditor"]
+
+[ops.report_bank_summary]
+op = "getReportBankSummary"
+title = "Bank summary report"
+params = ["fromDate", "toDate"]
+objects = ["report", "bank", "cash"]
+
+[ops.report_executive_summary]
+op = "getReportExecutiveSummary"
+title = "Executive summary report"
+params = ["date"]
+objects = ["report", "summary"]

@@ -28,8 +28,10 @@ from typing import Callable, Iterable
 
 from .capabilities.contract import DOMAINS, VERBS, CapabilitySpec
 
-SCHEMA = 1
+SCHEMA = 2  # 2: connectors' tools in a full-text table of their own (connectors_fts)
 INDEX_FILE = "tools-index.sqlite3"
+UNNAMED_CONNECTOR = 0.35  # a connector tool whose service the query does not name, and that matches no more of its
+# words than the best of the person's own tools: this share of its fused score (chosen on the connector eval set)
 RRF_K = 60  # reciprocal rank fusion: score = sum of 1 / (RRF_K + rank), as in Cormack et al. 2009
 CANDIDATES = 50  # each ranking contributes its top this many to the fusion
 KEYWORD_WEIGHT = 0.33  # the keyword ranking's weight when there is a meaning ranking too: chosen on half the eval set
@@ -162,6 +164,7 @@ def record(spec: CapabilitySpec) -> dict:
                     **({"description": p.description} if p.description else {})} for p in spec.inputs.values()],
         "output": spec.output_text,
         "permissions": [{"scope": p.scope, **({"target": p.target} if p.target else {})} for p in spec.permissions],
+        "connector": (spec.requirements or {}).get("connector"),
     }
 
 
@@ -173,6 +176,13 @@ def records(specs: Iterable[CapabilitySpec]) -> list[dict]:
         if have is None or tuple(map(int, spec.version.split("."))) > tuple(map(int, have.version.split("."))):
             newest[spec.name] = spec
     return [record(s) for _, s in sorted(newest.items())]
+
+
+FTS_TABLES = ("tools_fts", "connectors_fts")
+
+
+def fts_table(rec: dict) -> str:
+    return FTS_TABLES[1] if rec.get("connector") else FTS_TABLES[0]
 
 
 def content_hash(rec: dict) -> str:
@@ -212,14 +222,22 @@ def prefixes(model: str) -> tuple[str, str]:
 TOKEN = re.compile(r"[\w][\w.+#-]*", re.UNICODE)
 
 
+def word_groups(query: str) -> list[tuple[str, ...]]:
+    """The words of a query worth matching, each with its synonyms, in order and without repeats."""
+    out: list[tuple[str, ...]] = []
+    for raw in TOKEN.findall(query.lower()):
+        word = raw.strip(".-")
+        if not word or word in STOP or (len(word) < 2 and not word.isdigit()) or any(word == g[0] for g in out):
+            continue
+        out.append((word, *SYNONYMS.get(word, ())))
+    return out
+
+
 def terms(query: str) -> list[str]:
     """The words of a query worth matching, with their synonyms: at most 32."""
     out: list[str] = []
-    for raw in TOKEN.findall(query.lower()):
-        word = raw.strip(".-")
-        if not word or word in STOP or (len(word) < 2 and not word.isdigit()):
-            continue
-        for w in (word, *SYNONYMS.get(word, ())):
+    for group in word_groups(query):
+        for w in group:
             if w not in out:
                 out.append(w)
     return out[:32]
@@ -289,15 +307,16 @@ class ToolIndex:
         con.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         row = con.execute("SELECT value FROM meta WHERE key = 'schema'").fetchone()
         if row is not None and int(row[0]) != SCHEMA:  # derived data: start again rather than migrate
-            for table in ("tools", "tools_fts", "embeddings"):
+            for table in ("tools", "tools_fts", "connectors_fts", "embeddings"):
                 con.execute(f"DROP TABLE IF EXISTS {table}")
             con.execute("DELETE FROM meta")
         con.execute("""CREATE TABLE IF NOT EXISTS tools (
             id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, source TEXT NOT NULL, domain TEXT NOT NULL,
             verb TEXT NOT NULL, effect TEXT NOT NULL, hash TEXT NOT NULL, record TEXT NOT NULL)""")
         try:
-            con.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS tools_fts USING fts5({', '.join(COLUMNS)}, "
-                        "tokenize = 'porter unicode61 remove_diacritics 2')")
+            for table in FTS_TABLES:
+                con.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {table} USING fts5({', '.join(COLUMNS)}, "
+                            "tokenize = 'porter unicode61 remove_diacritics 2')")
         except sqlite3.OperationalError as exc:
             raise ToolIndexError(f"this Python's SQLite has no FTS5 ({exc}); AEL's own Python has it") from None
         con.execute("""CREATE TABLE IF NOT EXISTS embeddings (
@@ -329,24 +348,27 @@ class ToolIndex:
                     wanted.add(name)
                     row = (rec["source"], rec["domain"], rec["verb"], rec["effect"], digest,
                            json.dumps(rec, ensure_ascii=False))
+                    table = fts_table(rec)
                     if name not in have:
                         cur = con.execute("INSERT INTO tools (name, source, domain, verb, effect, hash, record) "
                                           "VALUES (?, ?, ?, ?, ?, ?, ?)", (name, *row))
-                        con.execute(f"INSERT INTO tools_fts (rowid, {', '.join(COLUMNS)}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        con.execute(f"INSERT INTO {table} (rowid, {', '.join(COLUMNS)}) VALUES (?, ?, ?, ?, ?, ?, ?)",
                                     (cur.lastrowid, *_fts_row(rec)))
                         added += 1
                     elif have[name][1] != digest:
                         rowid = have[name][0]
                         con.execute("UPDATE tools SET source = ?, domain = ?, verb = ?, effect = ?, hash = ?, "
                                     "record = ? WHERE id = ?", (*row, rowid))
-                        con.execute("DELETE FROM tools_fts WHERE rowid = ?", (rowid,))
-                        con.execute(f"INSERT INTO tools_fts (rowid, {', '.join(COLUMNS)}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        for t in FTS_TABLES:
+                            con.execute(f"DELETE FROM {t} WHERE rowid = ?", (rowid,))
+                        con.execute(f"INSERT INTO {table} (rowid, {', '.join(COLUMNS)}) VALUES (?, ?, ?, ?, ?, ?, ?)",
                                     (rowid, *_fts_row(rec)))
                         updated += 1
                 for name, (rowid, _) in have.items():
                     if name not in wanted:
                         con.execute("DELETE FROM tools WHERE id = ?", (rowid,))
-                        con.execute("DELETE FROM tools_fts WHERE rowid = ?", (rowid,))
+                        for t in FTS_TABLES:
+                            con.execute(f"DELETE FROM {t} WHERE rowid = ?", (rowid,))
                         con.execute("DELETE FROM embeddings WHERE name = ?", (name,))
                         removed += 1
                 if added or updated or removed:
@@ -435,9 +457,13 @@ class ToolIndex:
 
     def search(self, query: str, *, limit: int = 10, domains: Iterable[str] = (), verbs: Iterable[str] = (),
                effects: Iterable[str] = (), sources: Iterable[str] = (), query_vector: list[float] | None = None,
-               model: str | None = None) -> list[Hit]:
+               model: str | None = None, connected: Iterable[str] | None = None) -> list[Hit]:
         """The best `limit` records for `query`, by keyword and (with `query_vector` from `model`) by meaning.
-        Filters keep only records whose domain, verb, effect or source is one of those given."""
+        Filters keep only records whose domain, verb, effect or source is one of those given.
+
+        `connected`, when given, is the connectors' services the person has an account with: a connector's tools
+        are left out unless their service is one of them or the query names it ("my Stripe customers"). A task
+        then plans with what it can use, and with a service the person names, which asks for an account."""
         limit = max(1, min(int(limit), MAX_LIMIT))
         filters = {"domain": set(domains), "verb": set(verbs), "effect": set(effects), "source": set(sources)}
         for key, allowed in (("domain", DOMAINS), ("verb", VERBS), ("effect", EFFECTS), ("source", SOURCES)):
@@ -447,10 +473,16 @@ class ToolIndex:
         with self._lock:
             recs = self._all_records()
             keep = {n for n, r in recs.items() if all(not v or r[k] in v for k, v in filters.items())}
+            if connected is not None:
+                from .connectors.spec import named
+
+                usable = set(connected) | set(named(query))
+                keep = {n for n in keep if not recs[n].get("connector") or recs[n]["connector"] in usable}
             words = terms(query)
             if not query.strip():  # no query: everything that passes the filters, by name
                 return [Hit(recs[n], 0.0, None, None) for n in sorted(keep)[:limit]]
-            keyword = self._keyword(words, filters, keep) if words else []
+            keyword = self._keyword(words, filters, keep, any(recs[n].get("connector") for n in keep)) \
+                if words else []
             meaning: list[str] = []
             if query_vector is not None and model:
                 meaning = self._meaning(_unit(query_vector), self._model_vectors(model), keep)
@@ -462,26 +494,67 @@ class ToolIndex:
             for rank, name in enumerate(ranking, 1):
                 scores[name] = scores.get(name, 0.0) + weight / (RRF_K + rank)
                 ranks.setdefault(name, [None, None])[which] = rank
+        from .connectors.spec import named
+
+        said = set(named(query)) if any(recs[n].get("connector") for n in scores) else set()
+        unnamed = []
+        for name in list(scores):  # a service the query names: its tools get one more first-place vote
+            service = recs[name].get("connector")
+            if service in said:
+                scores[name] += 1.0 / (RRF_K + 1)
+            elif service:
+                unnamed.append(name)
+        if unnamed:  # one it does not: the person's own tools first, unless the connector's matches more of the
+            # request ("rename a file" is the computer's, not Dropbox's; "refund the order" is the shop's)
+            with self._lock:
+                matched = self._words_matched(query, set(scores))
+            own = max((matched.get(n, 0) for n in scores if not recs[n].get("connector")), default=0)
+            for name in unnamed:
+                if matched.get(name, 0) <= own:
+                    scores[name] *= UNNAMED_CONNECTOR
         for name in exact:  # a tool named in the query comes first
             scores[name] = scores.get(name, 0.0) + 1.0
             ranks.setdefault(name, [None, None])
         order = sorted(scores, key=lambda n: (-scores[n], ranks[n][0] or CANDIDATES + 1, n))
         return [Hit(recs[n], scores[n], ranks[n][0], ranks[n][1]) for n in order[:limit]]
 
-    def _keyword(self, words: list[str], filters: dict[str, set[str]], keep: set[str]) -> list[str]:
+    def _words_matched(self, query: str, names: set[str]) -> dict[str, int]:
+        """How many of the query's words (a word or one of its synonyms) each of `names` holds, as the full-text
+        tables see them (stemmed)."""
+        out: dict[str, int] = {}
+        listed = sorted(names)
+        marks = ", ".join("?" * len(listed))
+        for group in word_groups(query)[:16]:
+            for table in FTS_TABLES:
+                rows = self._con.execute(f"SELECT t.name FROM {table} f JOIN tools t ON t.id = f.rowid "
+                                         f"WHERE {table} MATCH ? AND t.name IN ({marks})",
+                                         (fts_query(list(group)), *listed)).fetchall()
+                for r in rows:
+                    out[r["name"]] = out.get(r["name"], 0) + 1
+        return out
+
+    def _keyword(self, words: list[str], filters: dict[str, set[str]], keep: set[str],
+                 connectors: bool = True) -> list[str]:
+        """Names by BM25. The built-in tools and the connectors' are ranked in tables of their own, so that the
+        hundreds of connector operations do not change how the others score; the two lists, each its table's best
+        CANDIDATES, merge by score."""
         weights = ", ".join(str(w) for w in WEIGHTS)
         where, params = [], [fts_query(words)]
         for column, allowed in filters.items():  # column names are this module's own, never the caller's
             if allowed:
                 where.append(f"t.{column} IN ({', '.join('?' * len(allowed))})")
                 params.extend(sorted(allowed))
-        sql = (f"SELECT t.name FROM tools_fts f JOIN tools t ON t.id = f.rowid WHERE tools_fts MATCH ? "
-               f"{''.join(' AND ' + w for w in where)} ORDER BY bm25(tools_fts, {weights}), t.name LIMIT ?")
-        try:
-            rows = self._con.execute(sql, (*params, CANDIDATES)).fetchall()
-        except sqlite3.OperationalError as exc:  # not expected: every word is quoted
-            raise ToolIndexError(f"cannot search for {' '.join(words)!r}: {exc}") from None
-        return [r["name"] for r in rows if r["name"] in keep]
+        scored: list[tuple[float, str]] = []
+        for table in FTS_TABLES if connectors else FTS_TABLES[:1]:
+            sql = (f"SELECT t.name, bm25({table}, {weights}) AS score FROM {table} f JOIN tools t ON t.id = f.rowid "
+                   f"WHERE {table} MATCH ? {''.join(' AND ' + w for w in where)} ORDER BY score, t.name LIMIT ?")
+            try:
+                rows = self._con.execute(sql, (*params, CANDIDATES)).fetchall()
+            except sqlite3.OperationalError as exc:  # not expected: every word is quoted
+                raise ToolIndexError(f"cannot search for {' '.join(words)!r}: {exc}") from None
+            scored += [(r["score"], r["name"]) for r in rows if r["name"] in keep]
+        scored.sort()  # each table's own best CANDIDATES: the connectors' cannot crowd the person's own tools out
+        return [name for _, name in scored]
 
     @staticmethod
     def _meaning(query: array, vectors: dict[str, array], keep: set[str]) -> list[str]:
