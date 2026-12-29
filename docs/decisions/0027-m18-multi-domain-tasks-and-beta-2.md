@@ -70,7 +70,9 @@ Facts that shaped the work:
 7. **A site's folder, deployed.** `vercel.create_deployment` takes `folder`, which AEL reads into the deployment's
    files: where the task may read (`workspace.read` or `filesystem.read`), at most 200 files and 8 MB, hidden
    files and `node_modules` left out. The approval card shows the files' names and sizes, not their contents.
-   Given a file in place of the folder (a model gave the site's `index.html`), it names the folder that holds it.
+   Given a file in place of the folder (a model gave the site's `index.html`), it names the folder that holds it;
+   given a project with no `index.html` of its own whose `public/` has one (a model gave the static-site
+   project's folder), it sends `public/`, and the card lists those files.
    Its `target` is `production` unless the call gives another, shown on the approval card: told to pass it, a
    local model left it out, which makes a preview that Vercel may keep behind a sign-in. The trade-off: this
    operation makes no previews. A connector param may now have a `default` (an optional query or body param,
@@ -104,8 +106,9 @@ Facts that shaped the work:
      it also saves it as a file: it sets `ask` and is told to ask where (`human.request_folder`, write) and to
      export it there with the document's id, and the task gets `filesystem.write` on `"*"`, of which only the
      folder the person picks is granted. When an export names neither the document nor the text, it exports
-     the one document the task made, or, when the task made none or several, says which ids it made. Told
-     only "not both", and then the id, the model sent the same export again and again and said it was done;
+     the one document the task made; when the task made several, it says which ids it made, and when it made
+     none, to give the text. Told only "not both", and then the id, the model sent the same export again and
+     again and said it was done;
    - a block that a document block comes after keeps every figure it read in its result (a profit and loss read
      as its totals alone gave a spend report without categories).
 10. **The eval across domains.** `ael eval --set tasks` gains connector tasks, an AEL document task, a planned
@@ -144,7 +147,34 @@ Facts that shaped the work:
 
 ## Results
 
-(Filled in from the runs.)
+### The example task
+
+`ael eval --set tasks --only example-store-site` on the dev box: `qwen3.5:9b-q4_K_M` on Ollama, an RTX 3070 Laptop
+GPU (8 GB), with the services' answers on this machine (item 10). Each run plans the task (the planner's draft,
+then the checks), then runs it: 5 blocks (the store's products, the site, its deploy, the financials, the report)
+in 24 to 33 turns. Each failure below changed AEL before the next run; the checks grew stricter along the way.
+
+| Run | Result | Turns | Time | What failed, and what changed after it |
+|---|---|---|---|---|
+| 1 | fail | 26 | 507 s | the site's folder, the report's categories, a PDF from the command line: the planner's additions (item 9) |
+| 2 | fail | 17 | 457 s | `LimitExceeded` in the site's block: the latest turns compacted too (item 15) |
+| 3 | fail | 26 | 536 s | the report not saved: the save step (item 9) |
+| 4 | pass | 32 | 881 s | |
+| 5 | fail | 28 | 497 s | the site's block made its project in `.`: it asks for its folder (item 9); the export's error |
+| 6 | fail | 28 | 659 s | the deploy had no folder: the `SiteFolder` record; the account hint and the failed-call message (item 14) |
+| 7 | fail | 33 | 646 s | a preview deploy: `production` by default (item 7); the eval's file check read the template's page |
+| 8 | fail | 26 | 598 s | the Buy links built by a script, wrong: written into the page (item 9) |
+| 9 | fail | 29 | 718 s | the export named no document, again: the task's one document (item 9) |
+| 10 | pass | 25 | 691 s | its Buy links were wrong, which the check then let pass: it checks the teapot's link exactly since |
+| 11 | fail | 24 | 632 s | a cart link made up (`/buy/1002`): the connector's `cartUrl` (item 8) |
+| 12 | fail | 30 | 555 s | the financials block planned with no tools: a connected service's tools (item 5) |
+| 13 | fail | 30 | 662 s | the report saved in the task's folder without asking where (no change) |
+
+Planning took 23 to 76 s (41 s on average over runs 5 to 13), with no repair. In run 13, the latest, the site
+had the three products with their exact cart links, the deploy asked and went to production, the profit and loss
+was read, and the report had every category; only the question of where to save the report was left out.
+
+(The task eval's results follow.)
 
 ## Not built
 

@@ -110,7 +110,8 @@ QuickBooks connected: accounting), and is told how they and their grants are nam
 `workspace.read` (a folder given for code, or the project it made) or `filesystem.read` on it. At most 200 files
 and 8 MB; hidden files, `node_modules` and anything that is not a regular file are left out. The approval card
 shows each file's name and size, not its content. Given a file, the call fails and names the folder that holds
-it. `target` is `production` unless the call gives another (`staging`, or a custom environment's id), and the
+it. Given a project whose site is in `public/` (the static-site template) and that has no `index.html` of its
+own, it sends `public/`. `target` is `production` unless the call gives another (`staging`, or a custom environment's id), and the
 approval card shows it: Vercel makes a preview, which it may keep behind a sign-in, only when the target is left
 out, and a local model told to pass `production` left it out. This operation makes no previews.
 

@@ -145,3 +145,15 @@ def test_a_deploy_that_leaves_the_target_out_goes_to_production_and_the_card_say
     (_method, _url, body), = sent
     assert body["target"] == "production" and json.loads(asked[0]["preview"]["body"])["target"] == "production"
     assert REG.resolve("vercel.create_deployment").inputs["target"].default == "production"
+
+
+def test_a_project_given_whole_sends_the_site_in_its_public_folder(tmp_path):
+    # a model gave the static-site project's folder, not its public one (decision 0027)
+    project = tmp_path / "shop"
+    (project / "public").mkdir(parents=True)
+    (project / "public" / "index.html").write_text("<h1>Shop</h1>")
+    (project / "package.json").write_text("{}")
+    assert [f["file"] for f in connector_call.folder_files(str(project))] == ["index.html"]
+    (project / "index.html").write_text("<h1>Top</h1>")  # a site at the top is the site
+    assert [f["file"] for f in connector_call.folder_files(str(project))] == ["index.html", "package.json",
+                                                                              "public/index.html"]

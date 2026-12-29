@@ -206,7 +206,7 @@ def test_a_document_exports_to_html_and_markdown(tmp_path):
     with pytest.raises(CapabilityError, match=f"returns it as \"document\"\\); this task made .*{doc} \\(Quarterly"):
         document_impl.export({"document": None, "text": None, "path": "y.md"}, ctx)
     other = ctx_for(tmp_path, "7a2b3c4d5e6f")
-    with pytest.raises(CapabilityError, match="returns it as \"document\"\\), or the text to export"):
+    with pytest.raises(CapabilityError, match="^give text: the Markdown to export"):
         document_impl.export({"document": None, "text": None, "path": "z.md"}, other)  # it made none
     with pytest.raises(CapabilityError, match="desktop app"):
         document_impl.export({"document": doc, "path": "report.pdf"}, ctx)

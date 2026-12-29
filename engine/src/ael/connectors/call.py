@@ -346,6 +346,16 @@ FOLDER_BYTES = 8 * 1024 * 1024
 FOLDER_SKIP = ("node_modules",)
 
 
+def _plain_dir(path: str) -> bool:
+    import os
+    import stat
+
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
 def folder_files(root: str) -> list[dict]:
     """The files under `root` as a deploy's inlined files: `{"file": "css/site.css", "data": <base64>, "encoding":
     "base64"}`, in name order. At most FOLDER_FILES files and FOLDER_BYTES bytes, or an InputError."""
@@ -361,6 +371,12 @@ def folder_files(root: str) -> list[dict]:
                               type="InputError", retryable=False)
     if not stat.S_ISDIR(top.st_mode):
         raise CapabilityError(f"{root} is not a folder", type="InputError", retryable=False)
+    # A project whose site is in public/ (the static-site template), given whole: its site is what goes. A model
+    # gave the project's folder for its public one (decision 0027). public/ itself is no link, so it stays inside.
+    site = os.path.join(root, "public")
+    if not os.path.lexists(os.path.join(root, "index.html")) and _plain_dir(site) and \
+            os.path.isfile(os.path.join(site, "index.html")) and not os.path.islink(os.path.join(site, "index.html")):
+        root = site
     found: list[tuple[str, str]] = []
     total = 0
     for here, dirs, files in os.walk(root, followlinks=False):
