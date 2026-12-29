@@ -1,0 +1,759 @@
+{
+ "service": "cloudflare",
+ "account": {
+  "settings": {
+   "account_id": "0123456789abcdef0123456789abcdef"
+  }
+ },
+ "calls": [
+  {
+   "op": "verify_token",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "id": "ed17574386854bf78a67040be0a770b0",
+      "status": "active"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/user",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "id": "6d7f2f5f5b1d4a0e9081fdc98d432fd1",
+      "email": "alice@example.com"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_accounts",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result_info": {
+      "count": 1,
+      "page": 1,
+      "per_page": 20,
+      "total_count": 2000
+     },
+     "result": [
+      {
+       "id": "023e105f4ecef8ad9ca31a8372d0c353",
+       "name": "Demo Account",
+       "type": {}
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_zones",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/zones",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result_info": {
+      "count": 1,
+      "page": 1,
+      "per_page": 20,
+      "total_count": 2000,
+      "total_pages": 100
+     },
+     "result": [
+      {
+       "id": "023e105f4ecef8ad9ca31a8372d0c353",
+       "name": "example.com",
+       "development_mode": 7200,
+       "owner": {
+        "id": "023e105f4ecef8ad9ca31a8372d0c353",
+        "name": "Example Org",
+        "type": "organization"
+       },
+       "account": {
+        "id": "023e105f4ecef8ad9ca31a8372d0c353",
+        "name": "Example Account Name"
+       },
+       "meta": {
+        "cdn_only": true,
+        "custom_certificate_quota": 1,
+        "dns_only": true,
+        "foundation_dns": true,
+        "page_rule_quota": 100,
+        "phishing_detected": false,
+        "step": 2
+       },
+       "name_servers": [
+        "bob.ns.cloudflare.com"
+       ],
+       "original_name_servers": [
+        "ns1.originaldnshost.com"
+       ],
+       "original_registrar": "GoDaddy",
+       "original_dnshost": "NameCheap",
+       "created_on": "2014-01-01T05:20:00.12345Z",
+       "modified_on": "2014-01-01T05:20:00.12345Z",
+       "activated_on": "2014-01-02T00:01:00.12345Z",
+       "plan": {
+        "can_subscribe": false,
+        "currency": "USD",
+        "externally_managed": false,
+        "frequency": "monthly",
+        "id": "023e105f4ecef8ad9ca31a8372d0c353",
+        "is_subscribed": false,
+        "legacy_discount": false,
+        "legacy_id": "free"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_zone",
+   "args": {
+    "zone_id": "023e105f4ecef8ad9ca31a8372d0c353"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "id": "023e105f4ecef8ad9ca31a8372d0c353",
+      "name": "example.com",
+      "development_mode": 7200,
+      "owner": {
+       "id": "023e105f4ecef8ad9ca31a8372d0c353",
+       "name": "Example Org",
+       "type": "organization"
+      },
+      "account": {
+       "id": "023e105f4ecef8ad9ca31a8372d0c353",
+       "name": "Example Account Name"
+      },
+      "meta": {
+       "cdn_only": true,
+       "custom_certificate_quota": 1,
+       "dns_only": true,
+       "foundation_dns": true,
+       "page_rule_quota": 100,
+       "phishing_detected": false,
+       "step": 2
+      },
+      "name_servers": [
+       "bob.ns.cloudflare.com"
+      ],
+      "original_name_servers": [
+       "ns1.originaldnshost.com"
+      ],
+      "original_registrar": "GoDaddy",
+      "original_dnshost": "NameCheap",
+      "created_on": "2014-01-01T05:20:00.12345Z",
+      "modified_on": "2014-01-01T05:20:00.12345Z",
+      "activated_on": "2014-01-02T00:01:00.12345Z",
+      "plan": {
+       "can_subscribe": false,
+       "currency": "USD",
+       "externally_managed": false,
+       "frequency": "monthly",
+       "id": "023e105f4ecef8ad9ca31a8372d0c353",
+       "is_subscribed": false,
+       "legacy_discount": false,
+       "legacy_id": "free"
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "list_dns_records",
+   "args": {
+    "zone_id": "023e105f4ecef8ad9ca31a8372d0c353"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result_info": {
+      "cursor": "example",
+      "prev_cursor": "example"
+     },
+     "result": [
+      {
+       "id": "023e105f4ecef8ad9ca31a8372d0c353",
+       "proxiable": true,
+       "created_on": "2014-01-01T05:20:00.12345Z",
+       "modified_on": "2014-01-01T05:20:00.12345Z",
+       "meta": {}
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_dns_record",
+   "args": {
+    "dns_record_id": "id-123",
+    "zone_id": "023e105f4ecef8ad9ca31a8372d0c353"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "id": "023e105f4ecef8ad9ca31a8372d0c353",
+      "proxiable": true,
+      "created_on": "2014-01-01T05:20:00.12345Z",
+      "modified_on": "2014-01-01T05:20:00.12345Z",
+      "meta": {
+       "dead_glue": true,
+       "is_glue": true,
+       "shadowed_by": [],
+       "shadowed_records_count": 42
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "get_zone_settings",
+   "args": {
+    "zone_id": "023e105f4ecef8ad9ca31a8372d0c353"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/settings",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": [
+      {}
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_pages_projects",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/pages/projects",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result_info": {
+      "count": 1,
+      "page": 1,
+      "per_page": 20,
+      "total_count": 2000,
+      "total_pages": 100
+     },
+     "result": [
+      {
+       "id": "7b162ea7-7367-4d67-bcde-1160995d5",
+       "name": "this-is-my-project-01",
+       "deployment_configs": {
+        "production": {},
+        "preview": {}
+       },
+       "latest_deployment": {},
+       "canonical_deployment": {},
+       "created_on": "2017-01-01T00:00:00Z",
+       "production_branch": "main",
+       "production_script_name": "pages-worker--1234567-production",
+       "preview_script_name": "pages-worker--1234567-preview",
+       "uses_functions": true,
+       "framework": "example",
+       "framework_version": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_pages_project",
+   "args": {
+    "project_name": "demo"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/pages/projects/demo",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "id": "7b162ea7-7367-4d67-bcde-1160995d5",
+      "name": "this-is-my-project-01",
+      "deployment_configs": {
+       "production": {},
+       "preview": {}
+      },
+      "latest_deployment": {
+       "aliases": [
+        "https://branchname.projectname.pages.dev"
+       ],
+       "build_config": {},
+       "created_on": "2021-03-09T00:55:03.923456Z",
+       "deployment_trigger": {},
+       "environment": "preview",
+       "env_vars": {},
+       "id": "f64788e9-fccd-4d4a-a28a-cb84f88f6",
+       "is_skipped": true,
+       "latest_stage": {},
+       "modified_on": "2021-03-09T00:58:59.045655",
+       "project_id": "7b162ea7-7367-4d67-bcde-1160995d5",
+       "project_name": "this-is-my-project-01",
+       "short_id": "f64788e9",
+       "source": {},
+       "stages": [
+        {
+         "ended_on": "2021-06-03T15:39:03.134378Z",
+         "name": "queued",
+         "started_on": "2021-06-03T15:38:15.608194Z",
+         "status": "active"
+        }
+       ],
+       "url": "https://f64788e9.ninjakittens.pages.dev"
+      },
+      "canonical_deployment": {
+       "aliases": [
+        "https://branchname.projectname.pages.dev"
+       ],
+       "build_config": {},
+       "created_on": "2021-03-09T00:55:03.923456Z",
+       "deployment_trigger": {},
+       "environment": "preview",
+       "env_vars": {},
+       "id": "f64788e9-fccd-4d4a-a28a-cb84f88f6",
+       "is_skipped": true,
+       "latest_stage": {},
+       "modified_on": "2021-03-09T00:58:59.045655",
+       "project_id": "7b162ea7-7367-4d67-bcde-1160995d5",
+       "project_name": "this-is-my-project-01",
+       "short_id": "f64788e9",
+       "source": {},
+       "stages": [
+        {
+         "ended_on": "2021-06-03T15:39:03.134378Z",
+         "name": "queued",
+         "started_on": "2021-06-03T15:38:15.608194Z",
+         "status": "active"
+        }
+       ],
+       "url": "https://f64788e9.ninjakittens.pages.dev"
+      },
+      "created_on": "2017-01-01T00:00:00Z",
+      "production_branch": "main",
+      "production_script_name": "pages-worker--1234567-production",
+      "preview_script_name": "pages-worker--1234567-preview",
+      "uses_functions": true,
+      "framework": "example",
+      "framework_version": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_pages_deployments",
+   "args": {
+    "project_name": "demo"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/pages/projects/demo/deployments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result_info": {
+      "count": 1,
+      "page": 1,
+      "per_page": 20,
+      "total_count": 2000,
+      "total_pages": 100
+     },
+     "result": [
+      {
+       "aliases": [
+        "https://branchname.projectname.pages.dev"
+       ],
+       "build_config": {
+        "web_analytics_tag": "cee1c73f6e4743d0b5e6bb1a0bcaabcc",
+        "web_analytics_token": "021e1057c18547eca7b79f2516f06o7x"
+       },
+       "created_on": "2021-03-09T00:55:03.923456Z",
+       "deployment_trigger": {
+        "type": "ad_hoc",
+        "metadata": {}
+       },
+       "environment": "preview",
+       "env_vars": {},
+       "id": "f64788e9-fccd-4d4a-a28a-cb84f88f6",
+       "is_skipped": true,
+       "latest_stage": {
+        "name": "deploy",
+        "started_on": "2021-03-09T00:55:03.923456Z",
+        "ended_on": "2021-03-09T00:58:59.045655",
+        "status": "success"
+       },
+       "modified_on": "2021-03-09T00:58:59.045655",
+       "project_id": "7b162ea7-7367-4d67-bcde-1160995d5",
+       "project_name": "this-is-my-project-01",
+       "short_id": "f64788e9",
+       "source": {
+        "type": "github",
+        "config": {}
+       },
+       "stages": [
+        {
+         "ended_on": "2021-06-03T15:39:03.134378Z",
+         "name": "queued",
+         "started_on": "2021-06-03T15:38:15.608194Z",
+         "status": "active"
+        }
+       ],
+       "url": "https://f64788e9.ninjakittens.pages.dev"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_pages_deployment",
+   "args": {
+    "deployment_id": "id-123",
+    "project_name": "demo"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/pages/projects/demo/deployments/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "aliases": [
+       "https://branchname.projectname.pages.dev"
+      ],
+      "build_config": {
+       "web_analytics_tag": "cee1c73f6e4743d0b5e6bb1a0bcaabcc",
+       "web_analytics_token": "021e1057c18547eca7b79f2516f06o7x"
+      },
+      "created_on": "2021-03-09T00:55:03.923456Z",
+      "deployment_trigger": {
+       "type": "ad_hoc",
+       "metadata": {
+        "branch": "main",
+        "commit_hash": "ad9ccd918a81025731e10e40267e11273a263421",
+        "commit_message": "Update index.html",
+        "commit_dirty": false
+       }
+      },
+      "environment": "preview",
+      "env_vars": {},
+      "id": "f64788e9-fccd-4d4a-a28a-cb84f88f6",
+      "is_skipped": true,
+      "latest_stage": {
+       "name": "deploy",
+       "started_on": "2021-03-09T00:55:03.923456Z",
+       "ended_on": "2021-03-09T00:58:59.045655",
+       "status": "success"
+      },
+      "modified_on": "2021-03-09T00:58:59.045655",
+      "project_id": "7b162ea7-7367-4d67-bcde-1160995d5",
+      "project_name": "this-is-my-project-01",
+      "short_id": "f64788e9",
+      "source": {
+       "type": "github",
+       "config": {
+        "deployments_enabled": true,
+        "owner": "my-org",
+        "owner_id": "12345678",
+        "path_excludes": [],
+        "path_includes": [],
+        "pr_comments_enabled": true,
+        "preview_branch_excludes": [],
+        "preview_branch_includes": [],
+        "preview_deployment_setting": "all",
+        "production_branch": "main",
+        "production_deployments_enabled": true,
+        "repo_id": "12345678",
+        "repo_name": "my-repo"
+       }
+      },
+      "stages": [
+       {
+        "ended_on": "2021-06-03T15:39:03.134378Z",
+        "name": "queued",
+        "started_on": "2021-06-03T15:38:15.608194Z",
+        "status": "active"
+       }
+      ],
+      "url": "https://f64788e9.ninjakittens.pages.dev"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_pages_deployment_logs",
+   "args": {
+    "deployment_id": "id-123",
+    "project_name": "demo"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/pages/projects/demo/deployments/id-123/history/logs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": {
+      "data": [
+       {
+        "line": "Cloning repository...",
+        "ts": "2021-04-20T19:35:29.0749819Z"
+       }
+      ],
+      "includes_container_logs": true,
+      "total": 30
+     }
+    }
+   }
+  },
+  {
+   "op": "list_pages_domains",
+   "args": {
+    "project_name": "demo"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/pages/projects/demo/domains",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result_info": {
+      "count": 1,
+      "page": 1,
+      "per_page": 20,
+      "total_count": 2000,
+      "total_pages": 100
+     },
+     "result": [
+      {
+       "id": "example",
+       "domain_id": "example",
+       "name": "example.com",
+       "status": "initializing",
+       "created_on": "example",
+       "certificate_authority": "lets_encrypt",
+       "zone_tag": "example",
+       "validation_data": {
+        "status": "initializing",
+        "method": "http"
+       },
+       "verification_data": {
+        "status": "pending"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_workers",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [],
+     "messages": [],
+     "result": [
+      {
+       "cache_options": {},
+       "compatibility_date": "2021-01-01",
+       "compatibility_flags": [
+        "nodejs_compat"
+       ],
+       "created_on": "2017-01-01T00:00:00Z",
+       "etag": "ea95132c15732412d22c1476fa83f27a",
+       "exports": {},
+       "handlers": [
+        "fetch"
+       ],
+       "has_assets": false,
+       "routes": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_r2_buckets",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/r2/buckets",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "errors": [
+      {
+       "code": 1,
+       "message": "example"
+      }
+     ],
+     "messages": [
+      "example"
+     ],
+     "result": {
+      "buckets": [
+       {
+        "creation_date": "example",
+        "jurisdiction": "default",
+        "location": "apac",
+        "name": "example-bucket",
+        "storage_class": "Standard"
+       }
+      ]
+     },
+     "result_info": {
+      "total_count": 42
+     }
+    }
+   }
+  }
+ ]
+}

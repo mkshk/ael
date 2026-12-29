@@ -1,0 +1,806 @@
+{
+ "connector_version": 1,
+ "service": "shopify",
+ "title": "Shopify",
+ "domain": "commerce",
+ "version": "1.0.0",
+ "summary": "Products, variants, prices and inventory, orders, refunds and fulfilments, customers, draft orders and discounts",
+ "docs": "https://shopify.dev/docs/api/admin-graphql/2026-10",
+ "source": {
+  "kind": "graphql",
+  "url": "https://shopify.dev/docs/api/admin-graphql/2026-10",
+  "retrieved": "2026-12-29",
+  "licence": "written from Shopify's API reference"
+ },
+ "base": "https://{shop}.myshopify.com",
+ "hosts": [
+  "https://{shop}.myshopify.com/admin"
+ ],
+ "fields": [
+  {
+   "name": "shop",
+   "label": "Store",
+   "pattern": "[a-z0-9][a-z0-9-]{0,60}",
+   "help": "The name before .myshopify.com in your store's admin address.",
+   "example": "my-store"
+  },
+  {
+   "name": "client_id",
+   "label": "Client ID",
+   "pattern": "[a-f0-9]{32}",
+   "help": "dev.shopify.com → your app → Settings → Client ID. Install the app on the store first, with the scopes the tasks need."
+  },
+  {
+   "name": "client_secret",
+   "label": "Client secret",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_]{32,80}",
+   "help": "The same app's Client secret."
+  }
+ ],
+ "auth": {
+  "kind": "client_credentials",
+  "token_url": "https://{shop}.myshopify.com/admin/oauth/access_token",
+  "send": "form",
+  "client_id": "{client_id}",
+  "client_secret": "{client_secret}",
+  "header": "X-Shopify-Access-Token",
+  "value": "{access_token}"
+ },
+ "check": "get_shop",
+ "operations": [
+  {
+   "name": "get_shop",
+   "title": "Get the store's details",
+   "result": "data.shop",
+   "objects": [
+    "store",
+    "shop"
+   ],
+   "graphql": "query { shop { name email myshopifyDomain currencyCode ianaTimezone plan { displayName } primaryDomain { url } } }",
+   "description": "Get the store's details",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_products",
+   "title": "List or search products",
+   "result": "data.products",
+   "objects": [
+    "product",
+    "inventory",
+    "catalog"
+   ],
+   "phrases": [
+    "products in my Shopify store",
+    "which products are low on stock"
+   ],
+   "graphql": "query($first: Int!, $after: String, $query: String) { products(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle status vendor productType totalInventory updatedAt priceRangeV2 { minVariantPrice { amount currencyCode } maxVariantPrice { amount currencyCode } } } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int",
+     "description": "How many, up to 250."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor: the last answer's pageInfo.endCursor."
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String?",
+     "description": "A Shopify search, such as title:shirt status:active, or inventory_total:<5."
+    }
+   ],
+   "description": "List or search products",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "get_product",
+   "title": "Get a product with its variants",
+   "result": "data.product",
+   "objects": [
+    "product",
+    "variant",
+    "price"
+   ],
+   "graphql": "query($id: ID!) { product(id: $id) { id title handle descriptionHtml status vendor productType tags options { name values } variants(first: 100) { nodes { id title sku price compareAtPrice inventoryQuantity inventoryItem { id } } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The product's id: gid://shopify/Product/123."
+    }
+   ],
+   "description": "Get a product with its variants",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_product",
+   "title": "Create a product",
+   "result": "data.productCreate",
+   "objects": [
+    "product"
+   ],
+   "graphql": "mutation($product: ProductCreateInput!) { productCreate(product: $product) { product { id title handle status } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "product",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "Such as {\"title\": \"Wool hat\", \"descriptionHtml\": \"<p>Warm.</p>\", \"vendor\": \"Acme\", \"productType\": \"Hats\", \"status\": \"DRAFT\", \"tags\": [\"winter\"]}."
+    }
+   ],
+   "description": "Create a product",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "update_product",
+   "title": "Change a product's title, description, status or tags",
+   "result": "data.productUpdate",
+   "objects": [
+    "product"
+   ],
+   "graphql": "mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id title status } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "product",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The product's id and the fields to change: {\"id\": \"gid://shopify/Product/123\", \"status\": \"ACTIVE\"}."
+    }
+   ],
+   "description": "Change a product's title, description, status or tags",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "update_variant_prices",
+   "title": "Change variants' prices or SKUs",
+   "result": "data.productVariantsBulkUpdate",
+   "objects": [
+    "price",
+    "variant",
+    "product"
+   ],
+   "phrases": [
+    "change the price on Shopify",
+    "put the product on sale"
+   ],
+   "graphql": "mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id title price compareAtPrice } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "product_id",
+     "wire": "productId",
+     "in": "body",
+     "type": "String",
+     "description": "The product's id: gid://shopify/Product/123."
+    },
+    {
+     "name": "variants",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Each {\"id\": \"gid://shopify/ProductVariant/1\", \"price\": \"19.99\", \"compareAtPrice\": \"24.99\"}."
+    }
+   ],
+   "description": "Change variants' prices or SKUs",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "delete_product",
+   "title": "Delete a product",
+   "effect": "irreversible",
+   "verb": "delete",
+   "result": "data.productDelete",
+   "objects": [
+    "product"
+   ],
+   "graphql": "mutation($id: ID!) { productDelete(input: { id: $id }) { deletedProductId userErrors { field message } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The product's id."
+    }
+   ],
+   "description": "Delete a product",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json"
+  },
+  {
+   "name": "list_collections",
+   "title": "List collections",
+   "result": "data.collections",
+   "objects": [
+    "collection",
+    "category"
+   ],
+   "graphql": "query($first: Int!, $after: String, $query: String) { collections(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id title handle productsCount { count } updatedAt } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int",
+     "description": "How many, up to 250."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor."
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String?",
+     "description": "A Shopify search, such as title:summer."
+    }
+   ],
+   "description": "List collections",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_locations",
+   "title": "List the store's locations",
+   "result": "data.locations",
+   "objects": [
+    "location",
+    "warehouse"
+   ],
+   "graphql": "query { locations(first: 50) { nodes { id name isActive address { city country } } } }",
+   "description": "List the store's locations",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "get_inventory",
+   "title": "Get an item's stock at each location",
+   "result": "data.inventoryItem",
+   "objects": [
+    "inventory",
+    "stock"
+   ],
+   "graphql": "query($id: ID!) { inventoryItem(id: $id) { id sku tracked inventoryLevels(first: 50) { nodes { location { id name } quantities(names: [\"available\", \"on_hand\", \"committed\", \"incoming\"]) { name quantity } } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The inventory item's id (a variant's inventoryItem.id): gid://shopify/InventoryItem/1."
+    }
+   ],
+   "description": "Get an item's stock at each location",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "set_inventory",
+   "title": "Set stock quantities",
+   "result": "data.inventorySetQuantities",
+   "objects": [
+    "inventory",
+    "stock"
+   ],
+   "phrases": [
+    "update the stock count on Shopify"
+   ],
+   "graphql": "mutation($input: InventorySetQuantitiesInput!) { inventorySetQuantities(input: $input) { inventoryAdjustmentGroup { reason changes { name delta } } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "change",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"name\": \"available\", \"reason\": \"correction\", \"quantities\": [{\"inventoryItemId\": \"gid://shopify/InventoryItem/1\", \"locationId\": \"gid://shopify/Location/1\", \"quantity\": 12, \"changeFromQuantity\": 10}]}; changeFromQuantity is the quantity now, or null."
+    }
+   ],
+   "description": "Set stock quantities",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "list_orders",
+   "title": "List or search orders",
+   "result": "data.orders",
+   "objects": [
+    "order",
+    "sale"
+   ],
+   "phrases": [
+    "Shopify orders today",
+    "unfulfilled orders"
+   ],
+   "graphql": "query($first: Int!, $after: String, $query: String, $reverse: Boolean) { orders(first: $first, after: $after, query: $query, reverse: $reverse, sortKey: CREATED_AT) { pageInfo { hasNextPage endCursor } nodes { id name createdAt displayFinancialStatus displayFulfillmentStatus totalPriceSet { shopMoney { amount currencyCode } } customer { id displayName } } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int",
+     "description": "How many, up to 250."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor."
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String?",
+     "description": "A Shopify search, such as created_at:>=2026-12-01 fulfillment_status:unshipped financial_status:paid."
+    },
+    {
+     "name": "reverse",
+     "in": "body",
+     "type": "Bool?",
+     "description": "True for the newest first."
+    }
+   ],
+   "description": "List or search orders",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "get_order",
+   "title": "Get an order with its items",
+   "result": "data.order",
+   "objects": [
+    "order",
+    "line item"
+   ],
+   "graphql": "query($id: ID!) { order(id: $id) { id name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus note tags totalPriceSet { shopMoney { amount currencyCode } } subtotalPriceSet { shopMoney { amount currencyCode } } totalTaxSet { shopMoney { amount currencyCode } } customer { id displayName } lineItems(first: 100) { nodes { id title quantity sku originalUnitPriceSet { shopMoney { amount currencyCode } } } } shippingAddress { name address1 city province country zip } fulfillmentOrders(first: 10) { nodes { id status lineItems(first: 50) { nodes { id remainingQuantity } } } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The order's id: gid://shopify/Order/123."
+    }
+   ],
+   "description": "Get an order with its items",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "update_order",
+   "title": "Change an order's note, tags or email",
+   "result": "data.orderUpdate",
+   "objects": [
+    "order",
+    "note",
+    "tag"
+   ],
+   "graphql": "mutation($input: OrderInput!) { orderUpdate(input: $input) { order { id name note tags } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "order",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"id\": \"gid://shopify/Order/123\", \"note\": \"...\", \"tags\": [\"vip\"]}."
+    }
+   ],
+   "description": "Change an order's note, tags or email",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "cancel_order",
+   "title": "Cancel an order",
+   "effect": "external",
+   "verb": "update",
+   "result": "data.orderCancel",
+   "objects": [
+    "order",
+    "cancel",
+    "refund"
+   ],
+   "graphql": "mutation($orderId: ID!, $reason: OrderCancelReason!, $refund: Boolean!, $restock: Boolean!, $notifyCustomer: Boolean) { orderCancel(orderId: $orderId, reason: $reason, refund: $refund, restock: $restock, notifyCustomer: $notifyCustomer) { job { id } orderCancelUserErrors { field message } } }",
+   "params": [
+    {
+     "name": "order_id",
+     "wire": "orderId",
+     "in": "body",
+     "type": "String",
+     "description": "The order's id."
+    },
+    {
+     "name": "reason",
+     "in": "body",
+     "type": "String",
+     "description": "CUSTOMER, DECLINED, FRAUD, INVENTORY, STAFF or OTHER."
+    },
+    {
+     "name": "refund",
+     "in": "body",
+     "type": "Bool",
+     "description": "Whether to refund the payment."
+    },
+    {
+     "name": "restock",
+     "in": "body",
+     "type": "Bool",
+     "description": "Whether to put the items back in stock."
+    },
+    {
+     "name": "notify_customer",
+     "wire": "notifyCustomer",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether to email the customer."
+    }
+   ],
+   "description": "Cancel an order",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json"
+  },
+  {
+   "name": "create_fulfillment",
+   "title": "Mark items shipped (fulfil an order)",
+   "effect": "external",
+   "verb": "create",
+   "result": "data.fulfillmentCreate",
+   "objects": [
+    "fulfillment",
+    "shipping",
+    "tracking"
+   ],
+   "graphql": "mutation($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id status trackingInfo { number url } } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "fulfillment",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"lineItemsByFulfillmentOrder\": [{\"fulfillmentOrderId\": \"gid://shopify/FulfillmentOrder/1\"}], \"notifyCustomer\": true, \"trackingInfo\": {\"company\": \"UPS\", \"number\": \"1Z...\"}}."
+    }
+   ],
+   "description": "Mark items shipped (fulfil an order)",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json"
+  },
+  {
+   "name": "refund_order",
+   "title": "Refund an order (in full or in part)",
+   "effect": "external",
+   "verb": "create",
+   "result": "data.refundCreate",
+   "objects": [
+    "refund",
+    "order",
+    "payment"
+   ],
+   "graphql": "mutation($input: RefundInput!) { refundCreate(input: $input) { refund { id totalRefundedSet { shopMoney { amount currencyCode } } } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "refund",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"orderId\": \"gid://shopify/Order/1\", \"refundLineItems\": [{\"lineItemId\": \"gid://shopify/LineItem/1\", \"quantity\": 1, \"restockType\": \"RETURN\", \"locationId\": \"...\"}], \"notify\": true, \"note\": \"...\"}."
+    }
+   ],
+   "description": "Refund an order (in full or in part)",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json"
+  },
+  {
+   "name": "list_customers",
+   "title": "List or search customers",
+   "result": "data.customers",
+   "objects": [
+    "customer",
+    "buyer"
+   ],
+   "graphql": "query($first: Int!, $after: String, $query: String) { customers(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id displayName defaultEmailAddress { emailAddress } numberOfOrders amountSpent { amount currencyCode } createdAt tags } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int",
+     "description": "How many, up to 250."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor."
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String?",
+     "description": "A Shopify search, such as email:ada@example.com or orders_count:>3."
+    }
+   ],
+   "description": "List or search customers",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "get_customer",
+   "title": "Get a customer with recent orders",
+   "result": "data.customer",
+   "objects": [
+    "customer"
+   ],
+   "graphql": "query($id: ID!) { customer(id: $id) { id displayName firstName lastName defaultEmailAddress { emailAddress } defaultPhoneNumber { phoneNumber } note tags numberOfOrders amountSpent { amount currencyCode } orders(first: 10, reverse: true) { nodes { id name createdAt displayFinancialStatus totalPriceSet { shopMoney { amount currencyCode } } } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The customer's id: gid://shopify/Customer/123."
+    }
+   ],
+   "description": "Get a customer with recent orders",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_customer",
+   "title": "Add a customer",
+   "result": "data.customerCreate",
+   "objects": [
+    "customer"
+   ],
+   "graphql": "mutation($input: CustomerInput!) { customerCreate(input: $input) { customer { id displayName } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "customer",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "Such as {\"firstName\": \"Ada\", \"lastName\": \"Lovelace\", \"email\": \"ada@example.com\", \"tags\": [\"wholesale\"], \"note\": \"...\"}."
+    }
+   ],
+   "description": "Add a customer",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "update_customer",
+   "title": "Change a customer's details, note or tags",
+   "result": "data.customerUpdate",
+   "objects": [
+    "customer"
+   ],
+   "graphql": "mutation($input: CustomerInput!) { customerUpdate(input: $input) { customer { id displayName } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "customer",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The customer's id and the fields to change: {\"id\": \"gid://shopify/Customer/1\", \"note\": \"...\"}."
+    }
+   ],
+   "description": "Change a customer's details, note or tags",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "add_tags",
+   "title": "Add tags to a product, order or customer",
+   "result": "data.tagsAdd",
+   "objects": [
+    "tag"
+   ],
+   "graphql": "mutation($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { node { id } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The record's id (gid://shopify/Order/1, Product, Customer…)."
+    },
+    {
+     "name": "tags",
+     "in": "body",
+     "type": "List<String>",
+     "description": "The tags to add."
+    }
+   ],
+   "description": "Add tags to a product, order or customer",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "list_draft_orders",
+   "title": "List draft orders",
+   "result": "data.draftOrders",
+   "objects": [
+    "draft order",
+    "quote"
+   ],
+   "graphql": "query($first: Int!, $after: String, $query: String) { draftOrders(first: $first, after: $after, query: $query) { pageInfo { hasNextPage endCursor } nodes { id name status createdAt totalPriceSet { shopMoney { amount currencyCode } } customer { id displayName } invoiceUrl } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int",
+     "description": "How many, up to 250."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor."
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String?",
+     "description": "A Shopify search, such as status:open."
+    }
+   ],
+   "description": "List draft orders",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_draft_order",
+   "title": "Create a draft order",
+   "result": "data.draftOrderCreate",
+   "objects": [
+    "draft order",
+    "quote",
+    "order"
+   ],
+   "graphql": "mutation($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { id name invoiceUrl totalPriceSet { shopMoney { amount currencyCode } } } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "draft_order",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"customerId\": \"gid://shopify/Customer/1\", \"lineItems\": [{\"variantId\": \"gid://shopify/ProductVariant/1\", \"quantity\": 2}], \"note\": \"...\"}."
+    }
+   ],
+   "description": "Create a draft order",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "send_draft_order_invoice",
+   "title": "Email a draft order's invoice to the customer",
+   "effect": "external",
+   "verb": "send",
+   "result": "data.draftOrderInvoiceSend",
+   "objects": [
+    "draft order",
+    "invoice",
+    "email"
+   ],
+   "graphql": "mutation($id: ID!, $email: EmailInput) { draftOrderInvoiceSend(id: $id, email: $email) { draftOrder { id status } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The draft order's id."
+    },
+    {
+     "name": "email",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "A custom message: {\"subject\": \"...\", \"customMessage\": \"...\"}."
+    }
+   ],
+   "description": "Email a draft order's invoice to the customer",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json"
+  },
+  {
+   "name": "list_discounts",
+   "title": "List discount codes",
+   "result": "data.codeDiscountNodes",
+   "objects": [
+    "discount",
+    "coupon",
+    "promotion"
+   ],
+   "graphql": "query($first: Int!, $query: String) { codeDiscountNodes(first: $first, query: $query) { nodes { id codeDiscount { ... on DiscountCodeBasic { title status startsAt endsAt asyncUsageCount codes(first: 5) { nodes { code } } } } } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int",
+     "description": "How many, up to 250."
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String?",
+     "description": "A Shopify search, such as status:active."
+    }
+   ],
+   "description": "List discount codes",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_discount_code",
+   "title": "Create a discount code",
+   "result": "data.discountCodeBasicCreate",
+   "objects": [
+    "discount",
+    "coupon",
+    "promotion"
+   ],
+   "graphql": "mutation($basicCodeDiscount: DiscountCodeBasicInput!) { discountCodeBasicCreate(basicCodeDiscount: $basicCodeDiscount) { codeDiscountNode { id } userErrors { field message } } }",
+   "params": [
+    {
+     "name": "discount",
+     "wire": "basicCodeDiscount",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"title\": \"10% off\", \"code\": \"WINTER10\", \"startsAt\": \"2026-12-29T00:00:00Z\", \"customerSelection\": {\"all\": true}, \"customerGets\": {\"value\": {\"percentage\": 0.1}, \"items\": {\"all\": true}}}."
+    }
+   ],
+   "description": "Create a discount code",
+   "method": "POST",
+   "path": "/admin/api/2026-10/graphql.json",
+   "effect": "write",
+   "verb": "create"
+  }
+ ]
+}

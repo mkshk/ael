@@ -68,6 +68,9 @@ class Registry:
                 import json
 
                 reg.add_manifest(json.loads(entry.read_text(encoding="utf-8")), f"builtin:{entry.name}")
+        from ..connectors import add_to
+
+        add_to(reg)  # the connectors' operations (ael.connectors), from their own shipped manifests
         env = os.environ.get("AEL_MANIFEST_PATH", "")
         for item in [p for p in env.split(os.pathsep) if p] + list(extra or []):
             reg.add_manifest_file(item)

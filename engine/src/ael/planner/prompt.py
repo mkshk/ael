@@ -279,6 +279,30 @@ SERVICE_WORDS = {
 }
 
 
+# A connector's tools (decision 0026) only when the task names its service, and then the ones it speaks of first, at
+# most this many: a service has 20 to 40 operations, and an agent finds the others with search.
+CONNECTOR_TOOLS = 10
+
+
+def named_connector_tools(registry: Registry, text: str) -> set[str]:
+    from ..connectors.spec import named, services
+
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    stems = {w[:5] for w in words if len(w) > 3}
+    out: set[str] = set()
+    for name in named(text):
+        svc = services()[name]
+
+        def score(op) -> tuple:
+            said = sum(1 for o in op.objects if o.split()[0][:5] in stems) * 3 + \
+                sum(1 for w in re.findall(r"[a-z]+", op.title.lower()) if len(w) > 3 and w[:5] in stems)
+            return (-said + 2 * (op.effect == "irreversible"), op.effect != "read", svc.operations.index(op))
+
+        ranked = sorted(svc.operations, key=score)
+        out |= {f"{name}.{op.name}" for op in ranked[:CONNECTOR_TOOLS] if registry.resolve(f"{name}.{op.name}")}
+    return out
+
+
 def wanted(registry: Registry, task: str | None) -> list[str]:
     """The capabilities to show for `task`; all of them without a task."""
     names = planner_names(registry)
@@ -296,7 +320,12 @@ def wanted(registry: Registry, task: str | None) -> list[str]:
         return prefix is not None and any((" " in w and w in text + " ") or says(w) for w in SERVICE_WORDS[prefix])
 
     out = []
+    connectors = named_connector_tools(registry, text)
     for name in names:
+        if (registry.resolve(name).ui or {}).get("category") == "connectors":
+            if name in connectors or name in found:
+                out.append(name)
+            continue
         if name in CAPABILITY_WORDS:
             if name in found or any(says(stem) or (" " in stem and stem in text) for stem in CAPABILITY_WORDS[name]):
                 out.append(name)

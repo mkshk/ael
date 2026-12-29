@@ -129,6 +129,7 @@ class Policy:
     triggers: Any = None  # ael.triggers.TriggersConfig: [[triggers]] and [webhooks]
     linkedin: Any = None  # ael.linkedin.LinkedInConfig from [linkedin], written when the person signs in; None: not
     packs: dict = field(default_factory=dict)  # PackGrant by pack id, from [packs.<id>] (decision 0015, item 2)
+    connectors: dict = field(default_factory=dict)  # ael.connectors.accounts.Account by name, from [connectors.*]
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -213,7 +214,7 @@ class Policy:
             raise PolicyError(f"{where}: the policy must be a TOML table")
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
                                "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys",
-                               "triggers", "webhooks", "linkedin", "packs"}
+                               "triggers", "webhooks", "linkedin", "packs", "connectors"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -298,6 +299,10 @@ class Policy:
                 from .keys import parse_keys
 
                 policy.keys = parse_keys(data["keys"], where)
+            if "connectors" in data:
+                from .connectors.accounts import parse_accounts
+
+                policy.connectors = parse_accounts(data["connectors"], where)
             if policy.mcp is not None:
                 policy.mcp.check_keys(policy.keys, where)
             if "linkedin" in data:
@@ -354,8 +359,14 @@ class Policy:
         """Whether a call waits for the person. For a command, `args["command"]` is the command line it runs
         (for code.test and the like, the one its preview worked out)."""
         if capability in COMMAND_CAPABILITIES:  # D9: a command runs without a click only under the person's rules
+            if args is not None and args.get("keys"):  # and never when it gets a saved key (decision 0026, item 4)
+                return True
             return args is None or self.terminal.allows(args.get("command")) is None
         if capability in ALWAYS_APPROVED:
+            return True
+        from .connectors import outbound_mail
+
+        if capability in outbound_mail():  # a connector that sends email: as mail.send, every send asks
             return True
         return effect in self.approval_effects or capability in self.approval_capabilities
 
@@ -398,7 +409,12 @@ class Policy:
             lines.append(f"  {self.mail.describe()}")
         lines.extend(f"  {line}" for line in self.triggers.describe())
         for name, key in sorted(self.keys.items()):
-            lines.append(f"  key {name}: sent in {key.header} to {', '.join(key.urls)} (from ${key.env})")
+            lines.append(f"  key {name}: sent in {key.header} to {', '.join(key.urls)} (from ${key.env})"
+                         + (f"; a command you approve may get it as ${key.command_env}" if key.command_env else ""))
+        for name, account in sorted((self.connectors or {}).items()):
+            svc = account.spec
+            granted = "granted" if self.permissions.has(svc.scope) else f"not granted ({svc.scope})"
+            lines.append(f"  connector {name}: a {svc.title} account, {granted}")
         if self.linkedin is not None:
             lines.append(f"  {self.linkedin.describe()}")
         for name, grant in sorted(self.packs.items()):

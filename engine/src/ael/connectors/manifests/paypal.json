@@ -1,0 +1,1998 @@
+{
+ "connector_version": 1,
+ "service": "paypal",
+ "title": "PayPal",
+ "domain": "payments",
+ "version": "1.0.0",
+ "summary": "Invoices, orders, captures and refunds, transactions and balances, disputes, products, plans and subscriptions",
+ "docs": "https://developer.paypal.com/api/rest/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://github.com/paypal/paypal-rest-api-specifications/tree/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi",
+  "retrieved": "2026-12-29",
+  "licence": "Apache-2.0",
+  "specs": [
+   {
+    "name": "invoicing_v2",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/invoicing_v2.json",
+    "sha256": "b38ec179b0a904eed50825cd0b456e788569dc3fdb6efd08e131751f7cc19f52"
+   },
+   {
+    "name": "checkout_orders_v2",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/checkout_orders_v2.json",
+    "sha256": "14db0b9e0d7440e38595b823724599edc7ab8b7a2b41ac442463e81b7d477fd6"
+   },
+   {
+    "name": "payments_payment_v2",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/payments_payment_v2.json",
+    "sha256": "ecd8bc60e133bd4bc54de10daae3011a451e3a69e971ddf19c09213aa0f15c21"
+   },
+   {
+    "name": "reporting_transactions_v1",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/reporting_transactions_v1.json",
+    "sha256": "40f2af0c02c204dde9227b14a6f9f91c2a6cc4222fe2c7c20983c6bc6f9e52b4"
+   },
+   {
+    "name": "customer_disputes_v1",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/customer_disputes_v1.json",
+    "sha256": "a72134c1a48d800f4da69d5c331b5b74ddde3eb71c97fc61c8e221f3aebf035f"
+   },
+   {
+    "name": "catalogs_products_v1",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/catalogs_products_v1.json",
+    "sha256": "32a729f6373cf2f2bf801ac577bb2cd87505959e5de543585cdfe7981b5ffb97"
+   },
+   {
+    "name": "billing_subscriptions_v1",
+    "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/1d6f9b9ef2c04cac3e06762addbcb02c5cf93a01/openapi/billing_subscriptions_v1.json",
+    "sha256": "ef9d5dd5d81fba9d951c2dba2d76cf958ab1cd9d0a2dc6b8415df7fac5829a8b"
+   }
+  ]
+ },
+ "base": "https://{host}",
+ "hosts": [
+  "https://{host}"
+ ],
+ "fields": [
+  {
+   "name": "host",
+   "label": "Environment",
+   "choices": [
+    [
+     "api-m.sandbox.paypal.com",
+     "Sandbox (test money)"
+    ],
+    [
+     "api-m.paypal.com",
+     "Live"
+    ]
+   ],
+   "help": "Sandbox for testing; Live moves real money."
+  },
+  {
+   "name": "client_id",
+   "label": "Client ID",
+   "pattern": "[A-Za-z0-9_-]{40,100}",
+   "help": "developer.paypal.com → Apps & Credentials → your app (Sandbox or Live) → Client ID."
+  },
+  {
+   "name": "client_secret",
+   "label": "Secret",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_-]{40,100}",
+   "help": "The same app's Secret key."
+  }
+ ],
+ "auth": {
+  "kind": "client_credentials",
+  "token_url": "https://{host}/v1/oauth2/token",
+  "send": "basic",
+  "client_id": "{client_id}",
+  "client_secret": "{client_secret}",
+  "value": "Bearer {access_token}"
+ },
+ "idempotency": "PayPal-Request-Id",
+ "check": "list_balances",
+ "operations": [
+  {
+   "name": "list_balances",
+   "title": "List the account's balances by currency",
+   "description": "List all balances. Specify date time to list balances for that time that appear in the response. Notes: It takes a maximum of three hours for balances to appear in the list balances call. This call lists balances upto the previous three years.",
+   "method": "GET",
+   "path": "/v1/reporting/balances",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "balance",
+    "money"
+   ],
+   "phrases": [
+    "PayPal balance"
+   ],
+   "params": [
+    {
+     "name": "as_of_time",
+     "in": "query",
+     "type": "String?",
+     "description": "List balances in the response at the date time provided, will return the last refreshed balance in the system when not provided."
+    },
+    {
+     "name": "currency_code",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the transactions in the response by a three-character ISO-4217 currency code for the PayPal transaction currency."
+    }
+   ]
+  },
+  {
+   "name": "list_transactions",
+   "title": "List transactions in a date range (up to 31 days)",
+   "description": "Lists transactions. Specify one or more query parameters to filter the transaction that appear in the response. Notes: If you specify one or more optional query parameters, the ending_balance response field is empty. It takes a maximum of three hours for executed transactions to appear in the list transactions call. This call lists transaction for the previous three years.",
+   "method": "GET",
+   "path": "/v1/reporting/transactions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "transaction",
+    "payment",
+    "sale"
+   ],
+   "phrases": [
+    "PayPal payments this month",
+    "money received on PayPal"
+   ],
+   "params": [
+    {
+     "name": "start_date",
+     "in": "query",
+     "type": "String",
+     "description": "Filters the transactions in the response by a start date and time, in Internet date and time format. Seconds are required. Fractional seconds are optional."
+    },
+    {
+     "name": "end_date",
+     "in": "query",
+     "type": "String",
+     "description": "Filters the transactions in the response by an end date and time, in Internet date and time format. Seconds are required. Fractional seconds are optional. The maximum supported range is 31 days."
+    },
+    {
+     "name": "transaction_status",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the transactions in the response by a PayPal transaction status code. Value is: Status&nbsp;code Description D PayPal or merchant rules denied the transaction. P The transaction is pending."
+    },
+    {
+     "name": "transaction_type",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the transactions in the response by a PayPal transaction event code. See Transaction event codes."
+    },
+    {
+     "name": "transaction_amount",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the transactions in the response by a gross transaction amount range."
+    },
+    {
+     "name": "transaction_currency",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the transactions in the response by a three-character ISO-4217 currency code for the PayPal transaction currency."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "String?",
+     "description": "Indicates which fields appear in the response. Value is a single field or a comma-separated list of fields. The transaction_info value returns only the transaction details in the response."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of items to return in the response. So, the combination of page=1 and page_size=20 returns the first 20 items. The combination of page=2 and page_size=20 returns the next 20 items."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "The zero-relative start index of the entire list of items that are returned in the response. So, the combination of page=1 and page_size=20 returns the first 20 items."
+    }
+   ]
+  },
+  {
+   "name": "list_invoices",
+   "title": "List invoices",
+   "description": "Lists invoices. To filter the invoices that appear in the response, you can specify one or more optional query parameters.",
+   "method": "GET",
+   "path": "/v2/invoicing/invoices",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invoice"
+   ],
+   "params": [
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "The page number to be retrieved, for the list of templates. So, a combination of page=1 and page_size=20 returns the first 20 templates."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of templates to return in the response."
+    },
+    {
+     "name": "total_required",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Indicates whether the to show total_pages and total_items in the response."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "String?",
+     "description": "The fields to return in the response. Value is all or none. To return only the template name, ID, and default attributes, specify none."
+    }
+   ]
+  },
+  {
+   "name": "search_invoices",
+   "title": "Search invoices (by status, recipient, dates, amount)",
+   "description": "Searches for and lists invoices that match search criteria. If you pass multiple criteria, the response lists invoices that match all criteria.",
+   "method": "POST",
+   "path": "/v2/invoicing/search-invoices",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "invoice",
+    "search",
+    "unpaid"
+   ],
+   "phrases": [
+    "unpaid PayPal invoices"
+   ],
+   "params": [
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "The page number to be retrieved, for the list of templates. So, a combination of page=1 and page_size=20 returns the first 20 templates."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of templates to return in the response."
+    },
+    {
+     "name": "total_required",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Indicates whether the to show total_pages and total_items in the response."
+    },
+    {
+     "name": "recipient_email",
+     "in": "body",
+     "type": "String?",
+     "description": "Filters the search by the email address."
+    },
+    {
+     "name": "recipient_first_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Filters the search by the recipient first name."
+    },
+    {
+     "name": "recipient_last_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Filters the search by the recipient last name."
+    },
+    {
+     "name": "recipient_business_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Filters the search by the recipient business name."
+    },
+    {
+     "name": "invoice_number",
+     "in": "body",
+     "type": "String?",
+     "description": "Filters the search by the invoice number."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "An array of status values."
+    },
+    {
+     "name": "reference",
+     "in": "body",
+     "type": "String?",
+     "description": "The reference data. Includes a Purchase Order (PO) number."
+    },
+    {
+     "name": "currency_code",
+     "in": "body",
+     "type": "String?",
+     "description": "The three-character ISO-4217 currency code that identifies the currency."
+    },
+    {
+     "name": "memo",
+     "in": "body",
+     "type": "String?",
+     "description": "A private bookkeeping memo for the user."
+    },
+    {
+     "name": "total_amount_range",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The amount range."
+    },
+    {
+     "name": "invoice_date_range",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The date range. Filters invoices by creation date, invoice date, due date, and payment date."
+    },
+    {
+     "name": "due_date_range",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The date range. Filters invoices by creation date, invoice date, due date, and payment date."
+    },
+    {
+     "name": "payment_date_range",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The date and time range. Filters invoices by creation date, invoice date, due date, and payment date."
+    },
+    {
+     "name": "creation_date_range",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The date and time range. Filters invoices by creation date, invoice date, due date, and payment date."
+    },
+    {
+     "name": "archived",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to list merchant-archived invoices in the response. Value is: true. Response lists only merchant-archived invoices. false. Response lists only unarchived invoices. null."
+    },
+    {
+     "name": "fields",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "A CSV file of fields to return for the user, if available. Because the invoice object can be very large, field filtering is required."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_invoice",
+   "title": "Get an invoice",
+   "description": "Shows details for an invoice, by ID.",
+   "method": "GET",
+   "path": "/v2/invoicing/invoices/{invoice_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invoice"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    }
+   ]
+  },
+  {
+   "name": "create_invoice_draft",
+   "title": "Create a draft invoice",
+   "description": "Creates a draft invoice. To move the invoice from a draft to payable state, you must send the invoice. In the JSON request body, include invoice details including merchant information. The invoice object must include an items array. Note: The merchant that you specify in an invoice must have a PayPal account in good standing..",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "invoice",
+    "draft"
+   ],
+   "params": [
+    {
+     "name": "detail",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The details of the invoice. Includes invoice number, date, payment terms, and audit metadata."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "The status of the invoice. One of: DRAFT, SENT, SCHEDULED, PAID, MARKED_AS_PAID, CANCELLED, REFUNDED, PARTIALLY_PAID, PARTIALLY_REFUNDED, MARKED_AS_REFUNDED, …."
+    },
+    {
+     "name": "invoicer",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoicer business information that appears on the invoice."
+    },
+    {
+     "name": "primary_recipients",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The billing and shipping information. Includes name, email, address, phone and language."
+    },
+    {
+     "name": "additional_recipients",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "An array of one or more CC: emails to which notifications are sent. If you omit this parameter, a notification is sent to all CC: email addresses that are part of the invoice."
+    },
+    {
+     "name": "items",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "An array of invoice line item information."
+    },
+    {
+     "name": "configuration",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoice configuration details. Includes partial payment, tip, and tax calculated after discount."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoice amount summary of item total, discount, tax total, and shipping."
+    },
+    {
+     "name": "due_amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "gratuity",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "payments",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An array of payments registered against the invoice."
+    },
+    {
+     "name": "refunds",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoicing refund details. Includes the refund type, date, amount, and method."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_invoice",
+   "title": "Replace an invoice's details (without emailing anyone)",
+   "description": "Fully updates an invoice, by ID. In the JSON request body, include a complete invoice object. This call does not support partial updates. Notes: API caller can change/modify recipient only 2 times in 72 hours..",
+   "method": "PUT",
+   "path": "/v2/invoicing/invoices/{invoice_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "invoice"
+   ],
+   "query": {
+    "send_to_recipient": "false",
+    "send_to_invoicer": "false"
+   },
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "detail",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The details of the invoice. Includes invoice number, date, payment terms, and audit metadata."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "The status of the invoice. One of: DRAFT, SENT, SCHEDULED, PAID, MARKED_AS_PAID, CANCELLED, REFUNDED, PARTIALLY_PAID, PARTIALLY_REFUNDED, MARKED_AS_REFUNDED, …."
+    },
+    {
+     "name": "invoicer",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoicer business information that appears on the invoice."
+    },
+    {
+     "name": "primary_recipients",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The billing and shipping information. Includes name, email, address, phone and language."
+    },
+    {
+     "name": "additional_recipients",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "An array of one or more CC: emails to which notifications are sent. If you omit this parameter, a notification is sent to all CC: email addresses that are part of the invoice."
+    },
+    {
+     "name": "items",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "An array of invoice line item information."
+    },
+    {
+     "name": "configuration",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoice configuration details. Includes partial payment, tip, and tax calculated after discount."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoice amount summary of item total, discount, tax total, and shipping."
+    },
+    {
+     "name": "due_amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "gratuity",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "payments",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An array of payments registered against the invoice."
+    },
+    {
+     "name": "refunds",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The invoicing refund details. Includes the refund type, date, amount, and method."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "next_invoice_number",
+   "title": "Get the next invoice number",
+   "description": "Generates the next invoice number that is available to the merchant. The next invoice number uses the prefix and suffix from the last invoice number and increments the number by one. For example, the next invoice number after INVOICE-1234 is INVOICE-1235.",
+   "method": "POST",
+   "path": "/v2/invoicing/generate-next-invoice-number",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invoice",
+    "number"
+   ],
+   "params": [
+    {
+     "name": "fetch_id",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Optional to decide the number or ID."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "send_invoice",
+   "title": "Send an invoice to its recipient",
+   "description": "Sends or schedules an invoice, by ID, to be sent to a customer. The action depends on the invoice issue date: If the invoice issue date is current or in the past, sends the invoice immediately. If the invoice issue date is in the future, schedules the invoice to be sent on that date. To suppress the merchant's email notification, set the send_to_invoicer body parameter to false.",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices/{invoice_id}/send",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "invoice",
+    "email"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "The subject of the email that is sent as a notification to the recipient."
+    },
+    {
+     "name": "note",
+     "in": "body",
+     "type": "String?",
+     "description": "A note to the payer. Note: User-provided values for this field will not be honored and the note will always be defaulted to a system-defined value."
+    },
+    {
+     "name": "send_to_invoicer",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to send a copy of the email to the merchant."
+    },
+    {
+     "name": "send_to_recipient",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to send a copy of the email to the recipient."
+    },
+    {
+     "name": "additional_recipients",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "An array of one or more CC: emails to which notifications are sent. If you omit this parameter, a notification is sent to all CC: email addresses that are part of the invoice."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "remind_invoice",
+   "title": "Send a reminder for an invoice",
+   "description": "Sends a reminder to the payer about an invoice, by ID. In the JSON request body, include a notification object that defines the subject of the reminder and other details. Notes: API caller can send only 2 reminders in a day..",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices/{invoice_id}/remind",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "invoice",
+    "reminder"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "The subject of the email that is sent as a notification to the recipient."
+    },
+    {
+     "name": "note",
+     "in": "body",
+     "type": "String?",
+     "description": "A note to the payer. Note: User-provided values for this field will not be honored and the note will always be defaulted to a system-defined value."
+    },
+    {
+     "name": "send_to_invoicer",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to send a copy of the email to the merchant."
+    },
+    {
+     "name": "send_to_recipient",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to send a copy of the email to the recipient."
+    },
+    {
+     "name": "additional_recipients",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "An array of one or more CC: emails to which notifications are sent. If you omit this parameter, a notification is sent to all CC: email addresses that are part of the invoice."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "cancel_invoice",
+   "title": "Cancel a sent invoice",
+   "description": "Cancels a sent invoice, by ID, and, optionally, sends a notification about the cancellation to the payer, merchant, and CC: emails.",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices/{invoice_id}/cancel",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "invoice",
+    "cancel"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "subject",
+     "in": "body",
+     "type": "String?",
+     "description": "The subject of the email that is sent as a notification to the recipient."
+    },
+    {
+     "name": "note",
+     "in": "body",
+     "type": "String?",
+     "description": "A note to the payer. Note: User-provided values for this field will not be honored and the note will always be defaulted to a system-defined value."
+    },
+    {
+     "name": "send_to_invoicer",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to send a copy of the email to the merchant."
+    },
+    {
+     "name": "send_to_recipient",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether to send a copy of the email to the recipient."
+    },
+    {
+     "name": "additional_recipients",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "An array of one or more CC: emails to which notifications are sent. If you omit this parameter, a notification is sent to all CC: email addresses that are part of the invoice."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "record_invoice_payment",
+   "title": "Record a payment made outside PayPal (cash, check)",
+   "description": "Records a payment for the invoice. If no payment is due, the invoice is marked as PAID. Otherwise, the invoice is marked as PARTIALLY PAID.",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices/{invoice_id}/payments",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "invoice",
+    "payment"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "method",
+     "in": "body",
+     "type": "String",
+     "description": "The payment mode or method through which the invoicer can accept the payments. One of: BANK_TRANSFER, CASH, CHECK, CREDIT_CARD, DEBIT_CARD, PAYPAL, WIRE_TRANSFER, OTHER."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String?",
+     "description": "The payment type. Can be PayPal or an external payment. Includes cash or a check. One of: PAYPAL, EXTERNAL."
+    },
+    {
+     "name": "payment_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID for a PayPal payment transaction. Required for the PAYPAL payment type."
+    },
+    {
+     "name": "payment_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The stand-alone date, in Internet date and time format. To represent special legal values, such as a date of birth, you should use dates with no associated time or time-zone data."
+    },
+    {
+     "name": "note",
+     "in": "body",
+     "type": "String?",
+     "description": "A note associated with an external cash or check payment."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "shipping_info",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The contact information of the user. Includes name and address."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "record_invoice_refund",
+   "title": "Record a refund made outside PayPal",
+   "description": "Records a refund for the invoice. If all payments are refunded, the invoice is marked as REFUNDED. Otherwise, the invoice is marked as PARTIALLY REFUNDED.",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices/{invoice_id}/refunds",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "invoice",
+    "refund"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "method",
+     "in": "body",
+     "type": "String",
+     "description": "The payment mode or method through which the invoicer can accept the payments. One of: BANK_TRANSFER, CASH, CHECK, CREDIT_CARD, DEBIT_CARD, PAYPAL, WIRE_TRANSFER, OTHER."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String?",
+     "description": "The payment type. Can be PayPal or an external payment. Includes cash or a check. One of: PAYPAL, EXTERNAL."
+    },
+    {
+     "name": "refund_date",
+     "in": "body",
+     "type": "String?",
+     "description": "The stand-alone date, in Internet date and time format. To represent special legal values, such as a date of birth, you should use dates with no associated time or time-zone data."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_invoice",
+   "title": "Delete a draft or scheduled invoice",
+   "description": "Deletes a draft or scheduled invoice, by ID. Deletes invoices in the draft or scheduled state only. For invoices that have already been sent, you can cancel the invoice. After you delete a draft or scheduled invoice, you can no longer use it or show its details. However, you can reuse its invoice number.",
+   "method": "DELETE",
+   "path": "/v2/invoicing/invoices/{invoice_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "invoice"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    }
+   ]
+  },
+  {
+   "name": "invoice_qr_code",
+   "title": "Make a QR code that opens an invoice",
+   "description": "Generates a QR code for an invoice, by ID. The QR code is a PNG image in Base64-encoded format that corresponds to the invoice ID. You can generate a QR code for an invoice and add it to a paper or PDF invoice.",
+   "method": "POST",
+   "path": "/v2/invoicing/invoices/{invoice_id}/generate-qr-code",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invoice",
+    "qr code"
+   ],
+   "params": [
+    {
+     "name": "invoice_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the draft invoice to delete."
+    },
+    {
+     "name": "width",
+     "in": "body",
+     "type": "Int?",
+     "description": "The width, in pixels, of the QR code image. Value is from 150 to 500."
+    },
+    {
+     "name": "height",
+     "in": "body",
+     "type": "Int?",
+     "description": "The height, in pixels, of the QR code image. Value is from 150 to 500."
+    },
+    {
+     "name": "action",
+     "in": "body",
+     "type": "String?",
+     "description": "The type of URL for which to generate a QR code. Valid values are pay and details."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_invoice_templates",
+   "title": "List invoice templates",
+   "description": "Lists merchant-created templates with associated details. The associated details include the emails, addresses, and phone numbers from the user's PayPal profile. The user can select which values to show in the business information section of their template.",
+   "method": "GET",
+   "path": "/v2/invoicing/templates",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "template",
+    "invoice"
+   ],
+   "params": [
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "String?",
+     "description": "The fields to return in the response. Value is all or none. To return only the template name, ID, and default attributes, specify none."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "The page number to be retrieved, for the list of templates. So, a combination of page=1 and page_size=20 returns the first 20 templates."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of templates to return in the response."
+    }
+   ]
+  },
+  {
+   "name": "create_order",
+   "title": "Create an order for a buyer to approve",
+   "description": "Creates an order. Merchants and partners can add Level 2 and 3 data to payments to reduce risk and payment processing costs. For more information about processing payments, see checkout or multiparty checkout. Note: For error handling and troubleshooting, see Orders v2 errors.",
+   "method": "POST",
+   "path": "/v2/checkout/orders",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "order",
+    "checkout",
+    "payment link"
+   ],
+   "params": [
+    {
+     "name": "intent",
+     "in": "body",
+     "type": "String",
+     "description": "The intent to either capture payment immediately or authorize a payment for an order after order creation. One of: CAPTURE, AUTHORIZE."
+    },
+    {
+     "name": "purchase_units",
+     "in": "body",
+     "type": "List<Any>",
+     "description": "An array of purchase units. Each purchase unit establishes a contract between a payer and the payee."
+    },
+    {
+     "name": "payer",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "payment_source",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The payment source definition."
+    },
+    {
+     "name": "application_context",
+     "in": "body",
+     "type": "Any?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_order",
+   "title": "Get an order",
+   "description": "Shows details for an order, by ID. Note: For error handling and troubleshooting, see Orders v2 errors.",
+   "method": "GET",
+   "path": "/v2/checkout/orders/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "order",
+    "checkout"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the order for which to show details."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "String?",
+     "description": "A comma-separated list of fields that should be returned for the order. Valid filter field is payment_source."
+    }
+   ]
+  },
+  {
+   "name": "update_order",
+   "title": "Change an order before it is paid",
+   "description": "Updates an order with a CREATED or APPROVED status. You cannot update an order with the COMPLETED status. To make an update, you must provide a reference_id. If you omit this value with an order that contains only one purchase unit, PayPal sets the value to default which enables you to use the path: \\\"/purchase_units/@reference_id=='default'/{attribute-or-object}\\\".",
+   "method": "PATCH",
+   "path": "/v2/checkout/orders/{id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "order"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the order to update."
+    },
+    {
+     "name": "body",
+     "in": "body",
+     "type": "List<Any>?",
+     "wire": "",
+     "description": "An array of JSON patch objects to apply partial updates to resources."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "capture_order",
+   "title": "Capture an approved order's payment",
+   "description": "Captures payment for an order. To successfully capture payment for an order, the buyer must first approve the order or a valid payment_source must be provided in the request. A buyer can approve the order upon being redirected to the rel:approve URL that was returned in the HATEOAS links in the create order response. Note: For error handling and troubleshooting, see Orders v2 errors.",
+   "method": "POST",
+   "path": "/v2/checkout/orders/{id}/capture",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "order",
+    "payment",
+    "capture"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the order for which to capture a payment."
+    },
+    {
+     "name": "payment_source",
+     "in": "body",
+     "type": "Any?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_capture",
+   "title": "Get a captured payment",
+   "description": "Shows details for a captured payment, by ID.",
+   "method": "GET",
+   "path": "/v2/payments/captures/{capture_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "payment",
+    "capture"
+   ],
+   "params": [
+    {
+     "name": "capture_id",
+     "in": "path",
+     "type": "String",
+     "description": "The PayPal-generated ID for the captured payment for which to show details."
+    }
+   ]
+  },
+  {
+   "name": "refund_capture",
+   "title": "Refund a captured payment (in full or in part)",
+   "description": "Refunds a captured payment, by ID. For a full refund, include an empty payload in the JSON request body. For a partial refund, include an amount object in the JSON request body.",
+   "method": "POST",
+   "path": "/v2/payments/captures/{capture_id}/refund",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "refund",
+    "payment"
+   ],
+   "phrases": [
+    "refund the PayPal payment"
+   ],
+   "params": [
+    {
+     "name": "capture_id",
+     "in": "path",
+     "type": "String",
+     "description": "The PayPal-generated ID for the captured payment to refund."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "custom_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The API caller-provided external ID. Used to reconcile API caller-initiated transactions with PayPal transactions. Appears in transaction and settlement reports."
+    },
+    {
+     "name": "invoice_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The API caller-provided external invoice ID for this order. The pattern is defined by an external party and supports Unicode."
+    },
+    {
+     "name": "note_to_payer",
+     "in": "body",
+     "type": "String?",
+     "description": "The reason for the refund. Appears in both the payer's transaction history and the emails that the payer receives. The pattern is defined by an external party and supports Unicode."
+    },
+    {
+     "name": "payment_instruction",
+     "in": "body",
+     "type": "Any?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_refund",
+   "title": "Get a refund",
+   "description": "Shows details for a refund, by ID.",
+   "method": "GET",
+   "path": "/v2/payments/refunds/{refund_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "refund"
+   ],
+   "params": [
+    {
+     "name": "refund_id",
+     "in": "path",
+     "type": "String",
+     "description": "The PayPal-generated ID for the refund for which to show details."
+    }
+   ]
+  },
+  {
+   "name": "get_authorization",
+   "title": "Get an authorized payment",
+   "description": "Shows details for an authorized payment, by ID.",
+   "method": "GET",
+   "path": "/v2/payments/authorizations/{authorization_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "authorization",
+    "payment"
+   ],
+   "params": [
+    {
+     "name": "authorization_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the authorized payment for which to show details."
+    }
+   ]
+  },
+  {
+   "name": "capture_authorization",
+   "title": "Capture an authorized payment",
+   "description": "Captures an authorized payment, by ID.",
+   "method": "POST",
+   "path": "/v2/payments/authorizations/{authorization_id}/capture",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "authorization",
+    "capture",
+    "payment"
+   ],
+   "params": [
+    {
+     "name": "authorization_id",
+     "in": "path",
+     "type": "String",
+     "description": "The PayPal-generated ID for the authorized payment to capture."
+    },
+    {
+     "name": "invoice_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The API caller-provided external invoice number for this order. Appears in both the payer's transaction history and the emails that the payer receives."
+    },
+    {
+     "name": "note_to_payer",
+     "in": "body",
+     "type": "String?",
+     "description": "An informational note about this settlement. Appears in both the payer's transaction history and the emails that the payer receives."
+    },
+    {
+     "name": "amount",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "final_capture",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether you can make additional captures against the authorized payment. Set to true if you do not intend to capture additional payments against the authorization."
+    },
+    {
+     "name": "payment_instruction",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "soft_descriptor",
+     "in": "body",
+     "type": "String?",
+     "description": "The payment descriptor on the payer's account statement."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "void_authorization",
+   "title": "Void an authorized payment",
+   "description": "Voids, or cancels, an authorized payment, by ID. You cannot void an authorized payment that has been fully captured.",
+   "method": "POST",
+   "path": "/v2/payments/authorizations/{authorization_id}/void",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "authorization",
+    "void"
+   ],
+   "params": [
+    {
+     "name": "authorization_id",
+     "in": "path",
+     "type": "String",
+     "description": "The PayPal-generated ID for the authorized payment to void."
+    }
+   ]
+  },
+  {
+   "name": "list_disputes",
+   "title": "List disputes",
+   "description": "Lists disputes with a summary set of details, which shows the dispute_id, reason, status, dispute_state, dispute_life_cycle_stage, dispute_channel, dispute_amount, create_time and update_time fields. To filter the disputes in the response, specify one or more optional query parameters. To limit the number of disputes in the response, specify the page_size query parameter.",
+   "method": "GET",
+   "path": "/v1/customer/disputes",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "dispute",
+    "chargeback",
+    "claim"
+   ],
+   "params": [
+    {
+     "name": "start_time",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the disputes in the response by a creation date and time. The start time must be within the last 180 days. Value is in Internet date and time format."
+    },
+    {
+     "name": "disputed_transaction_id",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the disputes in the response by a transaction, by ID. You can specify either but not both the start_time and disputed_transaction_id query parameter."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "Limits the number of disputes in the response to this value."
+    },
+    {
+     "name": "next_page_token",
+     "in": "query",
+     "type": "String?",
+     "description": "The token that describes the next page of results to fetch. The list disputes call returns this token in the HATEOAS links in the response."
+    },
+    {
+     "name": "dispute_state",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the disputes in the response by a state. Separate multiple values with a comma (,)."
+    },
+    {
+     "name": "update_time_before",
+     "in": "query",
+     "type": "String?",
+     "description": "The date and time when the dispute was last updated, in Internet date and time format. For example, yyyy-MM-*dd*T*HH*:mm:ss.*SSS*Z."
+    },
+    {
+     "name": "update_time_after",
+     "in": "query",
+     "type": "String?",
+     "description": "The date and time when the dispute was last updated, in Internet date and time format. For example, yyyy-MM-*dd*T*HH*:mm:ss.*SSS*Z."
+    }
+   ]
+  },
+  {
+   "name": "get_dispute",
+   "title": "Get a dispute",
+   "description": "Shows details for a dispute, by ID. Note: The fields that appear in the response depend on the access. For example, if the merchant requests shows dispute details, the customer's email ID does not appear.",
+   "method": "GET",
+   "path": "/v1/customer/disputes/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "dispute",
+    "claim"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the dispute for which to provide the supporting information."
+    }
+   ]
+  },
+  {
+   "name": "accept_dispute_claim",
+   "title": "Accept a dispute's claim (refunds the buyer)",
+   "description": "Accepts liability for a claim, by ID. When you accept liability for a claim, the dispute closes in the customer’s favor and PayPal automatically refunds money to the customer from the merchant's account. Allowed accept_claim_type values for the request is available in dispute details allowed response options object.",
+   "method": "POST",
+   "path": "/v1/customer/disputes/{id}/accept-claim",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "dispute",
+    "refund"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the dispute for which to provide the supporting information."
+    },
+    {
+     "name": "accept_claim_document",
+     "in": "body",
+     "type": "String?",
+     "wire": "accept-claim-document",
+     "description": "A file with evidence."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "list_products",
+   "title": "List catalog products",
+   "description": "Lists products.",
+   "method": "GET",
+   "path": "/v1/catalogs/products",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "product",
+    "catalog"
+   ],
+   "params": [
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of items to return in the response."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "A non-zero integer which is the start index of the entire list of items that are returned in the response. So, the combination of page=1 and page_size=20 returns the first 20 items."
+    },
+    {
+     "name": "total_required",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Indicates whether to show the total items and total pages in the response."
+    }
+   ]
+  },
+  {
+   "name": "get_product",
+   "title": "Get a catalog product",
+   "description": "Shows details for a product, by ID.",
+   "method": "GET",
+   "path": "/v1/catalogs/products/{product_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "product"
+   ],
+   "params": [
+    {
+     "name": "product_id",
+     "in": "path",
+     "type": "String",
+     "description": "The product ID."
+    }
+   ]
+  },
+  {
+   "name": "create_product",
+   "title": "Add a catalog product",
+   "description": "Creates a product.",
+   "method": "POST",
+   "path": "/v1/catalogs/products",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "product"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The product name."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "The product type. Indicates whether the product is physical or digital goods, or a service. One of: PHYSICAL, DIGITAL, SERVICE."
+    },
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the product. You can specify the SKU for the product. If you omit the ID, the system generates it. System-generated IDs have the PROD- prefix."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The product description."
+    },
+    {
+     "name": "category",
+     "in": "body",
+     "type": "String?",
+     "description": "The product category. One of: AC_REFRIGERATION_REPAIR, ACADEMIC_SOFTWARE, ACCESSORIES, ACCOUNTING, ADULT, ADVERTISING, AFFILIATED_AUTO_RENTAL, AGENCIES, AGGREGATORS, AGRICULTURAL_COOPERATIVE_FOR_MAIL_ORDER, …."
+    },
+    {
+     "name": "image_url",
+     "in": "body",
+     "type": "String?",
+     "description": "The image URL for the product."
+    },
+    {
+     "name": "home_url",
+     "in": "body",
+     "type": "String?",
+     "description": "The home page URL for the product."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_product",
+   "title": "Change a catalog product",
+   "description": "Updates a product, by ID. You can patch these attributes and objects: Attribute or object Operations description add, replace, remove category add, replace, remove image_url add, replace, remove home_url add, replace, remove",
+   "method": "PATCH",
+   "path": "/v1/catalogs/products/{product_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "product"
+   ],
+   "params": [
+    {
+     "name": "product_id",
+     "in": "path",
+     "type": "String",
+     "description": "The product ID."
+    },
+    {
+     "name": "body",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "wire": "",
+     "description": "An array of JSON patch objects to apply partial updates to resources."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_plans",
+   "title": "List subscription plans",
+   "description": "Lists billing plans.",
+   "method": "GET",
+   "path": "/v1/billing/plans",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "plan",
+    "subscription"
+   ],
+   "params": [
+    {
+     "name": "product_id",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters the response by a Product ID."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of items to return in the response."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "A non-zero integer which is the start index of the entire list of items to return in the response. The combination of page=1 and page_size=20 returns the first 20 items."
+    },
+    {
+     "name": "total_required",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Indicates whether to show the total count in the response."
+    }
+   ]
+  },
+  {
+   "name": "get_plan",
+   "title": "Get a subscription plan",
+   "description": "Shows details for a plan, by ID.",
+   "method": "GET",
+   "path": "/v1/billing/plans/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "plan"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    }
+   ]
+  },
+  {
+   "name": "create_plan",
+   "title": "Create a subscription plan",
+   "description": "Creates a plan that defines pricing and billing cycle details for subscriptions.",
+   "method": "POST",
+   "path": "/v1/billing/plans",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "plan",
+    "pricing"
+   ],
+   "params": [
+    {
+     "name": "product_id",
+     "in": "body",
+     "type": "String",
+     "description": "The ID of the product created through Catalog Products API."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The plan name."
+    },
+    {
+     "name": "billing_cycles",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "An array of billing cycles for trial billing and regular billing. A plan can have at most two trial cycles and only one regular cycle."
+    },
+    {
+     "name": "payment_preferences",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The payment preferences for a subscription."
+    },
+    {
+     "name": "status",
+     "in": "body",
+     "type": "String?",
+     "description": "The initial state of the plan. Allowed input values are CREATED and ACTIVE. One of: CREATED, INACTIVE, ACTIVE."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "The detailed description of the plan."
+    },
+    {
+     "name": "taxes",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The tax details."
+    },
+    {
+     "name": "quantity_supported",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Indicates whether you can subscribe to this plan by providing a quantity for the goods or service."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "activate_plan",
+   "title": "Make a plan available to subscribe to",
+   "description": "Activates a plan, by ID.",
+   "method": "POST",
+   "path": "/v1/billing/plans/{id}/activate",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "plan"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    }
+   ]
+  },
+  {
+   "name": "deactivate_plan",
+   "title": "Stop new subscriptions to a plan",
+   "description": "Deactivates a plan, by ID.",
+   "method": "POST",
+   "path": "/v1/billing/plans/{id}/deactivate",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "plan"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    }
+   ]
+  },
+  {
+   "name": "update_plan_pricing",
+   "title": "Change a plan's prices (subscribers pay the new price)",
+   "description": "Updates pricing for a plan. For example, you can update a regular billing cycle from $5 per month to $7 per month.",
+   "method": "POST",
+   "path": "/v1/billing/plans/{id}/update-pricing-schemes",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "plan",
+    "price",
+    "pricing"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "pricing_schemes",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "An array of pricing schemes."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "create_subscription",
+   "title": "Create a subscription for a buyer to approve",
+   "description": "Creates a subscription.",
+   "method": "POST",
+   "path": "/v1/billing/subscriptions",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "subscription"
+   ],
+   "params": [
+    {
+     "name": "plan_id",
+     "in": "body",
+     "type": "String",
+     "description": "The ID of the plan."
+    },
+    {
+     "name": "start_time",
+     "in": "body",
+     "type": "String?",
+     "description": "The date and time, in Internet date and time format. Seconds are required while fractional seconds are optional. Note: The regular expression provides guidance but does not reject all invalid dates."
+    },
+    {
+     "name": "quantity",
+     "in": "body",
+     "type": "String?",
+     "description": "The quantity of the product in the subscription."
+    },
+    {
+     "name": "shipping_amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "subscriber",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "auto_renewal",
+     "in": "body",
+     "type": "Bool?",
+     "description": "DEPRECATED. Indicates whether the subscription auto-renews after the billing cycles complete."
+    },
+    {
+     "name": "application_context",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The application context, which customizes the payer experience during the subscription approval process with PayPal."
+    },
+    {
+     "name": "custom_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The custom id for the subscription. Can be invoice id."
+    },
+    {
+     "name": "plan",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An inline plan object to customise the subscription. You can override plan level default attributes by providing customised values for the subscription in this object."
+    },
+    {
+     "name": "merchant_inventory",
+     "in": "body",
+     "type": "Any?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_subscription",
+   "title": "Get a subscription",
+   "description": "Shows details for a subscription, by ID.",
+   "method": "GET",
+   "path": "/v1/billing/subscriptions/{id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "subscription",
+    "subscriber"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "type": "String?",
+     "description": "List of fields that are to be returned in the response. Possible value for fields are last_failed_payment and plan."
+    }
+   ]
+  },
+  {
+   "name": "list_subscription_transactions",
+   "title": "List a subscription's payments",
+   "description": "Lists transactions for a subscription.",
+   "method": "GET",
+   "path": "/v1/billing/subscriptions/{id}/transactions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "transaction",
+    "subscription",
+    "payment"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "start_time",
+     "in": "query",
+     "type": "String",
+     "description": "The start time of the range of transactions to list."
+    },
+    {
+     "name": "end_time",
+     "in": "query",
+     "type": "String",
+     "description": "The end time of the range of transactions to list."
+    }
+   ]
+  },
+  {
+   "name": "revise_subscription",
+   "title": "Change a subscription's plan or quantity",
+   "description": "Updates the quantity of the product or service in a subscription. You can also use this method to switch the plan and update the shipping_amount, shipping_address values for the subscription. This type of update requires the buyer's consent.",
+   "method": "POST",
+   "path": "/v1/billing/subscriptions/{id}/revise",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "subscription",
+    "plan",
+    "upgrade"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "plan_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The unique PayPal-generated ID for the plan."
+    },
+    {
+     "name": "quantity",
+     "in": "body",
+     "type": "String?",
+     "description": "The quantity of the product or service in the subscription."
+    },
+    {
+     "name": "shipping_amount",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The currency and amount for a financial transaction, such as a balance or payment due."
+    },
+    {
+     "name": "shipping_address",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The shipping details."
+    },
+    {
+     "name": "application_context",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The application context, which customizes the payer experience during the subscription approval process with PayPal."
+    },
+    {
+     "name": "plan",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "An inline plan object to customise the subscription. You can override plan level default attributes by providing customised values for the subscription in this object."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "suspend_subscription",
+   "title": "Pause a subscription",
+   "description": "Suspends the subscription.",
+   "method": "POST",
+   "path": "/v1/billing/subscriptions/{id}/suspend",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "subscription",
+    "pause"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "reason",
+     "in": "body",
+     "type": "String",
+     "description": "The reason for suspension of the Subscription."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "activate_subscription",
+   "title": "Resume a paused subscription",
+   "description": "Activates the subscription.",
+   "method": "POST",
+   "path": "/v1/billing/subscriptions/{id}/activate",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "subscription",
+    "resume"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "reason",
+     "in": "body",
+     "type": "String?",
+     "description": "The reason for activation of a subscription. Required to reactivate the subscription."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "cancel_subscription",
+   "title": "Cancel a subscription",
+   "description": "Cancels the subscription.",
+   "method": "POST",
+   "path": "/v1/billing/subscriptions/{id}/cancel",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "subscription",
+    "cancel"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the subscription."
+    },
+    {
+     "name": "reason",
+     "in": "body",
+     "type": "String",
+     "description": "The reason for the cancellation of a subscription."
+    }
+   ],
+   "body": "json"
+  }
+ ]
+}

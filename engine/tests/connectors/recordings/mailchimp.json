@@ -1,0 +1,731 @@
+{
+ "service": "mailchimp",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "ping",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/ping",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "health_status": "Everything's Chimpy!"
+    }
+   }
+  },
+  {
+   "op": "get_account",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "account_id": "8d3a3db4d97663a9074efcc16",
+     "login_id": "123456789",
+     "account_name": "Example Ltd",
+     "email": "ada@example.com",
+     "first_name": "Ada",
+     "last_name": "Example",
+     "username": "ada.example",
+     "role": "owner",
+     "member_since": "2024-01-02T10:00:00+00:00",
+     "pricing_plan_type": "monthly",
+     "account_timezone": "Europe/London",
+     "account_industry": "Software",
+     "total_subscribers": 412
+    }
+   }
+  },
+  {
+   "op": "list_audiences",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "lists": [
+      {
+       "id": "a1b2c3d4e5",
+       "web_id": 123456,
+       "name": "Newsletter",
+       "contact": {
+        "company": "Example Ltd",
+        "city": "Leeds",
+        "country": "GB"
+       },
+       "permission_reminder": "You signed up on our website.",
+       "date_created": "2024-01-02T10:00:00+00:00",
+       "list_rating": 4,
+       "visibility": "pub",
+       "double_optin": true,
+       "stats": {
+        "member_count": 412,
+        "unsubscribe_count": 9,
+        "cleaned_count": 3,
+        "campaign_count": 18,
+        "open_rate": 41.2,
+        "click_rate": 6.1,
+        "last_sub_date": "2026-12-20T08:00:00+00:00"
+       }
+      }
+     ],
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "get_audience",
+   "args": {
+    "list_id": "a1b2c3d4e5"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists/a1b2c3d4e5",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "a1b2c3d4e5",
+     "web_id": 123456,
+     "name": "Newsletter",
+     "double_optin": true,
+     "visibility": "pub",
+     "stats": {
+      "member_count": 412,
+      "unsubscribe_count": 9,
+      "open_rate": 41.2,
+      "click_rate": 6.1
+     }
+    }
+   }
+  },
+  {
+   "op": "get_audience_growth",
+   "args": {
+    "list_id": "a1b2c3d4e5"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists/a1b2c3d4e5/growth-history",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "history": [
+      {
+       "list_id": "a1b2c3d4e5",
+       "month": "2026-11",
+       "existing": 398,
+       "imports": 0,
+       "optins": 14,
+       "subscribed": 405,
+       "unsubscribed": 2,
+       "cleaned": 1
+      }
+     ],
+     "list_id": "a1b2c3d4e5",
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "get_audience_activity",
+   "args": {
+    "list_id": "a1b2c3d4e5"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists/a1b2c3d4e5/activity",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "activity": [
+      {
+       "day": "2026-12-28",
+       "emails_sent": 0,
+       "unique_opens": 12,
+       "recipient_clicks": 3,
+       "hard_bounce": 0,
+       "soft_bounce": 0,
+       "subs": 2,
+       "unsubs": 0
+      }
+     ],
+     "list_id": "a1b2c3d4e5",
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "list_members",
+   "args": {
+    "list_id": "a1b2c3d4e5"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists/a1b2c3d4e5/members",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "members": [
+      {
+       "id": "852aaa9532cb36adfb5e9fef7a4206a9",
+       "email_address": "sam@example.com",
+       "full_name": "Sam Example",
+       "status": "subscribed",
+       "merge_fields": {
+        "FNAME": "Sam",
+        "LNAME": "Example"
+       },
+       "timestamp_opt": "2026-06-01T09:00:00+00:00",
+       "member_rating": 3,
+       "tags": [
+        {
+         "id": 101,
+         "name": "customer"
+        }
+       ],
+       "list_id": "a1b2c3d4e5"
+      }
+     ],
+     "list_id": "a1b2c3d4e5",
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "get_member",
+   "args": {
+    "list_id": "a1b2c3d4e5",
+    "member": "sam@example.com"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists/a1b2c3d4e5/members/sam%40example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "852aaa9532cb36adfb5e9fef7a4206a9",
+     "email_address": "sam@example.com",
+     "status": "subscribed",
+     "merge_fields": {
+      "FNAME": "Sam",
+      "LNAME": "Example"
+     },
+     "stats": {
+      "avg_open_rate": 0.5,
+      "avg_click_rate": 0.1
+     },
+     "tags": [
+      {
+       "id": 101,
+       "name": "customer"
+      }
+     ],
+     "list_id": "a1b2c3d4e5"
+    }
+   }
+  },
+  {
+   "op": "search_members",
+   "args": {
+    "query": "sam@example.com"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/search-members?query=sam%40example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "exact_matches": {
+      "members": [
+       {
+        "id": "852aaa9532cb36adfb5e9fef7a4206a9",
+        "email_address": "sam@example.com",
+        "status": "subscribed",
+        "list_id": "a1b2c3d4e5"
+       }
+      ],
+      "total_items": 1
+     },
+     "full_search": {
+      "members": [],
+      "total_items": 0
+     }
+    }
+   }
+  },
+  {
+   "op": "list_segments",
+   "args": {
+    "list_id": "a1b2c3d4e5"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/lists/a1b2c3d4e5/segments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "segments": [
+      {
+       "id": 2001,
+       "name": "Customers",
+       "member_count": 57,
+       "type": "static",
+       "created_at": "2026-03-01T09:00:00+00:00",
+       "list_id": "a1b2c3d4e5"
+      }
+     ],
+     "list_id": "a1b2c3d4e5",
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "list_campaigns",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/campaigns",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "campaigns": [
+      {
+       "id": "42694e9e57",
+       "web_id": 987654,
+       "type": "regular",
+       "create_time": "2026-12-01T09:00:00+00:00",
+       "status": "sent",
+       "emails_sent": 405,
+       "send_time": "2026-12-02T08:00:00+00:00",
+       "recipients": {
+        "list_id": "a1b2c3d4e5",
+        "list_name": "Newsletter",
+        "recipient_count": 405
+       },
+       "settings": {
+        "subject_line": "December news",
+        "title": "December newsletter",
+        "from_name": "Example Ltd",
+        "reply_to": "hello@example.com"
+       },
+       "report_summary": {
+        "opens": 220,
+        "unique_opens": 168,
+        "open_rate": 0.415,
+        "clicks": 31,
+        "subscriber_clicks": 25,
+        "click_rate": 0.062
+       }
+      }
+     ],
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "search_campaigns",
+   "args": {
+    "query": "December"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/search-campaigns?query=December",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "campaign": {
+        "id": "42694e9e57",
+        "type": "regular",
+        "status": "sent",
+        "settings": {
+         "subject_line": "December news",
+         "title": "December newsletter"
+        }
+       },
+       "snippet": "December news"
+      }
+     ],
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "get_campaign",
+   "args": {
+    "campaign_id": "42694e9e57"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/campaigns/42694e9e57",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "42694e9e57",
+     "type": "regular",
+     "status": "sent",
+     "emails_sent": 405,
+     "send_time": "2026-12-02T08:00:00+00:00",
+     "settings": {
+      "subject_line": "December news",
+      "preview_text": "What we shipped",
+      "title": "December newsletter",
+      "from_name": "Example Ltd",
+      "reply_to": "hello@example.com"
+     },
+     "recipients": {
+      "list_id": "a1b2c3d4e5",
+      "recipient_count": 405
+     }
+    }
+   }
+  },
+  {
+   "op": "get_campaign_content",
+   "args": {
+    "campaign_id": "42694e9e57"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/campaigns/42694e9e57/content",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "plain_text": "December news\n\nWhat we shipped this month…",
+     "html": "<h1>December news</h1><p>What we shipped this month…</p>",
+     "archive_html": "<html>…</html>"
+    }
+   }
+  },
+  {
+   "op": "get_send_checklist",
+   "args": {
+    "campaign_id": "42694e9e57"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/campaigns/42694e9e57/send-checklist",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "is_ready": false,
+     "items": [
+      {
+       "type": "error",
+       "id": 1,
+       "heading": "From email",
+       "details": "The from email address isn't verified."
+      },
+      {
+       "type": "success",
+       "id": 2,
+       "heading": "Subject line",
+       "details": "\"December news\""
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_reports",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/reports",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "reports": [
+      {
+       "id": "42694e9e57",
+       "campaign_title": "December newsletter",
+       "type": "regular",
+       "list_id": "a1b2c3d4e5",
+       "list_name": "Newsletter",
+       "subject_line": "December news",
+       "emails_sent": 405,
+       "unsubscribed": 1,
+       "send_time": "2026-12-02T08:00:00+00:00",
+       "bounces": {
+        "hard_bounces": 1,
+        "soft_bounces": 2
+       },
+       "opens": {
+        "opens_total": 220,
+        "unique_opens": 168,
+        "open_rate": 0.415
+       },
+       "clicks": {
+        "clicks_total": 31,
+        "unique_subscriber_clicks": 25,
+        "click_rate": 0.062
+       }
+      }
+     ],
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "get_report",
+   "args": {
+    "campaign_id": "42694e9e57"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/reports/42694e9e57",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "42694e9e57",
+     "campaign_title": "December newsletter",
+     "emails_sent": 405,
+     "unsubscribed": 1,
+     "abuse_reports": 0,
+     "opens": {
+      "opens_total": 220,
+      "unique_opens": 168,
+      "open_rate": 0.415,
+      "last_open": "2026-12-05T19:00:00+00:00"
+     },
+     "clicks": {
+      "clicks_total": 31,
+      "unique_clicks": 27,
+      "unique_subscriber_clicks": 25,
+      "click_rate": 0.062
+     }
+    }
+   }
+  },
+  {
+   "op": "get_click_details",
+   "args": {
+    "campaign_id": "42694e9e57"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/reports/42694e9e57/click-details",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "urls_clicked": [
+      {
+       "id": "c1d2e3f4a5",
+       "url": "https://example.com/pricing",
+       "total_clicks": 18,
+       "click_percentage": 0.58,
+       "unique_clicks": 15,
+       "unique_click_percentage": 0.6,
+       "campaign_id": "42694e9e57"
+      }
+     ],
+     "campaign_id": "42694e9e57",
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "list_unsubscribes",
+   "args": {
+    "campaign_id": "42694e9e57"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/reports/42694e9e57/unsubscribed",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "unsubscribes": [
+      {
+       "email_id": "62eeb292278cc15f5817cb78f7790b08",
+       "email_address": "lee@example.com",
+       "timestamp": "2026-12-03T12:00:00+00:00",
+       "reason": "No longer interested",
+       "campaign_id": "42694e9e57",
+       "list_id": "a1b2c3d4e5"
+      }
+     ],
+     "campaign_id": "42694e9e57",
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "list_templates",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/templates",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "templates": [
+      {
+       "id": 10001,
+       "type": "user",
+       "name": "Monthly newsletter",
+       "drag_and_drop": true,
+       "responsive": true,
+       "category": "",
+       "date_created": "2025-05-01T09:00:00+00:00",
+       "active": true
+      }
+     ],
+     "total_items": 1
+    }
+   }
+  },
+  {
+   "op": "get_template",
+   "args": {
+    "template_id": "10001"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/templates/10001",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 10001,
+     "type": "user",
+     "name": "Monthly newsletter",
+     "drag_and_drop": true,
+     "responsive": true,
+     "date_created": "2025-05-01T09:00:00+00:00",
+     "active": true,
+     "thumbnail": "https://example.com/thumb.png"
+    }
+   }
+  },
+  {
+   "op": "list_automations",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://us21.api.mailchimp.com/3.0/automations",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "automations": [
+      {
+       "id": "4e3b2a1c0d",
+       "create_time": "2025-02-01T09:00:00+00:00",
+       "status": "sending",
+       "emails_sent": 230,
+       "recipients": {
+        "list_id": "a1b2c3d4e5",
+        "list_name": "Newsletter"
+       },
+       "settings": {
+        "title": "Welcome series",
+        "from_name": "Example Ltd",
+        "reply_to": "hello@example.com"
+       },
+       "trigger_settings": {
+        "workflow_type": "signup"
+       }
+      }
+     ],
+     "total_items": 1
+    }
+   }
+  }
+ ]
+}

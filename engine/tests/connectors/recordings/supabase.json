@@ -1,0 +1,548 @@
+{
+ "service": "supabase",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_profile",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/profile",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "gotrue_id": "example",
+     "primary_email": "example",
+     "username": "example"
+    }
+   }
+  },
+  {
+   "op": "list_organizations",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/organizations",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "slug": "tsrqponmlkjihgfedcba",
+      "name": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_organization_members",
+   "args": {
+    "slug": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/organizations/example/members",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "user_id": "example",
+      "user_name": "example",
+      "mfa_enabled": true,
+      "avatar_url": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_projects",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "ref": "abcdefghijklmnopqrst",
+      "organization_id": "example",
+      "organization_slug": "tsrqponmlkjihgfedcba",
+      "name": "example",
+      "region": "example",
+      "created_at": "example",
+      "status": "INACTIVE",
+      "database": {
+       "host": "example",
+       "version": "example",
+       "postgres_engine": "example",
+       "release_channel": "example"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_project",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "ref": "abcdefghijklmnopqrst",
+     "organization_id": "example",
+     "organization_slug": "tsrqponmlkjihgfedcba",
+     "name": "example",
+     "region": "example",
+     "created_at": "example",
+     "status": "INACTIVE",
+     "database": {
+      "host": "example",
+      "version": "example",
+      "postgres_engine": "example",
+      "release_channel": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_health",
+   "args": {
+    "ref": "main",
+    "services": [
+     "example"
+    ]
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/health?services=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "name": "auth",
+      "healthy": true,
+      "status": "COMING_UP"
+     }
+    ]
+   }
+  },
+  {
+   "op": "read_only_query",
+   "args": {
+    "ref": "main",
+    "query": "launch"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "POST",
+    "url": "https://api.supabase.com/v1/projects/main/database/query/read-only",
+    "body": {
+     "query": "launch"
+    }
+   },
+   "response": {
+    "status": 201,
+    "content_type": "application/json",
+    "body": null
+   }
+  },
+  {
+   "op": "get_database_context",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/database/context",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "databases": [
+      {
+       "name": "example",
+       "schemas": [
+        {
+         "name": "example"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "generate_typescript_types",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/types/typescript",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "types": "example"
+    }
+   }
+  },
+  {
+   "op": "list_migrations",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/database/migrations",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "version": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_logs",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/analytics/endpoints/logs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "result": [],
+     "error": "example"
+    }
+   }
+  },
+  {
+   "op": "get_api_usage",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/analytics/endpoints/usage.api-requests-count",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "result": [
+      {
+       "count": 1.5
+      }
+     ],
+     "error": "example"
+    }
+   }
+  },
+  {
+   "op": "get_performance_advice",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/advisors/performance",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "lints": [
+      {
+       "name": "unindexed_foreign_keys",
+       "title": "example",
+       "level": "ERROR",
+       "facing": "EXTERNAL",
+       "categories": [
+        "PERFORMANCE"
+       ],
+       "description": "example",
+       "detail": "example",
+       "remediation": "example",
+       "cache_key": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_security_advice",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/advisors/security",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "lints": [
+      {
+       "name": "unindexed_foreign_keys",
+       "title": "example",
+       "level": "ERROR",
+       "facing": "EXTERNAL",
+       "categories": [
+        "PERFORMANCE"
+       ],
+       "description": "example",
+       "detail": "example",
+       "remediation": "example",
+       "cache_key": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_functions",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/functions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "slug": "example",
+      "name": "example",
+      "status": "ACTIVE",
+      "version": 1,
+      "created_at": 1,
+      "updated_at": 1
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_function",
+   "args": {
+    "ref": "main",
+    "function_slug": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/functions/example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "slug": "example",
+     "name": "example",
+     "status": "ACTIVE",
+     "version": 1,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   }
+  },
+  {
+   "op": "get_function_body",
+   "args": {
+    "ref": "main",
+    "function_slug": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/functions/example/body",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {}
+   }
+  },
+  {
+   "op": "list_buckets",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/storage/buckets",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "name": "example",
+      "owner": "example",
+      "created_at": "example",
+      "updated_at": "example",
+      "public": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_backups",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/database/backups",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "region": "example",
+     "walg_enabled": true,
+     "pitr_enabled": true,
+     "backups": [
+      {
+       "id": 1,
+       "is_physical_backup": true,
+       "status": "COMPLETED",
+       "inserted_at": "example"
+      }
+     ],
+     "physical_backup_data": {
+      "earliest_physical_backup_date_unix": 1,
+      "latest_physical_backup_date_unix": 1
+     }
+    }
+   }
+  },
+  {
+   "op": "get_postgres_config",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/config/database/postgres",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "effective_cache_size": "example",
+     "logical_decoding_work_mem": "example",
+     "pg_stat_statements.max": 1,
+     "pg_net.batch_size": 1,
+     "autovacuum_max_workers": 1,
+     "autovacuum_work_mem": "example",
+     "cron.log_statement": true,
+     "log_autovacuum_min_duration": "example"
+    }
+   }
+  },
+  {
+   "op": "get_pooler_config",
+   "args": {
+    "ref": "main"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.supabase.com/v1/projects/main/config/database/pooler",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "identifier": "example",
+      "database_type": "PRIMARY",
+      "is_using_scram_auth": true,
+      "db_user": "example",
+      "db_host": "example",
+      "db_port": 1,
+      "db_name": "example",
+      "connection_string": "example",
+      "connectionString": "example",
+      "default_pool_size": 1,
+      "max_client_conn": 1,
+      "pool_mode": "transaction"
+     }
+    ]
+   }
+  }
+ ]
+}

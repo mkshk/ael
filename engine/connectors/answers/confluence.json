@@ -1,0 +1,10 @@
+{
+ "search": {"args": {"cql": "type = page AND text ~ \"onboarding\""},
+  "answer": {"results": [{"content": {"id": "98305", "type": "page", "status": "current", "title": "Onboarding guide",
+     "_links": {"webui": "/spaces/DEMO/pages/98305/Onboarding+guide"}},
+    "title": "Onboarding guide", "excerpt": "Everything a new starter needs in their first week…",
+    "url": "/spaces/DEMO/pages/98305/Onboarding+guide", "resultGlobalContainer": {"title": "Demo space", "displayUrl": "/spaces/DEMO"},
+    "lastModified": "2026-11-02T09:15:00.000Z", "friendlyLastModified": "Nov 02, 2026"}],
+   "start": 0, "limit": 25, "size": 1, "totalSize": 1, "cqlQuery": "type = page AND text ~ \"onboarding\"",
+   "_links": {"base": "https://example-team.atlassian.net/wiki", "context": "/wiki"}}}
+}

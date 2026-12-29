@@ -6,11 +6,17 @@
     urls = ["https://api.github.com"]      # URL patterns, as web grants are written
     header = "Authorization"               # default
     prefix = "Bearer "                     # default; "" sends the key alone
+    env = "GITHUB_TOKEN"                   # optional: a command may get the key as this variable
 
 The key itself is never in the policy: it is AEL_APIKEY_<NAME> in the engine's environment, which the
 desktop app sets from its encrypted store (Settings → API keys). The engine adds the header to an
 `http.request` or an MCP request whose URL the key's `urls` cover. A workflow, a run record, a log and
 the planner never see the key.
+
+With `env`, a terminal command (terminal.run, process.start) may ask for the key by name (its `keys` input) and
+get it as that environment variable (decision 0026, item 4). Such a command always waits for the person, even when
+an allow rule covers it, and its approval card names each key and its variable. The value goes into the command's
+environment only (never its command line), and is masked in its output, the log and the run store.
 """
 from __future__ import annotations
 
@@ -26,6 +32,13 @@ from .permissions import URLPattern
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 HEADER = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")  # an HTTP token (RFC 9110, 5.6.2)
 ENV_PREFIX = "AEL_APIKEY_"
+ENV_VAR = re.compile(r"^[A-Z_][A-Z0-9_]{1,63}$")
+# Variables a key may not be given as: they change what a command runs or how it loads code, or are AEL's own.
+RESERVED_VARS = frozenset({"PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "TMPDIR", "TEMP", "TMP", "IFS", "ENV",
+                           "BASH_ENV", "PS4", "NODE_OPTIONS", "NODE_PATH", "PYTHONPATH", "PYTHONSTARTUP",
+                           "PYTHONHOME", "PERL5LIB", "PERL5OPT", "RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS",
+                           "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "GIT_DIR", "GIT_SSH_COMMAND",
+                           "GIT_EXEC_PATH", "COMSPEC", "SYSTEMROOT", "PATHEXT", "PROMPT_COMMAND", "ZDOTDIR"})
 # Headers a key may not replace: they frame the request or route it.
 FRAMING = {"host", "content-length", "transfer-encoding", "connection", "te", "upgrade", "keep-alive", "trailer",
            "content-type", "cookie"}
@@ -41,10 +54,17 @@ class ApiKey:
     urls: tuple[str, ...]
     header: str = "Authorization"
     prefix: str = "Bearer "
+    command_env: str | None = None  # the variable a command may get the key as (`env` in the policy)
 
     @property
     def env(self) -> str:
         return env_name(self.name)
+
+    def secret(self) -> str | None:
+        """The key itself (for a command's environment), or None when the app has not set it."""
+        secret = os.environ.get(self.env, "")
+        redact.register(secret)
+        return secret or None
 
     def covers(self, url: str) -> bool:
         return any(URLPattern.parse(u).matches(url) for u in self.urls)
@@ -57,7 +77,7 @@ class ApiKey:
 
     def to_dict(self) -> dict:
         return {"name": self.name, "urls": list(self.urls), "header": self.header, "prefix": self.prefix,
-                "set": bool(os.environ.get(self.env))}
+                "env": self.command_env, "set": bool(os.environ.get(self.env))}
 
 
 def parse_keys(data: object, where: str) -> dict[str, ApiKey]:
@@ -70,7 +90,7 @@ def parse_keys(data: object, where: str) -> dict[str, ApiKey]:
             raise ValueError(f"{at}: a key's name is lower-case letters, digits, - and _, at most 32")
         if not isinstance(table, dict):
             raise ValueError(f"{at} must be a table")
-        unknown = set(table) - {"urls", "header", "prefix"}
+        unknown = set(table) - {"urls", "header", "prefix", "env"}
         if unknown:
             raise ValueError(f"{at}: unknown keys {', '.join(sorted(unknown))}")
         urls = table.get("urls")
@@ -87,7 +107,32 @@ def parse_keys(data: object, where: str) -> dict[str, ApiKey]:
         prefix = table.get("prefix", "Bearer ")
         if not isinstance(prefix, str) or len(prefix) > 64 or any(c in prefix for c in "\r\n\0"):
             raise ValueError(f"{at}: prefix must be one short line")
-        out[name] = ApiKey(name, tuple(u.strip() for u in urls), header, prefix)
+        env = table.get("env")
+        if env is not None and (not isinstance(env, str) or not ENV_VAR.fullmatch(env) or env in RESERVED_VARS
+                                or env.startswith(("AEL_", "LD_", "DYLD_", "BASH_FUNC_"))):
+            raise ValueError(f"{at}: env must be an upper-case variable name (A-Z, 0-9, _), not PATH, HOME, LD_* "
+                             "or another that changes what a command runs, and not AEL_*")
+        out[name] = ApiKey(name, tuple(u.strip() for u in urls), header, prefix, env)
+    return out
+
+
+def for_command(keys: dict[str, ApiKey], names: object) -> list[ApiKey]:
+    """The keys a command asks for by name (its `keys` input), each one the person lets commands have."""
+    if names is None:
+        return []
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or len(names) > 8:
+        raise ValueError("keys must list at most 8 key names")
+    out = []
+    for name in dict.fromkeys(names):
+        key = keys.get(name)
+        if key is None:
+            raise LookupError(f"there is no key {name!r} in the policy's [keys]")
+        if not key.command_env:
+            raise PermissionError(f"the key {name!r} is not given to commands: in Settings → API keys, say which "
+                                  "variable a command gets it as")
+        out.append(key)
+    if len({k.command_env for k in out}) < len(out):
+        raise ValueError("two of these keys go in the same variable")
     return out
 
 

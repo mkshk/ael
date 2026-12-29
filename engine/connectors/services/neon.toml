@@ -1,0 +1,218 @@
+# Neon: from Neon's published OpenAPI description of its API v2. Nothing that reads or returns a password is
+# included: the connection URI, revealing or resetting a role's password, creating a role or a project (both
+# answer with one), the realtime secret (decision 0026). create_branch returns only the branch for the same reason.
+# Deletes, restores, making a branch the default and suspending or restarting compute ask.
+service = "neon"
+title = "Neon"
+domain = "databases"
+version = "1.0.0"
+summary = "Serverless Postgres: projects, branches, databases, compute endpoints, schema diffs, operations and logs"
+docs = "https://api-docs.neon.tech/reference/getting-started-with-neon-api"
+base = "https://console.neon.tech/api/v2"
+hosts = ["https://console.neon.tech/api/v2"]
+check = "get_me"
+
+[source]
+kind = "openapi"
+url = "https://neon.tech/api_spec/release/v2.json"
+sha256 = "0295ac094fb1bf38082759bdcb45e9c330c6e6a10e496a6e9bb433ebeaa63c98"
+retrieved = "2026-12-29"
+licence = "Neon's published API reference"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {api_key}"
+
+[[fields]]
+name = "api_key"
+label = "API key"
+secret = true
+pattern = "[A-Za-z0-9_]{40,100}"
+help = "console.neon.tech → Account settings → API keys → Create new API key (or a project-scoped key in a project's settings)."
+
+[ops.get_me]
+op = "getCurrentUserInfo"
+title = "Get the signed-in user"
+objects = ["user"]
+
+[ops.list_organizations]
+op = "getCurrentUserOrganizations"
+title = "List your organizations"
+objects = ["organization"]
+
+[ops.get_organization]
+op = "getOrganization"
+title = "Get an organization"
+objects = ["organization"]
+
+[ops.list_organization_members]
+op = "getOrganizationMembers"
+title = "List an organization's members"
+objects = ["member", "organization"]
+
+[ops.list_projects]
+op = "listProjects"
+title = "List projects"
+params = ["search", "org_id", "limit", "cursor"]
+objects = ["project", "database"]
+phrases = ["my Neon projects"]
+
+[ops.get_project]
+op = "getProject"
+title = "Get a project"
+objects = ["project"]
+
+[ops.update_project]
+op = "updateProject"
+title = "Rename a project or change its settings"
+objects = ["project", "settings"]
+
+[ops.delete_project]
+op = "deleteProject"
+title = "Delete a project"
+objects = ["project"]
+
+[ops.recover_project]
+op = "recoverProject"
+title = "Recover a deleted project"
+verb = "update"
+objects = ["project"]
+
+[ops.list_operations]
+op = "listProjectOperations"
+title = "List a project's operations"
+params = ["limit", "cursor"]
+objects = ["operation", "status"]
+
+[ops.get_operation]
+op = "getProjectOperation"
+title = "Get an operation and whether it finished"
+objects = ["operation", "status"]
+
+[ops.list_branches]
+op = "listProjectBranches"
+title = "List a project's branches"
+params = ["search", "sort_by", "sort_order", "limit", "cursor"]
+objects = ["branch"]
+phrases = ["Neon database branches"]
+
+[ops.get_branch]
+op = "getProjectBranch"
+title = "Get a branch"
+objects = ["branch"]
+
+[ops.create_branch]
+drop = ["annotation_value"]
+op = "createProjectBranch"
+title = "Create a branch (a copy of the data)"
+result = "branch"
+objects = ["branch", "copy"]
+
+[ops.update_branch]
+op = "updateProjectBranch"
+title = "Rename or protect a branch"
+objects = ["branch"]
+
+[ops.delete_branch]
+op = "deleteProjectBranch"
+title = "Delete a branch"
+objects = ["branch"]
+
+[ops.restore_branch]
+op = "restoreProjectBranch"
+title = "Restore a branch to an earlier point in time"
+effect = "irreversible"
+verb = "update"
+objects = ["branch", "restore", "backup"]
+
+[ops.set_default_branch]
+op = "setDefaultProjectBranch"
+title = "Make a branch the default (production) branch"
+effect = "external"
+verb = "update"
+objects = ["branch", "production"]
+
+[ops.get_branch_schema]
+op = "getProjectBranchSchema"
+title = "Get a database's schema (as SQL)"
+params = ["db_name", "lsn", "timestamp", "format"]
+objects = ["schema", "table", "sql"]
+
+[ops.compare_branch_schema]
+op = "getProjectBranchSchemaComparison"
+title = "Compare a branch's schema with another's"
+params = ["base_branch_id", "db_name", "lsn", "timestamp", "base_lsn", "base_timestamp"]
+objects = ["schema", "diff", "migration"]
+
+[ops.list_databases]
+op = "listProjectBranchDatabases"
+title = "List a branch's databases"
+objects = ["database"]
+
+[ops.get_database]
+op = "getProjectBranchDatabase"
+title = "Get a database"
+objects = ["database"]
+
+[ops.create_database]
+op = "createProjectBranchDatabase"
+title = "Create a database"
+objects = ["database"]
+
+[ops.delete_database]
+op = "deleteProjectBranchDatabase"
+title = "Delete a database"
+objects = ["database"]
+
+[ops.list_roles]
+op = "listProjectBranchRoles"
+title = "List a branch's Postgres roles"
+objects = ["role", "user"]
+
+[ops.list_endpoints]
+op = "listProjectEndpoints"
+title = "List compute endpoints"
+objects = ["endpoint", "compute"]
+
+[ops.get_endpoint]
+op = "getProjectEndpoint"
+title = "Get a compute endpoint"
+objects = ["endpoint", "compute"]
+
+[ops.update_endpoint]
+op = "updateProjectEndpoint"
+title = "Change a compute endpoint's size or autosuspend"
+objects = ["endpoint", "compute", "autoscaling"]
+
+[ops.start_endpoint]
+op = "startProjectEndpoint"
+title = "Start a compute endpoint"
+verb = "run"
+objects = ["endpoint", "compute"]
+
+[ops.suspend_endpoint]
+op = "suspendProjectEndpoint"
+title = "Suspend a compute endpoint"
+effect = "external"
+verb = "run"
+objects = ["endpoint", "compute"]
+
+[ops.restart_endpoint]
+op = "restartProjectEndpoint"
+title = "Restart a compute endpoint"
+effect = "external"
+verb = "run"
+objects = ["endpoint", "compute"]
+
+[ops.get_advice]
+op = "getProjectAdvisorSecurityIssues"
+title = "Get a project's advisor issues"
+objects = ["security", "advice", "issue"]
+
+[ops.query_logs]
+op = "queryProjectBranchLogs"
+title = "Query a branch's logs"
+effect = "read"
+verb = "search"
+objects = ["log", "error"]

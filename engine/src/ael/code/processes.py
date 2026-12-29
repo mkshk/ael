@@ -21,7 +21,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from .. import terminal
+from .. import redact, terminal
 
 MAX_LIVE = 8
 LOG_LINES = 2000
@@ -113,7 +113,7 @@ class Processes:
         new_url = False
         with p.lock:
             for line in lines:
-                line = ANSI.sub("", line)[:LINE_CHARS]
+                line = redact.text(ANSI.sub("", line)[:LINE_CHARS])  # a saved key it was given is never shown
                 p.lines.append(line)
                 p.total_lines += 1
                 for m in URL.finditer(line):

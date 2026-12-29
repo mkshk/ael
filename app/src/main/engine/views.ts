@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { printExpr, printType } from '../../shared/expr';
 import {
+  EffectSchema,
   effects,
   type Approval,
   type Capability,
@@ -218,6 +219,10 @@ const RawCommandPreview = z.looseObject({
   cwd: text(4096),
   where: text(300),
   rule: short(2000),
+  keys: z
+    .array(z.looseObject({ name: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/), env: z.string().regex(/^[A-Z_][A-Z0-9_]{1,63}$/) }))
+    .max(8)
+    .nullish(),
   keeps_running: z.boolean().nullish(),
   changes: z
     .looseObject({
@@ -289,6 +294,22 @@ const RawEventPreview = z.looseObject({
   calendar: short(200),
 });
 
+/** A connector operation's request (engine connectors/call.py preview; decision 0026, item 1): no credentials in it. */
+const RawConnectorPreview = z.looseObject({
+  kind: z.literal('connector'),
+  service: z.string().max(40),
+  title: z.string().max(80),
+  account: z.string().max(40),
+  label: z.string().max(80),
+  operation: z.string().max(80),
+  operation_title: z.string().max(200),
+  effect: EffectSchema,
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  url: z.string().max(8000),
+  body: z.string().max(25_000).nullish(),
+  recipients: z.array(z.string().max(400)).max(100).nullish(),
+});
+
 function preview(capability: string, raw: unknown): Approval['preview'] {
   const diff = RawDiffPreview.safeParse(raw);
   if (diff.success) {
@@ -305,6 +326,7 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
       cwd: p.cwd,
       where: p.where,
       rule: p.rule,
+      keys: (p.keys ?? []).map((k) => ({ name: k.name, env: k.env })),
       keepsRunning: p.keeps_running === true,
       changes: c
         ? {
@@ -344,6 +366,24 @@ function preview(capability: string, raw: unknown): Approval['preview'] {
       comment: p.comment ? { block: p.comment.block ?? '', text: p.comment.text } : null,
       deleted: p.action === 'delete' && typeof p.blocks === 'number' ? { blocks: p.blocks, start: p.start ?? '' } : null,
       grants: { read: p.grants?.['document.read'] ?? [], write: p.grants?.['document.write'] ?? [] },
+    };
+  }
+  const connector = RawConnectorPreview.safeParse(raw);
+  if (connector.success) {
+    const c = connector.data;
+    return {
+      kind: 'connector',
+      service: c.service,
+      title: c.title,
+      account: c.account,
+      label: c.label,
+      operation: c.operation,
+      operationTitle: c.operation_title,
+      effect: c.effect,
+      method: c.method,
+      url: c.url,
+      body: c.body ?? null,
+      recipients: c.recipients ?? null,
     };
   }
   if (name === 'mail.send') {

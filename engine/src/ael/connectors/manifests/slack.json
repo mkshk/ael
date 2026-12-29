@@ -1,0 +1,1122 @@
+{
+ "connector_version": 1,
+ "service": "slack",
+ "title": "Slack",
+ "domain": "chat",
+ "version": "1.0.0",
+ "summary": "Channels, messages and threads, users, reactions, pins, files and reminders",
+ "docs": "https://api.slack.com/methods",
+ "source": {
+  "kind": "openapi",
+  "url": "https://raw.githubusercontent.com/slackapi/slack-api-specs/bc08db496256/web-api/slack_web_openapi_v2.json",
+  "sha256": "742a5c977180a829df8767cf57bc417d99b3713583aee83741efb9c08ca731e7",
+  "retrieved": "2026-12-29",
+  "licence": "MIT"
+ },
+ "base": "https://slack.com/api",
+ "hosts": [
+  "https://slack.com/api"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "Token",
+   "secret": true,
+   "pattern": "xox[bpe]-[A-Za-z0-9-]{10,}",
+   "help": "api.slack.com/apps → your app → OAuth & Permissions: the Bot User OAuth Token (xoxb-), or the User OAuth Token (xoxp-) to search messages. Give the app only the scopes the tasks need."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {token}"
+ },
+ "ok_field": "ok",
+ "check": "auth_test",
+ "operations": [
+  {
+   "name": "auth_test",
+   "title": "Check the token and who it belongs to",
+   "description": "Checks authentication & identity.",
+   "method": "GET",
+   "path": "/auth.test",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "token",
+    "user"
+   ]
+  },
+  {
+   "name": "get_team",
+   "title": "Get the workspace's details",
+   "description": "Gets information about the current team.",
+   "method": "GET",
+   "path": "/team.info",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "workspace",
+    "team"
+   ],
+   "params": [
+    {
+     "name": "team",
+     "in": "query",
+     "type": "String?",
+     "description": "Team to get info on, if omitted, will return information about the current team. Will only return team that the authenticated token is allowed to see through external shared channels"
+    }
+   ]
+  },
+  {
+   "name": "list_channels",
+   "title": "List channels",
+   "description": "Lists all channels in a Slack team.",
+   "method": "GET",
+   "path": "/conversations.list",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "channel",
+    "conversation"
+   ],
+   "phrases": [
+    "Slack channels I am in"
+   ],
+   "params": [
+    {
+     "name": "types",
+     "in": "query",
+     "type": "String?",
+     "description": "Mix and match channel types by providing a comma-separated list of any combination of public_channel, private_channel, mpim, im"
+    },
+    {
+     "name": "exclude_archived",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Set to true to exclude archived channels from the list"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of items to return. Fewer than the requested number of items may be returned, even if the end of the list hasn't been reached. Must be an integer no larger than 1000."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Paginate through collections of data by setting the cursor parameter to a next_cursor attribute returned by a previous request's response_metadata."
+    }
+   ]
+  },
+  {
+   "name": "get_channel",
+   "title": "Get a channel's details",
+   "description": "Retrieve information about a conversation.",
+   "method": "GET",
+   "path": "/conversations.info",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String",
+     "description": "Conversation ID to learn more about"
+    },
+    {
+     "name": "include_num_members",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Set to true to include the member count for the specified conversation. Defaults to false"
+    }
+   ]
+  },
+  {
+   "name": "read_channel",
+   "title": "Read a channel's messages",
+   "description": "Fetches a conversation's history of messages and events.",
+   "method": "GET",
+   "path": "/conversations.history",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "message",
+    "channel",
+    "history"
+   ],
+   "phrases": [
+    "what was said in the Slack channel today",
+    "latest messages in Slack"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String",
+     "description": "Conversation ID to fetch history for."
+    },
+    {
+     "name": "oldest",
+     "in": "query",
+     "type": "String?",
+     "description": "Only messages after this time: a message ts or a Unix time in seconds, as text."
+    },
+    {
+     "name": "latest",
+     "in": "query",
+     "type": "String?",
+     "description": "Only messages before this time: a message ts or a Unix time in seconds, as text."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of items to return. Fewer than the requested number of items may be returned, even if the end of the users list hasn't been reached."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Paginate through collections of data by setting the cursor parameter to a next_cursor attribute returned by a previous request's response_metadata."
+    },
+    {
+     "name": "inclusive",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Include messages with latest or oldest timestamp in results only when either timestamp is specified."
+    }
+   ]
+  },
+  {
+   "name": "read_thread",
+   "title": "Read a thread's replies",
+   "description": "Retrieve a thread of messages posted to a conversation",
+   "method": "GET",
+   "path": "/conversations.replies",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "thread",
+    "reply",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String",
+     "description": "Conversation ID to fetch thread from."
+    },
+    {
+     "name": "ts",
+     "in": "query",
+     "type": "Float",
+     "description": "Unique identifier of a thread's parent message. ts must be the timestamp of an existing message with 0 or more replies."
+    },
+    {
+     "name": "oldest",
+     "in": "query",
+     "type": "String?",
+     "description": "Only messages after this time: a message ts or a Unix time in seconds, as text."
+    },
+    {
+     "name": "latest",
+     "in": "query",
+     "type": "String?",
+     "description": "Only messages before this time: a message ts or a Unix time in seconds, as text."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of items to return. Fewer than the requested number of items may be returned, even if the end of the users list hasn't been reached."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Paginate through collections of data by setting the cursor parameter to a next_cursor attribute returned by a previous request's response_metadata."
+    }
+   ]
+  },
+  {
+   "name": "list_channel_members",
+   "title": "List a channel's members",
+   "description": "Retrieve members of a conversation.",
+   "method": "GET",
+   "path": "/conversations.members",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "member",
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String",
+     "description": "ID of the conversation to retrieve members for"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of items to return. Fewer than the requested number of items may be returned, even if the end of the users list hasn't been reached."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Paginate through collections of data by setting the cursor parameter to a next_cursor attribute returned by a previous request's response_metadata."
+    }
+   ]
+  },
+  {
+   "name": "post_message",
+   "title": "Post a message",
+   "description": "Sends a message to a channel.",
+   "method": "POST",
+   "path": "/chat.postMessage",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "message",
+    "channel"
+   ],
+   "phrases": [
+    "post an update in Slack",
+    "tell the team on Slack"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel, private group, or IM channel to send message to. Can be an encoded ID, or a name. See below for more details."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "How this field works and whether it is required depends on other fields you use in your API call. See below for more detail."
+    },
+    {
+     "name": "thread_ts",
+     "in": "body",
+     "type": "String?",
+     "description": "Provide another message's ts value to make this message a reply. Avoid using a reply's ts value; use its parent instead."
+    },
+    {
+     "name": "reply_broadcast",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Used in conjunction with thread_ts and indicates whether reply should be made visible to everyone in the channel or conversation. Defaults to false."
+    },
+    {
+     "name": "blocks",
+     "in": "body",
+     "type": "String?",
+     "description": "A JSON-based array of structured blocks, presented as a URL-encoded string."
+    },
+    {
+     "name": "unfurl_links",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Pass true to enable unfurling of primarily text-based content."
+    },
+    {
+     "name": "mrkdwn",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Disable Slack markup parsing by setting to false. Enabled by default."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "reply_in_thread",
+   "title": "Reply in a thread",
+   "description": "Posts a reply under a message: thread_ts is the ts of the message replied to.",
+   "method": "POST",
+   "path": "/chat.postMessage",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "reply",
+    "thread",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel, private group, or IM channel to send message to. Can be an encoded ID, or a name. See below for more details."
+    },
+    {
+     "name": "thread_ts",
+     "in": "body",
+     "type": "String",
+     "description": "Provide another message's ts value to make this message a reply. Avoid using a reply's ts value; use its parent instead."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String",
+     "description": "How this field works and whether it is required depends on other fields you use in your API call. See below for more detail."
+    },
+    {
+     "name": "reply_broadcast",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Used in conjunction with thread_ts and indicates whether reply should be made visible to everyone in the channel or conversation. Defaults to false."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "schedule_message",
+   "title": "Schedule a message",
+   "description": "Schedules a message to be sent to a channel.",
+   "method": "POST",
+   "path": "/chat.scheduleMessage",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "message",
+    "schedule"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String?",
+     "description": "Channel, private group, or DM channel to send message to. Can be an encoded ID, or a name. See below for more details."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "How this field works and whether it is required depends on other fields you use in your API call. See below for more detail."
+    },
+    {
+     "name": "post_at",
+     "in": "body",
+     "type": "String?",
+     "description": "Unix EPOCH timestamp of time in future to send the message."
+    },
+    {
+     "name": "thread_ts",
+     "in": "body",
+     "type": "Float?",
+     "description": "Provide another message's ts value to make this message a reply. Avoid using a reply's ts value; use its parent instead."
+    },
+    {
+     "name": "blocks",
+     "in": "body",
+     "type": "String?",
+     "description": "A JSON-based array of structured blocks, presented as a URL-encoded string."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "post_ephemeral",
+   "title": "Post a message only one person in the channel sees",
+   "description": "Sends an ephemeral message to a user in a channel.",
+   "method": "POST",
+   "path": "/chat.postEphemeral",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel, private group, or IM channel to send message to. Can be an encoded ID, or a name."
+    },
+    {
+     "name": "user",
+     "in": "body",
+     "type": "String",
+     "description": "id of the user who will receive the ephemeral message. The user should be in the channel specified by the channel argument."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "How this field works and whether it is required depends on other fields you use in your API call. See below for more detail."
+    },
+    {
+     "name": "thread_ts",
+     "in": "body",
+     "type": "String?",
+     "description": "Provide another message's ts value to post this message in a thread. Avoid using a reply's ts value; use its parent's value instead."
+    },
+    {
+     "name": "blocks",
+     "in": "body",
+     "type": "String?",
+     "description": "A JSON-based array of structured blocks, presented as a URL-encoded string."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "update_message",
+   "title": "Edit a posted message",
+   "description": "Updates a message.",
+   "method": "POST",
+   "path": "/chat.update",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel containing the message to be updated."
+    },
+    {
+     "name": "ts",
+     "in": "body",
+     "type": "String",
+     "description": "Timestamp of the message to be updated."
+    },
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String?",
+     "description": "New text for the message, using the default formatting rules. It's not required when presenting blocks or attachments."
+    },
+    {
+     "name": "blocks",
+     "in": "body",
+     "type": "String?",
+     "description": "A JSON-based array of structured blocks, presented as a URL-encoded string. If you don't include this field, the message's previous blocks will be retained."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "delete_message",
+   "title": "Delete a message",
+   "description": "Deletes a message.",
+   "method": "POST",
+   "path": "/chat.delete",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel containing the message to be deleted."
+    },
+    {
+     "name": "ts",
+     "in": "body",
+     "type": "Float",
+     "description": "Timestamp of the message to be deleted."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "get_permalink",
+   "title": "Get a link to a message",
+   "description": "Retrieve a permalink URL for a specific extant message",
+   "method": "GET",
+   "path": "/chat.getPermalink",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "message",
+    "link"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String",
+     "description": "The ID of the conversation or channel containing the message"
+    },
+    {
+     "name": "message_ts",
+     "in": "query",
+     "type": "String",
+     "description": "A message's ts value, uniquely identifying it within a channel"
+    }
+   ]
+  },
+  {
+   "name": "create_channel",
+   "title": "Create a channel",
+   "description": "Initiates a public or private channel-based conversation",
+   "method": "POST",
+   "path": "/conversations.create",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "Name of the public or private channel to create"
+    },
+    {
+     "name": "is_private",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Create a private channel instead of a public one"
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "invite_to_channel",
+   "title": "Invite people to a channel",
+   "description": "Invites users to a channel.",
+   "method": "POST",
+   "path": "/conversations.invite",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "channel",
+    "member"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "The ID of the public or private channel to invite user(s) to."
+    },
+    {
+     "name": "users",
+     "in": "body",
+     "type": "String",
+     "description": "A comma separated list of user IDs. Up to 1000 users may be listed."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "join_channel",
+   "title": "Join a public channel",
+   "description": "Joins an existing conversation.",
+   "method": "POST",
+   "path": "/conversations.join",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "ID of conversation to join"
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "set_topic",
+   "title": "Set a channel's topic",
+   "description": "Sets the topic for a conversation.",
+   "method": "POST",
+   "path": "/conversations.setTopic",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "channel",
+    "topic"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Conversation to set the topic of"
+    },
+    {
+     "name": "topic",
+     "in": "body",
+     "type": "String",
+     "description": "The new topic string. Does not support formatting or linkification."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "archive_channel",
+   "title": "Archive a channel",
+   "description": "Archives a conversation.",
+   "method": "POST",
+   "path": "/conversations.archive",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "ID of conversation to archive"
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "mark_read",
+   "title": "Mark a channel read up to a message",
+   "description": "Sets the read cursor in a channel.",
+   "method": "POST",
+   "path": "/conversations.mark",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "channel",
+    "read"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel or conversation to set the read cursor for."
+    },
+    {
+     "name": "ts",
+     "in": "body",
+     "type": "Float",
+     "description": "Unique identifier of message you want marked as most recently seen in this conversation."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "add_reaction",
+   "title": "React to a message with an emoji",
+   "description": "Adds a reaction to an item.",
+   "method": "POST",
+   "path": "/reactions.add",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "reaction",
+    "emoji",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel where the message to add reaction to was posted."
+    },
+    {
+     "name": "timestamp",
+     "in": "body",
+     "type": "String",
+     "description": "Timestamp of the message to add reaction to."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "Reaction (emoji) name."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "get_reactions",
+   "title": "Get a message's reactions",
+   "description": "Gets reactions for an item.",
+   "method": "GET",
+   "path": "/reactions.get",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "reaction",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String?",
+     "description": "Channel where the message to get reactions for was posted."
+    },
+    {
+     "name": "timestamp",
+     "in": "query",
+     "type": "String?",
+     "description": "Timestamp of the message to get reactions for."
+    },
+    {
+     "name": "full",
+     "in": "query",
+     "type": "Bool?",
+     "description": "If true always return the complete reaction list."
+    }
+   ]
+  },
+  {
+   "name": "pin_message",
+   "title": "Pin a message to a channel",
+   "description": "Pins an item to a channel.",
+   "method": "POST",
+   "path": "/pins.add",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "pin",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "body",
+     "type": "String",
+     "description": "Channel to pin the item in."
+    },
+    {
+     "name": "timestamp",
+     "in": "body",
+     "type": "String",
+     "description": "Timestamp of the message to pin."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "list_pins",
+   "title": "List a channel's pinned items",
+   "description": "Lists items pinned to a channel.",
+   "method": "GET",
+   "path": "/pins.list",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pin"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String",
+     "description": "Channel to get pinned items for."
+    }
+   ]
+  },
+  {
+   "name": "list_users",
+   "title": "List the workspace's people",
+   "description": "Lists all users in a Slack team.",
+   "method": "GET",
+   "path": "/users.list",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "member",
+    "people"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of items to return. Fewer than the requested number of items may be returned, even if the end of the users list hasn't been reached."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Paginate through collections of data by setting the cursor parameter to a next_cursor attribute returned by a previous request's response_metadata."
+    }
+   ]
+  },
+  {
+   "name": "get_user",
+   "title": "Get a person's profile",
+   "description": "Gets information about a user.",
+   "method": "GET",
+   "path": "/users.info",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "profile"
+   ],
+   "params": [
+    {
+     "name": "user",
+     "in": "query",
+     "type": "String",
+     "description": "User to get info on"
+    }
+   ]
+  },
+  {
+   "name": "find_user_by_email",
+   "title": "Find a person by email address",
+   "description": "Find a user with an email address.",
+   "method": "GET",
+   "path": "/users.lookupByEmail",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "user",
+    "email"
+   ],
+   "params": [
+    {
+     "name": "email",
+     "in": "query",
+     "type": "String",
+     "description": "An email address belonging to a user in the workspace"
+    }
+   ]
+  },
+  {
+   "name": "get_presence",
+   "title": "Whether a person is active",
+   "description": "Gets user presence information.",
+   "method": "GET",
+   "path": "/users.getPresence",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "presence",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "user",
+     "in": "query",
+     "type": "String",
+     "description": "User to get presence info on. Defaults to the authed user."
+    }
+   ]
+  },
+  {
+   "name": "search_messages",
+   "title": "Search messages (needs a user token)",
+   "description": "Searches for messages matching a query.",
+   "method": "GET",
+   "path": "/search.messages",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "message",
+    "search"
+   ],
+   "phrases": [
+    "find the Slack message about",
+    "search Slack for"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String",
+     "description": "Search query."
+    },
+    {
+     "name": "count",
+     "in": "query",
+     "type": "Int?",
+     "description": "Pass the number of results you want per \"page\". Maximum of 100."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?"
+    },
+    {
+     "name": "sort",
+     "in": "query",
+     "type": "String?",
+     "description": "Return matches sorted by either score or timestamp."
+    },
+    {
+     "name": "sort_dir",
+     "in": "query",
+     "type": "String?",
+     "description": "Change sort direction to ascending (asc) or descending (desc)."
+    }
+   ]
+  },
+  {
+   "name": "list_files",
+   "title": "List files shared in the workspace",
+   "description": "List for a team, in a channel, or from a user with applied filters.",
+   "method": "GET",
+   "path": "/files.list",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file"
+   ],
+   "params": [
+    {
+     "name": "channel",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter files appearing in a specific channel, indicated by its ID."
+    },
+    {
+     "name": "user",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter files created by a single user."
+    },
+    {
+     "name": "types",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter files by type (see below). You can pass multiple values in the types argument, like types=spaces,snippets.The default value is all, which does not filter the list."
+    },
+    {
+     "name": "ts_from",
+     "in": "query",
+     "type": "Float?",
+     "description": "Filter files created after this timestamp (inclusive)."
+    },
+    {
+     "name": "ts_to",
+     "in": "query",
+     "type": "Float?",
+     "description": "Filter files created before this timestamp (inclusive)."
+    },
+    {
+     "name": "count",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "String?"
+    }
+   ]
+  },
+  {
+   "name": "get_file",
+   "title": "Get a file's details",
+   "description": "Gets information about a file.",
+   "method": "GET",
+   "path": "/files.info",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "in": "query",
+     "type": "String",
+     "description": "Specify a file by providing its ID."
+    }
+   ]
+  },
+  {
+   "name": "add_reminder",
+   "title": "Set a reminder",
+   "description": "Creates a reminder.",
+   "method": "POST",
+   "path": "/reminders.add",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "reminder"
+   ],
+   "params": [
+    {
+     "name": "text",
+     "in": "body",
+     "type": "String",
+     "description": "The content of the reminder"
+    },
+    {
+     "name": "time",
+     "in": "body",
+     "type": "String",
+     "description": "When this reminder should happen: the Unix timestamp (up to five years from now), the number of seconds until the reminder (if within 24 hours), or a natural language description (Ex."
+    },
+    {
+     "name": "user",
+     "in": "body",
+     "type": "String?",
+     "description": "The user who will receive the reminder. If no user is specified, the reminder will go to user who created it."
+    }
+   ],
+   "body": "form"
+  },
+  {
+   "name": "list_user_groups",
+   "title": "List user groups",
+   "description": "List all User Groups for a team",
+   "method": "GET",
+   "path": "/usergroups.list",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "group",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "include_users",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Include the list of users for each User Group."
+    },
+    {
+     "name": "include_count",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Include the number of users in each User Group."
+    }
+   ]
+  },
+  {
+   "name": "list_emoji",
+   "title": "List the workspace's custom emoji",
+   "description": "Lists custom emoji for a team.",
+   "method": "GET",
+   "path": "/emoji.list",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "emoji"
+   ]
+  }
+ ]
+}

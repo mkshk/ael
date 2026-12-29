@@ -1,0 +1,798 @@
+{
+ "service": "discord",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/users/@me",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "username": "example",
+     "avatar": "example",
+     "discriminator": "example",
+     "public_flags": 1,
+     "flags": 1,
+     "global_name": "example",
+     "mfa_enabled": true
+    }
+   }
+  },
+  {
+   "op": "list_servers",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/users/@me/guilds",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "name": "example",
+      "icon": "example",
+      "banner": "example",
+      "owner": true,
+      "permissions": "example",
+      "features": []
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_server",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "name": "example",
+     "icon": "example",
+     "description": "example",
+     "home_header": "example",
+     "splash": "example",
+     "discovery_splash": "example",
+     "features": [],
+     "banner": "example",
+     "owner_id": "example",
+     "application_id": "example",
+     "region": "example",
+     "afk_channel_id": "example",
+     "system_channel_id": "example",
+     "system_channel_flags": 1,
+     "widget_enabled": true,
+     "widget_channel_id": "example",
+     "roles": [
+      {
+       "id": "example",
+       "name": "example",
+       "permissions": "example",
+       "position": 1,
+       "color": 1,
+       "colors": {
+        "primary_color": 1,
+        "secondary_color": 1,
+        "tertiary_color": 1
+       },
+       "hoist": true,
+       "managed": true,
+       "mentionable": true,
+       "icon": "example",
+       "unicode_emoji": "example",
+       "flags": 1
+      }
+     ],
+     "max_presences": 1,
+     "max_members": 1,
+     "max_stage_video_channel_users": 1,
+     "max_video_channel_users": 1,
+     "vanity_url_code": "example",
+     "premium_subscription_count": 1,
+     "rules_channel_id": "example",
+     "safety_alerts_channel_id": "example",
+     "public_updates_channel_id": "example",
+     "premium_progress_bar_enabled": true,
+     "nsfw": true,
+     "emojis": [
+      {
+       "id": "example",
+       "name": "example",
+       "roles": [
+        "example"
+       ],
+       "require_colons": true,
+       "managed": true,
+       "animated": true,
+       "available": true
+      }
+     ],
+     "stickers": [
+      {
+       "id": "example",
+       "name": "example",
+       "tags": "example",
+       "type": 2,
+       "description": "example",
+       "available": true,
+       "guild_id": "example"
+      }
+     ],
+     "incidents_data": {
+      "invites_disabled_until": "2026-01-01T00:00:00Z",
+      "dms_disabled_until": "2026-01-01T00:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_channels",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/channels",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "type": 0,
+      "flags": 1,
+      "guild_id": "example",
+      "name": "example",
+      "position": 1
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_channel",
+   "args": {
+    "channel_id": "222222222222222222"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/channels/222222222222222222",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "type": 0,
+     "flags": 1,
+     "guild_id": "example",
+     "name": "example",
+     "position": 1
+    }
+   }
+  },
+  {
+   "op": "list_messages",
+   "args": {
+    "channel_id": "222222222222222222"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/channels/222222222222222222/messages",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "content": "example",
+      "mentions": [
+       {
+        "id": "example",
+        "username": "example",
+        "avatar": "example",
+        "discriminator": "example",
+        "public_flags": 1,
+        "flags": 1,
+        "global_name": "example",
+        "primary_guild": {}
+       }
+      ],
+      "mention_roles": [
+       "example"
+      ],
+      "attachments": [
+       {
+        "id": "example",
+        "filename": "example",
+        "size": 1,
+        "url": "https://example.com",
+        "proxy_url": "https://example.com"
+       }
+      ],
+      "embeds": [
+       {
+        "type": "example"
+       }
+      ],
+      "timestamp": "2026-01-01T00:00:00Z",
+      "edited_timestamp": "2026-01-01T00:00:00Z",
+      "flags": 1,
+      "components": [
+       {
+        "type": 1,
+        "id": 1,
+        "components": []
+       }
+      ],
+      "id": "example",
+      "channel_id": "example",
+      "author": {
+       "id": "example",
+       "username": "example",
+       "avatar": "example",
+       "discriminator": "example",
+       "public_flags": 1,
+       "flags": 1,
+       "global_name": "example",
+       "primary_guild": {
+        "identity_enabled": true,
+        "tag": "example",
+        "badge": "example"
+       }
+      },
+      "pinned": true,
+      "mention_everyone": true,
+      "tts": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_message",
+   "args": {
+    "channel_id": "222222222222222222",
+    "message_id": "333333333333333333"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/channels/222222222222222222/messages/333333333333333333",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "content": "example",
+     "mentions": [
+      {
+       "id": "example",
+       "username": "example",
+       "avatar": "example",
+       "discriminator": "example",
+       "public_flags": 1,
+       "flags": 1,
+       "global_name": "example",
+       "primary_guild": {
+        "identity_enabled": true,
+        "tag": "example",
+        "badge": "example"
+       }
+      }
+     ],
+     "mention_roles": [
+      "example"
+     ],
+     "attachments": [
+      {
+       "id": "example",
+       "filename": "example",
+       "size": 1,
+       "url": "https://example.com",
+       "proxy_url": "https://example.com"
+      }
+     ],
+     "embeds": [
+      {
+       "type": "example"
+      }
+     ],
+     "timestamp": "2026-01-01T00:00:00Z",
+     "edited_timestamp": "2026-01-01T00:00:00Z",
+     "flags": 1,
+     "components": [
+      {
+       "type": 1,
+       "id": 1,
+       "components": []
+      }
+     ],
+     "id": "example",
+     "channel_id": "example",
+     "author": {
+      "id": "example",
+      "username": "example",
+      "avatar": "example",
+      "discriminator": "example",
+      "public_flags": 1,
+      "flags": 1,
+      "global_name": "example",
+      "primary_guild": {
+       "identity_guild_id": "example",
+       "identity_enabled": true,
+       "tag": "example",
+       "badge": "example"
+      }
+     },
+     "pinned": true,
+     "mention_everyone": true,
+     "tts": true
+    }
+   }
+  },
+  {
+   "op": "list_active_threads",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/threads/active",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "threads": [
+      {
+       "id": "example",
+       "type": 10,
+       "flags": 1,
+       "guild_id": "example",
+       "name": "example",
+       "owner_id": "example",
+       "thread_metadata": {
+        "archived": true,
+        "archive_timestamp": "2026-01-01T00:00:00Z",
+        "locked": true
+       },
+       "message_count": 1,
+       "member_count": 1,
+       "total_message_sent": 1
+      }
+     ],
+     "members": [
+      {
+       "id": "example",
+       "user_id": "example",
+       "join_timestamp": "2026-01-01T00:00:00Z",
+       "flags": 1
+      }
+     ],
+     "has_more": true
+    }
+   }
+  },
+  {
+   "op": "list_members",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/members",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "avatar": "example",
+      "banner": "example",
+      "communication_disabled_until": "2026-01-01T00:00:00Z",
+      "flags": 1,
+      "joined_at": "2026-01-01T00:00:00Z",
+      "nick": "example",
+      "pending": true,
+      "premium_since": "2026-01-01T00:00:00Z",
+      "roles": [
+       "example"
+      ],
+      "user": {
+       "id": "example",
+       "username": "example",
+       "avatar": "example",
+       "discriminator": "example",
+       "public_flags": 1,
+       "flags": 1,
+       "global_name": "example",
+       "primary_guild": {
+        "identity_enabled": true,
+        "tag": "example",
+        "badge": "example"
+       }
+      },
+      "mute": true,
+      "deaf": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "search_members",
+   "args": {
+    "guild_id": "111111111111111111",
+    "query": "launch"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/members/search?query=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "avatar": "example",
+      "banner": "example",
+      "communication_disabled_until": "2026-01-01T00:00:00Z",
+      "flags": 1,
+      "joined_at": "2026-01-01T00:00:00Z",
+      "nick": "example",
+      "pending": true,
+      "premium_since": "2026-01-01T00:00:00Z",
+      "roles": [
+       "example"
+      ],
+      "user": {
+       "id": "example",
+       "username": "example",
+       "avatar": "example",
+       "discriminator": "example",
+       "public_flags": 1,
+       "flags": 1,
+       "global_name": "example",
+       "primary_guild": {
+        "identity_enabled": true,
+        "tag": "example",
+        "badge": "example"
+       }
+      },
+      "mute": true,
+      "deaf": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_member",
+   "args": {
+    "guild_id": "111111111111111111",
+    "user_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/members/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "avatar": "example",
+     "banner": "example",
+     "communication_disabled_until": "2026-01-01T00:00:00Z",
+     "flags": 1,
+     "joined_at": "2026-01-01T00:00:00Z",
+     "nick": "example",
+     "pending": true,
+     "premium_since": "2026-01-01T00:00:00Z",
+     "roles": [
+      "example"
+     ],
+     "user": {
+      "id": "example",
+      "username": "example",
+      "avatar": "example",
+      "discriminator": "example",
+      "public_flags": 1,
+      "flags": 1,
+      "global_name": "example",
+      "primary_guild": {
+       "identity_guild_id": "example",
+       "identity_enabled": true,
+       "tag": "example",
+       "badge": "example"
+      }
+     },
+     "mute": true,
+     "deaf": true
+    }
+   }
+  },
+  {
+   "op": "list_roles",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/roles",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "name": "example",
+      "permissions": "example",
+      "position": 1,
+      "color": 1,
+      "colors": {
+       "primary_color": 1,
+       "secondary_color": 1,
+       "tertiary_color": 1
+      },
+      "hoist": true,
+      "managed": true,
+      "mentionable": true,
+      "icon": "example",
+      "unicode_emoji": "example",
+      "flags": 1
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_scheduled_events",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/scheduled-events",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "guild_id": "example",
+      "name": "example",
+      "description": "example",
+      "channel_id": "example",
+      "creator_id": "example",
+      "image": "example",
+      "scheduled_start_time": "2026-01-01T00:00:00Z",
+      "scheduled_end_time": "2026-01-01T00:00:00Z",
+      "entity_type": 3,
+      "entity_id": "example",
+      "recurrence_rule": {
+       "start": "2026-01-01T00:00:00Z",
+       "interval": 1,
+       "by_weekday": [],
+       "by_n_weekday": [],
+       "by_month": [],
+       "by_month_day": []
+      },
+      "guild_scheduled_event_exceptions": [
+       {
+        "event_id": "example",
+        "event_exception_id": "example",
+        "scheduled_start_time": "2026-01-01T00:00:00Z",
+        "scheduled_end_time": "2026-01-01T00:00:00Z",
+        "is_canceled": true
+       }
+      ],
+      "entity_metadata": {
+       "location": "example"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_invites",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/invites",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "type": 2,
+      "code": "example",
+      "expires_at": "2026-01-01T00:00:00Z",
+      "channel": {
+       "id": "example",
+       "name": "example"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "read_audit_log",
+   "args": {
+    "guild_id": "111111111111111111"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://discord.com/api/v10/guilds/111111111111111111/audit-logs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "audit_log_entries": [
+      {
+       "id": "example",
+       "user_id": "example",
+       "target_id": "example"
+      }
+     ],
+     "users": [
+      {
+       "id": "example",
+       "username": "example",
+       "avatar": "example",
+       "discriminator": "example",
+       "public_flags": 1,
+       "flags": 1,
+       "global_name": "example",
+       "primary_guild": {
+        "identity_enabled": true,
+        "tag": "example",
+        "badge": "example"
+       }
+      }
+     ],
+     "integrations": [
+      {
+       "id": "example",
+       "type": "discord",
+       "name": "example",
+       "account": {
+        "id": "example",
+        "name": "example"
+       },
+       "application_id": "example"
+      }
+     ],
+     "webhooks": [
+      {
+       "application_id": "example",
+       "avatar": "example",
+       "channel_id": "example",
+       "id": "example",
+       "name": "example",
+       "type": 3
+      }
+     ],
+     "guild_scheduled_events": [
+      {
+       "id": "example",
+       "guild_id": "example",
+       "name": "example",
+       "description": "example",
+       "channel_id": "example",
+       "creator_id": "example",
+       "image": "example",
+       "scheduled_start_time": "2026-01-01T00:00:00Z",
+       "scheduled_end_time": "2026-01-01T00:00:00Z",
+       "entity_type": 3,
+       "entity_id": "example",
+       "recurrence_rule": {},
+       "guild_scheduled_event_exceptions": [
+        {}
+       ],
+       "entity_metadata": {
+        "location": "example"
+       }
+      }
+     ],
+     "threads": [
+      {
+       "id": "example",
+       "type": 10,
+       "flags": 1,
+       "guild_id": "example",
+       "name": "example",
+       "owner_id": "example",
+       "thread_metadata": {
+        "archived": true,
+        "archive_timestamp": "2026-01-01T00:00:00Z",
+        "locked": true
+       },
+       "message_count": 1,
+       "member_count": 1,
+       "total_message_sent": 1
+      }
+     ],
+     "application_commands": [
+      {
+       "id": "example",
+       "application_id": "example",
+       "version": "example",
+       "default_member_permissions": "example",
+       "name": "example",
+       "description": "example"
+      }
+     ],
+     "auto_moderation_rules": [
+      {
+       "id": "example",
+       "guild_id": "example",
+       "creator_id": "example",
+       "name": "example",
+       "actions": [],
+       "trigger_type": 4,
+       "enabled": true,
+       "exempt_roles": [
+        "example"
+       ],
+       "exempt_channels": [
+        "example"
+       ],
+       "trigger_metadata": {
+        "allow_list": [],
+        "presets": []
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

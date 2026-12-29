@@ -24,6 +24,7 @@ import {
 import type { InvokeContext, SenderLike } from '../../src/main/ipc';
 import { PresenceGate, PresenceGrant } from '../../src/main/presence';
 import type { IntegrationsInfo } from '../../src/shared/integrations';
+import { ApiKeySaveSchema } from '../../src/shared/integrations';
 import { FakeAs } from './fixtures/fake-as';
 import { NOTES_SERVER } from './fixtures/tgz';
 import { tempDir } from './setup/helpers';
@@ -93,7 +94,7 @@ class FakeEngine {
       if (header.startsWith('keys.')) {
         const name = header.slice(5);
         const h = (t.header as string | undefined) ?? 'Authorization';
-        keys[name] = { name, urls: t.urls, header: h, prefix: (t.prefix as string | undefined) ?? (h === 'Authorization' ? 'Bearer ' : '') };
+        keys[name] = { name, urls: t.urls, header: h, prefix: (t.prefix as string | undefined) ?? (h === 'Authorization' ? 'Bearer ' : ''), env: (t.env as string | undefined) ?? null };
       }
       if (header.startsWith('mcp.servers.')) {
         const name = header.slice(12);
@@ -278,13 +279,25 @@ describe('API keys', () => {
     expect(order).toEqual(['/v1/policy', '/v1/keys/search']); // the policy names where it may go first
     expect(r.engine.calls.filter((c) => c.method === 'PUT').every((c) => c.presence)).toBe(true);
     expect(r.manager.engineKeys()).toEqual({ AEL_APIKEY_SEARCH: SECRET });
-    expect(info.keys).toEqual([{ name: 'search', urls: ['https://api.example.com'], header: 'Authorization', prefix: 'Bearer ', set: true, usedBy: [] }]);
+    expect(info.keys).toEqual([{ name: 'search', urls: ['https://api.example.com'], header: 'Authorization', prefix: 'Bearer ', env: null, set: true, usedBy: [] }]);
     expect(r.engine.text).toContain('[keys.search]');
     for (const seen of [r.engine.text, JSON.stringify(info), JSON.stringify(r.emitted), r.logs.join('\n')]) expect(seen).not.toContain(SECRET);
     // Changing where it may go keeps the value and sends it nowhere again.
     await r.manager.saveKey({ name: 'search', urls: ['https://api2.example.com'] }, click());
     expect(r.engine.calls.filter((c) => c.url === '/v1/keys/search')).toHaveLength(1);
     expect(parsePolicy(r.engine.text)['keys.search']).toEqual({ urls: ['https://api2.example.com'] });
+  });
+
+  it('names the variable a command may get the key in, and keeps it when a card saves the key again (decision 0026, item 4)', async () => {
+    const r = rig();
+    const info = await r.manager.saveKey({ name: 'github', urls: ['https://api.github.com'], env: 'GITHUB_TOKEN', secret: SECRET }, click());
+    expect(parsePolicy(r.engine.text)['keys.github']).toEqual({ urls: ['https://api.github.com'], env: 'GITHUB_TOKEN' });
+    expect(info.keys[0]?.env).toBe('GITHUB_TOKEN');
+    await r.manager.saveCardKey({ name: 'github', urls: ['https://uploads.github.com'], secret: 'other' }, click());
+    expect(parsePolicy(r.engine.text)['keys.github']).toMatchObject({ env: 'GITHUB_TOKEN' });
+    for (const bad of ['PATH', 'LD_PRELOAD', 'AEL_APIKEY_GITHUB', 'github_token', 'A B', 'NODE_OPTIONS']) {
+      expect(ApiKeySaveSchema.safeParse({ name: 'github', urls: ['https://api.github.com'], env: bad }).success, bad).toBe(false);
+    }
   });
 
   it('restarts an engine that cannot take a key while it runs', async () => {

@@ -1,0 +1,992 @@
+{
+ "connector_version": 1,
+ "service": "canva",
+ "title": "Canva",
+ "domain": "design",
+ "version": "1.0.0",
+ "summary": "Designs: create, export to PDF or PNG, resize, autofill brand templates; folders, assets and comments",
+ "docs": "https://www.canva.dev/docs/connect/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://www.canva.dev/sources/connect/api/latest/api.yml",
+  "sha256": "15f460ade6c50816ae679b0655baec7d1e32d27d3e8129f93ed312ab4a988322",
+  "retrieved": "2026-12-29",
+  "licence": "Canva's published API reference"
+ },
+ "base": "https://api.canva.com/rest",
+ "hosts": [
+  "https://api.canva.com/rest"
+ ],
+ "fields": [],
+ "auth": {
+  "kind": "oauth",
+  "authorize": "https://www.canva.com/api/oauth/authorize",
+  "token": "https://api.canva.com/rest/v1/oauth/token",
+  "scopes": [
+   "profile:read",
+   "design:meta:read",
+   "design:content:read",
+   "design:content:write",
+   "folder:read",
+   "folder:write",
+   "asset:read",
+   "asset:write",
+   "brandtemplate:meta:read",
+   "brandtemplate:content:read",
+   "comment:read",
+   "comment:write"
+  ],
+  "pkce": true,
+  "client_secret": true,
+  "register": "https://www.canva.com/developers/integrations/connect-api",
+  "value": "Bearer {access_token}",
+  "token_auth": "basic"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user's ids",
+   "description": "Returns the User ID and Team ID of the user account associated with the provided access token.",
+   "method": "GET",
+   "path": "/v1/users/me",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "team"
+   ]
+  },
+  {
+   "name": "get_profile",
+   "title": "Get the signed-in user's name",
+   "description": "Currently, this returns the display name of the user account associated with the provided access token. More user information is expected to be included in the future.",
+   "method": "GET",
+   "path": "/v1/users/me/profile",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "profile"
+   ]
+  },
+  {
+   "name": "get_capabilities",
+   "title": "What the account's plan lets the API do",
+   "description": "Lists the API capabilities for the user account associated with the provided access token. For more information, see Capabilities.",
+   "method": "GET",
+   "path": "/v1/users/me/capabilities",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "capability",
+    "plan"
+   ]
+  },
+  {
+   "name": "list_designs",
+   "title": "List or search designs",
+   "description": "Lists metadata for all the designs in a Canva user's projects. You can also: - Use search terms to filter the listed designs. - Show designs either created by, or shared with the user. - Sort the results.",
+   "method": "GET",
+   "path": "/v1/designs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "design",
+    "presentation",
+    "poster"
+   ],
+   "phrases": [
+    "my Canva designs",
+    "find the Canva design"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "Lets you search the user's designs, and designs shared with the user, using a search term or terms."
+    },
+    {
+     "name": "ownership",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the list of designs based on the user's ownership of the designs. One of: any, owned, shared."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Sort the list of designs. One of: relevance, modified_descending, modified_ascending, title_descending, title_ascending."
+    },
+    {
+     "name": "continuation",
+     "in": "query",
+     "type": "String?",
+     "description": "If the success response contains a continuation token, the list contains more designs you can list."
+    }
+   ]
+  },
+  {
+   "name": "get_design",
+   "title": "Get a design (with its edit and view links)",
+   "description": "Gets the metadata for a design. This includes owner information, URLs for editing and viewing, and thumbnail information.",
+   "method": "GET",
+   "path": "/v1/designs/{design_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "design"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    }
+   ]
+  },
+  {
+   "name": "get_design_pages",
+   "title": "List a design's pages with thumbnails",
+   "description": "<Warning> This API is currently provided as a preview. Be aware of the following: - There might be unannounced breaking changes. - Any breaking changes to preview APIs won't produce a new API version. - Public apps that use preview APIs will not pass the review process, and can't be made available to all Canva users.",
+   "method": "GET",
+   "path": "/v1/designs/{design_id}/pages",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "page",
+    "thumbnail",
+    "design"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    },
+    {
+     "name": "offset",
+     "in": "query",
+     "type": "Int?",
+     "description": "The page index to start the range of pages to return. Pages are indexed using one-based numbering, so the first page in a design has the index value 1."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of pages to return, starting at the page index specified using the offset parameter."
+    }
+   ]
+  },
+  {
+   "name": "create_design",
+   "title": "Create a design",
+   "description": "Creates a new Canva design. To create a new design, you can: - Use a preset design type. - Set height and width dimensions for a custom design. NOTE: Custom designs can have a maximum area of 25,000,000 pixels squared (for example, 5000 × 5000 pixels). Each dimension can be between 40 and 8000 pixels, but the total area must stay within this limit.",
+   "method": "POST",
+   "path": "/v1/designs",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "design",
+    "presentation",
+    "social post"
+   ],
+   "params": [
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "For backward compatibility, if type isn't specified in the request, the request type will be assumed to be type_and_asset. One of: type_and_asset."
+    },
+    {
+     "name": "design_type",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "{\"type\": \"preset\", \"name\": \"doc\"} (or whiteboard, presentation), or {\"type\": \"custom\", \"width\": 1080, \"height\": 1080} in pixels."
+    },
+    {
+     "name": "asset_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of an asset to insert into the created design. Currently, this only supports image assets."
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the design."
+    },
+    {
+     "name": "design_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the design to copy."
+    },
+    {
+     "name": "page_numbers",
+     "in": "body",
+     "type": "List<Int>?",
+     "description": "The pages to copy from the source design. If not specified, all pages are copied. Pages are indexed using one-based numbering."
+    },
+    {
+     "name": "brand_template_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the brand template used to create a design copy."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_design",
+   "title": "Move a design to the trash",
+   "description": "Deletes a design with the specified designId by moving it to the user's Trash. The design isn't permanently deleted immediately. The user can restore the design from their trash for 30 days, after which it's permanently deleted and can't be recovered.",
+   "method": "DELETE",
+   "path": "/v1/designs/{design_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "design"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    }
+   ]
+  },
+  {
+   "name": "list_export_formats",
+   "title": "List the formats a design can be exported to",
+   "description": "Lists the available file formats for exporting a design. <Note> The available export formats depend on the design type and the types of pages in the design. Each format includes the page numbers that support it. If a format is supported by every page in the design, its page_numbers are omitted. </Note>",
+   "method": "GET",
+   "path": "/v1/designs/{design_id}/export-formats",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "export",
+    "format"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    }
+   ]
+  },
+  {
+   "name": "export_design",
+   "title": "Start exporting a design (PDF, PNG, JPG, MP4…)",
+   "description": "Starts a new asynchronous job to export a file from Canva. Once the exported file is generated, you can download it using the URL(s) provided. The download URLs are only valid for 24 hours. The request requires the design ID and the exported file format type.",
+   "method": "POST",
+   "path": "/v1/exports",
+   "effect": "write",
+   "verb": "run",
+   "objects": [
+    "export",
+    "pdf",
+    "png",
+    "download"
+   ],
+   "phrases": [
+    "export the Canva design as PDF"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "body",
+     "type": "String",
+     "description": "The design ID."
+    },
+    {
+     "name": "format",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "Such as {\"type\": \"pdf\"}, {\"type\": \"png\", \"width\": 1200}, or {\"type\": \"jpg\", \"quality\": 80}."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_export",
+   "title": "Get an export job and its download links",
+   "description": "Gets the result of a design export job that was created using the Create design export job API. If the job is successful, the response includes an array of download URLs. Depending on the design type and export format, there is a download URL for each page in the design. The download URLs are only valid for 24 hours.",
+   "method": "GET",
+   "path": "/v1/exports/{export_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "export",
+    "download"
+   ],
+   "params": [
+    {
+     "name": "export_id",
+     "in": "path",
+     "type": "String",
+     "description": "The export job ID."
+    }
+   ]
+  },
+  {
+   "name": "import_from_url",
+   "title": "Start importing a file from a link as a new design",
+   "description": "Starts a new asynchronous job to import an external file from a URL as a new design in Canva. Supported file types for imports are listed in Design imports overview. <Note> For more information on the workflow for using asynchronous jobs, see API requests and responses. You can check the status and get the results of design import jobs created with this API using the Get URL import job API.",
+   "method": "POST",
+   "path": "/v1/url-imports",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "import",
+    "design",
+    "file"
+   ],
+   "params": [
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String",
+     "description": "A title for the design."
+    },
+    {
+     "name": "url",
+     "in": "body",
+     "type": "String",
+     "description": "The URL of the file to import. This URL must be accessible from the internet and be publicly available."
+    },
+    {
+     "name": "mime_type",
+     "in": "body",
+     "type": "String?",
+     "description": "The MIME type of the file being imported. If not provided, Canva attempts to automatically detect the type of the file."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_url_import",
+   "title": "Get a link import job",
+   "description": "Gets the result of a URL import job created using the Create URL import job API. You might need to make multiple requests to this endpoint until you get a success or failed status. For more information on the workflow for using asynchronous jobs, see API requests and responses.",
+   "method": "GET",
+   "path": "/v1/url-imports/{job_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "import"
+   ],
+   "params": [
+    {
+     "name": "job_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the URL import job."
+    }
+   ]
+  },
+  {
+   "name": "resize_design",
+   "title": "Start resizing a copy of a design",
+   "description": "AVAILABILITY: To use this API, your app must act on behalf of a user that's on a Canva plan with premium features (such as Canva Pro). Starts a new asynchronous job to create a resized copy of a design. The new resized design is added to the top level of the user's projects (root folder). To resize a design into a new design, you can either: - Use a preset design type.",
+   "method": "POST",
+   "path": "/v1/resizes",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "resize",
+    "design",
+    "copy"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "body",
+     "type": "String",
+     "description": "The design ID."
+    },
+    {
+     "name": "design_type",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The new size: {\"type\": \"preset\", \"name\": \"presentation\"} or {\"type\": \"custom\", \"width\": 1080, \"height\": 1920}."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_resize",
+   "title": "Get a resize job",
+   "description": "AVAILABILITY: To use this API, your app must act on behalf of a user that's on a Canva plan with premium features (such as Canva Pro). Gets the result of a design resize job that was created using the Create design resize job API. If the job is successful, the response includes a summary of the new resized design, including its metadata.",
+   "method": "GET",
+   "path": "/v1/resizes/{job_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "resize"
+   ],
+   "params": [
+    {
+     "name": "job_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design resize job ID."
+    }
+   ]
+  },
+  {
+   "name": "list_brand_templates",
+   "title": "List brand templates",
+   "description": "AVAILABILITY: To use this API, your app must act on behalf of a user that's on a Canva plan with access to brand templates (such as Canva Pro, Canva Teams, or Canva Enterprise). Get a list of the brand templates the user has access to.",
+   "method": "GET",
+   "path": "/v1/brand-templates",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "brand template",
+    "template"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String?",
+     "description": "Lets you search the brand templates available to the user using a search term or terms."
+    },
+    {
+     "name": "ownership",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the list of brand templates based on the user's ownership of the brand templates. One of: any, owned, shared."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Sort the list of brand templates. One of: relevance, modified_descending, modified_ascending, title_descending, title_ascending."
+    },
+    {
+     "name": "dataset",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter the list of brand templates based on the brand templates' dataset definitions. Brand templates with dataset definitions are mainly used with the Autofill APIs. One of: any, non_empty."
+    },
+    {
+     "name": "continuation",
+     "in": "query",
+     "type": "String?",
+     "description": "If the success response contains a continuation token, the user has access to more brand templates you can list."
+    }
+   ]
+  },
+  {
+   "name": "get_brand_template",
+   "title": "Get a brand template",
+   "description": "AVAILABILITY: To use this API, your app must act on behalf of a user that's on a Canva plan with access to brand templates (such as Canva Pro, Canva Teams, or Canva Enterprise). Retrieves the metadata for a brand template.",
+   "method": "GET",
+   "path": "/v1/brand-templates/{brand_template_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "brand template"
+   ],
+   "params": [
+    {
+     "name": "brand_template_id",
+     "in": "path",
+     "type": "String",
+     "description": "The brand template ID."
+    }
+   ]
+  },
+  {
+   "name": "get_brand_template_dataset",
+   "title": "List a brand template's fields to fill",
+   "description": "AVAILABILITY: To use this API, your app must act on behalf of a user that's on a Canva plan with access to brand templates (such as Canva Pro, Canva Teams, or Canva Enterprise). Gets the dataset definition of a brand template. If the brand template contains autofill data fields, this API returns an object with the data field names and the type of data they accept.",
+   "method": "GET",
+   "path": "/v1/brand-templates/{brand_template_id}/dataset",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "brand template",
+    "field",
+    "autofill"
+   ],
+   "params": [
+    {
+     "name": "brand_template_id",
+     "in": "path",
+     "type": "String",
+     "description": "The brand template ID."
+    }
+   ]
+  },
+  {
+   "name": "autofill_template",
+   "title": "Start making a design from a brand template, filling its fields",
+   "description": "<Availability> Autofill for designs and brand templates is available when your app acts on behalf of a user on Canva Pro (including Canva Education and Canva for Nonprofits), Canva Teams, or Canva Enterprise. Usage limits will be introduced in the future. </Availability> Starts a new asynchronous job to autofill a Canva design using input data.",
+   "method": "POST",
+   "path": "/v1/autofills",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "autofill",
+    "brand template",
+    "design"
+   ],
+   "params": [
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "For backward compatibility, if type isn't specified in the request, the request type is assumed to be create_from_brand_template. One of: create_from_brand_template."
+    },
+    {
+     "name": "data",
+     "in": "body",
+     "type": "Map<String, Map<String, Any>>",
+     "description": "Data object containing the data fields and values to autofill."
+    },
+    {
+     "name": "brand_template_id",
+     "in": "body",
+     "type": "String?",
+     "description": "ID of the input brand template."
+    },
+    {
+     "name": "title",
+     "in": "body",
+     "type": "String?",
+     "description": "Title to use for the autofilled design. If no design title is provided, the autofilled design will have the same title as the brand template."
+    },
+    {
+     "name": "design_id",
+     "in": "body",
+     "type": "String?",
+     "description": "ID of the design to use as the autofill source."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_autofill",
+   "title": "Get an autofill job",
+   "description": "<Availability> Autofill for designs and brand templates is available when your app acts on behalf of a user on Canva Pro (including Canva Education and Canva for Nonprofits), Canva Teams, or Canva Enterprise. Usage limits will be introduced in the future. </Availability> Get the result of a design autofill job that was created using the Create design autofill job API.",
+   "method": "GET",
+   "path": "/v1/autofills/{job_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "autofill"
+   ],
+   "params": [
+    {
+     "name": "job_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design autofill job ID."
+    }
+   ]
+  },
+  {
+   "name": "get_folder",
+   "title": "Get a folder",
+   "description": "Gets the name and other details of a folder using a folder's folderID.",
+   "method": "GET",
+   "path": "/v1/folders/{folder_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "folder_id",
+     "in": "path",
+     "type": "String",
+     "description": "The folder ID."
+    }
+   ]
+  },
+  {
+   "name": "list_folder_items",
+   "title": "List a folder's designs, folders and images",
+   "description": "Lists the items in a folder, including each item's type. Folders can contain: - Other folders. - Designs, such as Instagram posts, Presentations, and Documents (Canva Docs). - Image assets. - Brand templates. To include brand_template items in the response, you must explicitly specify it in the item_types parameter.",
+   "method": "GET",
+   "path": "/v1/folders/{folder_id}/items",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "folder",
+    "design",
+    "image"
+   ],
+   "params": [
+    {
+     "name": "folder_id",
+     "in": "path",
+     "type": "String",
+     "description": "The folder's id, or root for the top level, or uploads."
+    },
+    {
+     "name": "item_types",
+     "in": "query",
+     "type": "List<String>?",
+     "description": "Filter the folder items to only return specified types. The available types are: design, folder, image, and brand_template. To filter for more than one item type, provide a comma-delimited list."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Sort the list of folder items. One of: created_ascending, created_descending, modified_ascending, modified_descending, title_ascending, title_descending."
+    },
+    {
+     "name": "continuation",
+     "in": "query",
+     "type": "String?",
+     "description": "If the success response contains a continuation token, the folder contains more items you can list."
+    }
+   ]
+  },
+  {
+   "name": "create_folder",
+   "title": "Create a folder",
+   "description": "Creates a folder in one of the following locations: - The top level of a Canva user's projects (using the ID root), - The user's Uploads folder (using the ID uploads), - Another folder (using the parent folder's ID). When a folder is successfully created, the endpoint returns its folder ID, along with other information.",
+   "method": "POST",
+   "path": "/v1/folders",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the folder."
+    },
+    {
+     "name": "parent_folder_id",
+     "in": "body",
+     "type": "String",
+     "description": "The folder ID of the parent folder. To create a new folder at the top level of a user's projects, use the ID root. To create it in their Uploads folder, use uploads."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "rename_folder",
+   "title": "Rename a folder",
+   "description": "Updates a folder's details using its folderID. Currently, you can only update a folder's name.",
+   "method": "PATCH",
+   "path": "/v1/folders/{folder_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "folder_id",
+     "in": "path",
+     "type": "String",
+     "description": "The folder ID."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The folder name, as shown in the Canva UI."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "move_item",
+   "title": "Move a design, folder or image to another folder",
+   "description": "Moves an item to another folder. You must specify the folder ID of the destination folder, as well as the ID of the item you want to move. NOTE: In some situations, a single item can exist in multiple folders. If you attempt to move an item that exists in multiple folders, the API returns an item_in_multiple_folders error. In this case, you must use the Canva UI to move the item to another folder.",
+   "method": "POST",
+   "path": "/v1/folders/move",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "folder",
+    "move"
+   ],
+   "params": [
+    {
+     "name": "to_folder_id",
+     "in": "body",
+     "type": "String",
+     "description": "The ID of the folder you want to move the item to (the destination folder). If you want to move the item to the top level of a Canva user's projects, use the ID root."
+    },
+    {
+     "name": "item_id",
+     "in": "body",
+     "type": "String",
+     "description": "The ID of the item you want to move. Currently, video assets are not supported."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_folder",
+   "title": "Delete a folder (its contents go to the trash)",
+   "description": "Deletes a folder with the specified folderID. Deleting a folder moves the user's content in the folder to the Trash and content owned by other users is moved to the top level of the owner's projects.",
+   "method": "DELETE",
+   "path": "/v1/folders/{folder_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "folder_id",
+     "in": "path",
+     "type": "String",
+     "description": "The folder ID."
+    }
+   ]
+  },
+  {
+   "name": "get_asset",
+   "title": "Get an uploaded image or video",
+   "description": "You can retrieve the metadata of an asset by specifying its assetId.",
+   "method": "GET",
+   "path": "/v1/assets/{asset_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "asset",
+    "image",
+    "video"
+   ],
+   "params": [
+    {
+     "name": "asset_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the asset."
+    }
+   ]
+  },
+  {
+   "name": "update_asset",
+   "title": "Rename or tag an asset",
+   "description": "You can update the name and tags of an asset by specifying its assetId. Updating the tags replaces all existing tags of the asset.",
+   "method": "PATCH",
+   "path": "/v1/assets/{asset_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "asset",
+    "tag"
+   ],
+   "params": [
+    {
+     "name": "asset_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the asset."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the asset. This is shown in the Canva UI. When this field is undefined or empty, nothing is updated."
+    },
+    {
+     "name": "tags",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The replacement tags for the asset. When this field is undefined, nothing is updated."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_asset",
+   "title": "Delete an asset",
+   "description": "Deletes an asset using its assetId. Deleting an image moves it to the trash, but deleting a video skips the trash. Deleting an asset doesn't remove it from designs that already use it. If the asset has already been deleted, the request returns a 404 error with the asset_not_found code. NOTE: Service apps can't restore deleted assets, so deleting an asset with a service app can't be undone.",
+   "method": "DELETE",
+   "path": "/v1/assets/{asset_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "asset"
+   ],
+   "params": [
+    {
+     "name": "asset_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the asset."
+    }
+   ]
+  },
+  {
+   "name": "upload_asset_from_url",
+   "title": "Start uploading an image or video from a link",
+   "description": "Starts a new asynchronous job to upload an asset from a URL to the user's content library. Supported file types for assets are listed in the Assets API overview. <Note> Uploading a video asset from a URL is limited to a maximum 100MB file size. For importing larger video files, use the Create asset upload job API.",
+   "method": "POST",
+   "path": "/v1/url-asset-uploads",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "asset",
+    "upload",
+    "image"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "A name for the asset."
+    },
+    {
+     "name": "url",
+     "in": "body",
+     "type": "String",
+     "description": "The URL of the file to import. This URL must be accessible from the internet and be publicly available."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_asset_upload",
+   "title": "Get an asset upload job",
+   "description": "Get the result of an asset upload job that was created using the Create asset upload job via URL API. You might need to make multiple requests to this endpoint until you get a success or failed status. For more information on the workflow for using asynchronous jobs, see API requests and responses.",
+   "method": "GET",
+   "path": "/v1/url-asset-uploads/{job_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "upload",
+    "asset"
+   ],
+   "params": [
+    {
+     "name": "job_id",
+     "in": "path",
+     "type": "String",
+     "description": "The asset upload job ID."
+    }
+   ]
+  },
+  {
+   "name": "comment_on_design",
+   "title": "Comment on a design",
+   "description": "<Warning> This API is currently provided as a preview. Be aware of the following: - There might be unannounced breaking changes. - Any breaking changes to preview APIs won't produce a new API version. - Public apps that use preview APIs will not pass the review process, and can't be made available to all Canva users. </Warning> Creates a new comment thread on a design.",
+   "method": "POST",
+   "path": "/v1/designs/{design_id}/comments",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "comment",
+    "feedback"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    },
+    {
+     "name": "message_plaintext",
+     "in": "body",
+     "type": "String",
+     "description": "The comment message in plaintext. This is the comment body shown in the Canva UI."
+    },
+    {
+     "name": "assignee_id",
+     "in": "body",
+     "type": "String?",
+     "description": "Lets you assign the comment to a Canva user using their User ID. You _must_ mention the assigned user in the message."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "reply_to_comment",
+   "title": "Reply to a comment",
+   "description": "<Warning> This API is currently provided as a preview. Be aware of the following: - There might be unannounced breaking changes. - Any breaking changes to preview APIs won't produce a new API version. - Public apps that use preview APIs will not pass the review process, and can't be made available to all Canva users. </Warning> Creates a reply to a comment or suggestion thread on a design.",
+   "method": "POST",
+   "path": "/v1/designs/{design_id}/comments/{thread_id}/replies",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "reply",
+    "comment"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    },
+    {
+     "name": "thread_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the thread."
+    },
+    {
+     "name": "message_plaintext",
+     "in": "body",
+     "type": "String",
+     "description": "The comment message of the reply in plaintext. This is the reply comment shown in the Canva UI."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_replies",
+   "title": "List a comment's replies",
+   "description": "<Warning> This API is currently provided as a preview. Be aware of the following: - There might be unannounced breaking changes. - Any breaking changes to preview APIs won't produce a new API version. - Public apps that use preview APIs will not pass the review process, and can't be made available to all Canva users.",
+   "method": "GET",
+   "path": "/v1/designs/{design_id}/comments/{thread_id}/replies",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "reply",
+    "comment"
+   ],
+   "params": [
+    {
+     "name": "design_id",
+     "in": "path",
+     "type": "String",
+     "description": "The design ID."
+    },
+    {
+     "name": "thread_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the thread."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of replies to return."
+    },
+    {
+     "name": "continuation",
+     "in": "query",
+     "type": "String?",
+     "description": "If the success response contains a continuation token, the list contains more items you can list."
+    }
+   ]
+  }
+ ]
+}

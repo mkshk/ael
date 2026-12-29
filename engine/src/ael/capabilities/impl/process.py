@@ -40,10 +40,12 @@ async def start(args: dict, ctx) -> dict:
     cwd = os.path.realpath(ctx.resolve(args.get("cwd") or "."))
     if not os.path.isdir(cwd):
         raise _bad(f"{args.get('cwd')} is not a folder", "NotFound")
-    terminal_impl.approved(ctx, command)
+    keys = terminal_impl.command_keys(ctx, args.get("keys"))
+    terminal_impl.approved(ctx, command, keys)
     config = getattr(ctx.policy, "terminal", None) or terminal.TerminalConfig()
     prepared = terminal.prepare(command, cwd, os.environ, terminal.runtime_path(os.environ.get("AEL_RUNTIMES_DIR")),
                                 config.container_for(cwd))
+    terminal_impl.with_keys(prepared, keys)
     try:
         p = PROCESSES.start(command, cwd, ctx.run_id, prepared)
     except RuntimeError as exc:
@@ -62,7 +64,7 @@ async def start(args: dict, ctx) -> dict:
 def start_preview(args: dict, ctx) -> dict:
     command = terminal_impl.check_command(args["command"])
     cwd = os.path.realpath(ctx.resolve(args.get("cwd") or "."))
-    preview = terminal_impl.command_preview(command, cwd, ctx)
+    preview = terminal_impl.command_preview(command, cwd, ctx, terminal_impl.command_keys(ctx, args.get("keys")))
     preview["keeps_running"] = True
     return preview
 

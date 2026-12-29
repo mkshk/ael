@@ -10,6 +10,7 @@ import type { AccountsInfo } from '../shared/accounts';
 import type { ComputerInfo } from '../shared/computer';
 import type { BarState, BrowsingInfo } from '../shared/browsing';
 import type { IntegrationsInfo } from '../shared/integrations';
+import type { ConnectorsInfo } from '../shared/connectors';
 import type { AutomationsInfo } from '../shared/automations';
 import type { PacksInfo } from '../shared/packs';
 import type { TasksInfo } from '../shared/tasks';
@@ -278,6 +279,16 @@ const api: AelApi = {
     cancelSignIn: () => ipcRenderer.invoke(Invoke.mcpCancelSignIn),
     signOut: (name) => ipcRenderer.invoke(Invoke.mcpSignOut, name),
     onChange: (listener) => subscribe<IntegrationsInfo>(Events.integrationsChanged, listener),
+  },
+  connectors: {
+    info: () => ipcRenderer.invoke(Invoke.connectorsInfo),
+    save: (save) => ipcRenderer.invoke(Invoke.connectorSave, save),
+    remove: (name) => ipcRenderer.invoke(Invoke.connectorRemove, name),
+    test: (name) => ipcRenderer.invoke(Invoke.connectorTest, name),
+    signIn: (name) => ipcRenderer.invoke(Invoke.connectorSignIn, name),
+    cancelSignIn: () => ipcRenderer.invoke(Invoke.connectorCancelSignIn),
+    open: (service, page) => ipcRenderer.invoke(Invoke.connectorOpen, service, page),
+    onChange: (listener) => subscribe<ConnectorsInfo>(Events.connectorsChanged, listener),
   },
   automations: {
     info: () => ipcRenderer.invoke(Invoke.automationsInfo),

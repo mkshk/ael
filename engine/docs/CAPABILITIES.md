@@ -18,8 +18,10 @@ The registry is built from three sources, in order:
 2. Every file or directory listed in `AEL_MANIFEST_PATH`, separated by `:` (or `;` on Windows).
 3. Every `--manifest PATH` given to `ael check` or `ael capabilities`.
 
-`ael serve` adds the synced manifests of the policy's MCP servers and the
-profile's [saved tools](#saved-tools).
+The built-in manifests include the connectors' (`src/ael/connectors/manifests/`,
+873 operations of 29 online services; see CONNECTORS.md). `ael serve` adds the
+synced manifests of the policy's MCP servers and the profile's
+[saved tools](#saved-tools).
 
 A manifest that fails validation stops the CLI with exit code 2 and an error
 message. It is never partly loaded.
@@ -101,7 +103,7 @@ them out.
 
 - `domain`: one of `files`, `documents`, `data`, `llm`, `memory`, `web`, `browser`, `code`, `git`,
   `terminal`, `computer`, `mail`, `calendar`, `contacts`, `notes`, `notify`, `time`, `http`, `media`,
-  `tables`, `social`, `mcp`, `tools`, and for the connectors of later milestones `hosting`, `commerce`,
+  `tables`, `social`, `mcp`, `tools`, and for the connectors (CONNECTORS.md) `hosting`, `commerce`,
   `payments`, `accounting`, `storage`, `knowledge`, `projects`, `chat`, `crm`, `marketing`, `databases`,
   `analytics` and `design`.
 - `verb`: `create`, `read`, `update`, `delete`, `search`, `run`, `send` or `transform` (computes new data
@@ -245,11 +247,12 @@ not known until then. See SECURITY.md.
 | `notify.send` | write | notify.send |
 | `linkedin.post` | external, always approved | linkedin.post |
 | `mcp.<server>.<tool>` | from the policy, else `external` (see MCP.md) | mcp.<server> |
+| `<service>.<operation>` (connectors) | reviewed for each operation; sending email always approved (see CONNECTORS.md) | connector.<service> (`account`) |
 | `workspace.list` | read | workspace.read |
 | `workspace.read` | read | workspace.read |
 | `workspace.search` | read | workspace.read |
 | `workspace.edit` | write, always approved | workspace.write |
-| `terminal.run` | irreversible, approved unless an allow rule covers it | terminal.run |
+| `terminal.run` | irreversible, approved unless an allow rule covers it; always approved with `keys` | terminal.run |
 | `git.status`, `git.diff`, `git.log`, `git.show`, `git.blame`, `git.branches` | read | workspace.read |
 | `git.commit` | write, always approved | git.commit |
 | `git.checkout`, `git.stash`, `git.init` | write | workspace.write |
@@ -261,7 +264,7 @@ not known until then. See SECURITY.md.
 | `code.edit`, `code.create`, `code.move`, `code.delete`, `code.rename_symbol` | write, always approved (except in a project the task created) | workspace.write |
 | `code.new_project` | write, always approved | workspace.write (`path`) |
 | `code.test`, `code.format`, `code.install` | irreversible, approved unless an allow rule covers the command (always, while a new project holds unreviewed changes) | terminal.run |
-| `process.start` | irreversible, as `code.test` | terminal.run (`cwd`) |
+| `process.start` | irreversible, as `code.test`; always approved with `keys` | terminal.run (`cwd`) |
 | `process.stop` | write | terminal.run |
 | `process.list`, `process.logs` | read | none (only processes in folders where the run may run commands) |
 

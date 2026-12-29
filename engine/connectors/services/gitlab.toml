@@ -1,0 +1,357 @@
+# GitLab: from GitLab's own OpenAPI description of REST API v4 (gitlab.com/gitlab-org/gitlab, doc/api/openapi,
+# MIT), with the endpoints it does not describe yet (the user, notes, labels, milestones) written from GitLab's
+# reference. As with GitHub: commits, merges, releases, pipeline runs and comments ask, as deletes do; issues and
+# merge requests are opened and edited freely. A project is its numeric id or its path (group/project).
+service = "gitlab"
+title = "GitLab"
+domain = "code"
+version = "1.0.0"
+summary = "Projects, issues, merge requests, pipelines and jobs, repository files, branches, commits and releases"
+docs = "https://docs.gitlab.com/api/rest/"
+base = "https://{host}"
+hosts = ["https://{host}/api/v4"]
+check = "get_me"
+
+[source]
+kind = "openapi"
+url = "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/api/openapi/openapi_v2.yaml"
+sha256 = "0031747462a53e6606e99ca05f6807dc821048c226eddc8c76cf4d2af5edbecf"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Personal access token"
+secret = true
+pattern = "glpat-[A-Za-z0-9_.-]{20,}"
+help = "GitLab → avatar → Edit profile → Access tokens → Add new token, with the api scope (read_api to only read)."
+
+[[fields]]
+name = "host"
+label = "GitLab address"
+pattern = "[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+"
+default = "gitlab.com"
+optional = true
+help = "gitlab.com, or your own GitLab's host name."
+
+[defaults]
+rename = { id = "project" }
+describe = { id = "The project: its numeric id or its path, such as my-group/my-project." }
+
+[ops.get_me]
+method = "GET"
+path = "/api/v4/user"
+title = "Get the signed-in user"
+objects = ["user"]
+
+[ops.list_projects]
+op = "getApiV4Projects"
+title = "List projects"
+params = ["membership", "owned", "search", "order_by", "sort", "archived", "visibility", "per_page", "page"]
+objects = ["project", "repository"]
+phrases = ["my GitLab projects"]
+
+[ops.get_project]
+op = "getApiV4ProjectsId"
+title = "Get a project"
+params = ["statistics"]
+objects = ["project", "repository"]
+
+[ops.list_groups]
+op = "getApiV4Groups"
+title = "List groups"
+params = ["search", "owned", "min_access_level", "per_page", "page"]
+objects = ["group", "namespace"]
+
+[ops.search]
+op = "getApiV4Search"
+title = "Search projects, issues, merge requests or code"
+params = ["scope", "search", "per_page", "page"]
+objects = ["search", "code", "issue"]
+
+[ops.list_issues]
+op = "getApiV4ProjectsIdIssues"
+title = "List a project's issues"
+params = ["state", "labels", "milestone", "assignee_username", "author_username", "search", "order_by", "sort", "created_after", "updated_after", "per_page", "page"]
+objects = ["issue", "bug", "ticket"]
+phrases = ["open issues on GitLab"]
+
+[ops.get_issue]
+op = "getApiV4ProjectsIdIssuesIssueIid"
+title = "Get an issue"
+objects = ["issue"]
+
+[ops.create_issue]
+op = "postApiV4ProjectsIdIssues"
+title = "Open an issue"
+params = ["title", "description", "labels", "assignee_ids", "milestone_id", "due_date", "confidential", "issue_type"]
+objects = ["issue", "bug", "ticket"]
+
+[ops.update_issue]
+op = "putApiV4ProjectsIdIssuesIssueIid"
+title = "Edit, close or reopen an issue"
+params = ["title", "description", "labels", "add_labels", "remove_labels", "assignee_ids", "milestone_id", "state_event", "due_date"]
+describe = { state_event = "close or reopen." }
+objects = ["issue", "close"]
+
+[ops.delete_issue]
+op = "deleteApiV4ProjectsIdIssuesIssueIid"
+title = "Delete an issue"
+objects = ["issue"]
+
+[ops.list_issue_notes]
+method = "GET"
+path = "/api/v4/projects/{project}/issues/{issue_iid}/notes"
+title = "List an issue's comments"
+objects = ["comment", "note", "issue"]
+params = [
+  { name = "project", wire = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "issue_iid", in = "path", type = "Int", description = "The issue's number in the project." },
+  { name = "sort", in = "query", type = "String?", description = "asc or desc." },
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100." },
+]
+
+[ops.comment_on_issue]
+method = "POST"
+path = "/api/v4/projects/{project}/issues/{issue_iid}/notes"
+title = "Comment on an issue"
+effect = "external"
+verb = "create"
+body = "json"
+objects = ["comment", "note", "issue"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "issue_iid", in = "path", type = "Int", description = "The issue's number in the project." },
+  { name = "text", wire = "body", in = "body", type = "String", description = "The comment, in Markdown." },
+]
+
+[ops.list_merge_requests]
+op = "getApiV4ProjectsIdMergeRequests"
+title = "List a project's merge requests"
+params = ["state", "labels", "author_username", "reviewer_username", "source_branch", "target_branch", "search", "order_by", "sort", "per_page", "page"]
+objects = ["merge request", "pull request", "review"]
+phrases = ["open merge requests on GitLab"]
+
+[ops.get_merge_request]
+op = "getApiV4ProjectsIdMergeRequestsMergeRequestIid"
+title = "Get a merge request"
+objects = ["merge request"]
+
+[ops.get_merge_request_diffs]
+op = "getApiV4ProjectsIdMergeRequestsMergeRequestIidDiffs"
+title = "Get a merge request's changes"
+params = ["per_page", "page"]
+objects = ["diff", "change", "merge request"]
+
+[ops.create_merge_request]
+op = "postApiV4ProjectsIdMergeRequests"
+title = "Open a merge request"
+params = ["source_branch", "target_branch", "title", "description", "labels", "assignee_ids", "reviewer_ids", "remove_source_branch", "squash"]
+objects = ["merge request", "pull request"]
+
+[ops.update_merge_request]
+op = "putApiV4ProjectsIdMergeRequestsMergeRequestIid"
+title = "Edit, close or reopen a merge request"
+params = ["title", "description", "labels", "target_branch", "assignee_ids", "reviewer_ids", "state_event", "squash", "remove_source_branch"]
+describe = { state_event = "close or reopen." }
+objects = ["merge request"]
+
+[ops.merge_merge_request]
+op = "putApiV4ProjectsIdMergeRequestsMergeRequestIidMerge"
+title = "Merge a merge request"
+effect = "external"
+verb = "run"
+params = ["merge_commit_message", "squash", "squash_commit_message", "should_remove_source_branch", "merge_when_pipeline_succeeds", "sha"]
+objects = ["merge request", "merge"]
+
+[ops.list_merge_request_notes]
+method = "GET"
+path = "/api/v4/projects/{project}/merge_requests/{merge_request_iid}/notes"
+title = "List a merge request's comments"
+objects = ["comment", "review", "merge request"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "merge_request_iid", in = "path", type = "Int", description = "The merge request's number in the project." },
+  { name = "per_page", in = "query", type = "Int?", description = "How many, up to 100." },
+]
+
+[ops.comment_on_merge_request]
+method = "POST"
+path = "/api/v4/projects/{project}/merge_requests/{merge_request_iid}/notes"
+title = "Comment on a merge request"
+effect = "external"
+verb = "create"
+body = "json"
+objects = ["comment", "review", "merge request"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "merge_request_iid", in = "path", type = "Int", description = "The merge request's number in the project." },
+  { name = "text", wire = "body", in = "body", type = "String", description = "The comment, in Markdown." },
+]
+
+[ops.list_pipelines]
+op = "getApiV4ProjectsIdPipelines"
+title = "List a project's pipelines (CI runs)"
+params = ["ref", "status", "source", "sha", "updated_after", "order_by", "sort", "per_page", "page"]
+objects = ["pipeline", "ci", "build"]
+phrases = ["did the GitLab pipeline pass"]
+
+[ops.get_pipeline]
+op = "getApiV4ProjectsIdPipelinesPipelineId"
+title = "Get a pipeline"
+objects = ["pipeline", "ci"]
+
+[ops.list_pipeline_jobs]
+op = "getApiV4ProjectsIdPipelinesPipelineIdJobs"
+title = "List a pipeline's jobs"
+params = ["scope", "include_retried", "per_page", "page"]
+objects = ["job", "pipeline"]
+
+[ops.get_job_log]
+op = "getApiV4ProjectsIdJobsJobIdTrace"
+title = "Get a job's log"
+objects = ["log", "job", "build"]
+
+[ops.run_pipeline]
+op = "postApiV4ProjectsIdPipeline"
+title = "Run a pipeline"
+effect = "external"
+verb = "run"
+objects = ["pipeline", "ci", "deploy"]
+
+[ops.retry_pipeline]
+op = "postApiV4ProjectsIdPipelinesPipelineIdRetry"
+title = "Retry a pipeline's failed jobs"
+effect = "external"
+verb = "run"
+objects = ["pipeline", "retry"]
+
+[ops.cancel_pipeline]
+op = "postApiV4ProjectsIdPipelinesPipelineIdCancel"
+title = "Cancel a pipeline"
+verb = "update"
+objects = ["pipeline", "cancel"]
+
+[ops.list_tree]
+op = "getApiV4ProjectsIdRepositoryTree"
+title = "List files and folders in a repository"
+params = ["path", "ref", "recursive", "per_page", "page"]
+objects = ["file", "folder", "tree"]
+
+[ops.get_file]
+op = "getApiV4ProjectsIdRepositoryFilesFilePath"
+title = "Get a file from a repository"
+params = ["ref"]
+objects = ["file", "code"]
+
+[ops.get_raw_file]
+op = "getApiV4ProjectsIdRepositoryFilesFilePathRaw"
+title = "Get a file's raw content"
+params = ["ref"]
+objects = ["file", "code", "content"]
+
+[ops.create_file]
+method = "POST"
+path = "/api/v4/projects/{project}/repository/files/{file_path}"
+title = "Commit a new file"
+description = "Commits a new file to a branch (from GitLab's reference: Repository files, Create new file)."
+effect = "external"
+verb = "create"
+body = "json"
+objects = ["file", "commit"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "file_path", in = "path", type = "String", description = "The file's path in the repository, such as src/app.py." },
+  { name = "branch", in = "body", type = "String", description = "The branch to commit to." },
+  { name = "content", in = "body", type = "String", description = "The file's whole new content." },
+  { name = "commit_message", in = "body", type = "String", description = "The commit message." },
+  { name = "encoding", in = "body", type = "String?", description = "text (the default) or base64." },
+  { name = "start_branch", in = "body", type = "String?", description = "Create branch from this one first, when branch does not exist yet." },
+]
+
+[ops.update_file]
+method = "PUT"
+path = "/api/v4/projects/{project}/repository/files/{file_path}"
+title = "Commit a change to a file"
+description = "Commits a file's new content to a branch (from GitLab's reference: Repository files, Update existing file)."
+effect = "external"
+verb = "update"
+body = "json"
+objects = ["file", "commit"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "file_path", in = "path", type = "String", description = "The file's path in the repository, such as src/app.py." },
+  { name = "branch", in = "body", type = "String", description = "The branch to commit to." },
+  { name = "content", in = "body", type = "String", description = "The file's whole new content." },
+  { name = "commit_message", in = "body", type = "String", description = "The commit message." },
+  { name = "encoding", in = "body", type = "String?", description = "text (the default) or base64." },
+  { name = "start_branch", in = "body", type = "String?", description = "Create branch from this one first, when branch does not exist yet." },
+  { name = "last_commit_id", in = "body", type = "String?", description = "The file's last commit id from get_file: the commit is refused if the file changed since." },
+]
+
+[ops.list_branches]
+op = "getApiV4ProjectsIdRepositoryBranches"
+title = "List branches"
+params = ["search", "per_page", "page"]
+objects = ["branch"]
+
+[ops.create_branch]
+op = "postApiV4ProjectsIdRepositoryBranches"
+title = "Create a branch"
+objects = ["branch"]
+
+[ops.list_commits]
+op = "getApiV4ProjectsIdRepositoryCommits"
+title = "List commits"
+params = ["ref_name", "since", "until", "path", "author", "per_page", "page"]
+objects = ["commit", "history"]
+
+[ops.compare]
+op = "getApiV4ProjectsIdRepositoryCompare"
+title = "Compare branches, tags or commits"
+params = ["from", "to", "straight"]
+objects = ["diff", "compare"]
+
+[ops.list_releases]
+op = "getApiV4ProjectsIdReleases"
+title = "List releases"
+params = ["order_by", "sort", "per_page", "page"]
+objects = ["release", "tag"]
+
+[ops.create_release]
+op = "postApiV4ProjectsIdReleases"
+title = "Publish a release"
+effect = "external"
+params = ["tag_name", "name", "description", "ref", "released_at"]
+objects = ["release", "tag"]
+
+[ops.list_members]
+op = "getApiV4ProjectsIdMembers"
+title = "List a project's members"
+params = ["query", "per_page", "page"]
+objects = ["member", "user"]
+
+[ops.list_labels]
+method = "GET"
+path = "/api/v4/projects/{project}/labels"
+title = "List a project's labels"
+objects = ["label"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "search", in = "query", type = "String?", description = "Only labels whose name has this." },
+]
+
+[ops.list_milestones]
+method = "GET"
+path = "/api/v4/projects/{project}/milestones"
+title = "List a project's milestones"
+objects = ["milestone", "sprint"]
+params = [
+  { name = "project", in = "path", type = "String", description = "The project: its numeric id or its path, such as my-group/my-project." },
+  { name = "state", in = "query", type = "String?", description = "active or closed." },
+]

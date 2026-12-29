@@ -1,0 +1,451 @@
+{
+ "service": "netlify",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/user",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "uid": "example",
+     "full_name": "example",
+     "avatar_url": "example",
+     "email": "example",
+     "affiliate_id": "example",
+     "site_count": 1,
+     "created_at": "example"
+    }
+   }
+  },
+  {
+   "op": "list_teams",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/accounts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "name": "example",
+      "slug": "example",
+      "type": "example",
+      "capabilities": {
+       "sites": {
+        "included": 1,
+        "used": 1
+       },
+       "collaborators": {
+        "included": 1,
+        "used": 1
+       }
+      },
+      "billing_name": "example",
+      "billing_email": "example",
+      "billing_details": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_sites",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "state": "example",
+      "plan": "example",
+      "name": "example",
+      "custom_domain": "example",
+      "domain_aliases": [
+       "example"
+      ],
+      "branch_deploy_custom_domain": "example",
+      "deploy_preview_custom_domain": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_site",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "state": "example",
+     "plan": "example",
+     "name": "example",
+     "custom_domain": "example",
+     "domain_aliases": [
+      "example"
+     ],
+     "branch_deploy_custom_domain": "example",
+     "deploy_preview_custom_domain": "example"
+    }
+   }
+  },
+  {
+   "op": "list_deploys",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com/deploys",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "site_id": "example",
+      "user_id": "example",
+      "build_id": "example",
+      "state": "example",
+      "name": "example",
+      "url": "example",
+      "ssl_url": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_deploy",
+   "args": {
+    "deploy_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/deploys/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "site_id": "example",
+     "user_id": "example",
+     "build_id": "example",
+     "state": "example",
+     "name": "example",
+     "url": "example",
+     "ssl_url": "example"
+    }
+   }
+  },
+  {
+   "op": "list_builds",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com/builds",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "deploy_id": "example",
+      "sha": "example",
+      "done": true,
+      "error": "example",
+      "created_at": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_build",
+   "args": {
+    "build_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/builds/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "deploy_id": "example",
+     "sha": "example",
+     "done": true,
+     "error": "example",
+     "created_at": "example"
+    }
+   }
+  },
+  {
+   "op": "list_site_files",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com/files",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "path": "example",
+      "sha": "example",
+      "mime_type": "example",
+      "size": 1
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_forms",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com/forms",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "site_id": "example",
+      "name": "example",
+      "paths": [
+       "example"
+      ],
+      "submission_count": 1,
+      "fields": [
+       {}
+      ],
+      "created_at": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_submissions",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com/submissions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "number": 1,
+      "email": "example",
+      "name": "example",
+      "first_name": "example",
+      "last_name": "example",
+      "company": "example",
+      "summary": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_form_submissions",
+   "args": {
+    "form_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/forms/id-123/submissions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "number": 1,
+      "email": "example",
+      "name": "example",
+      "first_name": "example",
+      "last_name": "example",
+      "company": "example",
+      "summary": "example"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_site_dns",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/sites/example.com/dns",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "name": "example",
+      "errors": [
+       "example"
+      ],
+      "supported_record_types": [
+       "example"
+      ],
+      "user_id": "example",
+      "created_at": "example",
+      "updated_at": "example",
+      "records": [
+       {
+        "id": "example",
+        "hostname": "example",
+        "type": "example",
+        "value": "example",
+        "ttl": 1,
+        "priority": 1,
+        "dns_zone_id": "example",
+        "site_id": "example"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_dns_zones",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/dns_zones",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "name": "example",
+      "errors": [
+       "example"
+      ],
+      "supported_record_types": [
+       "example"
+      ],
+      "user_id": "example",
+      "created_at": "example",
+      "updated_at": "example",
+      "records": [
+       {
+        "id": "example",
+        "hostname": "example",
+        "type": "example",
+        "value": "example",
+        "ttl": 1,
+        "priority": 1,
+        "dns_zone_id": "example",
+        "site_id": "example"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_dns_records",
+   "args": {
+    "zone_id": "023e105f4ecef8ad9ca31a8372d0c353"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api.netlify.com/api/v1/dns_zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": "example",
+      "hostname": "example",
+      "type": "example",
+      "value": "example",
+      "ttl": 1,
+      "priority": 1,
+      "dns_zone_id": "example",
+      "site_id": "example"
+     }
+    ]
+   }
+  }
+ ]
+}

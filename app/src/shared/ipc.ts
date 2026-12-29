@@ -48,6 +48,7 @@ import {
   McpServerSaveSchema,
   ServerNameSchema,
 } from './integrations';
+import { AccountNameSchema as ConnectorAccountNameSchema, ConnectorPageSchema, ConnectorSaveSchema, ConnectorsInfoSchema, ConnectorTestSchema } from './connectors';
 import { AutomationsInfoSchema, TriggerNameSchema, TriggerSaveSchema, TriggerSavedSchema, WorkflowFileSchema } from './automations';
 import {
   KeyIdSchema,
@@ -398,6 +399,15 @@ export const invokeContract = {
   [Invoke.mcpSignIn]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
   [Invoke.mcpCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
   [Invoke.mcpSignOut]: { args: z.tuple([ServerNameSchema]), result: resultOf(IntegrationsInfoSchema) },
+  // Settings → Connectors (main/integrations/connectors.ts): accounts at online services. Every change, test and
+  // sign-in needs a click or key press just before; secrets go in, and only whether each is saved comes back.
+  [Invoke.connectorsInfo]: { args: noArgs, result: resultOf(ConnectorsInfoSchema) },
+  [Invoke.connectorSave]: { args: z.tuple([ConnectorSaveSchema]), result: resultOf(ConnectorsInfoSchema) },
+  [Invoke.connectorRemove]: { args: z.tuple([ConnectorAccountNameSchema]), result: resultOf(ConnectorsInfoSchema) },
+  [Invoke.connectorTest]: { args: z.tuple([ConnectorAccountNameSchema]), result: resultOf(ConnectorTestSchema) },
+  [Invoke.connectorSignIn]: { args: z.tuple([ConnectorAccountNameSchema]), result: resultOf(ConnectorsInfoSchema) },
+  [Invoke.connectorCancelSignIn]: { args: noArgs, result: resultOf(z.null()) },
+  [Invoke.connectorOpen]: { args: z.tuple([z.string().regex(/^[a-z][a-z0-9_]{1,31}$/), ConnectorPageSchema]), result: resultOf(z.null()) },
   // The Automations screen (main/automations.ts). Saving, changing, removing, running now and pausing
   // need a click or key press just before. A new webhook's token comes back once, from the save.
   [Invoke.automationsInfo]: { args: noArgs, result: resultOf(AutomationsInfoSchema) },

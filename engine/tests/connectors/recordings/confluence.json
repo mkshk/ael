@@ -1,0 +1,675 @@
+{
+ "service": "confluence",
+ "account": {
+  "settings": {
+   "email": "ada@example.com",
+   "site": "example-team"
+  }
+ },
+ "calls": [
+  {
+   "op": "search",
+   "args": {
+    "cql": "type = page AND text ~ \"onboarding\""
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/rest/api/search?cql=type+%3D+page+AND+text+~+%22onboarding%22",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "content": {
+        "id": "98305",
+        "type": "page",
+        "status": "current",
+        "title": "Onboarding guide",
+        "_links": {
+         "webui": "/spaces/DEMO/pages/98305/Onboarding+guide"
+        }
+       },
+       "title": "Onboarding guide",
+       "excerpt": "Everything a new starter needs in their first week…",
+       "url": "/spaces/DEMO/pages/98305/Onboarding+guide",
+       "resultGlobalContainer": {
+        "title": "Demo space",
+        "displayUrl": "/spaces/DEMO"
+       },
+       "lastModified": "2026-11-02T09:15:00.000Z",
+       "friendlyLastModified": "Nov 02, 2026"
+      }
+     ],
+     "start": 0,
+     "limit": 25,
+     "size": 1,
+     "totalSize": 1,
+     "cqlQuery": "type = page AND text ~ \"onboarding\"",
+     "_links": {
+      "base": "https://example-team.atlassian.net/wiki",
+      "context": "/wiki"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_spaces",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/spaces",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "key": "example",
+       "name": "example",
+       "type": "global",
+       "status": "current",
+       "authorId": "example",
+       "spaceOwnerId": "example",
+       "currentActiveAlias": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_space",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/spaces/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "key": "example",
+     "name": "example",
+     "type": "global",
+     "status": "current",
+     "authorId": "example",
+     "spaceOwnerId": "example",
+     "createdAt": "2026-01-01T00:00:00Z",
+     "_links": {
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_space_pages",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/spaces/1/pages",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "spaceId": "example",
+       "parentId": "example",
+       "parentType": "page",
+       "position": 1,
+       "authorId": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_pages",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "spaceId": "example",
+       "parentId": "example",
+       "parentType": "page",
+       "position": 1,
+       "authorId": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_page",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "status": "current",
+     "title": "example",
+     "spaceId": "example",
+     "parentId": "example",
+     "parentType": "page",
+     "position": 1,
+     "authorId": "example",
+     "_links": {
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_child_pages",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1/children",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "spaceId": "example",
+       "childPosition": 1
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_page_ancestors",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1/ancestors",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "type": "page"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_page_versions",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1/versions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "createdAt": "2026-01-01T00:00:00Z",
+       "message": "example",
+       "number": 1,
+       "minorEdit": true,
+       "authorId": "example",
+       "page": {
+        "title": "example",
+        "id": "example",
+        "body": {
+         "storage": {},
+         "atlas_doc_format": {}
+        }
+       }
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_page_labels",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1/labels",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "name": "example",
+       "prefix": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_labels",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/labels",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "name": "example",
+       "prefix": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_label_pages",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/labels/1/pages",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "spaceId": "example",
+       "parentId": "example",
+       "parentType": "page",
+       "position": 1,
+       "authorId": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_page_attachments",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1/attachments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "createdAt": "2026-01-01T00:00:00Z",
+       "pageId": "example",
+       "blogPostId": "example",
+       "customContentId": "example",
+       "mediaType": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_page_comments",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/pages/1/footer-comments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "pageId": "example",
+       "version": {
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": "example",
+        "number": 1,
+        "minorEdit": true,
+        "authorId": "example"
+       },
+       "body": {
+        "storage": {
+         "representation": "example",
+         "value": "example"
+        },
+        "atlas_doc_format": {
+         "representation": "example",
+         "value": "example"
+        }
+       },
+       "_links": {
+        "webui": "example"
+       }
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_inline_comments",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/inline-comments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "blogPostId": "example",
+       "pageId": "example",
+       "parentCommentId": "example",
+       "version": {
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": "example",
+        "number": 1,
+        "minorEdit": true,
+        "authorId": "example"
+       },
+       "body": {
+        "storage": {
+         "representation": "example",
+         "value": "example"
+        },
+        "atlas_doc_format": {
+         "representation": "example",
+         "value": "example"
+        },
+        "view": {
+         "representation": "example",
+         "value": "example"
+        }
+       }
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_blog_posts",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/blogposts",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "status": "current",
+       "title": "example",
+       "spaceId": "example",
+       "authorId": "example",
+       "createdAt": "2026-01-01T00:00:00Z",
+       "version": {
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": "example",
+        "number": 1,
+        "minorEdit": true,
+        "authorId": "example"
+       },
+       "body": {
+        "storage": {
+         "representation": "example",
+         "value": "example"
+        },
+        "atlas_doc_format": {
+         "representation": "example",
+         "value": "example"
+        }
+       }
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_blog_post",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/blogposts/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "status": "current",
+     "title": "example",
+     "spaceId": "example",
+     "authorId": "example",
+     "createdAt": "2026-01-01T00:00:00Z",
+     "version": {
+      "createdAt": "2026-01-01T00:00:00Z",
+      "message": "example",
+      "number": 1,
+      "minorEdit": true,
+      "authorId": "example"
+     },
+     "body": {
+      "storage": {
+       "representation": "example",
+       "value": "example"
+      },
+      "atlas_doc_format": {
+       "representation": "example",
+       "value": "example"
+      },
+      "view": {
+       "representation": "example",
+       "value": "example"
+      }
+     },
+     "_links": {
+      "base": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_tasks",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/wiki/api/v2/tasks",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "id": "example",
+       "localId": "example",
+       "spaceId": "example",
+       "pageId": "example",
+       "blogPostId": "example",
+       "status": "complete",
+       "body": {
+        "storage": {
+         "representation": "example",
+         "value": "example"
+        },
+        "atlas_doc_format": {
+         "representation": "example",
+         "value": "example"
+        }
+       },
+       "createdBy": "example"
+      }
+     ],
+     "_links": {
+      "next": "example",
+      "base": "example"
+     }
+    }
+   }
+  }
+ ]
+}

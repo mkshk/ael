@@ -1,0 +1,490 @@
+{
+ "connector_version": 1,
+ "service": "dropbox",
+ "title": "Dropbox",
+ "domain": "storage",
+ "version": "1.0.0",
+ "summary": "Files and folders: list, search, read and write text files, move, copy, delete, versions and shared links",
+ "docs": "https://www.dropbox.com/developers/documentation/http/documentation",
+ "source": {
+  "kind": "docs",
+  "url": "https://www.dropbox.com/developers/documentation/http/documentation",
+  "retrieved": "2026-12-29",
+  "licence": "written from Dropbox's API reference"
+ },
+ "base": "https://api.dropboxapi.com/2",
+ "hosts": [
+  "https://api.dropboxapi.com/2",
+  "https://content.dropboxapi.com/2"
+ ],
+ "fields": [],
+ "auth": {
+  "kind": "oauth",
+  "authorize": "https://www.dropbox.com/oauth2/authorize",
+  "token": "https://api.dropboxapi.com/oauth2/token",
+  "scopes": [
+   "account_info.read",
+   "files.metadata.read",
+   "files.metadata.write",
+   "files.content.read",
+   "files.content.write",
+   "sharing.read",
+   "sharing.write"
+  ],
+  "pkce": true,
+  "client_secret": false,
+  "authorize_params": {
+   "token_access_type": "offline"
+  },
+  "register": "https://www.dropbox.com/developers/apps",
+  "value": "Bearer {access_token}"
+ },
+ "check": "get_account",
+ "operations": [
+  {
+   "name": "get_account",
+   "method": "POST",
+   "path": "/users/get_current_account",
+   "title": "Get the signed-in account",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "account",
+    "user"
+   ],
+   "description": "Get the signed-in account"
+  },
+  {
+   "name": "get_space_usage",
+   "method": "POST",
+   "path": "/users/get_space_usage",
+   "title": "How much space is used",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "storage",
+    "quota",
+    "space"
+   ],
+   "description": "How much space is used"
+  },
+  {
+   "name": "list_folder",
+   "method": "POST",
+   "path": "/files/list_folder",
+   "title": "List a folder",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "folder",
+    "file"
+   ],
+   "phrases": [
+    "what is in my Dropbox folder"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The folder, such as /Clients/Acme; \"\" for the top."
+    },
+    {
+     "name": "recursive",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Include everything under it."
+    },
+    {
+     "name": "limit",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many per page, up to 2000."
+    }
+   ],
+   "description": "List a folder"
+  },
+  {
+   "name": "list_folder_more",
+   "method": "POST",
+   "path": "/files/list_folder/continue",
+   "title": "Get the next page of a folder listing",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "folder",
+    "file"
+   ],
+   "params": [
+    {
+     "name": "cursor",
+     "in": "body",
+     "type": "String",
+     "description": "The last answer's cursor (when has_more is true)."
+    }
+   ],
+   "description": "Get the next page of a folder listing"
+  },
+  {
+   "name": "search",
+   "method": "POST",
+   "path": "/files/search_v2",
+   "title": "Search files by name and content",
+   "effect": "read",
+   "verb": "search",
+   "body": "json",
+   "objects": [
+    "file",
+    "search"
+   ],
+   "phrases": [
+    "find the file in Dropbox"
+   ],
+   "params": [
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String",
+     "description": "Words in the file's name or content."
+    },
+    {
+     "name": "options",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Such as {\"path\": \"/Clients\", \"max_results\": 20, \"file_extensions\": [\"pdf\"]}."
+    }
+   ],
+   "description": "Search files by name and content"
+  },
+  {
+   "name": "get_metadata",
+   "method": "POST",
+   "path": "/files/get_metadata",
+   "title": "Get a file's or folder's details",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "file",
+    "metadata"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The file's path (/Notes/todo.txt) or id (id:...)."
+    }
+   ],
+   "description": "Get a file's or folder's details"
+  },
+  {
+   "name": "read_file",
+   "method": "POST",
+   "path": "https://content.dropboxapi.com/2/files/download",
+   "title": "Read a file's content",
+   "description": "The file's bytes: text as text, anything else as base64.",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "content",
+    "download"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "wire": "Dropbox-API-Arg",
+     "in": "header",
+     "type": "Map<String, Any>",
+     "description": "{\"path\": \"/Notes/todo.txt\"} (or an id)."
+    }
+   ]
+  },
+  {
+   "name": "write_file",
+   "method": "POST",
+   "path": "https://content.dropboxapi.com/2/files/upload",
+   "title": "Write a text file (new, or replacing one)",
+   "body": "bytes",
+   "verb": "create",
+   "objects": [
+    "file",
+    "upload",
+    "save"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "wire": "Dropbox-API-Arg",
+     "in": "header",
+     "type": "Map<String, Any>",
+     "description": "{\"path\": \"/Notes/todo.txt\", \"mode\": \"overwrite\"}; mode add (the default) keeps an existing file and renames the new one if autorename is true."
+    },
+    {
+     "name": "content",
+     "wire": "",
+     "in": "body",
+     "type": "String",
+     "description": "The file's whole content, up to 150 MB."
+    }
+   ],
+   "description": "Write a text file (new, or replacing one)",
+   "effect": "write"
+  },
+  {
+   "name": "create_folder",
+   "method": "POST",
+   "path": "/files/create_folder_v2",
+   "title": "Create a folder",
+   "body": "json",
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The new folder's path."
+    },
+    {
+     "name": "autorename",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Pick another name if it exists."
+    }
+   ],
+   "description": "Create a folder",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "move",
+   "method": "POST",
+   "path": "/files/move_v2",
+   "title": "Move or rename a file or folder",
+   "verb": "update",
+   "body": "json",
+   "objects": [
+    "file",
+    "folder",
+    "move",
+    "rename"
+   ],
+   "params": [
+    {
+     "name": "from_path",
+     "in": "body",
+     "type": "String",
+     "description": "Where it is."
+    },
+    {
+     "name": "to_path",
+     "in": "body",
+     "type": "String",
+     "description": "Where it goes (its new path and name)."
+    },
+    {
+     "name": "autorename",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Pick another name if one is taken."
+    }
+   ],
+   "description": "Move or rename a file or folder",
+   "effect": "write"
+  },
+  {
+   "name": "copy",
+   "method": "POST",
+   "path": "/files/copy_v2",
+   "title": "Copy a file or folder",
+   "body": "json",
+   "objects": [
+    "file",
+    "folder",
+    "copy"
+   ],
+   "params": [
+    {
+     "name": "from_path",
+     "in": "body",
+     "type": "String",
+     "description": "What to copy."
+    },
+    {
+     "name": "to_path",
+     "in": "body",
+     "type": "String",
+     "description": "The copy's path."
+    },
+    {
+     "name": "autorename",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Pick another name if one is taken."
+    }
+   ],
+   "description": "Copy a file or folder",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "delete",
+   "method": "POST",
+   "path": "/files/delete_v2",
+   "title": "Delete a file or folder",
+   "effect": "irreversible",
+   "verb": "delete",
+   "body": "json",
+   "objects": [
+    "file",
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The file's or folder's path."
+    }
+   ],
+   "description": "Delete a file or folder"
+  },
+  {
+   "name": "list_versions",
+   "method": "POST",
+   "path": "/files/list_revisions",
+   "title": "List a file's earlier versions",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "version",
+    "revision",
+    "history"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The file's path."
+    },
+    {
+     "name": "limit",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many, up to 100."
+    }
+   ],
+   "description": "List a file's earlier versions"
+  },
+  {
+   "name": "restore_version",
+   "method": "POST",
+   "path": "/files/restore",
+   "title": "Bring back an earlier version of a file",
+   "verb": "update",
+   "body": "json",
+   "objects": [
+    "version",
+    "restore"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The file's path."
+    },
+    {
+     "name": "rev",
+     "in": "body",
+     "type": "String",
+     "description": "The version, from list_versions."
+    }
+   ],
+   "description": "Bring back an earlier version of a file",
+   "effect": "write"
+  },
+  {
+   "name": "get_temporary_link",
+   "method": "POST",
+   "path": "/files/get_temporary_link",
+   "title": "Get a download link that works for four hours",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "link",
+    "download"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The file's path."
+    }
+   ],
+   "description": "Get a download link that works for four hours"
+  },
+  {
+   "name": "list_shared_links",
+   "method": "POST",
+   "path": "/sharing/list_shared_links",
+   "title": "List shared links",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "link",
+    "sharing"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String?",
+     "description": "Only this file's or folder's links."
+    }
+   ],
+   "description": "List shared links"
+  },
+  {
+   "name": "share_link",
+   "method": "POST",
+   "path": "/sharing/create_shared_link_with_settings",
+   "title": "Make a shared link to a file or folder",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "objects": [
+    "link",
+    "sharing"
+   ],
+   "phrases": [
+    "share the Dropbox file"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "body",
+     "type": "String",
+     "description": "The file's or folder's path."
+    },
+    {
+     "name": "settings",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Such as {\"requested_visibility\": \"public\"}, {\"audience\": \"team\"} or {\"expires\": \"2027-01-31T00:00:00Z\"}."
+    }
+   ],
+   "description": "Make a shared link to a file or folder"
+  }
+ ]
+}

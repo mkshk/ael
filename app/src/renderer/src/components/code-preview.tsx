@@ -1,7 +1,7 @@
 // What the coding agent's approvals show (docs/decisions/0023): the exact command and where it runs, and, in a
 // project the task created, every change since the last command the person approved (none of it ran before the
 // person saw it); the project a template would create; the commits a push would send.
-import { FilePlus2, FileMinus2, FilePen, FolderPlus, GitBranch, Globe, Link2, Play, Server, Terminal, TriangleAlert, Upload } from 'lucide-react';
+import { FilePlus2, FileMinus2, FilePen, FolderPlus, GitBranch, Globe, KeyRound, Link2, Play, Server, Terminal, TriangleAlert, Upload } from 'lucide-react';
 import type { ChangedFile, CommandPreview, NewProjectPreview, PushPreview } from '../../../shared/views';
 import { t, tn } from '../i18n';
 import { DiffView } from './diff-view';
@@ -59,6 +59,21 @@ export function CommandRunPreview({ preview }: { preview: CommandPreview }): Rea
         </dd>
         <dt className="text-fg-muted">{t('code.command.where')}</dt>
         <dd data-testid="command-where">{whereText(preview.where)}</dd>
+        {preview.keys.length > 0 && (
+          <>
+            <dt className="text-fg-muted">{t('code.command.keys')}</dt>
+            <dd data-testid="command-keys">
+              <ul className="flex flex-col gap-0.5">
+                {preview.keys.map((k) => (
+                  <li key={k.name} className="flex items-center gap-1.5" data-testid="command-key" data-name={k.name} data-env={k.env}>
+                    <KeyRound aria-hidden="true" className="size-3.5 text-warning" />
+                    {t('code.command.key', { name: k.name, env: k.env })}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
         {preview.rule && (
           <>
             <dt className="text-fg-muted">{t('code.command.rule')}</dt>

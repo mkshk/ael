@@ -1,0 +1,950 @@
+{
+ "service": "paypal",
+ "account": {
+  "settings": {
+   "client_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "host": "api-m.sandbox.paypal.com"
+  }
+ },
+ "calls": [
+  {
+   "op": "list_balances",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/reporting/balances",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "balances": [
+      {
+       "currency": "example",
+       "total_balance": {
+        "currency_code": "example",
+        "value": "example"
+       }
+      }
+     ],
+     "account_id": "example",
+     "as_of_time": "example",
+     "last_refresh_time": "example"
+    }
+   }
+  },
+  {
+   "op": "list_transactions",
+   "args": {
+    "start_date": "2026-01-01",
+    "end_date": "2026-01-01"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/reporting/transactions?start_date=2026-01-01&end_date=2026-01-01",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "transaction_details": [
+      {
+       "transaction_info": {
+        "paypal_account_id": "example",
+        "transaction_id": "example",
+        "paypal_reference_id": "example",
+        "paypal_reference_id_type": "ODR",
+        "transaction_event_code": "example",
+        "transaction_initiation_date": "example",
+        "transaction_updated_date": "example",
+        "transaction_amount": {
+         "currency_code": "example",
+         "value": "example"
+        }
+       },
+       "payer_info": {
+        "account_id": "example",
+        "email_address": "example",
+        "phone_number": {
+         "country_code": "example",
+         "national_number": "example"
+        },
+        "address_status": "example",
+        "payer_status": "example",
+        "payer_name": {
+         "prefix": "example",
+         "given_name": "example",
+         "surname": "example",
+         "middle_name": "example",
+         "suffix": "example",
+         "alternate_full_name": "example",
+         "full_name": "example"
+        },
+        "country_code": "example",
+        "address": {
+         "line1": "example",
+         "city": "example",
+         "country_code": "example"
+        }
+       },
+       "shipping_info": {
+        "name": "example",
+        "method": "example",
+        "address": {
+         "line1": "example",
+         "city": "example",
+         "country_code": "example"
+        },
+        "secondary_shipping_address": {
+         "line1": "example",
+         "city": "example",
+         "country_code": "example"
+        }
+       },
+       "cart_info": {
+        "item_details": [
+         {}
+        ],
+        "tax_inclusive": false,
+        "paypal_invoice_id": "example"
+       },
+       "store_info": {
+        "store_id": "example",
+        "terminal_id": "example"
+       },
+       "auction_info": {
+        "auction_site": "example",
+        "auction_item_site": "example",
+        "auction_buyer_id": "example",
+        "auction_closing_date": "example"
+       },
+       "incentive_info": {
+        "incentive_details": [
+         {}
+        ]
+       }
+      }
+     ],
+     "account_number": "example",
+     "start_date": "example",
+     "end_date": "example",
+     "last_refreshed_datetime": "example",
+     "page": 1,
+     "total_items": 1,
+     "total_pages": 1
+    }
+   }
+  },
+  {
+   "op": "list_invoices",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/invoicing/invoices",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_pages": 1,
+     "total_items": 1,
+     "items": [
+      {
+       "detail": {
+        "currency_code": "example",
+        "invoice_number": "example",
+        "invoice_date": "example",
+        "payment_term": {},
+        "metadata": {}
+       }
+      }
+     ],
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "search_invoices",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "POST",
+    "url": "https://api-m.sandbox.paypal.com/v2/invoicing/search-invoices",
+    "body": {}
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_pages": 1,
+     "total_items": 1,
+     "items": [
+      {
+       "detail": {
+        "currency_code": "example",
+        "invoice_number": "example",
+        "invoice_date": "example",
+        "payment_term": {},
+        "metadata": {}
+       }
+      }
+     ],
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_invoice",
+   "args": {
+    "invoice_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/invoicing/invoices/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "detail": {
+      "currency_code": "example",
+      "invoice_number": "example",
+      "invoice_date": "example",
+      "payment_term": {
+       "term_type": "DUE_ON_RECEIPT",
+       "due_date": "example"
+      },
+      "metadata": {
+       "create_time": "example",
+       "created_by": "example",
+       "last_update_time": "example",
+       "last_updated_by": "example",
+       "cancel_time": "example",
+       "cancelled_by": "example",
+       "first_sent_time": "example",
+       "last_sent_time": "example",
+       "last_sent_by": "example",
+       "created_by_flow": "MULTIPLE_RECIPIENTS_GROUP",
+       "recipient_view_url": "https://example.com",
+       "invoicer_view_url": "https://example.com"
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "next_invoice_number",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "POST",
+    "url": "https://api-m.sandbox.paypal.com/v2/invoicing/generate-next-invoice-number",
+    "body": {}
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "invoice_number": "example",
+     "invoice_id": "example"
+    }
+   }
+  },
+  {
+   "op": "invoice_qr_code",
+   "args": {
+    "invoice_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "POST",
+    "url": "https://api-m.sandbox.paypal.com/v2/invoicing/invoices/id-123/generate-qr-code",
+    "body": {}
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": null
+   }
+  },
+  {
+   "op": "list_invoice_templates",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/invoicing/templates",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "addresses": [
+      {
+       "country_code": "example"
+      }
+     ],
+     "emails": "example",
+     "phones": [
+      {
+       "country_code": "example",
+       "national_number": "example",
+       "phone_type": "FAX"
+      }
+     ],
+     "templates": [
+      {
+       "id": "example",
+       "name": "example",
+       "default_template": true,
+       "template_info": {
+        "detail": {},
+        "invoicer": {},
+        "primary_recipients": [
+         {}
+        ],
+        "additional_recipients": [
+         "example"
+        ],
+        "items": [
+         {}
+        ],
+        "configuration": {
+         "tax_calculated_after_discount": true,
+         "tax_inclusive": false,
+         "allow_tip": false,
+         "partial_payment": {},
+         "has_conditional_rule": false
+        },
+        "amount": {
+         "currency_code": "example",
+         "value": "example",
+         "breakdown": {}
+        },
+        "due_amount": {
+         "currency_code": "example",
+         "value": "example"
+        }
+       },
+       "settings": {
+        "template_item_settings": [
+         {}
+        ],
+        "template_subtotal_settings": [
+         {}
+        ]
+       },
+       "unit_of_measure": "QUANTITY",
+       "standard_template": true,
+       "links": [
+        {
+         "href": "example",
+         "rel": "example"
+        }
+       ]
+      }
+     ],
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_order",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/checkout/orders/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "5O190127TN364715T",
+     "payment_source": {
+      "paypal": {
+       "name": {
+        "given_name": "John",
+        "surname": "Doe"
+       },
+       "email_address": "customer@example.com",
+       "account_id": "QYR5Z8XDVJNXQ"
+      }
+     },
+     "purchase_units": [
+      {
+       "reference_id": "d9f80740-38f0-11e8-b467-0ed5f89f718b",
+       "amount": {
+        "currency_code": "USD",
+        "value": "100.00"
+       }
+      }
+     ],
+     "payer": {
+      "name": {
+       "given_name": "John",
+       "surname": "Doe"
+      },
+      "email_address": "customer@example.com",
+      "payer_id": "QYR5Z8XDVJNXQ"
+     },
+     "create_time": "2018-04-01T21:18:49Z",
+     "links": [
+      {
+       "href": "https://api-m.paypal.com/v2/checkout/orders/5O190127TN364715T",
+       "rel": "self",
+       "method": "GET"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_capture",
+   "args": {
+    "capture_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/payments/captures/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "74L756601X447022Y",
+     "amount": {
+      "currency_code": "USD",
+      "value": "100.00"
+     },
+     "final_capture": true,
+     "seller_protection": {
+      "status": "ELIGIBLE",
+      "dispute_categories": [
+       "ITEM_NOT_RECEIVED"
+      ]
+     },
+     "seller_receivable_breakdown": {
+      "gross_amount": {
+       "currency_code": "USD",
+       "value": "100.00"
+      },
+      "paypal_fee": {
+       "currency_code": "USD",
+       "value": "3.98"
+      },
+      "net_amount": {
+       "currency_code": "USD",
+       "value": "96.02"
+      }
+     },
+     "invoice_id": "OrderInvoice-23_10_2024_12_27_32_pm",
+     "status": "COMPLETED",
+     "supplementary_data": {
+      "related_ids": {
+       "order_id": "25M43554V9523650M",
+       "authorization_id": "0T620041CK889853A"
+      }
+     },
+     "payee": {
+      "email_address": "merchant@example.com",
+      "merchant_id": "YXZY75W2GKDQE"
+     },
+     "create_time": "2024-10-23T20:55:19Z",
+     "update_time": "2024-10-23T20:55:19Z",
+     "links": [
+      {
+       "href": "https://api-m.sandbox.paypal.com/v2/payments/captures/74L756601X447022Y",
+       "rel": "self",
+       "method": "GET"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_refund",
+   "args": {
+    "refund_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/payments/refunds/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "1JU08902781691411",
+     "amount": {
+      "value": "10.99",
+      "currency_code": "USD"
+     },
+     "status": "COMPLETED",
+     "note": "Defective product",
+     "seller_payable_breakdown": {
+      "gross_amount": {
+       "value": "10.99",
+       "currency_code": "USD"
+      },
+      "paypal_fee": {
+       "value": "0.33",
+       "currency_code": "USD"
+      },
+      "platform_fees": [
+       {
+        "amount": {
+         "currency_code": "USD",
+         "value": "1.00"
+        },
+        "payee": {
+         "email_address": "fee@example.com"
+        }
+       }
+      ],
+      "net_amount": {
+       "value": "9.66",
+       "currency_code": "USD"
+      },
+      "total_refunded_amount": {
+       "value": "10.99",
+       "currency_code": "USD"
+      }
+     },
+     "invoice_id": "INVOICE-123",
+     "create_time": "2018-09-11T23:24:19Z",
+     "update_time": "2018-09-11T23:24:19Z",
+     "links": [
+      {
+       "rel": "self",
+       "method": "GET",
+       "href": "https://api-m.paypal.com/v2/payments/refunds/1JU08902781691411"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_authorization",
+   "args": {
+    "authorization_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v2/payments/authorizations/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "0VF52814937998046",
+     "status": "CREATED",
+     "amount": {
+      "value": "10.99",
+      "currency_code": "USD"
+     },
+     "invoice_id": "INVOICE-123",
+     "seller_protection": {
+      "status": "ELIGIBLE",
+      "dispute_categories": [
+       "ITEM_NOT_RECEIVED"
+      ]
+     },
+     "payee": {
+      "email_address": "merchant@example.com",
+      "merchant_id": "7KNGBPH2U58GQ"
+     },
+     "expiration_time": "2017-10-10T23:23:45Z",
+     "create_time": "2017-09-11T23:23:45Z",
+     "update_time": "2017-09-11T23:23:45Z",
+     "links": [
+      {
+       "rel": "self",
+       "method": "GET",
+       "href": "https://api-m.paypal.com/v2/payments/authorizations/0VF52814937998046"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_disputes",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/customer/disputes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "dispute_id": "example",
+       "create_time": "example",
+       "update_time": "example",
+       "reason": "MERCHANDISE_OR_SERVICE_NOT_RECEIVED",
+       "status": "OPEN",
+       "dispute_state": "OPEN_INQUIRIES",
+       "dispute_amount": {
+        "currency_code": "example",
+        "value": "example"
+       },
+       "dispute_asset": {
+        "asset_symbol": "BTC",
+        "quantity": "example"
+       }
+      }
+     ],
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_dispute",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/customer/disputes/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "dispute_id": "example",
+     "create_time": "example",
+     "update_time": "example",
+     "disputed_transactions": [
+      {
+       "buyer_transaction_id": "example",
+       "seller_transaction_id": "example",
+       "reference_id": "example",
+       "create_time": "example",
+       "transaction_status": "COMPLETED",
+       "gross_amount": {
+        "currency_code": "example",
+        "value": "example"
+       },
+       "gross_asset": {
+        "asset_symbol": "BTC",
+        "quantity": "example"
+       },
+       "invoice_number": "example"
+      }
+     ],
+     "reason": "MERCHANDISE_OR_SERVICE_NOT_RECEIVED",
+     "status": "OPEN",
+     "dispute_amount": {
+      "currency_code": "example",
+      "value": "example"
+     },
+     "dispute_asset": {
+      "asset_symbol": "BTC",
+      "quantity": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_products",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/catalogs/products",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "products": [
+      {
+       "id": "example",
+       "name": "example",
+       "description": "example",
+       "create_time": "example",
+       "links": [
+        {
+         "href": "example",
+         "rel": "example"
+        }
+       ]
+      }
+     ],
+     "total_items": 1,
+     "total_pages": 1,
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_product",
+   "args": {
+    "product_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/catalogs/products/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "name": "example",
+     "description": "example",
+     "type": "PHYSICAL",
+     "category": "AC_REFRIGERATION_REPAIR",
+     "image_url": "https://example.com",
+     "home_url": "https://example.com",
+     "create_time": "example"
+    }
+   }
+  },
+  {
+   "op": "list_plans",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/billing/plans",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "plans": [
+      {
+       "id": "example",
+       "product_id": "example",
+       "name": "example",
+       "status": "CREATED",
+       "description": "example",
+       "billing_cycles": [
+        {
+         "frequency": {},
+         "tenure_type": "REGULAR",
+         "sequence": 1
+        }
+       ],
+       "payment_preferences": {
+        "auto_bill_outstanding": true,
+        "setup_fee": {
+         "currency_code": "example",
+         "value": "example"
+        },
+        "setup_fee_failure_action": "CANCEL",
+        "payment_failure_threshold": 0
+       },
+       "taxes": {
+        "percentage": "example"
+       }
+      }
+     ],
+     "total_items": 1,
+     "total_pages": 1,
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_plan",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/billing/plans/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "example",
+     "product_id": "example",
+     "name": "example",
+     "status": "CREATED",
+     "description": "example",
+     "billing_cycles": [
+      {
+       "frequency": {
+        "interval_unit": "DAY"
+       },
+       "tenure_type": "REGULAR",
+       "sequence": 1
+      }
+     ],
+     "payment_preferences": {
+      "auto_bill_outstanding": true,
+      "setup_fee": {
+       "currency_code": "example",
+       "value": "example"
+      },
+      "setup_fee_failure_action": "CANCEL",
+      "payment_failure_threshold": 0
+     },
+     "taxes": {
+      "percentage": "example"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_subscription",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/billing/subscriptions/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "status": "APPROVAL_PENDING",
+     "status_change_note": "example",
+     "status_update_time": "example",
+     "id": "example",
+     "plan_id": "example",
+     "start_time": "example",
+     "quantity": "example",
+     "shipping_amount": {
+      "currency_code": "example",
+      "value": "example"
+     },
+     "subscriber": {
+      "email_address": "example",
+      "payer_id": "example",
+      "name": {
+       "given_name": "example",
+       "surname": "example"
+      },
+      "phone": {
+       "phone_number": {}
+      },
+      "shipping_address": {
+       "name": {},
+       "type": "SHIPPING",
+       "options": [],
+       "address": {}
+      },
+      "payment_source": {
+       "card": {}
+      }
+     },
+     "billing_info": {
+      "outstanding_balance": {
+       "currency_code": "example",
+       "value": "example"
+      },
+      "failed_payments_count": 1
+     },
+     "create_time": "example"
+    }
+   }
+  },
+  {
+   "op": "list_subscription_transactions",
+   "args": {
+    "id": "id-123",
+    "start_time": "example",
+    "end_time": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://api-m.sandbox.paypal.com/v1/billing/subscriptions/id-123/transactions?start_time=example&end_time=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "transactions": [
+      {
+       "id": "example",
+       "amount_with_breakdown": {
+        "gross_amount": {
+         "currency_code": "example",
+         "value": "example"
+        }
+       },
+       "time": "example"
+      }
+     ],
+     "total_items": 1,
+     "total_pages": 1,
+     "links": [
+      {
+       "href": "example",
+       "rel": "example"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

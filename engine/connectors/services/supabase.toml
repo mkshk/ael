@@ -1,0 +1,184 @@
+# Supabase: the Management API for the person's own Supabase projects, from Supabase's published OpenAPI
+# description. No operation reads a secret: API keys (the service-role key among them), secrets, signing keys, the
+# database password and the auth settings (which hold providers' secrets) are left out (decision 0026). SQL that can
+# change data, migrations, pausing and restarting ask; the read-only query does not.
+service = "supabase"
+title = "Supabase"
+domain = "databases"
+version = "1.0.0"
+summary = "Your projects: read-only and full SQL, migrations, logs, health, Edge Functions, storage buckets and backups"
+docs = "https://supabase.com/docs/reference/api/introduction"
+base = "https://api.supabase.com"
+hosts = ["https://api.supabase.com"]
+check = "get_profile"
+idempotency = "Idempotency-Key"
+
+[source]
+kind = "openapi"
+url = "https://api.supabase.com/api/v1-json"
+sha256 = "993b82225a5bc2788ba1b5be5e26f09375f473d2b4769268babd7cb5721984e3"
+retrieved = "2026-12-29"
+licence = "Supabase's published API reference"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Personal access token"
+secret = true
+pattern = "sbp_[A-Za-z0-9]{30,60}"
+help = "supabase.com/dashboard/account/tokens → Generate new token."
+
+[ops.get_profile]
+op = "v1-get-profile"
+title = "Get the signed-in user"
+objects = ["user", "profile"]
+
+[ops.list_organizations]
+op = "v1-list-all-organizations"
+title = "List organizations"
+objects = ["organization"]
+
+[ops.list_organization_members]
+op = "v1-list-organization-members"
+title = "List an organization's members"
+objects = ["member", "organization"]
+
+[ops.list_projects]
+op = "v1-list-all-projects"
+title = "List projects"
+objects = ["project", "database"]
+phrases = ["my Supabase projects"]
+
+[ops.get_project]
+op = "v1-get-project"
+title = "Get a project"
+objects = ["project"]
+
+[ops.rename_project]
+op = "v1-update-a-project"
+title = "Rename a project"
+objects = ["project"]
+
+[ops.pause_project]
+op = "v1-pause-a-project"
+title = "Pause a project (takes it offline)"
+effect = "external"
+verb = "run"
+objects = ["project"]
+
+[ops.restart_project]
+op = "v1-restart-a-project"
+title = "Restart a project"
+effect = "external"
+verb = "run"
+objects = ["project"]
+
+[ops.get_health]
+types = { services = "List<String>" }
+describe = { services = "The services to check: any of auth, db, db_postgres_user, pooler, realtime, rest, storage." }
+op = "v1-get-services-health"
+title = "Get a project's service health"
+objects = ["health", "status"]
+phrases = ["is my Supabase database up"]
+
+[ops.read_only_query]
+op = "v1-read-only-query"
+title = "Run a read-only SQL query"
+effect = "read"
+verb = "read"
+objects = ["sql", "query", "table", "row"]
+phrases = ["query the Supabase database", "how many rows in the Supabase table"]
+
+[ops.run_query]
+op = "v1-run-a-query"
+title = "Run SQL that can change data"
+effect = "irreversible"
+verb = "run"
+objects = ["sql", "query", "table"]
+
+[ops.get_database_context]
+op = "v1-get-database-metadata"
+title = "Get the database's schemas and tables"
+objects = ["schema", "table", "database"]
+
+[ops.generate_typescript_types]
+op = "v1-generate-typescript-types"
+title = "Generate TypeScript types for the database"
+objects = ["types", "typescript", "schema"]
+
+[ops.list_migrations]
+op = "v1-list-migration-history"
+title = "List applied migrations"
+objects = ["migration", "schema"]
+
+[ops.apply_migration]
+drop = ["Idempotency-Key"]
+op = "v1-apply-a-migration"
+title = "Apply a database migration"
+effect = "irreversible"
+verb = "run"
+objects = ["migration", "schema"]
+
+[ops.get_logs]
+op = "v1-get-project-logs"
+title = "Query a project's logs"
+objects = ["log", "error"]
+
+[ops.get_api_usage]
+op = "v1-get-project-usage-request-count"
+title = "Count a project's API requests"
+objects = ["usage", "request"]
+
+[ops.get_performance_advice]
+op = "v1-get-performance-advisors"
+title = "Get performance advice (slow queries, missing indexes)"
+objects = ["performance", "index", "advice"]
+
+[ops.get_security_advice]
+op = "v1-get-security-advisors"
+title = "Get security advice (open tables, missing policies)"
+objects = ["security", "policy", "advice"]
+
+[ops.list_functions]
+op = "v1-list-all-functions"
+title = "List Edge Functions"
+objects = ["function", "edge function"]
+
+[ops.get_function]
+op = "v1-get-a-function"
+title = "Get an Edge Function"
+objects = ["function"]
+
+[ops.get_function_body]
+op = "v1-get-a-function-body"
+title = "Get an Edge Function's code"
+objects = ["function", "code"]
+
+[ops.delete_function]
+op = "v1-delete-a-function"
+title = "Delete an Edge Function"
+objects = ["function"]
+
+[ops.list_buckets]
+op = "v1-list-all-buckets"
+title = "List storage buckets"
+objects = ["bucket", "storage"]
+
+[ops.list_backups]
+op = "v1-list-all-backups"
+title = "List database backups"
+objects = ["backup"]
+
+[ops.get_postgres_config]
+op = "v1-get-postgres-config"
+title = "Get a project's Postgres settings"
+objects = ["settings", "postgres"]
+
+[ops.get_pooler_config]
+op = "v1-get-pooler-config"
+title = "Get a project's connection pooler settings"
+objects = ["pooler", "connection"]

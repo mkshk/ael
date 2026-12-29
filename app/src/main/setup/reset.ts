@@ -42,6 +42,7 @@ export const SETTINGS_FILES = [
   'search-keys.json',
   'account-secrets.json',
   'integration-secrets.json',
+  'connector-secrets.json',
   'linkedin-secrets.json',
   'trusted-publishers.json',
   'updates.json',

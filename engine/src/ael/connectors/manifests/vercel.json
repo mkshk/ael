@@ -1,0 +1,1176 @@
+{
+ "connector_version": 1,
+ "service": "vercel",
+ "title": "Vercel",
+ "domain": "hosting",
+ "version": "1.0.0",
+ "summary": "Projects, deployments, domains, DNS records and environment variables",
+ "docs": "https://vercel.com/docs/rest-api",
+ "source": {
+  "kind": "openapi",
+  "url": "https://openapi.vercel.sh/",
+  "sha256": "553baf425da02c457822035253420f6e4bb65bb5cd3ab898fcebd349c8129223",
+  "retrieved": "2026-12-29",
+  "licence": "published by Vercel for its API's clients"
+ },
+ "base": "https://api.vercel.com",
+ "hosts": [
+  "https://api.vercel.com"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "Access token",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_-]{20,100}",
+   "help": "Vercel → Account Settings → Tokens. Scope it to the team the tasks work in."
+  },
+  {
+   "name": "team_id",
+   "label": "Team ID (for a team's projects)",
+   "optional": true,
+   "pattern": "team_[A-Za-z0-9]{10,40}",
+   "example": "team_...",
+   "help": "Leave it empty for your own projects. Team Settings → General shows a team's ID."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {token}"
+ },
+ "query": {
+  "teamId": "{team_id}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user",
+   "description": "Retrieves information related to the currently authenticated User.",
+   "method": "GET",
+   "path": "/v2/user",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "account"
+   ]
+  },
+  {
+   "name": "list_teams",
+   "title": "List my teams",
+   "description": "Get a paginated list of all the Teams the authenticated User is a member of. An app-principal token needs read:team and lists only the team it is bound to.",
+   "method": "GET",
+   "path": "/v2/teams",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "team"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of Teams which may be returned."
+    },
+    {
+     "name": "since",
+     "in": "query",
+     "type": "Float?",
+     "description": "Timestamp (in milliseconds) to only include Teams created since then."
+    },
+    {
+     "name": "until",
+     "in": "query",
+     "type": "Float?",
+     "description": "Timestamp (in milliseconds) to only include Teams created until then."
+    }
+   ]
+  },
+  {
+   "name": "list_projects",
+   "title": "List projects",
+   "description": "Allows to retrieve the list of projects of the authenticated user or team. The list will be paginated and the provided query parameters allow filtering the returned projects.",
+   "method": "GET",
+   "path": "/v10/projects",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "site"
+   ],
+   "phrases": [
+    "my Vercel projects",
+    "which sites are on Vercel"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "String?",
+     "description": "Limit the number of projects returned"
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Search projects by the name field"
+    },
+    {
+     "name": "from",
+     "in": "query",
+     "type": "String?",
+     "description": "Query only projects updated after the given timestamp or continuation token."
+    }
+   ]
+  },
+  {
+   "name": "get_project",
+   "title": "Get a project",
+   "description": "Get the information for a specific project by passing either the project id or name in the URL.",
+   "method": "GET",
+   "path": "/v9/projects/{id_or_name}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "site"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    },
+    {
+     "name": "rollback_info",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "rollbackInfo",
+     "description": "Include the status of the last promote or rollback request in lastAliasRequest (and its legacy mirror lastRollbackTarget)."
+    }
+   ]
+  },
+  {
+   "name": "create_project",
+   "title": "Create a project",
+   "description": "Allows to create a new project with the provided configuration. It only requires the project name but more configuration can be provided to override the defaults.",
+   "method": "POST",
+   "path": "/v11/projects",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "project",
+    "site"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The desired name for the project"
+    },
+    {
+     "name": "framework",
+     "in": "body",
+     "type": "Any?",
+     "description": "The framework for this project. If you do not send this field, Vercel detects the framework on the first deployment."
+    },
+    {
+     "name": "git_repository",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "wire": "gitRepository",
+     "description": "The Git Repository that will be connected to the project. When this is defined, any pushes to the specified connected Git Repository will be automatically deployed"
+    },
+    {
+     "name": "build_command",
+     "in": "body",
+     "type": "String?",
+     "wire": "buildCommand",
+     "description": "The build command for this project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "output_directory",
+     "in": "body",
+     "type": "String?",
+     "wire": "outputDirectory",
+     "description": "The output directory of the project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "root_directory",
+     "in": "body",
+     "type": "String?",
+     "wire": "rootDirectory",
+     "description": "The name of a directory or relative path to the source code of your project. When null is used it will default to the project root"
+    },
+    {
+     "name": "install_command",
+     "in": "body",
+     "type": "String?",
+     "wire": "installCommand",
+     "description": "The install command for this project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "dev_command",
+     "in": "body",
+     "type": "String?",
+     "wire": "devCommand",
+     "description": "The dev command for this project. When null is used this value will be automatically detected"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_project",
+   "title": "Update a project's settings",
+   "description": "Update the fields of a project using either its name or id.",
+   "method": "PATCH",
+   "path": "/v9/projects/{id_or_name}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "project",
+    "settings"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The desired name for the project"
+    },
+    {
+     "name": "framework",
+     "in": "body",
+     "type": "String?",
+     "description": "The framework for this project. If you do not send this field, the project keeps its current framework. If you send null, the project uses the \"Other\" preset and Vercel does not detect the framework."
+    },
+    {
+     "name": "build_command",
+     "in": "body",
+     "type": "String?",
+     "wire": "buildCommand",
+     "description": "The build command for this project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "output_directory",
+     "in": "body",
+     "type": "String?",
+     "wire": "outputDirectory",
+     "description": "The output directory of the project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "root_directory",
+     "in": "body",
+     "type": "String?",
+     "wire": "rootDirectory",
+     "description": "The name of a directory or relative path to the source code of your project. When null is used it will default to the project root"
+    },
+    {
+     "name": "install_command",
+     "in": "body",
+     "type": "String?",
+     "wire": "installCommand",
+     "description": "The install command for this project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "dev_command",
+     "in": "body",
+     "type": "String?",
+     "wire": "devCommand",
+     "description": "The dev command for this project. When null is used this value will be automatically detected"
+    },
+    {
+     "name": "node_version",
+     "in": "body",
+     "type": "String?",
+     "wire": "nodeVersion",
+     "description": "One of: 26.x, 24.x, 22.x, 20.x, 18.x, 16.x, 14.x, 12.x, 10.x."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_project",
+   "title": "Delete a project",
+   "description": "Delete a specific project by passing either the project id or name in the URL.",
+   "method": "DELETE",
+   "path": "/v9/projects/{id_or_name}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "project",
+    "site"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    }
+   ]
+  },
+  {
+   "name": "list_deployments",
+   "title": "List deployments",
+   "description": "List deployments under the authenticated user or team. If a deployment hasn't finished uploading (is incomplete), the url property will have a value of null. To filter by a metadata key, add meta-<key>=<value> to the query string. For example, send meta-prId=42 to get deployments that have meta.prId equal to \"42\".",
+   "method": "GET",
+   "path": "/v7/deployments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deployment",
+    "deploy",
+    "build"
+   ],
+   "phrases": [
+    "did my Vercel deploy succeed",
+    "recent Vercel deployments"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "projectId",
+     "description": "Filter deployments from the given ID or name."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of deployments to list from a request."
+    },
+    {
+     "name": "state",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter deployments based on their state (BUILDING, ERROR, INITIALIZING, QUEUED, READY, CANCELED, BLOCKED)"
+    },
+    {
+     "name": "target",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter deployments based on the environment."
+    },
+    {
+     "name": "since",
+     "in": "query",
+     "type": "Float?",
+     "description": "Get Deployments created after this JavaScript timestamp."
+    },
+    {
+     "name": "until",
+     "in": "query",
+     "type": "Float?",
+     "description": "Get Deployments created before this JavaScript timestamp."
+    },
+    {
+     "name": "app",
+     "in": "query",
+     "type": "String?",
+     "description": "Name of the deployment."
+    }
+   ]
+  },
+  {
+   "name": "get_deployment",
+   "title": "Get a deployment",
+   "description": "Retrieves information for a deployment either by supplying its ID (id property) or Hostname (url property). Additional details will be included when the authenticated user or team is an owner of the deployment.",
+   "method": "GET",
+   "path": "/v13/deployments/{id_or_url}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deployment",
+    "deploy"
+   ],
+   "params": [
+    {
+     "name": "id_or_url",
+     "in": "path",
+     "type": "String",
+     "description": "The unique identifier or hostname of the deployment."
+    },
+    {
+     "name": "with_git_repo_info",
+     "in": "query",
+     "type": "String?",
+     "wire": "withGitRepoInfo",
+     "description": "When true, the response includes the gitSource object with the commit SHA, branch name, and connected repository metadata. Defaults to false."
+    }
+   ]
+  },
+  {
+   "name": "get_deployment_events",
+   "title": "Get a deployment's build logs",
+   "description": "Get the build logs of a deployment by deployment ID and build ID. It can work as an infinite stream of logs or as a JSON endpoint depending on the input parameters.",
+   "method": "GET",
+   "path": "/v3/deployments/{id_or_url}/events",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "log",
+    "build",
+    "deployment"
+   ],
+   "phrases": [
+    "why did my Vercel build fail",
+    "Vercel build logs"
+   ],
+   "params": [
+    {
+     "name": "id_or_url",
+     "in": "path",
+     "type": "String",
+     "description": "The unique identifier or hostname of the deployment."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of events to return. Provide -1 to return all available logs."
+    },
+    {
+     "name": "since",
+     "in": "query",
+     "type": "Float?",
+     "description": "Timestamp for when build logs should be pulled from."
+    },
+    {
+     "name": "until",
+     "in": "query",
+     "type": "Float?",
+     "description": "Timestamp for when the build logs should be pulled up until."
+    },
+    {
+     "name": "direction",
+     "in": "query",
+     "type": "String?",
+     "description": "Order of the returned events based on the timestamp. One of: backward, forward."
+    },
+    {
+     "name": "builds",
+     "in": "query",
+     "type": "Float?",
+     "description": "One of: 0, 1."
+    }
+   ]
+  },
+  {
+   "name": "create_deployment",
+   "title": "Deploy",
+   "description": "Creates a new deployment for the authenticated team or user. For non-git deployments, upload files first via the file upload API, then reference them here by SHA — or inline small files directly in the request body. To redeploy an existing deployment, provide its deploymentId; all settings are inherited unless explicitly overridden.",
+   "method": "POST",
+   "path": "/v13/deployments",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "deployment",
+    "deploy",
+    "site"
+   ],
+   "phrases": [
+    "deploy my site to Vercel",
+    "publish to Vercel"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "A string with the project name used in the deployment URL"
+    },
+    {
+     "name": "project",
+     "in": "body",
+     "type": "String?",
+     "description": "The target project identifier in which the deployment will be created. When defined, this parameter overrides name"
+    },
+    {
+     "name": "target",
+     "in": "body",
+     "type": "String?",
+     "description": "Either not defined, staging, production, or a custom environment identifier. If staging, a staging alias in the format <project>-<team>.vercel.app will be assigned."
+    },
+    {
+     "name": "git_source",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "wire": "gitSource",
+     "description": "Defines the Git Repository source to be deployed. This property can not be used in combination with files."
+    },
+    {
+     "name": "files",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The files to include in the deployment. Each entry is either an inlined file (with data and encoding) or a reference to a previously uploaded file (with sha and size)."
+    },
+    {
+     "name": "project_settings",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "wire": "projectSettings",
+     "description": "Project settings that will be applied to the deployment. It is required for the first deployment of a project and will be saved for any following deployments"
+    },
+    {
+     "name": "meta",
+     "in": "body",
+     "type": "Map<String, String>?",
+     "description": "An object containing the deployment's metadata. Multiple key-value pairs can be attached to a deployment."
+    },
+    {
+     "name": "deployment_id",
+     "in": "body",
+     "type": "String?",
+     "wire": "deploymentId",
+     "description": "The ID of an existing deployment to redeploy. All project settings and environment variables are inherited from the original unless explicitly overridden in this request."
+    },
+    {
+     "name": "force_new",
+     "in": "query",
+     "type": "Any?",
+     "wire": "forceNew",
+     "description": "Forces a new deployment even if there is a previous similar deployment. Set to 1 to bypass deployment deduplication and always trigger a fresh build. One of: 0, 1."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "cancel_deployment",
+   "title": "Cancel a deployment that is building",
+   "description": "Cancels a deployment that is currently in progress, stopping the build before it completes. Use this to recover quickly from accidental deploys, wrong-branch pushes, or builds with known errors — without waiting for them to finish. Returns 400 if the deployment is no longer cancelable (already READY, ERROR, or CANCELED). Returns the updated deployment object with readyState: 'CANCELED' on success.",
+   "method": "PATCH",
+   "path": "/v12/deployments/{id}/cancel",
+   "effect": "write",
+   "verb": "run",
+   "objects": [
+    "deployment",
+    "build"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The unique identifier of the deployment."
+    }
+   ]
+  },
+  {
+   "name": "delete_deployment",
+   "title": "Delete a deployment",
+   "description": "This API allows you to delete a deployment, either by supplying its id in the URL or the url of the deployment as a query parameter. You can obtain the ID, for example, by listing all deployments.",
+   "method": "DELETE",
+   "path": "/v13/deployments/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "deployment"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the deployment to be deleted"
+    },
+    {
+     "name": "url",
+     "in": "query",
+     "type": "String?",
+     "description": "A Deployment or Alias URL. In case it is passed, the ID will be ignored"
+    }
+   ]
+  },
+  {
+   "name": "promote_deployment",
+   "title": "Send production traffic to a deployment",
+   "description": "Promotes a deployment to production without a rebuild. This endpoint promotes only deployments with target: \"production\". If the deployment has a different target (such as a preview deployment where target is null), the API returns 422 (unprocessable_entity). To deploy a preview to production, send POST /v13/deployments with name, target: \"production\", and the preview ID as deploymentId.",
+   "method": "POST",
+   "path": "/v10/projects/{project_id}/promote/{deployment_id}",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "deployment",
+    "production"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "rollback_deployment",
+   "title": "Roll production back to an earlier deployment",
+   "description": "Allows users to rollback to a deployment.",
+   "method": "POST",
+   "path": "/v1/projects/{project_id}/rollback/{deployment_id}",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "deployment",
+    "rollback",
+    "production"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the deployment to rollback to"
+    },
+    {
+     "name": "details",
+     "in": "query",
+     "type": "String?",
+     "wire": "description",
+     "description": "The reason for the rollback"
+    }
+   ]
+  },
+  {
+   "name": "list_deployment_aliases",
+   "title": "List a deployment's addresses",
+   "description": "Retrieves all Aliases for the Deployment with the given ID. The authenticated user or team must own the deployment.",
+   "method": "GET",
+   "path": "/v2/deployments/{id}/aliases",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "alias",
+    "url",
+    "deployment"
+   ],
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the deployment the aliases should be listed for"
+    }
+   ]
+  },
+  {
+   "name": "list_project_domains",
+   "title": "List a project's domains",
+   "description": "Retrieve the domains associated with a given project by passing either the project id or name in the URL.",
+   "method": "GET",
+   "path": "/v9/projects/{id_or_name}/domains",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain",
+    "project"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    },
+    {
+     "name": "production",
+     "in": "query",
+     "type": "Any?",
+     "description": "Filters only production domains when set to true. One of: true, false."
+    },
+    {
+     "name": "target",
+     "in": "query",
+     "type": "String?",
+     "description": "Filters on the target of the domain. Can be either \"production\", \"preview\" One of: production, preview."
+    },
+    {
+     "name": "verified",
+     "in": "query",
+     "type": "Any?",
+     "description": "Filters domains based on their verification status. One of: true, false."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of domains to list from a request (max 100)."
+    }
+   ]
+  },
+  {
+   "name": "add_project_domain",
+   "title": "Add a domain to a project",
+   "description": "Add a domain to the project by passing its domain name and by specifying the project by either passing the project id or name in the URL. If the domain is not yet verified to be used on this project, the request will return verified = false, and the domain will need to be verified according to the verification challenge via POST /projects/:idOrName/domains/:domain/verify.",
+   "method": "POST",
+   "path": "/v10/projects/{id_or_name}/domains",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "domain",
+    "project"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The project domain name"
+    },
+    {
+     "name": "git_branch",
+     "in": "body",
+     "type": "String?",
+     "wire": "gitBranch",
+     "description": "Git branch to link the project domain"
+    },
+    {
+     "name": "redirect",
+     "in": "body",
+     "type": "String?",
+     "description": "Target destination domain for redirect"
+    },
+    {
+     "name": "redirect_status_code",
+     "in": "body",
+     "type": "Int?",
+     "wire": "redirectStatusCode",
+     "description": "Status code for domain redirect"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_domains",
+   "title": "List my domains",
+   "description": "Retrieves a list of domains registered for the authenticated user or team. By default it returns the last 20 domains if no limit is provided.",
+   "method": "GET",
+   "path": "/v5/domains",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of domains to list from a request."
+    },
+    {
+     "name": "since",
+     "in": "query",
+     "type": "Float?",
+     "description": "Get domains created after this JavaScript timestamp."
+    },
+    {
+     "name": "until",
+     "in": "query",
+     "type": "Float?",
+     "description": "Get domains created before this JavaScript timestamp."
+    }
+   ]
+  },
+  {
+   "name": "get_domain_config",
+   "title": "Get a domain's configuration",
+   "description": "Get a Domain's configuration.",
+   "method": "GET",
+   "path": "/v6/domains/{domain}/config",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain",
+    "dns"
+   ],
+   "phrases": [
+    "is my domain set up right on Vercel"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String",
+     "description": "The name of the domain."
+    },
+    {
+     "name": "project_id_or_name",
+     "in": "query",
+     "type": "String?",
+     "wire": "projectIdOrName",
+     "description": "The project id or name that will be associated with the domain. Use this when the domain is not yet associated with a project."
+    },
+    {
+     "name": "strict",
+     "in": "query",
+     "type": "Any?",
+     "description": "When true, the response will only include the nameservers assigned directly to the specified domain. One of: true, false."
+    }
+   ]
+  },
+  {
+   "name": "list_dns_records",
+   "title": "List a domain's DNS records",
+   "description": "Retrieves a list of DNS records created for a domain name. By default it returns 20 records if no limit is provided. The rest can be retrieved using the pagination options.",
+   "method": "GET",
+   "path": "/v5/domains/{domain}/records",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "dns",
+    "record",
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "String?",
+     "description": "Maximum number of records to list from a request."
+    },
+    {
+     "name": "since",
+     "in": "query",
+     "type": "String?",
+     "description": "Get records created after this JavaScript timestamp."
+    },
+    {
+     "name": "until",
+     "in": "query",
+     "type": "String?",
+     "description": "Get records created before this JavaScript timestamp."
+    }
+   ]
+  },
+  {
+   "name": "create_dns_record",
+   "title": "Add a DNS record",
+   "description": "Creates a DNS record for a domain.",
+   "method": "POST",
+   "path": "/v2/domains/{domain}/records",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "dns",
+    "record",
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String",
+     "description": "The domain used to create the DNS record."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "The type of record, it could be one of the valid DNS records. One of: A, AAAA, ALIAS, CAA, CNAME, HTTPS, MX, SRV, TXT, NS."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "A subdomain name or an empty string for the root domain."
+    },
+    {
+     "name": "ttl",
+     "in": "body",
+     "type": "Float?",
+     "description": "The TTL value. Must be a number between 60 and 2147483647. Default value is 60."
+    },
+    {
+     "name": "value",
+     "in": "body",
+     "type": "String?",
+     "description": "The record value must be a valid IPv4 address."
+    },
+    {
+     "name": "comment",
+     "in": "body",
+     "type": "String?",
+     "description": "A comment to add context on what this DNS record is for"
+    },
+    {
+     "name": "mx_priority",
+     "in": "body",
+     "type": "Float?",
+     "wire": "mxPriority"
+    },
+    {
+     "name": "srv",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    },
+    {
+     "name": "https",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_dns_record",
+   "title": "Delete a DNS record",
+   "description": "Removes an existing DNS record from a domain name.",
+   "method": "DELETE",
+   "path": "/v2/domains/{domain}/records/{record_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "dns",
+    "record"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "record_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "check_domain",
+   "title": "Check whether a domain is available",
+   "description": "Get availability for a specific domain. If the domain is available, it can be purchased using the Buy a domain endpoint or the Buy multiple domains endpoint.",
+   "method": "GET",
+   "path": "/v1/registrar/domains/{domain}/availability",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String",
+     "description": "A valid domain name"
+    }
+   ]
+  },
+  {
+   "name": "get_domain_price",
+   "title": "Get a domain's price",
+   "description": "Get price data for a specific domain",
+   "method": "GET",
+   "path": "/v1/registrar/domains/{domain}/price",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain",
+    "price"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String",
+     "description": "A valid domain name"
+    },
+    {
+     "name": "years",
+     "in": "query",
+     "type": "String?",
+     "description": "The number of years to get the price for. If not provided, the minimum number of years for the TLD will be used."
+    }
+   ]
+  },
+  {
+   "name": "buy_domain",
+   "title": "Buy a domain",
+   "description": "Buy a domain",
+   "method": "POST",
+   "path": "/v1/registrar/domains/{domain}/buy",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "domain",
+    "purchase"
+   ],
+   "params": [
+    {
+     "name": "domain",
+     "in": "path",
+     "type": "String",
+     "description": "A valid domain name"
+    },
+    {
+     "name": "auto_renew",
+     "in": "body",
+     "type": "Bool",
+     "wire": "autoRenew",
+     "description": "Whether the domain should be auto-renewed before it expires. This can be configured later through the Vercel Dashboard or the Update auto-renew for a domain endpoint."
+    },
+    {
+     "name": "years",
+     "in": "body",
+     "type": "Float",
+     "description": "The number of years to purchase the domain for."
+    },
+    {
+     "name": "expected_price",
+     "in": "body",
+     "type": "Float",
+     "wire": "expectedPrice"
+    },
+    {
+     "name": "contact_information",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "wire": "contactInformation",
+     "description": "The contact information for the domain. Some TLDs require additional contact information, which is sent in additional. Use the Get contact info schema endpoint to retrieve the required fields."
+    },
+    {
+     "name": "language_code",
+     "in": "body",
+     "type": "String?",
+     "wire": "languageCode",
+     "description": "The language code for the domain. For punycode domains, this must be provided. The list of supported language codes for a TLD can be retrieved from the Get TLD endpoint."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "add_env_var",
+   "title": "Add environment variables to a project",
+   "description": "Create one or more environment variables for a project by passing its key, value, type and target and by specifying the project by either passing the project id or name in the URL. If you include upsert=true as a query parameter, a new environment variable will not be created if it already exists but, the existing variable's value will be updated.",
+   "method": "POST",
+   "path": "/v10/projects/{id_or_name}/env",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "environment variable",
+    "env",
+    "setting"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    },
+    {
+     "name": "key",
+     "in": "body",
+     "type": "String",
+     "description": "The name of the environment variable"
+    },
+    {
+     "name": "value",
+     "in": "body",
+     "type": "String",
+     "description": "The value of the environment variable"
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "The type of environment variable One of: system, encrypted, plain, sensitive."
+    },
+    {
+     "name": "upsert",
+     "in": "query",
+     "type": "String?",
+     "description": "Allow override of environment variable if it already exists"
+    },
+    {
+     "name": "target",
+     "in": "body",
+     "type": "List<Any>?",
+     "description": "The target environment of the environment variable One of: production, preview, development."
+    },
+    {
+     "name": "git_branch",
+     "in": "body",
+     "type": "String?",
+     "wire": "gitBranch",
+     "description": "If defined, the git branch of the environment variable (must have target=preview)"
+    },
+    {
+     "name": "comment",
+     "in": "body",
+     "type": "String?",
+     "description": "A comment to add context on what this environment variable is for"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_env_var",
+   "title": "Delete an environment variable",
+   "description": "Delete a specific environment variable for a given project by passing the environment variable identifier and either passing the project id or name in the URL.",
+   "method": "DELETE",
+   "path": "/v9/projects/{id_or_name}/env/{id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "environment variable",
+    "env"
+   ],
+   "params": [
+    {
+     "name": "id_or_name",
+     "in": "path",
+     "type": "String",
+     "description": "The unique project identifier or the project name"
+    },
+    {
+     "name": "id",
+     "in": "path",
+     "type": "String",
+     "description": "The unique environment variable identifier"
+    },
+    {
+     "name": "custom_environment_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "customEnvironmentId",
+     "description": "The unique custom environment identifier within the project"
+    }
+   ]
+  }
+ ]
+}

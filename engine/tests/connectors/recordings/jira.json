@@ -1,0 +1,384 @@
+{
+ "service": "jira",
+ "account": {
+  "settings": {
+   "email": "ada@example.com",
+   "site": "example-team"
+  }
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/myself",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"accountId\":\"5b10a2844c20165700ede21g\",\"accountType\":\"atlassian\",\"active\":true,\"applicationRoles\":{\"items\":[],\"size\":1},\"avatarUrls\":{\"16x16\":\"https://avatar-management--avatars.server-location.prod.public.atl-paas.net/initials/MK-5.png?size=16&s=16\",\"24x24\":\"https://avatar-management--avatars.serv"
+   }
+  },
+  {
+   "op": "get_server_info",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/serverInfo",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"baseUrl\":\"https://your-domain.atlassian.net\",\"buildDate\":\"2020-03-26T22:20:59.000+0000\",\"buildNumber\":582,\"defaultLocale\":{\"locale\":\"en_AU\"},\"displayUrl\":\"https://instance.jira.your-domain.com\",\"displayUrlConfluence\":\"https://instance.confluence.your-domain.com\",\"displayUrlServicedeskHelpCenter\":\""
+   }
+  },
+  {
+   "op": "search_issues",
+   "args": {
+    "jql": "project = DEMO"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/search/jql?jql=project+%3D+DEMO",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"isLast\":true,\"issues\":[{\"expand\":\"\",\"fields\":{\"watcher\":{\"isWatching\":false,\"self\":\"https://your-domain.atlassian.net/rest/api/3/issue/EX-1/watchers\",\"watchCount\":1},\"attachment\":[{\"author\":{\"accountId\":\"5b10a2844c20165700ede21g\",\"accountType\":\"atlassian\",\"active\":false,\"avatarUrls\":{\"16x16\":\"http"
+   }
+  },
+  {
+   "op": "pick_issues",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/picker",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "sections": [
+      {
+       "id": "example",
+       "issues": [
+        {
+         "id": 1,
+         "img": "example",
+         "key": "example",
+         "keyHtml": "example",
+         "summary": "example",
+         "summaryText": "example"
+        }
+       ],
+       "label": "example",
+       "msg": "example",
+       "sub": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_issue",
+   "args": {
+    "issue_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"fields\":{\"watcher\":{\"isWatching\":false,\"self\":\"https://your-domain.atlassian.net/rest/api/3/issue/EX-1/watchers\",\"watchCount\":1},\"attachment\":[{\"author\":{\"accountId\":\"5b10a2844c20165700ede21g\",\"accountType\":\"atlassian\",\"active\":false,\"avatarUrls\":{\"16x16\":\"https://avatar-management--avatars.server"
+   }
+  },
+  {
+   "op": "list_transitions",
+   "args": {
+    "issue_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/example/transitions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"transitions\":[{\"fields\":{\"summary\":{\"allowedValues\":[\"red\",\"blue\"],\"defaultValue\":\"red\",\"hasDefaultValue\":false,\"key\":\"field_key\",\"name\":\"My Multi Select\",\"operations\":[\"set\",\"add\"],\"required\":false,\"schema\":{\"custom\":\"com.atlassian.jira.plugin.system.customfieldtypes:multiselect\",\"customId\":10001"
+   }
+  },
+  {
+   "op": "list_comments",
+   "args": {
+    "issue_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/example/comment",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"comments\":[{\"author\":{\"accountId\":\"5b10a2844c20165700ede21g\",\"active\":false,\"displayName\":\"Mia Krystof\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21g\"},\"body\":{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"L"
+   }
+  },
+  {
+   "op": "list_changes",
+   "args": {
+    "issue_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/example/changelog",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"isLast\":false,\"maxResults\":2,\"nextPage\":\"https://your-domain.atlassian.net/rest/api/3/issue/TT-1/changelog?&startAt=4&maxResults=2\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/issue/TT-1/changelog?startAt=2&maxResults=2\",\"startAt\":2,\"total\":5,\"values\":[{\"author\":{\"accountId\":\"5b10a2844c20"
+   }
+  },
+  {
+   "op": "list_worklogs",
+   "args": {
+    "issue_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/example/worklog",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"maxResults\":1,\"startAt\":0,\"total\":1,\"worklogs\":[{\"author\":{\"accountId\":\"5b10a2844c20165700ede21g\",\"active\":false,\"displayName\":\"Mia Krystof\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21g\"},\"comment\":{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragr"
+   }
+  },
+  {
+   "op": "list_watchers",
+   "args": {
+    "issue_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/example/watchers",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"isWatching\":false,\"self\":\"https://your-domain.atlassian.net/rest/api/3/issue/EX-1/watchers\",\"watchCount\":1,\"watchers\":[{\"accountId\":\"5b10a2844c20165700ede21g\",\"active\":false,\"displayName\":\"Mia Krystof\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/user?accountId=5b10a2844c20165700ede21g\"}]}"
+   }
+  },
+  {
+   "op": "get_create_metadata",
+   "args": {
+    "project_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issue/createmeta/example/issuetypes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"issueTypes\":[{\"description\":\"An error in the code\",\"iconUrl\":\"https://your-domain.atlassian.net/images/icons/issuetypes/bug.png\",\"id\":\"1\",\"name\":\"Bug\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/issueType/1\",\"subtask\":false}],\"maxResults\":1,\"startAt\":0,\"total\":1}"
+   }
+  },
+  {
+   "op": "list_projects",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/project/search",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"isLast\":false,\"maxResults\":2,\"nextPage\":\"https://your-domain.atlassian.net/rest/api/3/project/search?startAt=2&maxResults=2\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/project/search?startAt=0&maxResults=2\",\"startAt\":0,\"total\":7,\"values\":[{\"avatarUrls\":{\"16x16\":\"https://your-domain.atlas"
+   }
+  },
+  {
+   "op": "get_project",
+   "args": {
+    "project_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/project/example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"assigneeType\":\"PROJECT_LEAD\",\"avatarUrls\":{\"16x16\":\"https://your-domain.atlassian.net/secure/projectavatar?size=xsmall&pid=10000\",\"24x24\":\"https://your-domain.atlassian.net/secure/projectavatar?size=small&pid=10000\",\"32x32\":\"https://your-domain.atlassian.net/secure/projectavatar?size=medium&pid=10"
+   }
+  },
+  {
+   "op": "list_project_statuses",
+   "args": {
+    "project_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/project/example/statuses",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"id\":\"3\",\"name\":\"Task\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/issueType/3\",\"statuses\":[{\"description\":\"The issue is currently being worked on.\",\"iconUrl\":\"https://your-domain.atlassian.net/images/icons/progress.gif\",\"id\":\"10000\",\"name\":\"In Progress\",\"self\":\"https://your-domain.atlass"
+   }
+  },
+  {
+   "op": "list_project_versions",
+   "args": {
+    "project_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/project/example/versions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"archived\":false,\"description\":\"An excellent version\",\"id\":\"10000\",\"name\":\"New Version 1\",\"overdue\":true,\"projectId\":10000,\"releaseDate\":1278385482288,\"releaseDateSet\":true,\"released\":true,\"self\":\"https://your-domain.atlassian.net/rest/api/3/version/10000\",\"startDateSet\":false,\"userReleaseDate\":\"6"
+   }
+  },
+  {
+   "op": "list_project_components",
+   "args": {
+    "project_id_or_key": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/project/example/components",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"ari\":\"ari:cloud:compass:fdb3fdec-4e70-be56-11ee-0242ac120002:component/fdb3fdec-4e70-11ee-be56-0242ac120002/fdb3fdec-11ee-4e70-be56-0242ac120002\",\"assignee\":{\"accountId\":\"5b10a2844c20165700ede21g\",\"accountType\":\"atlassian\",\"active\":false,\"avatarUrls\":{\"16x16\":\"https://avatar-management--avatars.s"
+   }
+  },
+  {
+   "op": "list_issue_types",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/issuetype",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"avatarId\":1,\"description\":\"A task that needs to be done.\",\"hierarchyLevel\":0,\"iconUrl\":\"https://your-domain.atlassian.net/secure/viewavatar?size=xsmall&avatarId=10299&avatarType=issuetype\\\",\",\"id\":\"3\",\"name\":\"Task\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/issueType/3\",\"subtask\":false}"
+   }
+  },
+  {
+   "op": "list_priorities",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/priority",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"description\":\"Major loss of function.\",\"iconUrl\":\"https://your-domain.atlassian.net/images/icons/priorities/major.png\",\"id\":\"1\",\"name\":\"Major\",\"self\":\"https://your-domain.atlassian.net/rest/api/3/priority/3\",\"statusColor\":\"#009900\"},{\"description\":\"Very little impact.\",\"iconUrl\":\"https://your-dom"
+   }
+  },
+  {
+   "op": "list_fields",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/field",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"clauseNames\":[\"description\"],\"custom\":false,\"id\":\"description\",\"name\":\"Description\",\"navigable\":true,\"orderable\":true,\"schema\":{\"system\":\"description\",\"type\":\"string\"},\"searchable\":true},{\"clauseNames\":[\"summary\"],\"custom\":false,\"id\":\"summary\",\"key\":\"summary\",\"name\":\"Summary\",\"navigable\":true,\"or"
+   }
+  },
+  {
+   "op": "find_users",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/user/search",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "[{\"accountId\":\"5b10a2844c20165700ede21g\",\"accountType\":\"atlassian\",\"active\":false,\"avatarUrls\":{\"16x16\":\"https://avatar-management--avatars.server-location.prod.public.atl-paas.net/initials/MK-5.png?size=16&s=16\",\"24x24\":\"https://avatar-management--avatars.server-location.prod.public.atl-paas.net/in"
+   }
+  },
+  {
+   "op": "find_assignable_users",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/user/assignable/search",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"accountId\":\"5b10a2844c20165700ede21g\",\"accountType\":\"atlassian\",\"active\":true,\"applicationRoles\":{\"items\":[],\"size\":1},\"avatarUrls\":{\"16x16\":\"https://avatar-management--avatars.server-location.prod.public.atl-paas.net/initials/MK-5.png?size=16&s=16\",\"24x24\":\"https://avatar-management--avatars.serv"
+   }
+  },
+  {
+   "op": "list_filters",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://example-team.atlassian.net/rest/api/3/filter/search",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"isLast\":true,\"maxResults\":100,\"self\":\"https://your-domain.atlassian.net/rest/api/3/filter/search?accountId=&maxResults=50&filterName=&orderBy=name&startAt=0&expand=description,owner,jql,searchUrl,viewUrl,favourite,favouritedCount,sharePermissions,editPermissions,isWritable,subscriptions,approximat"
+   }
+  }
+ ]
+}

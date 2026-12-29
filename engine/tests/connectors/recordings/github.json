@@ -1,0 +1,1953 @@
+{
+ "service": "github",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/user",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "login": "octocat",
+     "id": 1,
+     "node_id": "MDQ6VXNlcjE=",
+     "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+     "gravatar_id": "",
+     "url": "https://api.github.com/users/octocat",
+     "html_url": "https://github.com/octocat",
+     "followers_url": "https://api.github.com/users/octocat/followers",
+     "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+     "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+     "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+     "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+     "organizations_url": "https://api.github.com/users/octocat/orgs",
+     "repos_url": "https://api.github.com/users/octocat/repos",
+     "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+     "received_events_url": "https://api.github.com/users/octocat/received_events",
+     "type": "User",
+     "site_admin": false,
+     "name": "monalisa octocat",
+     "company": "GitHub",
+     "blog": "https://github.com/blog",
+     "location": "San Francisco",
+     "email": "octocat@github.com",
+     "hireable": false,
+     "bio": "There once was..."
+    }
+   }
+  },
+  {
+   "op": "list_my_repos",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/user/repos",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1296269,
+      "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+      "name": "Hello-World",
+      "full_name": "octocat/Hello-World",
+      "owner": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "private": false,
+      "html_url": "https://github.com/octocat/Hello-World",
+      "description": "This your first repo!",
+      "fork": false,
+      "url": "https://api.github.com/repos/octocat/Hello-World",
+      "archive_url": "https://api.github.com/repos/octocat/Hello-World/{archive_format}{/ref}",
+      "assignees_url": "https://api.github.com/repos/octocat/Hello-World/assignees{/user}",
+      "blobs_url": "https://api.github.com/repos/octocat/Hello-World/git/blobs{/sha}",
+      "branches_url": "https://api.github.com/repos/octocat/Hello-World/branches{/branch}",
+      "collaborators_url": "https://api.github.com/repos/octocat/Hello-World/collaborators{/collaborator}",
+      "comments_url": "https://api.github.com/repos/octocat/Hello-World/comments{/number}",
+      "commits_url": "https://api.github.com/repos/octocat/Hello-World/commits{/sha}",
+      "compare_url": "https://api.github.com/repos/octocat/Hello-World/compare/{base}...{head}",
+      "contents_url": "https://api.github.com/repos/octocat/Hello-World/contents/{+path}",
+      "contributors_url": "https://api.github.com/repos/octocat/Hello-World/contributors",
+      "deployments_url": "https://api.github.com/repos/octocat/Hello-World/deployments",
+      "downloads_url": "https://api.github.com/repos/octocat/Hello-World/downloads",
+      "events_url": "https://api.github.com/repos/octocat/Hello-World/events",
+      "forks_url": "https://api.github.com/repos/octocat/Hello-World/forks",
+      "git_commits_url": "https://api.github.com/repos/octocat/Hello-World/git/commits{/sha}"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_repo",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 1296269,
+     "node_id": "MDEwOlJlcG9zaXRvcnkxMjk2MjY5",
+     "name": "Hello-World",
+     "full_name": "octocat/Hello-World",
+     "owner": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "private": false,
+     "html_url": "https://github.com/octocat/Hello-World",
+     "description": "This your first repo!",
+     "fork": false,
+     "url": "https://api.github.com/repos/octocat/Hello-World",
+     "archive_url": "https://api.github.com/repos/octocat/Hello-World/{archive_format}{/ref}",
+     "assignees_url": "https://api.github.com/repos/octocat/Hello-World/assignees{/user}",
+     "blobs_url": "https://api.github.com/repos/octocat/Hello-World/git/blobs{/sha}",
+     "branches_url": "https://api.github.com/repos/octocat/Hello-World/branches{/branch}",
+     "collaborators_url": "https://api.github.com/repos/octocat/Hello-World/collaborators{/collaborator}",
+     "comments_url": "https://api.github.com/repos/octocat/Hello-World/comments{/number}",
+     "commits_url": "https://api.github.com/repos/octocat/Hello-World/commits{/sha}",
+     "compare_url": "https://api.github.com/repos/octocat/Hello-World/compare/{base}...{head}",
+     "contents_url": "https://api.github.com/repos/octocat/Hello-World/contents/{+path}",
+     "contributors_url": "https://api.github.com/repos/octocat/Hello-World/contributors",
+     "deployments_url": "https://api.github.com/repos/octocat/Hello-World/deployments",
+     "downloads_url": "https://api.github.com/repos/octocat/Hello-World/downloads",
+     "events_url": "https://api.github.com/repos/octocat/Hello-World/events",
+     "forks_url": "https://api.github.com/repos/octocat/Hello-World/forks",
+     "git_commits_url": "https://api.github.com/repos/octocat/Hello-World/git/commits{/sha}"
+    }
+   }
+  },
+  {
+   "op": "list_branches",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/branches",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "name": "master",
+      "commit": {
+       "sha": "c5b97d5ae6c19d5c5df71a34c7fbeeda2479ccbc",
+       "url": "https://api.github.com/repos/octocat/Hello-World/commits/c5b97d5ae6c19d5c5df71a34c7fbeeda2479ccbc"
+      },
+      "protected": true,
+      "protection": {
+       "required_status_checks": {
+        "enforcement_level": "non_admins",
+        "contexts": [
+         "ci-test"
+        ]
+       }
+      },
+      "protection_url": "https://api.github.com/repos/octocat/hello-world/branches/master/protection"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_commits",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/commits",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "url": "https://api.github.com/repos/octocat/Hello-World/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      "node_id": "MDY6Q29tbWl0NmRjYjA5YjViNTc4NzVmMzM0ZjYxYWViZWQ2OTVlMmU0MTkzZGI1ZQ==",
+      "html_url": "https://github.com/octocat/Hello-World/commit/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      "comments_url": "https://api.github.com/repos/octocat/Hello-World/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e/comments",
+      "commit": {
+       "url": "https://api.github.com/repos/octocat/Hello-World/git/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+       "author": {
+        "name": "Monalisa Octocat",
+        "email": "support@github.com",
+        "date": "2011-04-14T16:00:49Z"
+       },
+       "committer": {
+        "name": "Monalisa Octocat",
+        "email": "support@github.com",
+        "date": "2011-04-14T16:00:49Z"
+       },
+       "message": "Fix all the bugs",
+       "tree": {
+        "url": "https://api.github.com/repos/octocat/Hello-World/tree/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+       },
+       "comment_count": 0,
+       "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+       }
+      },
+      "author": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "committer": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "parents": [
+       {
+        "url": "https://api.github.com/repos/octocat/Hello-World/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_commit",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "ref": "main"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/commits/main",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "url": "https://api.github.com/repos/octocat/Hello-World/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+     "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+     "node_id": "MDY6Q29tbWl0NmRjYjA5YjViNTc4NzVmMzM0ZjYxYWViZWQ2OTVlMmU0MTkzZGI1ZQ==",
+     "html_url": "https://github.com/octocat/Hello-World/commit/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+     "comments_url": "https://api.github.com/repos/octocat/Hello-World/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e/comments",
+     "commit": {
+      "url": "https://api.github.com/repos/octocat/Hello-World/git/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      "author": {
+       "name": "Monalisa Octocat",
+       "email": "mona@github.com",
+       "date": "2011-04-14T16:00:49Z"
+      },
+      "committer": {
+       "name": "Monalisa Octocat",
+       "email": "mona@github.com",
+       "date": "2011-04-14T16:00:49Z"
+      },
+      "message": "Fix all the bugs",
+      "tree": {
+       "url": "https://api.github.com/repos/octocat/Hello-World/tree/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+       "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+      },
+      "comment_count": 0,
+      "verification": {
+       "verified": false,
+       "reason": "unsigned",
+       "signature": null,
+       "payload": null,
+       "verified_at": null
+      }
+     },
+     "author": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "committer": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "parents": [
+      {
+       "url": "https://api.github.com/repos/octocat/Hello-World/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+       "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+      }
+     ],
+     "stats": {
+      "additions": 104,
+      "deletions": 4,
+      "total": 108
+     },
+     "files": [
+      {
+       "filename": "file1.txt",
+       "additions": 10,
+       "deletions": 2,
+       "changes": 12,
+       "status": "modified",
+       "raw_url": "https://github.com/octocat/Hello-World/raw/7ca483543807a51b6079e54ac4cc392bc29ae284/file1.txt",
+       "blob_url": "https://github.com/octocat/Hello-World/blob/7ca483543807a51b6079e54ac4cc392bc29ae284/file1.txt",
+       "patch": "@@ -29,7 +29,7 @@\n....."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_file",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "path": "docs/README.md"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/contents/docs/README.md",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "type": "file",
+     "encoding": "base64",
+     "size": 5362,
+     "name": "README.md",
+     "path": "README.md",
+     "content": "IyBZb2dhIEJvmsgaW4gcHJvZ3Jlc3MhIEZlZWwgdAoKOndhcm5pbmc6IFdvc\\nZnJlZSBmUgdG8gY0byBjaGVjayBvdXQgdGhlIGFwcCwgYnV0IGJlIHN1c29t\\nZSBiYWNrIG9uY2UgaXQgaXMgY29tcGxldGUuCgpBIHdlYiBhcHAgdGhhdCBs\\nZWFkcyB5b3UgdGhyb3VnaCBhIHlvZ2Egc2Vzc2lvbi4KCltXb3Jrb3V0IG5v\\ndyFdKGh0dHBzOi8vc2tlZHdhcmRzODguZ2l0aHViLmlvL3lvZ2Ev",
+     "sha": "3d21ec53a331a6f037a91c368710b99387d012c1",
+     "url": "https://api.github.com/repos/octokit/octokit.rb/contents/README.md",
+     "git_url": "https://api.github.com/repos/octokit/octokit.rb/git/blobs/3d21ec53a331a6f037a91c368710b99387d012c1",
+     "html_url": "https://github.com/octokit/octokit.rb/blob/master/README.md",
+     "download_url": "https://raw.githubusercontent.com/octokit/octokit.rb/master/README.md",
+     "_links": {
+      "git": "https://api.github.com/repos/octokit/octokit.rb/git/blobs/3d21ec53a331a6f037a91c368710b99387d012c1",
+      "self": "https://api.github.com/repos/octokit/octokit.rb/contents/README.md",
+      "html": "https://github.com/octokit/octokit.rb/blob/master/README.md"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_tags",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/tags",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "name": "v0.1",
+      "commit": {
+       "sha": "c5b97d5ae6c19d5c5df71a34c7fbeeda2479ccbc",
+       "url": "https://api.github.com/repos/octocat/Hello-World/commits/c5b97d5ae6c19d5c5df71a34c7fbeeda2479ccbc"
+      },
+      "zipball_url": "https://github.com/octocat/Hello-World/zipball/v0.1",
+      "tarball_url": "https://github.com/octocat/Hello-World/tarball/v0.1",
+      "node_id": "MDQ6VXNlcjE="
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_collaborators",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/collaborators",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false,
+      "permissions": {
+       "pull": true,
+       "triage": true,
+       "push": true,
+       "maintain": false,
+       "admin": false
+      },
+      "role_name": "write"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_releases",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/releases",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "url": "https://api.github.com/repos/octocat/Hello-World/releases/1",
+      "html_url": "https://github.com/octocat/Hello-World/releases/v1.0.0",
+      "assets_url": "https://api.github.com/repos/octocat/Hello-World/releases/1/assets",
+      "upload_url": "https://uploads.github.com/repos/octocat/Hello-World/releases/1/assets{?name,label}",
+      "tarball_url": "https://api.github.com/repos/octocat/Hello-World/tarball/v1.0.0",
+      "zipball_url": "https://api.github.com/repos/octocat/Hello-World/zipball/v1.0.0",
+      "id": 1,
+      "node_id": "MDc6UmVsZWFzZTE=",
+      "tag_name": "v1.0.0",
+      "target_commitish": "master",
+      "name": "v1.0.0",
+      "body": "Description of the release",
+      "draft": false,
+      "prerelease": false,
+      "immutable": false,
+      "created_at": "2013-02-27T19:35:32Z",
+      "published_at": "2013-02-27T19:35:32Z",
+      "author": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "assets": [
+       {
+        "url": "https://api.github.com/repos/octocat/Hello-World/releases/assets/1",
+        "browser_download_url": "https://github.com/octocat/Hello-World/releases/download/v1.0.0/example.zip",
+        "id": 1,
+        "node_id": "MDEyOlJlbGVhc2VBc3NldDE=",
+        "name": "example.zip",
+        "label": "short description",
+        "state": "uploaded",
+        "content_type": "application/zip",
+        "size": 1024,
+        "digest": "sha256:2151b604e3429bff440b9fbc03eb3617bc2603cda96c95b9bb05277f9ddba255",
+        "download_count": 42,
+        "created_at": "2013-02-27T19:35:32Z",
+        "updated_at": "2013-02-27T19:35:32Z",
+        "uploader": {
+         "login": "octocat",
+         "id": 1,
+         "node_id": "MDQ6VXNlcjE=",
+         "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+         "gravatar_id": "",
+         "url": "https://api.github.com/users/octocat",
+         "html_url": "https://github.com/octocat",
+         "followers_url": "https://api.github.com/users/octocat/followers",
+         "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+         "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+         "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+         "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+         "organizations_url": "https://api.github.com/users/octocat/orgs",
+         "repos_url": "https://api.github.com/users/octocat/repos",
+         "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+         "received_events_url": "https://api.github.com/users/octocat/received_events",
+         "type": "User",
+         "site_admin": false
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_latest_release",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/releases/latest",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "url": "https://api.github.com/repos/octocat/Hello-World/releases/1",
+     "html_url": "https://github.com/octocat/Hello-World/releases/v1.0.0",
+     "assets_url": "https://api.github.com/repos/octocat/Hello-World/releases/1/assets",
+     "upload_url": "https://uploads.github.com/repos/octocat/Hello-World/releases/1/assets{?name,label}",
+     "tarball_url": "https://api.github.com/repos/octocat/Hello-World/tarball/v1.0.0",
+     "zipball_url": "https://api.github.com/repos/octocat/Hello-World/zipball/v1.0.0",
+     "discussion_url": "https://github.com/octocat/Hello-World/discussions/90",
+     "id": 1,
+     "node_id": "MDc6UmVsZWFzZTE=",
+     "tag_name": "v1.0.0",
+     "target_commitish": "master",
+     "name": "v1.0.0",
+     "body": "Description of the release",
+     "draft": false,
+     "prerelease": false,
+     "immutable": false,
+     "created_at": "2013-02-27T19:35:32Z",
+     "published_at": "2013-02-27T19:35:32Z",
+     "author": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "assets": [
+      {
+       "url": "https://api.github.com/repos/octocat/Hello-World/releases/assets/1",
+       "browser_download_url": "https://github.com/octocat/Hello-World/releases/download/v1.0.0/example.zip",
+       "id": 1,
+       "node_id": "MDEyOlJlbGVhc2VBc3NldDE=",
+       "name": "example.zip",
+       "label": "short description",
+       "state": "uploaded",
+       "content_type": "application/zip",
+       "size": 1024,
+       "digest": "sha256:2151b604e3429bff440b9fbc03eb3617bc2603cda96c95b9bb05277f9ddba255",
+       "download_count": 42,
+       "created_at": "2013-02-27T19:35:32Z",
+       "updated_at": "2013-02-27T19:35:32Z",
+       "uploader": {
+        "login": "octocat",
+        "id": 1,
+        "node_id": "MDQ6VXNlcjE=",
+        "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/octocat",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/octocat/received_events",
+        "type": "User",
+        "site_admin": false
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_issues",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/issues",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "node_id": "MDU6SXNzdWUx",
+      "url": "https://api.github.com/repos/octocat/Hello-World/issues/1347",
+      "repository_url": "https://api.github.com/repos/octocat/Hello-World",
+      "labels_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347/labels{/name}",
+      "comments_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347/comments",
+      "events_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347/events",
+      "html_url": "https://github.com/octocat/Hello-World/issues/1347",
+      "number": 1347,
+      "state": "open",
+      "title": "Found a bug",
+      "body": "I'm having a problem with this.",
+      "user": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "pinned_comment": null,
+      "labels": [
+       {
+        "id": 208045946,
+        "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+        "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+        "name": "bug",
+        "description": "Something isn't working",
+        "color": "f29513",
+        "default": true
+       }
+      ],
+      "assignee": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "assignees": [
+       {
+        "login": "octocat",
+        "id": 1,
+        "node_id": "MDQ6VXNlcjE=",
+        "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/octocat",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/octocat/received_events",
+        "type": "User",
+        "site_admin": false
+       }
+      ],
+      "milestone": {
+       "url": "https://api.github.com/repos/octocat/Hello-World/milestones/1",
+       "html_url": "https://github.com/octocat/Hello-World/milestones/v1.0",
+       "labels_url": "https://api.github.com/repos/octocat/Hello-World/milestones/1/labels",
+       "id": 1002604,
+       "node_id": "MDk6TWlsZXN0b25lMTAwMjYwNA==",
+       "number": 1,
+       "state": "open",
+       "title": "v1.0",
+       "description": "Tracking milestone for version 1.0",
+       "creator": {
+        "login": "octocat",
+        "id": 1,
+        "node_id": "MDQ6VXNlcjE=",
+        "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/octocat",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/octocat/received_events",
+        "type": "User",
+        "site_admin": false
+       },
+       "open_issues": 4,
+       "closed_issues": 8,
+       "created_at": "2011-04-10T20:09:31Z",
+       "updated_at": "2014-03-03T18:58:10Z",
+       "closed_at": "2013-02-12T13:22:01Z",
+       "due_on": "2012-10-09T23:39:01Z"
+      },
+      "locked": true,
+      "active_lock_reason": "too heated",
+      "comments": 0,
+      "pull_request": {
+       "url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347",
+       "html_url": "https://github.com/octocat/Hello-World/pull/1347",
+       "diff_url": "https://github.com/octocat/Hello-World/pull/1347.diff",
+       "patch_url": "https://github.com/octocat/Hello-World/pull/1347.patch"
+      },
+      "closed_at": null,
+      "created_at": "2011-04-22T13:33:48Z",
+      "updated_at": "2011-04-22T13:33:48Z"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_issue",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "issue_number": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/issues/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "$ref": "#/components/examples/issue"
+    }
+   }
+  },
+  {
+   "op": "list_issue_comments",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "issue_number": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/issues/1/comments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 1,
+      "node_id": "MDEyOklzc3VlQ29tbWVudDE=",
+      "url": "https://api.github.com/repos/octocat/Hello-World/issues/comments/1",
+      "html_url": "https://github.com/octocat/Hello-World/issues/1347#issuecomment-1",
+      "body": "Me too",
+      "user": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "created_at": "2011-04-14T16:00:49Z",
+      "updated_at": "2011-04-14T16:00:49Z",
+      "issue_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347",
+      "author_association": "COLLABORATOR",
+      "minimized": null
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_labels",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/labels",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 208045946,
+      "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+      "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+      "name": "bug",
+      "description": "Something isn't working",
+      "color": "f29513",
+      "default": true,
+      "archived_at": null,
+      "archived_by": null
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_pull_requests",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/pulls",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347",
+      "id": 1,
+      "node_id": "MDExOlB1bGxSZXF1ZXN0MQ==",
+      "html_url": "https://github.com/octocat/Hello-World/pull/1347",
+      "diff_url": "https://github.com/octocat/Hello-World/pull/1347.diff",
+      "patch_url": "https://github.com/octocat/Hello-World/pull/1347.patch",
+      "issue_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347",
+      "commits_url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347/commits",
+      "review_comments_url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347/comments",
+      "review_comment_url": "https://api.github.com/repos/octocat/Hello-World/pulls/comments{/number}",
+      "comments_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347/comments",
+      "statuses_url": "https://api.github.com/repos/octocat/Hello-World/statuses/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      "number": 1347,
+      "state": "open",
+      "locked": true,
+      "title": "Amazing new feature",
+      "user": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "body": "Please pull these awesome changes in!",
+      "labels": [
+       {
+        "id": 208045946,
+        "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+        "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+        "name": "bug",
+        "description": "Something isn't working",
+        "color": "f29513",
+        "default": true
+       }
+      ],
+      "milestone": {
+       "url": "https://api.github.com/repos/octocat/Hello-World/milestones/1",
+       "html_url": "https://github.com/octocat/Hello-World/milestones/v1.0",
+       "labels_url": "https://api.github.com/repos/octocat/Hello-World/milestones/1/labels",
+       "id": 1002604,
+       "node_id": "MDk6TWlsZXN0b25lMTAwMjYwNA==",
+       "number": 1,
+       "state": "open",
+       "title": "v1.0",
+       "description": "Tracking milestone for version 1.0",
+       "creator": {
+        "login": "octocat",
+        "id": 1,
+        "node_id": "MDQ6VXNlcjE=",
+        "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/octocat",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/octocat/received_events",
+        "type": "User",
+        "site_admin": false
+       },
+       "open_issues": 4,
+       "closed_issues": 8,
+       "created_at": "2011-04-10T20:09:31Z",
+       "updated_at": "2014-03-03T18:58:10Z",
+       "closed_at": "2013-02-12T13:22:01Z",
+       "due_on": "2012-10-09T23:39:01Z"
+      },
+      "active_lock_reason": "too heated",
+      "created_at": "2011-01-26T19:01:12Z",
+      "updated_at": "2011-01-26T19:01:12Z",
+      "closed_at": "2011-01-26T19:01:12Z",
+      "merged_at": "2011-01-26T19:01:12Z"
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_pull_request",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "pull_number": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/pulls/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347",
+     "id": 1,
+     "node_id": "MDExOlB1bGxSZXF1ZXN0MQ==",
+     "html_url": "https://github.com/octocat/Hello-World/pull/1347",
+     "diff_url": "https://github.com/octocat/Hello-World/pull/1347.diff",
+     "patch_url": "https://github.com/octocat/Hello-World/pull/1347.patch",
+     "issue_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347",
+     "commits_url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347/commits",
+     "review_comments_url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347/comments",
+     "review_comment_url": "https://api.github.com/repos/octocat/Hello-World/pulls/comments{/number}",
+     "comments_url": "https://api.github.com/repos/octocat/Hello-World/issues/1347/comments",
+     "statuses_url": "https://api.github.com/repos/octocat/Hello-World/statuses/6dcb09b5b57875f334f61aebed695e2e4193db5e",
+     "number": 1347,
+     "state": "open",
+     "locked": true,
+     "title": "Amazing new feature",
+     "user": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "body": "Please pull these awesome changes in!",
+     "labels": [
+      {
+       "id": 208045946,
+       "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+       "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+       "name": "bug",
+       "description": "Something isn't working",
+       "color": "f29513",
+       "default": true
+      }
+     ],
+     "milestone": {
+      "url": "https://api.github.com/repos/octocat/Hello-World/milestones/1",
+      "html_url": "https://github.com/octocat/Hello-World/milestones/v1.0",
+      "labels_url": "https://api.github.com/repos/octocat/Hello-World/milestones/1/labels",
+      "id": 1002604,
+      "node_id": "MDk6TWlsZXN0b25lMTAwMjYwNA==",
+      "number": 1,
+      "state": "open",
+      "title": "v1.0",
+      "description": "Tracking milestone for version 1.0",
+      "creator": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "open_issues": 4,
+      "closed_issues": 8,
+      "created_at": "2011-04-10T20:09:31Z",
+      "updated_at": "2014-03-03T18:58:10Z",
+      "closed_at": "2013-02-12T13:22:01Z",
+      "due_on": "2012-10-09T23:39:01Z"
+     },
+     "active_lock_reason": "too heated",
+     "created_at": "2011-01-26T19:01:12Z",
+     "updated_at": "2011-01-26T19:01:12Z",
+     "closed_at": "2011-01-26T19:01:12Z",
+     "merged_at": "2011-01-26T19:01:12Z"
+    }
+   }
+  },
+  {
+   "op": "list_pull_request_files",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "pull_number": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/pulls/1/files",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "sha": "bbcd538c8e72b8c175046e27cc8f907076331401",
+      "filename": "file1.txt",
+      "status": "added",
+      "additions": 103,
+      "deletions": 21,
+      "changes": 124,
+      "blob_url": "https://github.com/octocat/Hello-World/blob/6dcb09b5b57875f334f61aebed695e2e4193db5e/file1.txt",
+      "raw_url": "https://github.com/octocat/Hello-World/raw/6dcb09b5b57875f334f61aebed695e2e4193db5e/file1.txt",
+      "contents_url": "https://api.github.com/repos/octocat/Hello-World/contents/file1.txt?ref=6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      "patch": "@@ -132,7 +132,7 @@ module Test @@ -1000,7 +1000,7 @@ module Test"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_reviews",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "pull_number": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/pulls/1/reviews",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "id": 80,
+      "node_id": "MDE3OlB1bGxSZXF1ZXN0UmV2aWV3ODA=",
+      "user": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "body": "Here is the body for the review.",
+      "state": "APPROVED",
+      "html_url": "https://github.com/octocat/Hello-World/pull/12#pullrequestreview-80",
+      "pull_request_url": "https://api.github.com/repos/octocat/Hello-World/pulls/12",
+      "_links": {
+       "html": {
+        "href": "https://github.com/octocat/Hello-World/pull/12#pullrequestreview-80"
+       },
+       "pull_request": {
+        "href": "https://api.github.com/repos/octocat/Hello-World/pulls/12"
+       }
+      },
+      "submitted_at": "2019-11-17T17:43:43Z",
+      "commit_id": "ecdd80bb57125d7ba9641ffaa4d7d2c19d3f3091",
+      "author_association": "COLLABORATOR"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_workflows",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/actions/workflows",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_count": 2,
+     "workflows": [
+      {
+       "id": 161335,
+       "node_id": "MDg6V29ya2Zsb3cxNjEzMzU=",
+       "name": "CI",
+       "path": ".github/workflows/blank.yaml",
+       "state": "active",
+       "created_at": "2020-01-08T23:48:37.000-08:00",
+       "updated_at": "2020-01-08T23:50:21.000-08:00",
+       "url": "https://api.github.com/repos/octo-org/octo-repo/actions/workflows/161335",
+       "html_url": "https://github.com/octo-org/octo-repo/blob/master/.github/workflows/161335",
+       "badge_url": "https://github.com/octo-org/octo-repo/workflows/CI/badge.svg"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_workflow_runs",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/actions/runs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_count": 1,
+     "workflow_runs": [
+      {
+       "id": 30433642,
+       "name": "Build",
+       "node_id": "MDEyOldvcmtmbG93IFJ1bjI2OTI4OQ==",
+       "check_suite_id": 42,
+       "check_suite_node_id": "MDEwOkNoZWNrU3VpdGU0Mg==",
+       "head_branch": "master",
+       "head_sha": "acb5820ced9479c074f688cc328bf03f341a511d",
+       "path": ".github/workflows/build.yml@main",
+       "run_number": 562,
+       "event": "push",
+       "display_title": "Update README.md",
+       "status": "queued",
+       "conclusion": null,
+       "workflow_id": 159038,
+       "url": "https://api.github.com/repos/octo-org/octo-repo/actions/runs/30433642",
+       "html_url": "https://github.com/octo-org/octo-repo/actions/runs/30433642",
+       "pull_requests": [],
+       "created_at": "2020-01-22T19:33:08Z",
+       "updated_at": "2020-01-22T19:33:08Z",
+       "actor": {
+        "login": "octocat",
+        "id": 1,
+        "node_id": "MDQ6VXNlcjE=",
+        "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/octocat",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/octocat/received_events",
+        "type": "User",
+        "site_admin": false
+       },
+       "run_attempt": 1,
+       "run_started_at": "2020-01-22T19:33:08Z",
+       "triggering_actor": {
+        "login": "octocat",
+        "id": 1,
+        "node_id": "MDQ6VXNlcjE=",
+        "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/octocat",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/octocat/received_events",
+        "type": "User",
+        "site_admin": false
+       },
+       "jobs_url": "https://api.github.com/repos/octo-org/octo-repo/actions/runs/30433642/jobs",
+       "logs_url": "https://api.github.com/repos/octo-org/octo-repo/actions/runs/30433642/logs"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_workflow_run",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "run_id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/actions/runs/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": 30433642,
+     "name": "Build",
+     "node_id": "MDEyOldvcmtmbG93IFJ1bjI2OTI4OQ==",
+     "check_suite_id": 42,
+     "check_suite_node_id": "MDEwOkNoZWNrU3VpdGU0Mg==",
+     "head_branch": "main",
+     "head_sha": "acb5820ced9479c074f688cc328bf03f341a511d",
+     "path": ".github/workflows/build.yml@main",
+     "run_number": 562,
+     "event": "push",
+     "display_title": "Update README.md",
+     "status": "queued",
+     "conclusion": null,
+     "workflow_id": 159038,
+     "url": "https://api.github.com/repos/octo-org/octo-repo/actions/runs/30433642",
+     "html_url": "https://github.com/octo-org/octo-repo/actions/runs/30433642",
+     "pull_requests": [],
+     "created_at": "2020-01-22T19:33:08Z",
+     "updated_at": "2020-01-22T19:33:08Z",
+     "actor": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "run_attempt": 1,
+     "referenced_workflows": [
+      {
+       "path": "octocat/Hello-World/.github/workflows/deploy.yml@main",
+       "sha": "86e8bc9ecf7d38b1ed2d2cfb8eb87ba9b35b01db",
+       "ref": "refs/heads/main"
+      }
+     ],
+     "run_started_at": "2020-01-22T19:33:08Z",
+     "triggering_actor": {
+      "login": "octocat",
+      "id": 1,
+      "node_id": "MDQ6VXNlcjE=",
+      "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/octocat",
+      "html_url": "https://github.com/octocat",
+      "followers_url": "https://api.github.com/users/octocat/followers",
+      "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+      "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+      "organizations_url": "https://api.github.com/users/octocat/orgs",
+      "repos_url": "https://api.github.com/users/octocat/repos",
+      "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/octocat/received_events",
+      "type": "User",
+      "site_admin": false
+     },
+     "jobs_url": "https://api.github.com/repos/octo-org/octo-repo/actions/runs/30433642/jobs"
+    }
+   }
+  },
+  {
+   "op": "list_run_jobs",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world",
+    "run_id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/actions/runs/1/jobs",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_count": 1,
+     "jobs": [
+      {
+       "id": 399444496,
+       "run_id": 29679449,
+       "run_url": "https://api.github.com/repos/octo-org/octo-repo/actions/runs/29679449",
+       "node_id": "MDEyOldvcmtmbG93IEpvYjM5OTQ0NDQ5Ng==",
+       "head_sha": "f83a356604ae3c5d03e1b46ef4d1ca77d64a90b0",
+       "url": "https://api.github.com/repos/octo-org/octo-repo/actions/jobs/399444496",
+       "html_url": "https://github.com/octo-org/octo-repo/runs/29679449/jobs/399444496",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2020-01-20T17:42:40Z",
+       "completed_at": "2020-01-20T17:44:39Z",
+       "name": "build",
+       "steps": [
+        {
+         "name": "Set up job",
+         "status": "completed",
+         "conclusion": "success",
+         "number": 1,
+         "started_at": "2020-01-20T09:42:40.000-08:00",
+         "completed_at": "2020-01-20T09:42:41.000-08:00"
+        }
+       ],
+       "check_run_url": "https://api.github.com/repos/octo-org/octo-repo/check-runs/399444496",
+       "labels": [
+        "self-hosted"
+       ],
+       "runner_id": 1,
+       "runner_name": "my runner",
+       "runner_group_id": 2,
+       "runner_group_name": "my runner group",
+       "workflow_name": "CI",
+       "head_branch": "main"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_deployments",
+   "args": {
+    "owner": "octo-org",
+    "repo": "hello-world"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/octo-org/hello-world/deployments",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "url": "https://api.github.com/repos/octocat/example/deployments/1",
+      "id": 1,
+      "node_id": "MDEwOkRlcGxveW1lbnQx",
+      "sha": "a84d88e7554fc1fa21bcbc4efae3c782a70d2b9d",
+      "ref": "topic-branch",
+      "task": "deploy",
+      "payload": {},
+      "original_environment": "staging",
+      "environment": "production",
+      "description": "Deploy request from hubot",
+      "creator": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "created_at": "2012-07-20T01:19:13Z",
+      "updated_at": "2012-07-20T01:19:13Z",
+      "statuses_url": "https://api.github.com/repos/octocat/example/deployments/1/statuses",
+      "repository_url": "https://api.github.com/repos/octocat/example",
+      "transient_environment": false,
+      "production_environment": true
+     }
+    ]
+   }
+  },
+  {
+   "op": "search_repos",
+   "args": {
+    "q": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/search/repositories?q=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_count": 40,
+     "incomplete_results": false,
+     "items": [
+      {
+       "id": 3081286,
+       "node_id": "MDEwOlJlcG9zaXRvcnkzMDgxMjg2",
+       "name": "Tetris",
+       "full_name": "dtrupenn/Tetris",
+       "owner": {
+        "login": "dtrupenn",
+        "id": 872147,
+        "node_id": "MDQ6VXNlcjg3MjE0Nw==",
+        "avatar_url": "https://example.com/avatar/e7956084e75f239de85d3a31bc172ace",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/dtrupenn",
+        "received_events_url": "https://api.github.com/users/dtrupenn/received_events",
+        "type": "User",
+        "html_url": "https://github.com/octocat",
+        "followers_url": "https://api.github.com/users/octocat/followers",
+        "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+        "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+        "organizations_url": "https://api.github.com/users/octocat/orgs",
+        "repos_url": "https://api.github.com/users/octocat/repos",
+        "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+        "site_admin": true
+       },
+       "private": false,
+       "html_url": "https://github.com/dtrupenn/Tetris",
+       "description": "A C implementation of Tetris using Pennsim through LC4",
+       "fork": false,
+       "url": "https://api.github.com/repos/dtrupenn/Tetris",
+       "created_at": "2012-01-01T00:31:50Z",
+       "updated_at": "2013-01-05T17:58:47Z",
+       "pushed_at": "2012-01-01T00:37:02Z",
+       "homepage": "https://github.com",
+       "size": 524,
+       "stargazers_count": 1,
+       "watchers_count": 1,
+       "language": "Assembly",
+       "forks_count": 0,
+       "open_issues_count": 0,
+       "master_branch": "master",
+       "default_branch": "master",
+       "score": 1,
+       "archive_url": "https://api.github.com/repos/dtrupenn/Tetris/{archive_format}{/ref}",
+       "assignees_url": "https://api.github.com/repos/dtrupenn/Tetris/assignees{/user}"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "search_issues",
+   "args": {
+    "q": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/search/issues?q=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_count": 280,
+     "incomplete_results": false,
+     "search_type": "hybrid",
+     "items": [
+      {
+       "url": "https://api.github.com/repos/batterseapower/pinyin-toolkit/issues/132",
+       "repository_url": "https://api.github.com/repos/batterseapower/pinyin-toolkit",
+       "labels_url": "https://api.github.com/repos/batterseapower/pinyin-toolkit/issues/132/labels{/name}",
+       "comments_url": "https://api.github.com/repos/batterseapower/pinyin-toolkit/issues/132/comments",
+       "events_url": "https://api.github.com/repos/batterseapower/pinyin-toolkit/issues/132/events",
+       "html_url": "https://github.com/batterseapower/pinyin-toolkit/issues/132",
+       "id": 35802,
+       "node_id": "MDU6SXNzdWUzNTgwMg==",
+       "number": 132,
+       "title": "Line Number Indexes Beyond 20 Not Displayed",
+       "type": {
+        "id": 1,
+        "node_id": "IT_kwDNJr9H",
+        "name": "Bug",
+        "description": "An unexpected problem or behavior",
+        "color": "red",
+        "created_at": "2023-10-09T13:30:49Z",
+        "updated_at": "2024-05-30T18:20:53Z",
+        "is_enabled": true
+       },
+       "user": {
+        "login": "Nick3C",
+        "id": 90254,
+        "node_id": "MDQ6VXNlcjkwMjU0",
+        "avatar_url": "https://avatars.githubusercontent.com/u/90254?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nick3C",
+        "html_url": "https://github.com/Nick3C",
+        "followers_url": "https://api.github.com/users/Nick3C/followers",
+        "following_url": "https://api.github.com/users/Nick3C/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nick3C/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nick3C/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nick3C/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nick3C/orgs",
+        "repos_url": "https://api.github.com/users/Nick3C/repos",
+        "events_url": "https://api.github.com/users/Nick3C/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nick3C/received_events",
+        "type": "User",
+        "site_admin": true
+       },
+       "labels": [
+        {
+         "id": 4,
+         "node_id": "MDU6TGFiZWw0",
+         "url": "https://api.github.com/repos/batterseapower/pinyin-toolkit/labels/bug",
+         "name": "bug",
+         "color": "ff0000"
+        }
+       ],
+       "state": "open",
+       "assignee": null,
+       "milestone": {
+        "url": "https://api.github.com/repos/octocat/Hello-World/milestones/1",
+        "html_url": "https://github.com/octocat/Hello-World/milestones/v1.0",
+        "labels_url": "https://api.github.com/repos/octocat/Hello-World/milestones/1/labels",
+        "id": 1002604,
+        "node_id": "MDk6TWlsZXN0b25lMTAwMjYwNA==",
+        "number": 1,
+        "state": "open",
+        "title": "v1.0",
+        "description": "Tracking milestone for version 1.0",
+        "creator": {
+         "login": "octocat",
+         "id": 1,
+         "node_id": "MDQ6VXNlcjE=",
+         "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+         "gravatar_id": "",
+         "url": "https://api.github.com/users/octocat",
+         "html_url": "https://github.com/octocat",
+         "followers_url": "https://api.github.com/users/octocat/followers",
+         "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+         "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+         "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+         "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+         "organizations_url": "https://api.github.com/users/octocat/orgs",
+         "repos_url": "https://api.github.com/users/octocat/repos",
+         "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+         "received_events_url": "https://api.github.com/users/octocat/received_events",
+         "type": "User",
+         "site_admin": false
+        },
+        "open_issues": 4,
+        "closed_issues": 8,
+        "created_at": "2011-04-10T20:09:31Z",
+        "updated_at": "2014-03-03T18:58:10Z",
+        "closed_at": "2013-02-12T13:22:01Z",
+        "due_on": "2012-10-09T23:39:01Z"
+       },
+       "comments": 15,
+       "created_at": "2009-07-12T20:10:41Z",
+       "updated_at": "2009-07-19T09:23:43Z",
+       "closed_at": null,
+       "pull_request": {
+        "url": "https://api.github.com/repos/octocat/Hello-World/pull/1347",
+        "html_url": "https://github.com/octocat/Hello-World/pull/1347",
+        "diff_url": "https://github.com/octocat/Hello-World/pull/1347.diff",
+        "patch_url": "https://api.github.com/repos/octocat/Hello-World/pulls/1347"
+       },
+       "body": "...",
+       "score": 1,
+       "locked": true,
+       "author_association": "COLLABORATOR"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "search_code",
+   "args": {
+    "q": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/search/code?q=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "total_count": 7,
+     "incomplete_results": false,
+     "items": [
+      {
+       "name": "classes.js",
+       "path": "src/attributes/classes.js",
+       "sha": "d7212f9dee2dcc18f084d7df8f417b80846ded5a",
+       "url": "https://api.github.com/repositories/167174/contents/src/attributes/classes.js?ref=825ac3773694e0cd23ee74895fd5aeb535b27da4",
+       "git_url": "https://api.github.com/repositories/167174/git/blobs/d7212f9dee2dcc18f084d7df8f417b80846ded5a",
+       "html_url": "https://github.com/jquery/jquery/blob/825ac3773694e0cd23ee74895fd5aeb535b27da4/src/attributes/classes.js",
+       "repository": {
+        "id": 167174,
+        "node_id": "MDEwOlJlcG9zaXRvcnkxNjcxNzQ=",
+        "name": "jquery",
+        "full_name": "jquery/jquery",
+        "owner": {
+         "login": "jquery",
+         "id": 70142,
+         "node_id": "MDQ6VXNlcjcwMTQy",
+         "avatar_url": "https://avatars.githubusercontent.com/u/70142?v=4",
+         "gravatar_id": "",
+         "url": "https://api.github.com/users/jquery",
+         "html_url": "https://github.com/jquery",
+         "followers_url": "https://api.github.com/users/jquery/followers",
+         "following_url": "https://api.github.com/users/jquery/following{/other_user}",
+         "gists_url": "https://api.github.com/users/jquery/gists{/gist_id}",
+         "starred_url": "https://api.github.com/users/jquery/starred{/owner}{/repo}",
+         "subscriptions_url": "https://api.github.com/users/jquery/subscriptions",
+         "organizations_url": "https://api.github.com/users/jquery/orgs",
+         "repos_url": "https://api.github.com/users/jquery/repos",
+         "events_url": "https://api.github.com/users/jquery/events{/privacy}",
+         "received_events_url": "https://api.github.com/users/jquery/received_events",
+         "type": "Organization",
+         "site_admin": false
+        },
+        "private": false,
+        "html_url": "https://github.com/jquery/jquery",
+        "description": "jQuery JavaScript Library",
+        "fork": false,
+        "url": "https://api.github.com/repos/jquery/jquery",
+        "forks_url": "https://api.github.com/repos/jquery/jquery/forks",
+        "keys_url": "https://api.github.com/repos/jquery/jquery/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/jquery/jquery/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/jquery/jquery/teams",
+        "hooks_url": "https://api.github.com/repos/jquery/jquery/hooks",
+        "issue_events_url": "https://api.github.com/repos/jquery/jquery/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/jquery/jquery/events",
+        "assignees_url": "https://api.github.com/repos/jquery/jquery/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/jquery/jquery/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/jquery/jquery/tags",
+        "blobs_url": "https://api.github.com/repos/jquery/jquery/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/jquery/jquery/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/jquery/jquery/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/jquery/jquery/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/jquery/jquery/statuses/{sha}"
+       },
+       "score": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_gists",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.github.com/gists",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": [
+     {
+      "url": "https://api.github.com/gists/aa5a315d61ae9438b18d",
+      "forks_url": "https://api.github.com/gists/aa5a315d61ae9438b18d/forks",
+      "commits_url": "https://api.github.com/gists/aa5a315d61ae9438b18d/commits",
+      "id": "aa5a315d61ae9438b18d",
+      "node_id": "MDQ6R2lzdGFhNWEzMTVkNjFhZTk0MzhiMThk",
+      "git_pull_url": "https://gist.github.com/aa5a315d61ae9438b18d.git",
+      "git_push_url": "https://gist.github.com/aa5a315d61ae9438b18d.git",
+      "html_url": "https://gist.github.com/aa5a315d61ae9438b18d",
+      "files": {
+       "hello_world.rb": {
+        "filename": "hello_world.rb",
+        "type": "application/x-ruby",
+        "language": "Ruby",
+        "raw_url": "https://gist.githubusercontent.com/octocat/6cad326836d38bd3a7ae/raw/db9c55113504e46fa076e7df3a04ce592e2e86d8/hello_world.rb",
+        "size": 167
+       }
+      },
+      "public": true,
+      "created_at": "2010-04-14T02:15:15Z",
+      "updated_at": "2011-06-20T11:34:15Z",
+      "description": "Hello World Examples",
+      "comments": 0,
+      "user": null,
+      "comments_url": "https://api.github.com/gists/aa5a315d61ae9438b18d/comments/",
+      "owner": {
+       "login": "octocat",
+       "id": 1,
+       "node_id": "MDQ6VXNlcjE=",
+       "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+       "gravatar_id": "",
+       "url": "https://api.github.com/users/octocat",
+       "html_url": "https://github.com/octocat",
+       "followers_url": "https://api.github.com/users/octocat/followers",
+       "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+       "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+       "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+       "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+       "organizations_url": "https://api.github.com/users/octocat/orgs",
+       "repos_url": "https://api.github.com/users/octocat/repos",
+       "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+       "received_events_url": "https://api.github.com/users/octocat/received_events",
+       "type": "User",
+       "site_admin": false
+      },
+      "truncated": false
+     }
+    ]
+   }
+  }
+ ]
+}

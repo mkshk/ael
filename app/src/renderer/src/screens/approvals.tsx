@@ -12,6 +12,7 @@ import { BrowserActionPreview } from '../components/browser-preview';
 import { CodePreview } from '../components/code-preview';
 import { DiffView } from '../components/diff-view';
 import { EventCreatePreview, MailSendPreview } from '../components/mail-preview';
+import { ConnectorRequestPreview } from '../components/connector-preview';
 import { DocRequestPreview } from '../components/doc-preview';
 import { EffectBadge } from '../components/effect-badge';
 import { Page } from '../components/page';
@@ -126,6 +127,13 @@ function Request({ approval, capability, workflow, onDecided }: { approval: Appr
         <section aria-labelledby="approval-code" className="flex flex-col gap-2">
           <h3 id="approval-code" className="text-sm font-semibold">{t('approvals.code')}</h3>
           <CodePreview preview={approval.preview} />
+        </section>
+      )}
+
+      {approval.preview?.kind === 'connector' && (
+        <section aria-labelledby="approval-connector" className="flex flex-col gap-2">
+          <h3 id="approval-connector" className="text-sm font-semibold">{t('approvals.connector')}</h3>
+          <ConnectorRequestPreview preview={approval.preview} />
         </section>
       )}
 

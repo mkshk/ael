@@ -330,6 +330,10 @@ that route is restarted, as before M13. Removing a key takes it out the same way
   APIs with `http.request` and name a key at most; the engine adds the header itself, only for the
   key's addresses, over https or to this computer. A key an MCP server signs in with cannot be
   removed until the server is changed or removed.
+- **Commands get it as** (decision 0026, item 4) names an environment variable, such as
+  `GITHUB_TOKEN`, that a terminal command may get the key in (`env` in its table). A command that
+  asks for a key always waits for approval, and its card lists each key and its variable
+  ("Keys it gets"). The form refuses the variables AEL keeps for itself, as the engine does.
 - **An MCP server** is a `[mcp.servers.<name>]` table and its `"mcp.<name>" = ["*"]` grant, written
   in one presence-checked change. It is a program on this computer (its command, one argument per
   line), or an address over https (plain http only to this computer) that signs in with nothing, a
@@ -353,6 +357,40 @@ that route is restarted, as before M13. Removing a key takes it out the same way
   `<data>/mcp/<name>/`, and runs the server on the Node.js it bundles (`ael-node`, which the engine
   starts as `$AEL_NODE`). npm never runs, so no install script can. Removing such a server removes
   its packages and keeps the files it wrote there.
+
+## Connectors
+
+Settings → **Connectors** (`main/integrations/connectors.ts`, `screens/settings-connectors.tsx`;
+[decision 0026](decisions/0026-m17-connectors.md); [engine/docs/CONNECTORS.md](../engine/docs/CONNECTORS.md)):
+the person's accounts at the 29 online services AEL has connectors for.
+
+- **Connect an account** opens a search over the services, grouped by domain. The form asks for the
+  account's name and label, and for the service's fields, each with the service's own help. A field
+  that is not secret goes into the account's `[connectors.<name>]` table. A secret one is kept in
+  `<settings>/connector-secrets.json` with the OS keychain, as `connector:<account>:<field>`. It reaches
+  the engine as `AEL_CONNECTOR_<ACCOUNT>__<FIELD>` when it starts, and is handed to the running engine
+  when it is saved (`PUT /v1/connectors/{account}/secrets/{field}`). The account's name goes into the
+  policy's `connector.<service>` grant, unless the grant is already `*`. Table and grant are one
+  presence-checked policy change. Inherited `AEL_CONNECTOR_*` variables are dropped.
+- **OAuth services** (QuickBooks, Xero, Google Drive, Google Analytics, Dropbox, Canva) sign in with
+  the person's own developer app for now (decision 0026, item 2). The form shows the redirect
+  address to register, `http://127.0.0.1:47817/connectors/callback`, with Copy and a button that opens the
+  service's registration page. It asks for the app's client ID, and its client secret where the
+  service needs one. The secret is kept with the other secrets. **Sign in** opens the system browser.
+  The app listens on that fixed port, exchanges the code with PKCE where the service has it, and keeps
+  the refresh token (`connector-oauth:<account>`). It answers the engine's token jobs
+  (`kind: "connector"`), refreshing when the access token has less than two minutes left. A refresh
+  the service turns down signs the account out. Xero's organisation and the QuickBooks company are
+  written into the account's table after the sign-in. `AEL_APPS` in `shared/connectors.ts` is the
+  place for apps the owner registers later. It is empty.
+- **Each account** shows Ready, the fields it still needs, Not signed in, or Waiting for the browser.
+  It has Test (the service's check, a cheap read), Change, Disconnect, and for OAuth Sign in.
+  Disconnecting removes the table, the account's name from the grant, its secrets and its sign-in.
+  Every change, test and sign-in needs a click or a key press.
+- **Approvals** for a connector operation (Tasks and the Approvals screen) show the service, the
+  account, the operation and its effect, and the request as it would be sent, without its
+  credentials. The plan card says "Use your GitHub account" for `connector.github`, and the Tools
+  screen groups the operations by service, each group closed until it is opened.
 
 ## Automations
 
@@ -1208,7 +1246,7 @@ needs a click, like Apply. It stops the engine, Ollama and PostgreSQL, then dele
 - every file AEL keeps in the settings folder: `setup.json`, the keys, passwords and sign-ins
   (`secrets.json`, `auth.json` after signing out as far as the network allows, `cloud-keys.json`,
   `search-keys.json`, `account-secrets.json`, `integration-secrets.json`,
-  `linkedin-secrets.json`), and `trusted-publishers.json`, `updates.json`, `computer.json` and
+  `connector-secrets.json`, `linkedin-secrets.json`), and `trusted-publishers.json`, `updates.json`, `computer.json` and
   `background.json`;
 - AEL's log files, the cache folder, and a downloaded update (electron-updater's `@aelapp-updater`);
 - Electron's own profile, which a small helper deletes after the app has exited.
@@ -1618,6 +1656,11 @@ instruct the agents working on this repository.
   classifies two tools, and signs in to an HTTP server through a fake OAuth authorization server
   on loopback, with the browser stubbed (`tests/unit/fixtures/fake-as.ts`). It adds DeepWiki from
   AEL's list (nothing is contacted until a sync), then removes the servers and the key.
+  `connectors.spec.ts` connects a GitHub account with a token, which reaches neither the policy
+  nor the page, and checks its table and grant. It connects QuickBooks with a developer app: the
+  redirect address, the registration page, and a sign-in the stubbed browser cancels at once, so no
+  service is contacted. It disconnects GitHub, saves an API key that commands get as
+  `GITHUB_TOKEN`, and opens GitHub's group on the Tools screen.
   `automations.spec.ts` saves a schedule with a fixed input and runs it now; saves a webhook, whose
   token is shown once and kept as its SHA-256, and calls it from the test with a wrong token (401)
   and the right one (202, the run gets the body's input); edits the workflow file, so both wait

@@ -1,0 +1,1303 @@
+{
+ "service": "pipedrive",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/users/me",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "id": 1,
+      "name": "Me",
+      "default_currency": "EUR",
+      "locale": "et_EE",
+      "lang": 1,
+      "email": "me@pipedrive.com",
+      "phone": "0000-0000",
+      "activated": true,
+      "last_login": "2019-11-21 08:45:56",
+      "created": "2018-11-13 09:16:26",
+      "modified": "2019-11-21 08:45:56",
+      "has_created_company": true,
+      "access": [
+       {
+        "app": "sales",
+        "admin": true,
+        "permission_set_id": "62cc4d7f-4038-4352-abf3-a8c1c822b631"
+       }
+      ],
+      "active_flag": true,
+      "timezone_name": "Europe/Berlin",
+      "timezone_offset": "+03:00",
+      "role_id": 1,
+      "icon_url": "https://upload.wikimedia.org/wikipedia/en/thumb/e/e0/WPVG_icon_2016.svg/1024px-WPVG_icon_2016.svg.png",
+      "is_you": true,
+      "is_deleted": false,
+      "company_id": 54235233,
+      "company_name": "Pipedrive",
+      "company_domain": "pipedrive-12g53f",
+      "company_country": "EE",
+      "company_industry": "IT Services"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_users",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/users",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "name": "John Doe",
+       "default_currency": "EUR",
+       "locale": "et_EE",
+       "lang": 1,
+       "email": "john@pipedrive.com",
+       "phone": "0000-0001",
+       "activated": true,
+       "last_login": "2019-11-21 08:45:56",
+       "created": "2018-11-13 09:16:26",
+       "modified": "2019-11-21 08:45:56",
+       "has_created_company": true,
+       "access": [
+        {
+         "app": "sales",
+         "admin": true,
+         "permission_set_id": "62cc4d7f-4038-4352-abf3-a8c1c822b631"
+        }
+       ],
+       "active_flag": true,
+       "timezone_name": "Europe/Berlin",
+       "timezone_offset": "+03:00",
+       "role_id": 1,
+       "icon_url": "https://upload.wikimedia.org/wikipedia/en/thumb/e/e0/WPVG_icon_2016.svg/1024px-WPVG_icon_2016.svg.png",
+       "is_you": true,
+       "is_deleted": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "search",
+   "args": {
+    "term": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/itemSearch?term=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 1.22724,
+        "item": {
+         "id": 42,
+         "type": "deal",
+         "title": "Sample Deal",
+         "value": 53883,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {},
+         "stage": {},
+         "person": {},
+         "organization": {},
+         "custom_fields": [],
+         "notes": [],
+         "is_archived": false
+        }
+       }
+      ],
+      "related_items": [
+       {
+        "result_score": 0,
+        "item": {
+         "id": 2,
+         "type": "deal",
+         "title": "Other deal",
+         "value": 100,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {},
+         "stage": {},
+         "person": {},
+         "is_archived": false
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_deals",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/deals",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "title": "Deal Title",
+       "creator_user_id": 1,
+       "owner_id": 1,
+       "value": 200,
+       "person_id": 1,
+       "org_id": 1,
+       "stage_id": 1,
+       "pipeline_id": 1,
+       "currency": "USD",
+       "archive_time": "2021-01-01T00:00:00Z",
+       "add_time": "2021-01-01T00:00:00Z",
+       "update_time": "2021-01-01T00:00:00Z",
+       "stage_change_time": "2021-01-01T00:00:00Z",
+       "status": "open",
+       "is_archived": false,
+       "is_deleted": false,
+       "probability": 90,
+       "lost_reason": "Lost Reason",
+       "visible_to": 7,
+       "close_time": "2021-01-01T00:00:00Z",
+       "won_time": "2021-01-01T00:00:00Z",
+       "lost_time": "2021-01-01T00:00:00Z",
+       "local_won_date": "2021-01-01",
+       "local_lost_date": "2021-01-01"
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_deal",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/deals/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "id": 1,
+      "title": "Deal Title",
+      "creator_user_id": 1,
+      "owner_id": 1,
+      "value": 200,
+      "person_id": 1,
+      "org_id": 1,
+      "stage_id": 1,
+      "pipeline_id": 1,
+      "currency": "USD",
+      "archive_time": "2021-01-01T00:00:00Z",
+      "add_time": "2021-01-01T00:00:00Z",
+      "update_time": "2021-01-01T00:00:00Z",
+      "stage_change_time": "2021-01-01T00:00:00Z",
+      "status": "open",
+      "is_archived": false,
+      "is_deleted": false,
+      "probability": 90,
+      "lost_reason": "Lost Reason",
+      "visible_to": 7,
+      "close_time": "2021-01-01T00:00:00Z",
+      "won_time": "2021-01-01T00:00:00Z",
+      "lost_time": "2021-01-01T00:00:00Z",
+      "local_won_date": "2021-01-01",
+      "local_lost_date": "2021-01-01"
+     }
+    }
+   }
+  },
+  {
+   "op": "search_deals",
+   "args": {
+    "term": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/deals/search?term=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 1.22,
+        "item": {
+         "id": 1,
+         "type": "deal",
+         "title": "Jane Doe deal",
+         "value": 100,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {},
+         "stage": {},
+         "person": {},
+         "organization": null,
+         "custom_fields": [],
+         "notes": [],
+         "is_archived": false
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_deals_summary",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/deals/summary",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "values_total": {
+       "EUR": {
+        "value": 10,
+        "count": 2,
+        "value_converted": 11.1,
+        "value_formatted": "€10",
+        "value_converted_formatted": "US$11.10"
+       },
+       "USD": {
+        "value": 30,
+        "count": 3,
+        "value_converted": 30,
+        "value_formatted": "US$30",
+        "value_converted_formatted": "US$3"
+       }
+      },
+      "weighted_values_total": {
+       "EUR": {
+        "value": 10,
+        "count": 2,
+        "value_formatted": "€10"
+       },
+       "USD": {
+        "value": 30,
+        "count": 3,
+        "value_formatted": "US$30"
+       }
+      },
+      "total_count": 5,
+      "total_currency_converted_value": 41.1,
+      "total_weighted_currency_converted_value": 41.1,
+      "total_currency_converted_value_formatted": "US$41.1",
+      "total_weighted_currency_converted_value_formatted": "US$41.1"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_deal_updates",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/deals/1/flow",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "object": "dealChange",
+       "timestamp": "2020-09-25 09:21:55",
+       "data": {
+        "id": 1300,
+        "item_id": 120,
+        "user_id": 8877,
+        "field_key": "value",
+        "old_value": 50,
+        "new_value": 100,
+        "is_bulk_update_flag": null,
+        "log_time": "2020-09-25 09:21:55",
+        "change_source": "app",
+        "change_source_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML like Gecko) Chrome/84.0.4147.135 Safari/537.36",
+        "additional_data": []
+       }
+      }
+     ],
+     "additional_data": {
+      "pagination": {
+       "start": 0,
+       "limit": 100,
+       "more_items_in_collection": true
+      }
+     },
+     "related_objects": {
+      "allOf": [
+       {
+        "user": {
+         "123": {}
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "list_deal_products",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/deals/1/products",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 3,
+       "sum": 90,
+       "tax": 0,
+       "deal_id": 1,
+       "name": "Mechanical Pencil",
+       "product_id": 1,
+       "product_variation_id": null,
+       "order_nr": 50,
+       "add_time": "2019-12-19T11:36:49Z",
+       "update_time": "2019-12-19T11:36:49Z",
+       "comments": "",
+       "currency": "USD",
+       "discount": 0,
+       "quantity": 1,
+       "item_price": 90,
+       "tax_method": "inclusive",
+       "discount_type": "percentage",
+       "is_enabled": true,
+       "billing_frequency": "one-time",
+       "billing_frequency_cycles": null,
+       "billing_start_date": "2019-12-19",
+       "custom_fields": {
+        "946947d1b02fd3ef20798d6112ec5d895a686a21": "SN-1234"
+       }
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_persons",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/persons",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "name": "Person Name",
+       "first_name": "Person",
+       "last_name": "Name",
+       "owner_id": 1,
+       "org_id": 1,
+       "add_time": "2021-01-01T00:00:00Z",
+       "update_time": "2021-01-01T00:00:00Z",
+       "emails": [
+        {
+         "value": "email1@email.com",
+         "primary": true,
+         "label": "work"
+        }
+       ],
+       "phones": [
+        {
+         "value": "12345",
+         "primary": true,
+         "label": "work"
+        }
+       ],
+       "is_deleted": false,
+       "visible_to": 7,
+       "label_ids": [
+        1
+       ],
+       "picture_id": 1,
+       "custom_fields": {},
+       "notes": "Notes from contact sync",
+       "im": [
+        {
+         "value": "skypeusername",
+         "primary": true,
+         "label": "skype"
+        }
+       ],
+       "birthday": "2000-12-31",
+       "job_title": "Manager",
+       "postal_address": {
+        "value": "123 Main St",
+        "country": "USA",
+        "admin_area_level_1": "CA",
+        "admin_area_level_2": "Santa Clara",
+        "locality": "Sunnyvale",
+        "sublocality": "Downtown",
+        "route": "Main St",
+        "street_number": "123",
+        "subpremise": "Apt 1",
+        "postal_code": "94085"
+       }
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_person",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/persons/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "id": 1,
+      "name": "Person Name",
+      "first_name": "Person",
+      "last_name": "Name",
+      "owner_id": 1,
+      "org_id": 1,
+      "add_time": "2021-01-01T00:00:00Z",
+      "update_time": "2021-01-01T00:00:00Z",
+      "emails": [
+       {
+        "value": "email1@email.com",
+        "primary": true,
+        "label": "work"
+       }
+      ],
+      "phones": [
+       {
+        "value": "12345",
+        "primary": true,
+        "label": "work"
+       }
+      ],
+      "is_deleted": false,
+      "visible_to": 7,
+      "label_ids": [
+       1
+      ],
+      "picture_id": 1,
+      "custom_fields": {},
+      "notes": "Notes from contact sync",
+      "im": [
+       {
+        "value": "skypeusername",
+        "primary": true,
+        "label": "skype"
+       }
+      ],
+      "birthday": "2000-12-31",
+      "job_title": "Manager",
+      "postal_address": {
+       "value": "123 Main St",
+       "country": "USA",
+       "admin_area_level_1": "CA",
+       "admin_area_level_2": "Santa Clara",
+       "locality": "Sunnyvale",
+       "sublocality": "Downtown",
+       "route": "Main St",
+       "street_number": "123",
+       "subpremise": "Apt 1",
+       "postal_code": "94085"
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "search_persons",
+   "args": {
+    "term": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/persons/search?term=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 0.5092,
+        "item": {
+         "id": 1,
+         "type": "person",
+         "name": "Jane Doe",
+         "phones": [],
+         "emails": [],
+         "visible_to": 3,
+         "owner": {},
+         "organization": {},
+         "custom_fields": [],
+         "notes": []
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_organizations",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/organizations",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "name": "Organization Name",
+       "owner_id": 1,
+       "org_id": 1,
+       "add_time": "2021-01-01T00:00:00Z",
+       "update_time": "2021-01-01T00:00:00Z",
+       "address": {
+        "value": "123 Main St",
+        "country": "USA",
+        "admin_area_level_1": "CA",
+        "admin_area_level_2": "Santa Clara",
+        "locality": "Sunnyvale",
+        "sublocality": "Downtown",
+        "route": "Main St",
+        "street_number": "123",
+        "subpremise": "123A",
+        "postal_code": "94085"
+       },
+       "is_deleted": false,
+       "visible_to": 7,
+       "label_ids": [
+        1
+       ],
+       "website": "https://www.company.com",
+       "linkedin": "https://linkedin.com/company",
+       "industry": 2,
+       "annual_revenue": 0,
+       "employee_count": 10,
+       "custom_fields": {}
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_organization",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/organizations/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "id": 1,
+      "name": "Organization Name",
+      "owner_id": 1,
+      "org_id": 1,
+      "add_time": "2021-01-01T00:00:00Z",
+      "update_time": "2021-01-01T00:00:00Z",
+      "address": {
+       "value": "123 Main St",
+       "country": "USA",
+       "admin_area_level_1": "CA",
+       "admin_area_level_2": "Santa Clara",
+       "locality": "Sunnyvale",
+       "sublocality": "Downtown",
+       "route": "Main St",
+       "street_number": "123",
+       "subpremise": "123A",
+       "postal_code": "94085"
+      },
+      "is_deleted": false,
+      "visible_to": 7,
+      "label_ids": [
+       1
+      ],
+      "website": "https://www.company.com",
+      "linkedin": "https://linkedin.com/company",
+      "industry": 2,
+      "annual_revenue": 0,
+      "employee_count": 10,
+      "custom_fields": {}
+     }
+    }
+   }
+  },
+  {
+   "op": "search_organizations",
+   "args": {
+    "term": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/organizations/search?term=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 0.316,
+        "item": {
+         "id": 1,
+         "type": "organization",
+         "name": "Organization name",
+         "address": "Mustamäe tee 3a, 10615 Tallinn",
+         "visible_to": 3,
+         "owner": {},
+         "custom_fields": [],
+         "notes": []
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_activities",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/activities",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "subject": "Activity Subject",
+       "type": "activity_type",
+       "owner_id": 1,
+       "creator_user_id": 1,
+       "update_user_id": 1,
+       "is_deleted": false,
+       "add_time": "2021-01-01T00:00:00Z",
+       "update_time": "2021-01-01T00:00:00Z",
+       "deal_id": 5,
+       "lead_id": "abc-def",
+       "person_id": 6,
+       "org_id": 7,
+       "project_id": 8,
+       "due_date": "2021-01-01",
+       "due_time": "15:00:00",
+       "duration": "01:00:00",
+       "busy": true,
+       "done": true,
+       "marked_as_done_time": "2021-01-01T00:00:00Z",
+       "location": {
+        "value": "123 Main St",
+        "country": "USA",
+        "admin_area_level_1": "CA",
+        "admin_area_level_2": "Santa Clara",
+        "locality": "Sunnyvale",
+        "sublocality": "Downtown",
+        "route": "Main St",
+        "street_number": "123",
+        "subpremise": "Apt 1",
+        "postal_code": "94085"
+       },
+       "participants": [
+        {
+         "person_id": 1,
+         "primary": true
+        }
+       ],
+       "attendees": [
+        {
+         "email": "some@email.com",
+         "name": "Some Name",
+         "status": "accepted",
+         "is_organizer": true,
+         "person_id": 1,
+         "user_id": 1
+        }
+       ],
+       "conference_meeting_client": "google_meet",
+       "conference_meeting_url": "https://meet.google.com/abc-xyz"
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_activity",
+   "args": {
+    "id": 1
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/activities/1",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "id": 1,
+      "subject": "Activity Subject",
+      "type": "activity_type",
+      "owner_id": 1,
+      "creator_user_id": 1,
+      "update_user_id": 1,
+      "is_deleted": false,
+      "add_time": "2021-01-01T00:00:00Z",
+      "update_time": "2021-01-01T00:00:00Z",
+      "deal_id": 5,
+      "lead_id": "abc-def",
+      "person_id": 6,
+      "org_id": 7,
+      "project_id": 8,
+      "due_date": "2021-01-01",
+      "due_time": "15:00:00",
+      "duration": "01:00:00",
+      "busy": true,
+      "done": true,
+      "marked_as_done_time": "2021-01-01T00:00:00Z",
+      "location": {
+       "value": "123 Main St",
+       "country": "USA",
+       "admin_area_level_1": "CA",
+       "admin_area_level_2": "Santa Clara",
+       "locality": "Sunnyvale",
+       "sublocality": "Downtown",
+       "route": "Main St",
+       "street_number": "123",
+       "subpremise": "Apt 1",
+       "postal_code": "94085"
+      },
+      "participants": [
+       {
+        "person_id": 1,
+        "primary": true
+       }
+      ],
+      "attendees": [
+       {
+        "email": "some@email.com",
+        "name": "Some Name",
+        "status": "accepted",
+        "is_organizer": true,
+        "person_id": 1,
+        "user_id": 1
+       }
+      ],
+      "conference_meeting_client": "google_meet",
+      "conference_meeting_url": "https://meet.google.com/abc-xyz"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_leads",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/leads",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": "adf21080-0e10-11eb-879b-05d71fb426ec",
+       "title": "Jane Doe Lead",
+       "owner_id": 1,
+       "creator_id": 1,
+       "label_ids": [
+        "f08b42a0-4e75-11ea-9643-03698ef1cfd6"
+       ],
+       "person_id": 1092,
+       "organization_id": null,
+       "source_name": "API",
+       "origin": "API",
+       "origin_id": null,
+       "channel": 52,
+       "channel_id": "Jun23 Billboards",
+       "is_archived": false,
+       "archive_reason": null,
+       "was_seen": false,
+       "value": {
+        "amount": 999,
+        "currency": "USD"
+       },
+       "expected_close_date": null,
+       "next_activity_id": 1,
+       "add_time": "2020-10-14T11:30:36.551Z",
+       "update_time": "2020-10-14T11:30:36.551Z",
+       "visible_to": "3",
+       "cc_email": "company+1+leadntPaYKA5QRxXkh6WMNHiGh@dev.pipedrivemail.com"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_lead",
+   "args": {
+    "id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/leads/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "id": "adf21080-0e10-11eb-879b-05d71fb426ec",
+      "title": "Jane Doe Lead",
+      "owner_id": 1,
+      "creator_id": 1,
+      "label_ids": [
+       "f08b42a0-4e75-11ea-9643-03698ef1cfd6"
+      ],
+      "person_id": 1092,
+      "organization_id": null,
+      "source_name": "API",
+      "origin": "API",
+      "origin_id": null,
+      "channel": 52,
+      "channel_id": "Jun23 Billboards",
+      "is_archived": false,
+      "archive_reason": null,
+      "was_seen": false,
+      "value": {
+       "amount": 999,
+       "currency": "USD"
+      },
+      "expected_close_date": null,
+      "next_activity_id": 1,
+      "add_time": "2020-10-14T11:30:36.551Z",
+      "update_time": "2020-10-14T11:30:36.551Z",
+      "visible_to": "3",
+      "cc_email": "company+1+leadntPaYKA5QRxXkh6WMNHiGh@dev.pipedrivemail.com"
+     }
+    }
+   }
+  },
+  {
+   "op": "search_leads",
+   "args": {
+    "term": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/leads/search?term=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 0.29,
+        "item": {
+         "id": "39c433f0-8a4c-11ec-8728-09968f0a1ca0",
+         "type": "lead",
+         "title": "John Doe lead",
+         "owner": {},
+         "person": {},
+         "organization": {},
+         "phones": [],
+         "emails": [],
+         "custom_fields": [],
+         "notes": [],
+         "value": 100,
+         "currency": "USD",
+         "visible_to": 3,
+         "is_archived": false
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_notes",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/v1/notes",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "active_flag": true,
+       "add_time": "2019-12-09 13:59:21",
+       "content": "abc",
+       "deal": {
+        "title": "Deal title"
+       },
+       "lead_id": "adf21080-0e10-11eb-879b-05d71fb426ec",
+       "deal_id": 1,
+       "last_update_user_id": 1,
+       "org_id": 1,
+       "organization": {
+        "name": "Organization name"
+       },
+       "person": {
+        "name": "Person name"
+       },
+       "person_id": 1,
+       "project_id": 1,
+       "project": {
+        "title": "Project name"
+       },
+       "pinned_to_lead_flag": false,
+       "pinned_to_deal_flag": true,
+       "pinned_to_organization_flag": false,
+       "pinned_to_person_flag": false,
+       "pinned_to_project_flag": false,
+       "update_time": "2019-12-09 14:26:11",
+       "user": {
+        "email": "user@email.com",
+        "icon_url": "https://iconurl.net/profile_120x120_123.jpg",
+        "is_you": true,
+        "name": "User Name"
+       },
+       "user_id": 1
+      }
+     ],
+     "additional_data": {
+      "pagination": {
+       "start": 0,
+       "limit": 100,
+       "more_items_in_collection": true,
+       "next_start": 100
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "list_products",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/products",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "name": "Mechanical Pencil",
+       "code": "MPENCIL",
+       "description": "Product description",
+       "unit": "",
+       "tax": 0,
+       "category": "Retail",
+       "is_linkable": true,
+       "is_deleted": false,
+       "visible_to": 3,
+       "owner_id": 1234,
+       "add_time": "2019-12-19T11:36:49Z",
+       "update_time": "2019-12-19T11:36:49Z",
+       "billing_frequency": "monthly",
+       "billing_frequency_cycles": 4,
+       "prices": [
+        {
+         "product_id": 1,
+         "price": 5,
+         "currency": "EUR",
+         "cost": 2,
+         "direct_cost": 1,
+         "notes": "this is a note"
+        }
+       ],
+       "custom_fields": {
+        "type": "object",
+        "description": "A map of custom fields with hash-based keys",
+        "additionalProperties": {
+         "oneOf": []
+        }
+       }
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "search_products",
+   "args": {
+    "term": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/products/search?term=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 0.8766,
+        "item": {
+         "id": 1,
+         "type": "product",
+         "name": "Some product",
+         "code": "123",
+         "visible_to": 3,
+         "owner": {},
+         "custom_fields": []
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_pipelines",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/pipelines",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "name": "Pipeline Name",
+       "order_nr": 1,
+       "is_deleted": false,
+       "is_deal_probability_enabled": true,
+       "add_time": "2024-01-01T00:00:00Z",
+       "update_time": "2024-01-01T00:00:00Z"
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_stages",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://api.pipedrive.com/api/v2/stages",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "success": true,
+     "data": [
+      {
+       "id": 1,
+       "order_nr": 1,
+       "name": "Stage Name",
+       "is_deleted": false,
+       "deal_probability": 100,
+       "pipeline_id": 1,
+       "is_deal_rot_enabled": true,
+       "days_to_rotten": 2,
+       "add_time": "2024-01-01T00:00:00Z",
+       "update_time": "2024-01-01T00:00:00Z"
+      }
+     ],
+     "additional_data": {
+      "next_cursor": "eyJmaWVsZCI6ImlkIiwiZmllbGRWYWx1ZSI6Nywic29ydERpcmVjdGlvbiI6ImFzYyIsImlkIjo3fQ"
+     }
+    }
+   }
+  }
+ ]
+}

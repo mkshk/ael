@@ -1,0 +1,785 @@
+{
+ "service": "slack",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "auth_test",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/auth.test",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true,
+     "team": "Subarachnoid Workspace",
+     "team_id": "T12345678",
+     "url": "https://subarachnoid.slack.com/",
+     "user": "grace",
+     "user_id": "W12345678"
+    }
+   }
+  },
+  {
+   "op": "get_team",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/team.info",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true,
+     "team": {
+      "domain": "example",
+      "email_domain": "example.com",
+      "enterprise_id": "E1234A12AB",
+      "enterprise_name": "Umbrella Corporation",
+      "icon": {
+       "image_102": "https://...",
+       "image_132": "https://...",
+       "image_34": "https://...",
+       "image_44": "https://...",
+       "image_68": "https://...",
+       "image_88": "https://...",
+       "image_default": true
+      },
+      "id": "T12345",
+      "name": "My Team"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_channels",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/conversations.list",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "channels": [
+      {
+       "created": 1449252889,
+       "creator": "U012A3CDE",
+       "id": "C012AB3CD",
+       "is_archived": false,
+       "is_channel": true,
+       "is_ext_shared": false,
+       "is_general": true,
+       "is_group": false,
+       "is_im": false,
+       "is_member": true,
+       "is_mpim": false,
+       "is_org_shared": false,
+       "is_pending_ext_shared": false,
+       "is_private": false,
+       "is_shared": false,
+       "name": "general",
+       "name_normalized": "general",
+       "num_members": 4,
+       "pending_shared": [],
+       "previous_names": [],
+       "purpose": {
+        "creator": "",
+        "last_set": 0,
+        "value": "This channel is for team-wide communication and announcements. All team members are in this channel."
+       },
+       "topic": {
+        "creator": "",
+        "last_set": 0,
+        "value": "Company-wide announcements and work-based matters"
+       },
+       "unlinked": 0
+      }
+     ],
+     "ok": true,
+     "response_metadata": {
+      "next_cursor": "dGVhbTpDMDYxRkE1UEI="
+     }
+    }
+   }
+  },
+  {
+   "op": "get_channel",
+   "args": {
+    "channel": "C0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/conversations.info?channel=C0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "channel": {
+      "created": 1449252889,
+      "creator": "W012A3BCD",
+      "id": "C012AB3CD",
+      "is_archived": false,
+      "is_channel": true,
+      "is_ext_shared": false,
+      "is_general": true,
+      "is_group": false,
+      "is_im": false,
+      "is_member": true,
+      "is_mpim": false,
+      "is_org_shared": false,
+      "is_pending_ext_shared": false,
+      "is_private": false,
+      "is_read_only": false,
+      "is_shared": false,
+      "last_read": "1502126650.228446",
+      "locale": "en-US",
+      "name": "general",
+      "name_normalized": "general",
+      "parent_conversation": null,
+      "pending_shared": [],
+      "previous_names": [
+       "specifics"
+      ],
+      "purpose": {
+       "creator": "W012A3BCD",
+       "last_set": 1449709364,
+       "value": "This part of the workspace is for fun. Make fun here."
+      },
+      "topic": {
+       "creator": "W012A3BCD",
+       "last_set": 1449709364,
+       "value": "For public discussion of generalities"
+      }
+     },
+     "ok": true
+    }
+   }
+  },
+  {
+   "op": "read_channel",
+   "args": {
+    "channel": "C0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/conversations.history?channel=C0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "has_more": true,
+     "messages": [
+      {
+       "text": "I find you punny and would like to smell your nose letter",
+       "ts": "1512085950.000216",
+       "type": "message",
+       "user": "U012AB3CDE"
+      }
+     ],
+     "ok": true,
+     "pin_count": 0,
+     "response_metadata": {
+      "next_cursor": "bmV4dF90czoxNTEyMDg1ODYxMDAwNTQz"
+     }
+    }
+   }
+  },
+  {
+   "op": "read_thread",
+   "args": {
+    "channel": "C0123456789",
+    "ts": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/conversations.replies?channel=C0123456789&ts=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "has_more": true,
+     "messages": [
+      {
+       "last_read": "1484678597.521003",
+       "reply_count": 3,
+       "subscribed": true,
+       "text": "island",
+       "thread_ts": "1482960137.003543",
+       "ts": "1482960137.003543",
+       "type": "message",
+       "unread_count": 0,
+       "user": "U061F7AUR"
+      }
+     ],
+     "ok": true,
+     "response_metadata": {
+      "next_cursor": "bmV4dF90czoxNDg0Njc4MjkwNTE3MDkx"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_channel_members",
+   "args": {
+    "channel": "C0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/conversations.members?channel=C0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "members": [
+      "U023BECGF"
+     ],
+     "ok": true,
+     "response_metadata": {
+      "next_cursor": "e3VzZXJfaWQ6IFcxMjM0NTY3fQ=="
+     }
+    }
+   }
+  },
+  {
+   "op": "get_permalink",
+   "args": {
+    "channel": "C0123456789",
+    "message_ts": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/chat.getPermalink?channel=C0123456789&message_ts=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "channel": "C1H9RESGA",
+     "ok": true,
+     "permalink": "https://ghostbusters.slack.com/archives/C1H9RESGA/p135854651500008"
+    }
+   }
+  },
+  {
+   "op": "get_reactions",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/reactions.get",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "file": {
+      "channels": [
+       "C2U7V2YA2"
+      ],
+      "comments_count": 1,
+      "created": 1507850315,
+      "groups": [],
+      "id": "F7H0D7ZA4",
+      "ims": [],
+      "name": "computer.gif",
+      "reactions": [
+       {
+        "count": 1,
+        "name": "stuck_out_tongue_winking_eye",
+        "users": [
+         "U2U85N1RV"
+        ]
+       }
+      ],
+      "timestamp": 1507850315,
+      "title": "computer.gif",
+      "user": "U2U85N1RV"
+     },
+     "ok": true,
+     "type": "file"
+    }
+   }
+  },
+  {
+   "op": "list_pins",
+   "args": {
+    "channel": "C0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/pins.list?channel=C0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "items": [
+      {
+       "channel": "C2U86NC6H",
+       "created": 1508881078,
+       "created_by": "U2U85N1RZ",
+       "message": {
+        "permalink": "https://hitchhikers.slack.com/archives/C2U86NC6H/p1508197641000151",
+        "pinned_to": [
+         "C2U86NC6H"
+        ],
+        "text": "What is the meaning of life?",
+        "ts": "1508197641.000151",
+        "type": "message",
+        "user": "U2U85N1RZ"
+       },
+       "type": "message"
+      }
+     ],
+     "ok": true
+    }
+   }
+  },
+  {
+   "op": "list_users",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/users.list",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "cache_ts": 1498777272,
+     "members": [
+      {
+       "color": "9f69e7",
+       "deleted": false,
+       "has_2fa": false,
+       "id": "W012A3CDE",
+       "is_admin": true,
+       "is_app_user": false,
+       "is_bot": false,
+       "is_owner": false,
+       "is_primary_owner": false,
+       "is_restricted": false,
+       "is_ultra_restricted": false,
+       "name": "spengler",
+       "profile": {
+        "avatar_hash": "ge3b51ca72de",
+        "display_name": "spengler",
+        "display_name_normalized": "spengler",
+        "email": "spengler@ghostbusters.example.com",
+        "image_192": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+        "image_24": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+        "image_32": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+        "image_48": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+        "image_512": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+        "image_72": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+        "real_name": "Egon Spengler",
+        "real_name_normalized": "Egon Spengler",
+        "status_emoji": ":books:",
+        "status_text": "Print is dead",
+        "team": "T012AB3C4"
+       },
+       "real_name": "spengler",
+       "team_id": "T012AB3C4",
+       "tz": "America/Los_Angeles",
+       "tz_label": "Pacific Daylight Time",
+       "tz_offset": -25200,
+       "updated": 1502138686
+      }
+     ],
+     "ok": true,
+     "response_metadata": {
+      "next_cursor": "dXNlcjpVMEc5V0ZYTlo="
+     }
+    }
+   }
+  },
+  {
+   "op": "get_user",
+   "args": {
+    "user": "U0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/users.info?user=U0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true,
+     "user": {
+      "color": "9f69e7",
+      "deleted": false,
+      "has_2fa": false,
+      "id": "W012A3CDE",
+      "is_admin": true,
+      "is_app_user": false,
+      "is_bot": false,
+      "is_owner": false,
+      "is_primary_owner": false,
+      "is_restricted": false,
+      "is_ultra_restricted": false,
+      "name": "spengler",
+      "profile": {
+       "avatar_hash": "ge3b51ca72de",
+       "display_name": "spengler",
+       "display_name_normalized": "spengler",
+       "email": "spengler@ghostbusters.example.com",
+       "image_192": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_24": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_32": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_48": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_512": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_72": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_original": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "real_name": "Egon Spengler",
+       "real_name_normalized": "Egon Spengler",
+       "status_emoji": ":books:",
+       "status_text": "Print is dead",
+       "team": "T012AB3C4"
+      },
+      "real_name": "Egon Spengler",
+      "team_id": "T012AB3C4",
+      "tz": "America/Los_Angeles",
+      "tz_label": "Pacific Daylight Time",
+      "tz_offset": -25200,
+      "updated": 1502138686
+     }
+    }
+   }
+  },
+  {
+   "op": "find_user_by_email",
+   "args": {
+    "email": "ada@example.com"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/users.lookupByEmail?email=ada%40example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true,
+     "user": {
+      "color": "9f69e7",
+      "deleted": false,
+      "has_2fa": false,
+      "id": "W012A3CDE",
+      "is_admin": true,
+      "is_app_user": false,
+      "is_bot": false,
+      "is_owner": false,
+      "is_primary_owner": false,
+      "is_restricted": false,
+      "is_ultra_restricted": false,
+      "name": "spengler",
+      "profile": {
+       "avatar_hash": "ge3b51ca72de",
+       "display_name": "spengler",
+       "display_name_normalized": "spengler",
+       "email": "spengler@ghostbusters.example.com",
+       "image_192": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_24": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_32": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_48": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_512": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "image_72": "https://.../avatar/e3b51ca72dee4ef87916ae2b9240df50.jpg",
+       "real_name": "Egon Spengler",
+       "real_name_normalized": "Egon Spengler",
+       "status_emoji": ":books:",
+       "status_text": "Print is dead",
+       "team": "T012AB3C4"
+      },
+      "real_name": "Egon Spengler",
+      "team_id": "T012AB3C4",
+      "tz": "America/Los_Angeles",
+      "tz_label": "Pacific Daylight Time",
+      "tz_offset": -25200,
+      "updated": 1502138686
+     }
+    }
+   }
+  },
+  {
+   "op": "get_presence",
+   "args": {
+    "user": "U0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/users.getPresence?user=U0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true,
+     "presence": "active"
+    }
+   }
+  },
+  {
+   "op": "search_messages",
+   "args": {
+    "query": "launch"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/search.messages?query=launch",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "messages": {
+      "matches": [
+       {
+        "channel": {
+         "id": "C12345678",
+         "is_ext_shared": false,
+         "is_mpim": false,
+         "is_org_shared": false,
+         "is_pending_ext_shared": false,
+         "is_private": false,
+         "is_shared": false,
+         "name": "general",
+         "pending_shared": []
+        },
+        "iid": "cb64bdaa-c1e8-4631-8a91-0f78080113e9",
+        "permalink": "https://hitchhikers.slack.com/archives/C12345678/p1508284197000015",
+        "team": "T12345678",
+        "text": "The meaning of life the universe and everything is 42.",
+        "ts": "1508284197.000015",
+        "type": "message",
+        "user": "U2U85N1RV",
+        "username": "roach"
+       }
+      ],
+      "pagination": {
+       "first": 1,
+       "last": 2,
+       "page": 1,
+       "page_count": 1,
+       "per_page": 20,
+       "total_count": 2
+      },
+      "paging": {
+       "count": 20,
+       "page": 1,
+       "pages": 1,
+       "total": 2
+      },
+      "total": 2
+     },
+     "ok": true,
+     "query": "The meaning of life the universe and everything"
+    }
+   }
+  },
+  {
+   "op": "list_files",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/files.list",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "files": [
+      {
+       "channels": [
+        "C0T8SE4AU"
+       ],
+       "comments_count": 0,
+       "created": 1531763254,
+       "deanimate_gif": "https://.../billair_deanimate_gif.png",
+       "display_as_bot": false,
+       "editable": false,
+       "external_type": "",
+       "filetype": "gif",
+       "groups": [],
+       "id": "F0S43P1CZ",
+       "image_exif_rotation": 1,
+       "ims": [],
+       "is_external": false,
+       "is_public": true,
+       "mimetype": "image/gif",
+       "mode": "hosted",
+       "name": "billair.gif",
+       "original_h": 226,
+       "original_w": 176,
+       "permalink": "https://.../billair.gif",
+       "permalink_public": "https://.../...",
+       "pjpeg": "https://.../billair_pjpeg.jpg",
+       "pretty_type": "GIF",
+       "public_url_shared": false,
+       "size": 144538
+      }
+     ],
+     "ok": true,
+     "paging": {
+      "count": 100,
+      "page": 1,
+      "pages": 1,
+      "total": 2
+     }
+    }
+   }
+  },
+  {
+   "op": "get_file",
+   "args": {
+    "file": "F0123456789"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/files.info?file=F0123456789",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "comments": [],
+     "file": {
+      "channels": [
+       "C0T8SE4AU"
+      ],
+      "comments_count": 0,
+      "created": 1531763342,
+      "deanimate_gif": "https://.../tedair_deanimate_gif.png",
+      "display_as_bot": false,
+      "editable": false,
+      "external_type": "",
+      "filetype": "gif",
+      "groups": [],
+      "has_rich_preview": false,
+      "id": "F0S43PZDF",
+      "image_exif_rotation": 1,
+      "ims": [],
+      "is_external": false,
+      "is_public": true,
+      "is_starred": false,
+      "mimetype": "image/gif",
+      "mode": "hosted",
+      "name": "tedair.gif",
+      "original_h": 226,
+      "original_w": 176,
+      "permalink": "https://.../tedair.gif",
+      "permalink_public": "https://.../...",
+      "pjpeg": "https://.../tedair_pjpeg.jpg",
+      "pretty_type": "GIF"
+     },
+     "ok": true,
+     "response_metadata": {
+      "next_cursor": "dGVhbTpDMUg5UkVTR0w="
+     }
+    }
+   }
+  },
+  {
+   "op": "list_user_groups",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/usergroups.list",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true,
+     "usergroups": [
+      {
+       "auto_type": "admin",
+       "created_by": "USLACKBOT",
+       "date_create": 1446598059,
+       "date_delete": 0,
+       "date_update": 1446670362,
+       "deleted_by": null,
+       "description": "A group of all Administrators on your team.",
+       "handle": "admins",
+       "id": "S0614TZR7",
+       "is_external": false,
+       "is_usergroup": true,
+       "name": "Team Admins",
+       "prefs": {
+        "channels": [],
+        "groups": []
+       },
+       "team_id": "T060RNRCH",
+       "updated_by": "U060RNRCZ",
+       "user_count": "2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_emoji",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://slack.com/api/emoji.list",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "ok": true
+    }
+   }
+  }
+ ]
+}

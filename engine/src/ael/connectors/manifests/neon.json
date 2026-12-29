@@ -1,0 +1,1156 @@
+{
+ "connector_version": 1,
+ "service": "neon",
+ "title": "Neon",
+ "domain": "databases",
+ "version": "1.0.0",
+ "summary": "Serverless Postgres: projects, branches, databases, compute endpoints, schema diffs, operations and logs",
+ "docs": "https://api-docs.neon.tech/reference/getting-started-with-neon-api",
+ "source": {
+  "kind": "openapi",
+  "url": "https://neon.tech/api_spec/release/v2.json",
+  "sha256": "0295ac094fb1bf38082759bdcb45e9c330c6e6a10e496a6e9bb433ebeaa63c98",
+  "retrieved": "2026-12-29",
+  "licence": "Neon's published API reference"
+ },
+ "base": "https://console.neon.tech/api/v2",
+ "hosts": [
+  "https://console.neon.tech/api/v2"
+ ],
+ "fields": [
+  {
+   "name": "api_key",
+   "label": "API key",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_]{40,100}",
+   "help": "console.neon.tech → Account settings → API keys → Create new API key (or a project-scoped key in a project's settings)."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {api_key}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user",
+   "description": "Retrieves information about the currently authenticated Neon user, including account identifiers, plan details, and linked auth accounts.",
+   "method": "GET",
+   "path": "/users/me",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user"
+   ]
+  },
+  {
+   "name": "list_organizations",
+   "title": "List your organizations",
+   "description": "Retrieves the organizations that the currently authenticated user belongs to. When called with an organization- or project-scoped API key (which is not tied to a user), this returns the single organization that owns the key.",
+   "method": "GET",
+   "path": "/users/me/organizations",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "organization"
+   ]
+  },
+  {
+   "name": "get_organization",
+   "title": "Get an organization",
+   "description": "Retrieves details for the specified organization, including its name, plan, and configuration.",
+   "method": "GET",
+   "path": "/organizations/{org_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "organization"
+   ],
+   "params": [
+    {
+     "name": "org_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon organization ID"
+    }
+   ]
+  },
+  {
+   "name": "list_organization_members",
+   "title": "List an organization's members",
+   "description": "Retrieves a paginated list of members for the specified organization.",
+   "method": "GET",
+   "path": "/organizations/{org_id}/members",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "member",
+    "organization"
+   ],
+   "params": [
+    {
+     "name": "org_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon organization ID"
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Sort the members by the specified field. Defaults to joined_at. One of: email, role, joined_at."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "A cursor to use in pagination. A cursor defines your place in the data list. Include response.pagination.next in subsequent API calls to fetch next page of the list."
+    },
+    {
+     "name": "sort_order",
+     "in": "query",
+     "type": "String?",
+     "description": "Defines the sorting order of entities. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of members to return in the response"
+    }
+   ]
+  },
+  {
+   "name": "list_projects",
+   "title": "List projects",
+   "description": "Retrieves a list of projects for the specified organization. If using a personal API key, include the org_id parameter to specify which organization to work with. If using an org API key, org_id is automatically inferred from the key. For more information, see Manage organizations using the Neon API and Manage projects.",
+   "method": "GET",
+   "path": "/projects",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "database"
+   ],
+   "phrases": [
+    "my Neon projects"
+   ],
+   "params": [
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Search by project name or id. You can specify partial name or id values to filter results."
+    },
+    {
+     "name": "org_id",
+     "in": "query",
+     "type": "String?",
+     "description": "Search for projects by org_id."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Specify a value from 1 to 400 to limit number of projects in the response."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Specify the cursor value from the previous response to retrieve the next batch of projects."
+    }
+   ]
+  },
+  {
+   "name": "get_project",
+   "title": "Get a project",
+   "description": "Retrieves information about the specified project. Returned details include the project settings, compute configuration, history retention, owner information, and current usage metrics. The usage metrics are not intended for billing or metering. For billing, use /consumption_history/v2/projects.",
+   "method": "GET",
+   "path": "/projects/{project_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    }
+   ]
+  },
+  {
+   "name": "update_project",
+   "title": "Rename a project or change its settings",
+   "description": "Updates the specified project. Configurable properties include the project name, default compute settings, history retention period, and IP allowlist.",
+   "method": "PATCH",
+   "path": "/projects/{project_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "project",
+    "settings"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "project",
+     "in": "body",
+     "type": "Map<String, Any>"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_project",
+   "title": "Delete a project",
+   "description": "Deletes the specified project and all its endpoints, branches, databases, and users. Deleted projects can be recovered within 7 days using POST /projects/{project_id}/recover. To list recoverable projects, use GET /projects?recoverable=true.",
+   "method": "DELETE",
+   "path": "/projects/{project_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    }
+   ]
+  },
+  {
+   "name": "recover_project",
+   "title": "Recover a deleted project",
+   "description": "Recovers a deleted project within the 7-day deletion recovery period. Restores branches, endpoints, settings, and connection strings. Some integrations require manual reconfiguration after recovery. To list recoverable projects, use GET /projects?recoverable=true.",
+   "method": "POST",
+   "path": "/projects/{project_id}/recover",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    }
+   ]
+  },
+  {
+   "name": "list_operations",
+   "title": "List a project's operations",
+   "description": "Retrieves a list of operations for the specified Neon project. The number of operations returned can be large. To paginate the response, issue an initial request with a limit value. Then, add the cursor value that was returned in the response to the next request. Operations older than 6 months may be deleted from our systems. If you need more history than that, you should store your own history.",
+   "method": "GET",
+   "path": "/projects/{project_id}/operations",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "operation",
+    "status"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "Specify a value from 1 to 1000 to limit number of operations in the response"
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Specify the cursor value from the previous response to get the next batch of operations"
+    }
+   ]
+  },
+  {
+   "name": "get_operation",
+   "title": "Get an operation and whether it finished",
+   "description": "Retrieves details for the specified operation. An operation is an action performed on a Neon project resource.",
+   "method": "GET",
+   "path": "/projects/{project_id}/operations/{operation_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "operation",
+    "status"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "operation_id",
+     "in": "path",
+     "type": "String",
+     "description": "The operation ID"
+    }
+   ]
+  },
+  {
+   "name": "list_branches",
+   "title": "List a project's branches",
+   "description": "Retrieves a list of branches for the specified project. Each Neon project has a root branch named main. A branch_id value has a br- prefix. A project may contain child branches that were branched from main or from another branch. A parent branch is identified by the parent_id value, which is the id of the parent branch. For related information, see Manage branches.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "branch"
+   ],
+   "phrases": [
+    "Neon database branches"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "search",
+     "in": "query",
+     "type": "String?",
+     "description": "Search by branch name or id. You can specify partial name or id values to filter results."
+    },
+    {
+     "name": "sort_by",
+     "in": "query",
+     "type": "String?",
+     "description": "Sort the branches by sort_field. If not provided, branches will be sorted by updated_at descending order One of: name, created_at, updated_at."
+    },
+    {
+     "name": "sort_order",
+     "in": "query",
+     "type": "String?",
+     "description": "Defines the sorting order of entities. One of: asc, desc."
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?",
+     "description": "The maximum number of records to be returned in the response"
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "A cursor to use in pagination. A cursor defines your place in the data list. Include response.pagination.next in subsequent API calls to fetch next page of the list."
+    }
+   ]
+  },
+  {
+   "name": "get_branch",
+   "title": "Get a branch",
+   "description": "Retrieves information about the specified branch. A branch_id value has a br- prefix. Each Neon project is initially created with a root and default branch named main. A project can contain one or more branches. A parent branch is identified by a parent_id value, which is the id of the parent branch. For related information, see Manage branches.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches/{branch_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "branch"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    }
+   ]
+  },
+  {
+   "name": "create_branch",
+   "title": "Create a branch (a copy of the data)",
+   "description": "Creates a branch in the specified project. No request body is required, but you can specify one to create a compute endpoint or select a non-default parent branch. By default, the branch is created from the project's default branch with no compute endpoint, and the branch name is auto-generated. To access the branch, add a read_write endpoint.",
+   "method": "POST",
+   "path": "/projects/{project_id}/branches",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "branch",
+    "copy"
+   ],
+   "result": "branch",
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "endpoints",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "Compute endpoints to create together with the branch. If omitted, the branch is created without any compute endpoint. Endpoints can be added to the branch separately after creation."
+    },
+    {
+     "name": "branch",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Optional configuration for the new branch, for example name, parent_id (fork from a branch), parent_lsn or parent_timestamp (point-in-time branching), and protected."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_branch",
+   "title": "Rename or protect a branch",
+   "description": "Updates the specified branch. For more information, see Manage branches.",
+   "method": "PATCH",
+   "path": "/projects/{project_id}/branches/{branch_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "branch"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "branch",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "Branch attributes to update. Supply only the fields you want to change, for example name or protected."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_branch",
+   "title": "Delete a branch",
+   "description": "Deletes the specified branch from a project and places all compute endpoints into an idle state, breaking existing client connections. The deletion completes after all operations finish. You cannot delete a project's root or default branch, or a branch that has a child branch. A project must have at least one branch. For related information, see Manage branches.",
+   "method": "DELETE",
+   "path": "/projects/{project_id}/branches/{branch_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "branch"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    }
+   ]
+  },
+  {
+   "name": "restore_branch",
+   "title": "Restore a branch to an earlier point in time",
+   "description": "Restores a branch to an earlier state in its own or another branch's history by specifying an LSN or timestamp. Creates a new branch from the historical state.",
+   "method": "POST",
+   "path": "/projects/{project_id}/branches/{branch_id}/restore",
+   "effect": "irreversible",
+   "verb": "update",
+   "objects": [
+    "branch",
+    "restore",
+    "backup"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "source_branch_id",
+     "in": "body",
+     "type": "String",
+     "description": "The branch_id of the restore source branch. If source_timestamp and source_lsn are omitted, the branch will be restored to head."
+    },
+    {
+     "name": "source_lsn",
+     "in": "body",
+     "type": "String?",
+     "description": "A Postgres LSN (for example, 0/1A2B3C4) on the source branch to restore from. Mutually exclusive with source_timestamp. Omit both to restore to head."
+    },
+    {
+     "name": "source_timestamp",
+     "in": "body",
+     "type": "String?",
+     "description": "A point in time on the source branch to restore from, in RFC 3339 format. When omitted alongside source_lsn, the branch is restored to the latest available state of the source branch."
+    },
+    {
+     "name": "preserve_under_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Name under which to save the current branch state before restoring. Required when the branch has children or when source_branch_id equals the branch being restored;"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "set_default_branch",
+   "title": "Make a branch the default (production) branch",
+   "description": "Sets the specified branch as the project's default branch. The default designation is automatically removed from the previous default branch. For more information, see Manage branches.",
+   "method": "POST",
+   "path": "/projects/{project_id}/branches/{branch_id}/set_as_default",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "branch",
+    "production"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    }
+   ]
+  },
+  {
+   "name": "get_branch_schema",
+   "title": "Get a database's schema (as SQL)",
+   "description": "Retrieves the database schema. Specify lsn or timestamp (not both) to read at a point in time; omit both to read from the database's head.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches/{branch_id}/schema",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "schema",
+    "table",
+    "sql"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "db_name",
+     "in": "query",
+     "type": "String",
+     "description": "Name of the database for which the schema is retrieved"
+    },
+    {
+     "name": "lsn",
+     "in": "query",
+     "type": "String?",
+     "description": "The Log Sequence Number (LSN) for which the schema is retrieved"
+    },
+    {
+     "name": "timestamp",
+     "in": "query",
+     "type": "String?",
+     "description": "The point in time for which the schema is retrieved"
+    },
+    {
+     "name": "format",
+     "in": "query",
+     "type": "String?",
+     "description": "The format of the schema to retrieve. Possible values: - sql (default) - json"
+    }
+   ]
+  },
+  {
+   "name": "compare_branch_schema",
+   "title": "Compare a branch's schema with another's",
+   "description": "Compares the schema from the specified database with another branch's schema.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches/{branch_id}/compare_schema",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "schema",
+    "diff",
+    "migration"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "db_name",
+     "in": "query",
+     "type": "String",
+     "description": "Name of the database for which the schema is retrieved"
+    },
+    {
+     "name": "base_branch_id",
+     "in": "query",
+     "type": "String?",
+     "description": "The branch ID to compare the schema with"
+    },
+    {
+     "name": "lsn",
+     "in": "query",
+     "type": "String?",
+     "description": "The Log Sequence Number (LSN) for which the schema is retrieved"
+    },
+    {
+     "name": "timestamp",
+     "in": "query",
+     "type": "String?",
+     "description": "The point in time for which the schema is retrieved"
+    },
+    {
+     "name": "base_lsn",
+     "in": "query",
+     "type": "String?",
+     "description": "The Log Sequence Number (LSN) for the base branch schema"
+    },
+    {
+     "name": "base_timestamp",
+     "in": "query",
+     "type": "String?",
+     "description": "The point in time for the base branch schema"
+    }
+   ]
+  },
+  {
+   "name": "list_databases",
+   "title": "List a branch's databases",
+   "description": "Retrieves a list of databases for the specified branch. A branch can have multiple databases. For related information, see Manage databases.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches/{branch_id}/databases",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "database"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    }
+   ]
+  },
+  {
+   "name": "get_database",
+   "title": "Get a database",
+   "description": "Retrieves information about the specified database. For related information, see Manage databases.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches/{branch_id}/databases/{database_name}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "database"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "database_name",
+     "in": "path",
+     "type": "String",
+     "description": "The database name"
+    }
+   ]
+  },
+  {
+   "name": "create_database",
+   "title": "Create a database",
+   "description": "Creates a database in the specified branch. A branch can have multiple databases. For related information, see Manage databases.",
+   "method": "POST",
+   "path": "/projects/{project_id}/branches/{branch_id}/databases",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "database"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "database",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "Configuration for the new Postgres database."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_database",
+   "title": "Delete a database",
+   "description": "Deletes the specified database from the branch. For related information, see Manage databases.",
+   "method": "DELETE",
+   "path": "/projects/{project_id}/branches/{branch_id}/databases/{database_name}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "database"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    },
+    {
+     "name": "database_name",
+     "in": "path",
+     "type": "String",
+     "description": "The database name"
+    }
+   ]
+  },
+  {
+   "name": "list_roles",
+   "title": "List a branch's Postgres roles",
+   "description": "Retrieves a list of Postgres roles from the specified branch. For related information, see Manage roles.",
+   "method": "GET",
+   "path": "/projects/{project_id}/branches/{branch_id}/roles",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "role",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The branch ID"
+    }
+   ]
+  },
+  {
+   "name": "list_endpoints",
+   "title": "List compute endpoints",
+   "description": "Retrieves a list of compute endpoints for the specified project. A compute endpoint is a Neon compute instance. For information about compute endpoints, see Manage computes.",
+   "method": "GET",
+   "path": "/projects/{project_id}/endpoints",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "endpoint",
+    "compute"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    }
+   ]
+  },
+  {
+   "name": "get_endpoint",
+   "title": "Get a compute endpoint",
+   "description": "Retrieves information about the specified compute endpoint. A compute endpoint is a Neon compute instance. An endpoint_id has an ep- prefix. For information about compute endpoints, see Manage computes.",
+   "method": "GET",
+   "path": "/projects/{project_id}/endpoints/{endpoint_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "endpoint",
+    "compute"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "endpoint_id",
+     "in": "path",
+     "type": "String",
+     "description": "The endpoint ID"
+    }
+   ]
+  },
+  {
+   "name": "update_endpoint",
+   "title": "Change a compute endpoint's size or autosuspend",
+   "description": "Updates the specified compute endpoint. An endpoint_id has an ep- prefix. A branch_id has a br- prefix. For more information about compute endpoints, see Manage computes. If the returned list of operations is not empty, the compute endpoint is not ready to use. The client must wait for the last operation to finish before using the compute endpoint.",
+   "method": "PATCH",
+   "path": "/projects/{project_id}/endpoints/{endpoint_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "endpoint",
+    "compute",
+    "autoscaling"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "endpoint_id",
+     "in": "path",
+     "type": "String",
+     "description": "The endpoint ID"
+    },
+    {
+     "name": "endpoint",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "Parameters for the compute endpoint update."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "start_endpoint",
+   "title": "Start a compute endpoint",
+   "description": "Starts a compute endpoint. The compute endpoint is ready to use after the last operation in the chain finishes successfully. An endpoint_id has an ep- prefix. For information about compute endpoints, see Manage computes.",
+   "method": "POST",
+   "path": "/projects/{project_id}/endpoints/{endpoint_id}/start",
+   "effect": "write",
+   "verb": "run",
+   "objects": [
+    "endpoint",
+    "compute"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "endpoint_id",
+     "in": "path",
+     "type": "String",
+     "description": "The endpoint ID"
+    }
+   ]
+  },
+  {
+   "name": "suspend_endpoint",
+   "title": "Suspend a compute endpoint",
+   "description": "Suspends the specified compute endpoint. An endpoint_id has an ep- prefix. For information about compute endpoints, see Manage computes.",
+   "method": "POST",
+   "path": "/projects/{project_id}/endpoints/{endpoint_id}/suspend",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "endpoint",
+    "compute"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "endpoint_id",
+     "in": "path",
+     "type": "String",
+     "description": "The endpoint ID"
+    }
+   ]
+  },
+  {
+   "name": "restart_endpoint",
+   "title": "Restart a compute endpoint",
+   "description": "Restarts the specified compute endpoint by immediately suspending it and then starting it again. An endpoint_id has an ep- prefix. For information about compute endpoints, see Manage computes.",
+   "method": "POST",
+   "path": "/projects/{project_id}/endpoints/{endpoint_id}/restart",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "endpoint",
+    "compute"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "endpoint_id",
+     "in": "path",
+     "type": "String",
+     "description": "The endpoint ID"
+    }
+   ]
+  },
+  {
+   "name": "get_advice",
+   "title": "Get a project's advisor issues",
+   "description": "Analyzes the database for security and performance issues. Returns a list of issues categorized by severity (ERROR, WARN, INFO). Requires read access to the project and Data API enabled.",
+   "method": "GET",
+   "path": "/projects/{project_id}/advisors",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "security",
+    "advice",
+    "issue"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "query",
+     "type": "String?",
+     "description": "Branch ID to analyze. If not specified, the project's default branch is used."
+    },
+    {
+     "name": "database_name",
+     "in": "query",
+     "type": "String?",
+     "description": "Database name to analyze. Required if branch has multiple databases."
+    },
+    {
+     "name": "category",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter issues by category One of: SECURITY, PERFORMANCE."
+    },
+    {
+     "name": "min_severity",
+     "in": "query",
+     "type": "String?",
+     "description": "Minimum severity level to include. For example, WARN returns WARN and ERROR issues, excluding INFO. One of: INFO, WARN, ERROR."
+    }
+   ]
+  },
+  {
+   "name": "query_logs",
+   "title": "Query a branch's logs",
+   "description": "Returns logs emitted by services running on the specified branch, ordered by timestamp according to sort_order. All supplied filters are combined with AND: a record is returned only when it matches every filter. minimum_severity and severity_text are independent filters, so setting both requires a record to clear the severity floor and match the exact severity text.",
+   "method": "POST",
+   "path": "/projects/{project_id}/branches/{branch_id}/logs/query",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "log",
+    "error"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon project ID"
+    },
+    {
+     "name": "branch_id",
+     "in": "path",
+     "type": "String",
+     "description": "The Neon branch ID"
+    },
+    {
+     "name": "since",
+     "in": "body",
+     "type": "String?",
+     "description": "Length of the query window, ending at end_time or at the current time when end_time is omitted. Mutually exclusive with start_time."
+    },
+    {
+     "name": "start_time",
+     "in": "body",
+     "type": "String?",
+     "description": "Inclusive beginning of the query window. Mutually exclusive with since. Defaults to one hour before end_time, or one hour before the current time when both bounds are omitted."
+    },
+    {
+     "name": "end_time",
+     "in": "body",
+     "type": "String?",
+     "description": "Exclusive end of the query window. Defaults to the current time."
+    },
+    {
+     "name": "limit",
+     "in": "body",
+     "type": "Int?",
+     "description": "Requested maximum number of log records per page. A complete timestamp group can cause a response to exceed this value, up to a maximum of 2,000 records."
+    },
+    {
+     "name": "cursor",
+     "in": "body",
+     "type": "String?",
+     "description": "Opaque pagination cursor returned as next_cursor by a previous call. Resume the query after the last record of the previous page, repeating the time range and every filter unchanged."
+    },
+    {
+     "name": "sort_order",
+     "in": "body",
+     "type": "String?",
+     "description": "Order matching records by timestamp. desc, the default, returns the newest records first. One of: asc, desc."
+    },
+    {
+     "name": "source",
+     "in": "body",
+     "type": "String?",
+     "description": "The Neon service that emitted the log record. One of: function, storage, pg_endpoint, neon_auth, ai_gateway."
+    },
+    {
+     "name": "service_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Match the OpenTelemetry service.name resource attribute exactly."
+    },
+    {
+     "name": "scope_name",
+     "in": "body",
+     "type": "String?",
+     "description": "Match the OpenTelemetry instrumentation scope name exactly."
+    },
+    {
+     "name": "minimum_severity",
+     "in": "body",
+     "type": "String?",
+     "description": "An OpenTelemetry severity level. A minimum severity includes every higher level in this order: trace, debug, info, warn, error, fatal. One of: trace, debug, info, warn, error, fatal."
+    },
+    {
+     "name": "severity_text",
+     "in": "body",
+     "type": "String?",
+     "description": "Match the OpenTelemetry severity text exactly."
+    },
+    {
+     "name": "body_contains",
+     "in": "body",
+     "type": "String?",
+     "description": "Match records whose rendered message contains this case-sensitive substring."
+    },
+    {
+     "name": "trace_id",
+     "in": "body",
+     "type": "String?",
+     "description": "Match records associated with this OpenTelemetry trace ID. W3C Trace Context defines a trace ID as 32 lowercase hex digits, and that is what is stored, so an uppercase value is rejected rather than …"
+    },
+    {
+     "name": "logql",
+     "in": "body",
+     "type": "String?",
+     "description": "LogQL over this branch's logs: one selector with =, !=, =~, or !~ matchers, optional string metadata predicates (| name=\"value\"), and line filters (|=, !=, |~, !~). Quote matcher/filter values."
+    }
+   ],
+   "body": "json"
+  }
+ ]
+}

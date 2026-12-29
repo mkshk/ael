@@ -1,0 +1,689 @@
+{
+ "service": "neon",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_me",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/users/me",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "active_seconds_limit": 1,
+     "id": "example",
+     "email": "ada@example.com",
+     "login": "example",
+     "name": "example",
+     "last_name": "example",
+     "image": "example",
+     "projects_limit": 1,
+     "branches_limit": 1,
+     "max_autoscaling_limit": 1.5,
+     "auth_accounts": [
+      {
+       "provider": "github",
+       "email": "ada@example.com",
+       "name": "example",
+       "login": "example",
+       "image": "example"
+      }
+     ],
+     "plan": "example"
+    }
+   }
+  },
+  {
+   "op": "list_organizations",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/users/me/organizations",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "organizations": [
+      {
+       "id": "example",
+       "name": "example",
+       "handle": "example",
+       "plan": "example",
+       "created_at": "2026-01-01T00:00:00Z",
+       "updated_at": "2026-01-01T00:00:00Z",
+       "managed_by": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_organization",
+   "args": {
+    "org_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/organizations/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "id": "my-organization-morning-bread-81040908",
+     "name": "my-organization",
+     "handle": "my-organization-my-organization-morning-bread-81040908",
+     "plan": "scale",
+     "managed_by": "console",
+     "created_at": "2024-02-23T17:42:25Z",
+     "updated_at": "2024-02-26T20:41:25Z",
+     "require_mfa": false
+    }
+   }
+  },
+  {
+   "op": "list_organization_members",
+   "args": {
+    "org_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/organizations/id-123/members",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "members": [
+      {
+       "member": {
+        "id": "d57833f2-d308-4ede-9d2e-468d9d013d1b",
+        "user_id": "b107d689-6dd2-4c9a-8b9e-0b25e457cf56",
+        "org_id": "my-organization-morning-bread-81040908",
+        "role": "admin",
+        "joined_at": "2024-02-23T17:42:25Z"
+       },
+       "user": {
+        "email": "user1@email.com"
+       }
+      }
+     ],
+     "pagination": {
+      "next": "eyJtZW1iZXJfaWQiOiI1ZmVlMTNhYy05NTdiLTQwY2QtOGRlMC00ZDQ5NGNjMjhlMjgiLCJzb3J0X2J5Ijoiam9pbmVkX2F0In0=",
+      "sort_by": "joined_at",
+      "sort_order": "desc"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_projects",
+   "args": {},
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "projects": [
+      {
+       "id": "shiny-wind-028834",
+       "platform_id": "aws",
+       "region_id": "aws-us-east-2",
+       "name": "shiny-wind-028834",
+       "provisioner": "k8s-pod",
+       "pg_version": 15,
+       "created_at": "2022-11-23T17:42:25Z",
+       "updated_at": "2022-11-23T17:42:25Z",
+       "proxy_host": "us-east-2.aws.neon.tech",
+       "cpu_used_sec": 0,
+       "branch_logical_size_limit": 0,
+       "owner_id": "1232111",
+       "creation_source": "console",
+       "store_passwords": true,
+       "branch_logical_size_limit_bytes": 10800,
+       "active_time": 100
+      }
+     ],
+     "applications": {
+      "winter-boat-259881": [
+       "vercel"
+      ]
+     },
+     "integrations": {
+      "winter-boat-259881": [
+       "vercel"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "get_project",
+   "args": {
+    "project_id": "demo-project-123456"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "project": {
+      "id": "shiny-wind-028834",
+      "platform_id": "aws",
+      "region_id": "aws-us-east-2",
+      "name": "shiny-wind-028834",
+      "provisioner": "k8s-pod",
+      "pg_version": 15,
+      "history_retention_seconds": 604800,
+      "created_at": "2022-11-23T17:42:25Z",
+      "updated_at": "2022-11-23T17:42:25Z",
+      "proxy_host": "us-east-2.aws.neon.tech",
+      "branch_logical_size_limit": 0,
+      "cpu_used_sec": 10,
+      "owner_id": "1232111",
+      "owner": {
+       "name": "John Smith",
+       "email": "some@email.com",
+       "branches_limit": 10,
+       "subscription_type": "scale"
+      },
+      "creation_source": "console",
+      "store_passwords": true,
+      "branch_logical_size_limit_bytes": 10500,
+      "data_storage_bytes_hour": 1040,
+      "data_transfer_bytes": 1000000,
+      "written_data_bytes": 100800,
+      "compute_time_seconds": 100,
+      "active_time_seconds": 100,
+      "consumption_period_start": "2023-02-01T00:00:00Z",
+      "consumption_period_end": "2023-03-01T00:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_operations",
+   "args": {
+    "project_id": "demo-project-123456"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/operations",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "operations": [
+      {
+       "id": "d8ac46eb-a757-42b1-9907-f78322ee394e",
+       "project_id": "spring-example-302709",
+       "branch_id": "br-wispy-meadow-118737",
+       "endpoint_id": "ep-silent-smoke-806639",
+       "action": "start_compute",
+       "status": "finished",
+       "failures_count": 0,
+       "created_at": "2022-11-15T20:02:00Z",
+       "updated_at": "2022-11-15T20:02:02Z",
+       "total_duration_ms": 200
+      }
+     ],
+     "pagination": {
+      "cursor": "2022-12-07T00:45:05.262011Z"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_operation",
+   "args": {
+    "project_id": "demo-project-123456",
+    "operation_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/operations/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "operation": {
+      "id": "a07f8772-1877-4da9-a939-3a3ae62d1d8d",
+      "project_id": "floral-king-961888",
+      "branch_id": "br-bitter-sound-247814",
+      "endpoint_id": "ep-dark-snowflake-942567",
+      "action": "create_timeline",
+      "status": "finished",
+      "failures_count": 0,
+      "created_at": "2022-10-04T18:20:17Z",
+      "updated_at": "2022-10-04T18:20:18Z",
+      "total_duration_ms": 100
+     }
+    }
+   }
+  },
+  {
+   "op": "list_branches",
+   "args": {
+    "project_id": "demo-project-123456"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "branches": [
+      {
+       "id": "br-aged-salad-637688",
+       "project_id": "shiny-wind-028834",
+       "name": "main",
+       "current_state": "ready",
+       "state_changed_at": "2022-11-30T20:09:48Z",
+       "logical_size": 28,
+       "created_at": "2022-11-23T17:42:25Z",
+       "updated_at": "2022-11-23T17:42:26Z",
+       "data_transfer_bytes": 1000000,
+       "written_data_bytes": 100800,
+       "compute_time_seconds": 100,
+       "active_time_seconds": 100,
+       "cpu_used_sec": 100,
+       "default": true,
+       "protected": false,
+       "creation_source": "console",
+       "init_source": "parent-data"
+      }
+     ],
+     "annotations": {
+      "br-aged-salad-637688": {
+       "object": {
+        "type": "console/branch",
+        "id": "br-aged-salad-637688"
+       },
+       "value": {
+        "vercel-commit-ref": "test"
+       },
+       "created_at": "2022-11-23T17:42:25Z",
+       "updated_at": "2022-11-23T17:42:26Z"
+      }
+     },
+     "pagination": {
+      "next": "eyJjcmVhdGV",
+      "sort_by": "updated_at",
+      "sort_order": "desc"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_branch",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "branch": {
+      "id": "br-aged-salad-637688",
+      "project_id": "shiny-wind-028834",
+      "name": "main",
+      "current_state": "ready",
+      "state_changed_at": "2022-11-30T20:09:48Z",
+      "logical_size": 28,
+      "created_at": "2022-11-23T17:42:25Z",
+      "updated_at": "2022-11-23T17:42:26Z",
+      "data_transfer_bytes": 1000000,
+      "written_data_bytes": 100800,
+      "compute_time_seconds": 100,
+      "active_time_seconds": 100,
+      "cpu_used_sec": 100,
+      "default": true,
+      "protected": false,
+      "creation_source": "console",
+      "init_source": "parent-data"
+     },
+     "annotation": {
+      "object": {
+       "type": "console/branch",
+       "id": "br-aged-salad-637688"
+      },
+      "value": {
+       "vercel-commit-ref": "test"
+      },
+      "created_at": "2022-11-23T17:42:25Z",
+      "updated_at": "2022-11-23T17:42:26Z"
+     }
+    }
+   }
+  },
+  {
+   "op": "get_branch_schema",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456",
+    "db_name": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456/schema?db_name=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "sql": "example",
+     "json": {
+      "tables": [
+       {
+        "schema": "example",
+        "name": "example",
+        "columns": [
+         {}
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "compare_branch_schema",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456",
+    "db_name": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456/compare_schema?db_name=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "diff": "example"
+    }
+   }
+  },
+  {
+   "op": "list_databases",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456/databases",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "databases": [
+      {
+       "id": 834686,
+       "branch_id": "br-aged-salad-637688",
+       "name": "main",
+       "owner_name": "casey",
+       "created_at": "2022-11-30T18:25:15Z",
+       "updated_at": "2022-11-30T18:25:15Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_database",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456",
+    "database_name": "example"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456/databases/example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "database": {
+      "id": 834686,
+      "branch_id": "br-aged-salad-637688",
+      "name": "main",
+      "owner_name": "casey",
+      "created_at": "2022-11-30T18:25:15Z",
+      "updated_at": "2022-11-30T18:25:15Z"
+     }
+    }
+   }
+  },
+  {
+   "op": "list_roles",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456/roles",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "roles": [
+      {
+       "branch_id": "br-aged-salad-637688",
+       "name": "casey",
+       "protected": false,
+       "created_at": "2022-11-23T17:42:25Z",
+       "updated_at": "2022-11-23T17:42:25Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_endpoints",
+   "args": {
+    "project_id": "demo-project-123456"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/endpoints",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "endpoints": [
+      {
+       "host": "ep-little-smoke-851426.us-east-2.aws.neon.tech",
+       "creation_source": "console",
+       "suspend_timeout_seconds": 10800,
+       "provisioner": "k8s-pod",
+       "id": "ep-little-smoke-851426",
+       "project_id": "shiny-wind-028834",
+       "branch_id": "br-aged-salad-637688",
+       "autoscaling_limit_min_cu": 1,
+       "autoscaling_limit_max_cu": 1,
+       "region_id": "aws-us-east-2",
+       "type": "read_write",
+       "current_state": "idle",
+       "settings": {
+        "pg_settings": {}
+       },
+       "pooler_enabled": false,
+       "pooler_mode": "transaction",
+       "disabled": false,
+       "passwordless_access": true,
+       "last_active": "2022-11-23T17:00:00Z",
+       "created_at": "2022-11-23T17:42:25Z",
+       "updated_at": "2022-11-30T18:25:21Z",
+       "proxy_host": "us-east-2.aws.neon.tech"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_endpoint",
+   "args": {
+    "project_id": "demo-project-123456",
+    "endpoint_id": "id-123"
+   },
+   "source": "spec-example",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/endpoints/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "endpoint": {
+      "host": "ep-little-smoke-851426.us-east-2.aws.neon.tech",
+      "id": "ep-little-smoke-851426",
+      "project_id": "shiny-wind-028834",
+      "branch_id": "br-aged-salad-637688",
+      "autoscaling_limit_min_cu": 1,
+      "autoscaling_limit_max_cu": 1,
+      "region_id": "aws-us-east-2",
+      "type": "read_write",
+      "current_state": "idle",
+      "settings": {
+       "pg_settings": {}
+      },
+      "pooler_enabled": false,
+      "pooler_mode": "transaction",
+      "disabled": false,
+      "passwordless_access": true,
+      "last_active": "2022-11-23T17:00:00Z",
+      "created_at": "2022-11-23T17:42:25Z",
+      "updated_at": "2022-11-30T18:25:21Z",
+      "proxy_host": "us-east-2.aws.neon.tech",
+      "creation_source": "console",
+      "provisioner": "k8s-pod",
+      "suspend_timeout_seconds": 10800
+     }
+    }
+   }
+  },
+  {
+   "op": "get_advice",
+   "args": {
+    "project_id": "demo-project-123456"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/advisors",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "issues": [
+      {
+       "name": "rls_disabled_in_public",
+       "title": "RLS Disabled in Public",
+       "level": "ERROR",
+       "facing": "EXTERNAL",
+       "categories": [
+        "SECURITY"
+       ],
+       "description": "example",
+       "detail": "Table `public.users` is public, but RLS has not been enabled.",
+       "remediation": "https://neon.com/docs/data-api/database-advisor",
+       "metadata": {},
+       "cache_key": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "query_logs",
+   "args": {
+    "project_id": "demo-project-123456",
+    "branch_id": "br-demo-123456"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "POST",
+    "url": "https://console.neon.tech/api/v2/projects/demo-project-123456/branches/br-demo-123456/logs/query",
+    "body": {}
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "logs": [
+      {
+       "timestamp": "2026-01-01T00:00:00Z",
+       "message": "example",
+       "attributes": {}
+      }
+     ],
+     "is_truncated": true
+    }
+   }
+  }
+ ]
+}

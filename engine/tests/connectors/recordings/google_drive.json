@@ -1,0 +1,398 @@
+{
+ "service": "google_drive",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "get_about",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/about?fields=user%2CstorageQuota",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "importFormats": {},
+     "driveThemes": [
+      {
+       "backgroundImageLink": "example",
+       "id": "example",
+       "colorRgb": "example"
+      }
+     ],
+     "user": {
+      "displayName": "example",
+      "photoLink": "example",
+      "kind": "drive#user",
+      "me": true,
+      "permissionId": "example",
+      "emailAddress": "example"
+     },
+     "maxUploadSize": "1",
+     "kind": "drive#about",
+     "folderColorPalette": [
+      "example"
+     ],
+     "maxImportSizes": {},
+     "canCreateDrives": true
+    }
+   }
+  },
+  {
+   "op": "list_files",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files?fields=nextPageToken%2Cfiles%28id%2Cname%2CmimeType%2Cparents%2CmodifiedTime%2Csize%2CwebViewLink%2Cowners%28displayName%2CemailAddress%29%2Cshared%29",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "nextPageToken": "example",
+     "kind": "drive#fileList",
+     "incompleteSearch": true,
+     "files": [
+      {
+       "quotaBytesUsed": "1",
+       "imageMediaMetadata": {
+        "colorSpace": "example",
+        "cameraMake": "example",
+        "width": 1,
+        "maxApertureValue": 1.5,
+        "cameraModel": "example",
+        "subjectDistance": 1,
+        "height": 1,
+        "flashUsed": true
+       },
+       "modifiedByMe": true,
+       "sharingUser": {
+        "displayName": "example",
+        "photoLink": "example",
+        "kind": "drive#user",
+        "me": true,
+        "permissionId": "example",
+        "emailAddress": "example"
+       },
+       "parents": [
+        "example"
+       ],
+       "hasAugmentedPermissions": true,
+       "modifiedTime": "2026-01-01T00:00:00Z",
+       "originalFilename": "example"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "get_file",
+   "args": {
+    "file_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files/id-123?fields=id%2Cname%2CmimeType%2Cparents%2CcreatedTime%2CmodifiedTime%2Csize%2CwebViewLink%2Cowners%28displayName%2CemailAddress%29%2Cshared%2Ctrashed%2Cdescription",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "quotaBytesUsed": "1",
+     "imageMediaMetadata": {
+      "colorSpace": "example",
+      "cameraMake": "example",
+      "width": 1,
+      "maxApertureValue": 1.5,
+      "cameraModel": "example",
+      "subjectDistance": 1,
+      "height": 1,
+      "flashUsed": true
+     },
+     "modifiedByMe": true,
+     "sharingUser": {
+      "displayName": "example",
+      "photoLink": "example",
+      "kind": "drive#user",
+      "me": true,
+      "permissionId": "example",
+      "emailAddress": "example"
+     },
+     "parents": [
+      "example"
+     ],
+     "hasAugmentedPermissions": true,
+     "modifiedTime": "2026-01-01T00:00:00Z",
+     "originalFilename": "example"
+    }
+   }
+  },
+  {
+   "op": "read_file",
+   "args": {
+    "file_id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?alt=media",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "text/plain",
+    "body": "Meeting notes\n\n- Agree the launch date\n- Send the proposal to the client\n"
+   }
+  },
+  {
+   "op": "export_file",
+   "args": {
+    "file_id": "id-123",
+    "mime_type": "example"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files/id-123/export?mimeType=example",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": null
+   }
+  },
+  {
+   "op": "list_permissions",
+   "args": {
+    "file_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files/id-123/permissions?fields=permissions%28id%2Ctype%2Crole%2CemailAddress%2Cdomain%2CdisplayName%29",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "permissions": [
+      {
+       "emailAddress": "example",
+       "role": "example",
+       "domain": "example",
+       "id": "example",
+       "photoLink": "example",
+       "pendingOwner": true,
+       "deleted": true,
+       "expirationTime": "2026-01-01T00:00:00Z"
+      }
+     ],
+     "nextPageToken": "example",
+     "kind": "drive#permissionList"
+    }
+   }
+  },
+  {
+   "op": "list_comments",
+   "args": {
+    "file_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files/id-123/comments?fields=comments%28id%2Ccontent%2Cauthor%28displayName%29%2CcreatedTime%2Cresolved%2CquotedFileContent%2Creplies%28content%2Cauthor%28displayName%29%29%29%2CnextPageToken",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "nextPageToken": "example",
+     "comments": [
+      {
+       "replies": [
+        {
+         "kind": "drive#reply",
+         "action": "example",
+         "mentionedEmailAddresses": [],
+         "author": {},
+         "content": "example",
+         "deleted": true,
+         "createdTime": "2026-01-01T00:00:00Z",
+         "modifiedTime": "2026-01-01T00:00:00Z"
+        }
+       ],
+       "resolved": true,
+       "quotedFileContent": {
+        "value": "example",
+        "mimeType": "example"
+       },
+       "author": {
+        "displayName": "example",
+        "photoLink": "example",
+        "kind": "drive#user",
+        "me": true,
+        "permissionId": "example",
+        "emailAddress": "example"
+       },
+       "assigneeEmailAddress": "example",
+       "content": "example",
+       "mentionedEmailAddresses": [
+        "example"
+       ],
+       "modifiedTime": "2026-01-01T00:00:00Z"
+      }
+     ],
+     "kind": "drive#commentList"
+    }
+   }
+  },
+  {
+   "op": "list_revisions",
+   "args": {
+    "file_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/files/id-123/revisions",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "kind": "drive#revisionList",
+     "revisions": [
+      {
+       "md5Checksum": "example",
+       "publishedOutsideDomain": true,
+       "published": true,
+       "originalFilename": "example",
+       "publishAuto": true,
+       "modifiedTime": "2026-01-01T00:00:00Z",
+       "keepForever": true,
+       "size": "1"
+      }
+     ],
+     "nextPageToken": "example"
+    }
+   }
+  },
+  {
+   "op": "list_shared_drives",
+   "args": {},
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/drives",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "drives": [
+      {
+       "orgUnitId": "example",
+       "hidden": true,
+       "capabilities": {
+        "canResetDriveRestrictions": true,
+        "canManageMembers": true,
+        "canChangeDriveMembersOnlyRestriction": true,
+        "canShare": true,
+        "canDeleteChildren": true,
+        "canChangeDownloadRestriction": true,
+        "canAddChildren": true,
+        "canListChildren": true
+       },
+       "id": "example",
+       "backgroundImageFile": {
+        "id": "example",
+        "xCoordinate": 1.5,
+        "yCoordinate": 1.5,
+        "width": 1.5
+       },
+       "createdTime": "2026-01-01T00:00:00Z",
+       "restrictions": {
+        "downloadRestriction": {
+         "restrictedForReaders": true,
+         "restrictedForWriters": true
+        },
+        "adminManagedRestrictions": true,
+        "copyRequiresWriterPermission": true,
+        "driveMembersOnly": true,
+        "sharingFoldersRequiresOrganizerPermission": true,
+        "domainUsersOnly": true
+       },
+       "backgroundImageLink": "example"
+      }
+     ],
+     "kind": "drive#driveList",
+     "nextPageToken": "example"
+    }
+   }
+  },
+  {
+   "op": "get_shared_drive",
+   "args": {
+    "drive_id": "id-123"
+   },
+   "source": "spec-schema",
+   "request": {
+    "method": "GET",
+    "url": "https://www.googleapis.com/drive/v3/drives/id-123",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "orgUnitId": "example",
+     "hidden": true,
+     "capabilities": {
+      "canResetDriveRestrictions": true,
+      "canManageMembers": true,
+      "canChangeDriveMembersOnlyRestriction": true,
+      "canShare": true,
+      "canDeleteChildren": true,
+      "canChangeDownloadRestriction": true,
+      "canAddChildren": true,
+      "canListChildren": true
+     },
+     "id": "example",
+     "backgroundImageFile": {
+      "id": "example",
+      "xCoordinate": 1.5,
+      "yCoordinate": 1.5,
+      "width": 1.5
+     },
+     "createdTime": "2026-01-01T00:00:00Z",
+     "restrictions": {
+      "downloadRestriction": {
+       "restrictedForReaders": true,
+       "restrictedForWriters": true
+      },
+      "adminManagedRestrictions": true,
+      "copyRequiresWriterPermission": true,
+      "driveMembersOnly": true,
+      "sharingFoldersRequiresOrganizerPermission": true,
+      "domainUsersOnly": true
+     },
+     "backgroundImageLink": "example"
+    }
+   }
+  }
+ ]
+}

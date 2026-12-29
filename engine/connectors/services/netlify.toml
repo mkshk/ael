@@ -1,0 +1,200 @@
+# Netlify: from Netlify's own OpenAPI description (github.com/netlify/open-api, MIT). Builds, restores and
+# rollbacks (deploys) and DNS changes ask, as every delete does. Reading environment variables is left out: the
+# answer holds their values. Deploying uploaded files (a digest, then a file per request) is left out too: a
+# task deploys a linked repository with start_build, or with the netlify command and a key (decision 0026).
+service = "netlify"
+title = "Netlify"
+domain = "hosting"
+version = "1.0.0"
+summary = "Sites, deploys, builds, forms and their submissions, and DNS"
+docs = "https://docs.netlify.com/api/get-started/"
+base = "https://api.netlify.com/api/v1"
+hosts = ["https://api.netlify.com/api/v1"]
+check = "get_me"
+
+[source]
+kind = "swagger"
+url = "https://raw.githubusercontent.com/netlify/open-api/d9d0dcda713f/swagger.yml"
+sha256 = "e55b3a5f2ffd4b2d71e3c560957fd0d1cb17f7f66a2b58d4b375a04bf56babde"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Personal access token"
+secret = true
+pattern = "(nfp_)?[A-Za-z0-9_-]{30,100}"
+help = "Netlify → User settings → Applications → Personal access tokens."
+
+[ops.get_me]
+op = "getCurrentUser"
+title = "Get the signed-in user"
+objects = ["user", "account"]
+
+[ops.list_teams]
+op = "listAccountsForUser"
+title = "List my teams"
+objects = ["team", "account"]
+
+[ops.list_sites]
+op = "listSites"
+title = "List sites"
+params = ["name", "filter", "page", "per_page"]
+objects = ["site", "website"]
+phrases = ["my Netlify sites"]
+
+[ops.get_site]
+op = "getSite"
+title = "Get a site"
+params = []
+objects = ["site", "website"]
+
+[ops.create_site]
+op = "createSite"
+title = "Create a site"
+params = ["name", "custom_domain", "password", "force_ssl", "repo", "configure_dns"]
+objects = ["site", "website"]
+
+[ops.update_site]
+op = "updateSite"
+title = "Update a site's settings"
+params = ["name", "custom_domain", "domain_aliases", "password", "force_ssl", "notification_email", "repo"]
+objects = ["site", "settings"]
+
+[ops.delete_site]
+op = "deleteSite"
+title = "Delete a site"
+objects = ["site", "website"]
+
+[ops.list_deploys]
+op = "listSiteDeploys"
+title = "List a site's deploys"
+params = ["deploy-previews", "production", "state", "branch", "page", "per_page"]
+objects = ["deploy", "deployment"]
+phrases = ["did my Netlify deploy work", "recent Netlify deploys"]
+
+[ops.get_deploy]
+op = "getDeploy"
+title = "Get a deploy"
+objects = ["deploy", "deployment"]
+
+[ops.start_build]
+op = "createSiteBuild"
+title = "Build and deploy a site from its repository"
+effect = "external"
+verb = "run"
+params = ["clear_cache", "image", "branch", "title"]
+objects = ["build", "deploy", "site"]
+phrases = ["redeploy my Netlify site", "trigger a Netlify build"]
+
+[ops.list_builds]
+op = "listSiteBuilds"
+title = "List a site's builds"
+params = ["page", "per_page"]
+objects = ["build"]
+
+[ops.get_build]
+op = "getSiteBuild"
+title = "Get a build"
+objects = ["build"]
+
+[ops.cancel_deploy]
+op = "cancelSiteDeploy"
+title = "Cancel a deploy"
+verb = "run"
+objects = ["deploy"]
+
+[ops.restore_deploy]
+op = "restoreSiteDeploy"
+title = "Publish an earlier deploy again"
+effect = "external"
+verb = "run"
+objects = ["deploy", "rollback"]
+
+[ops.rollback]
+op = "rollbackSiteDeploy"
+title = "Roll back the production deploy"
+effect = "external"
+verb = "run"
+objects = ["deploy", "rollback", "production"]
+
+[ops.lock_deploy]
+op = "lockDeploy"
+title = "Lock a deploy (stop auto publishing)"
+verb = "update"
+objects = ["deploy"]
+
+[ops.unlock_deploy]
+op = "unlockDeploy"
+title = "Unlock a deploy"
+verb = "update"
+objects = ["deploy"]
+
+[ops.list_site_files]
+op = "listSiteFiles"
+title = "List a site's published files"
+objects = ["file", "site"]
+
+[ops.list_forms]
+op = "listSiteForms"
+title = "List a site's forms"
+objects = ["form"]
+
+[ops.list_submissions]
+op = "listSiteSubmissions"
+title = "List a site's form submissions"
+params = ["page", "per_page"]
+objects = ["form", "submission", "lead"]
+phrases = ["who filled in the form on my Netlify site", "Netlify form entries"]
+
+[ops.list_form_submissions]
+op = "listFormSubmissions"
+title = "List one form's submissions"
+params = ["page", "per_page"]
+objects = ["form", "submission"]
+
+[ops.get_site_dns]
+op = "getDNSForSite"
+title = "Get a site's DNS configuration"
+objects = ["dns", "domain"]
+
+[ops.list_dns_zones]
+op = "getDnsZones"
+title = "List DNS zones"
+params = ["account_slug"]
+objects = ["dns", "zone", "domain"]
+
+[ops.list_dns_records]
+op = "getDnsRecords"
+title = "List a DNS zone's records"
+objects = ["dns", "record"]
+
+[ops.create_dns_record]
+op = "createDnsRecord"
+title = "Add a DNS record"
+effect = "external"
+verb = "create"
+objects = ["dns", "record"]
+
+[ops.delete_dns_record]
+op = "deleteDnsRecord"
+title = "Delete a DNS record"
+objects = ["dns", "record"]
+
+[ops.add_env_vars]
+op = "createEnvVars"
+title = "Add environment variables"
+params = ["site_id"]
+rename = { "" = "variables" }
+objects = ["environment variable", "env", "setting"]
+
+[ops.delete_env_var]
+op = "deleteEnvVar"
+title = "Delete an environment variable"
+params = ["site_id"]
+objects = ["environment variable", "env"]

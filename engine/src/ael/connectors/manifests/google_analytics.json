@@ -1,0 +1,296 @@
+{
+ "connector_version": 1,
+ "service": "google_analytics",
+ "title": "Google Analytics",
+ "domain": "analytics",
+ "version": "1.0.0",
+ "summary": "GA4 reports: visitors, pages, sources and conversions over time, realtime users, and the properties you can read",
+ "docs": "https://developers.google.com/analytics/devguides/reporting/data/v1/rest",
+ "source": {
+  "kind": "docs",
+  "url": "https://analyticsdata.googleapis.com/$discovery/rest?version=v1beta",
+  "sha256": "b04101634969326d565525155018095c6b372f2a9bc55c30d96928aa641d10b9",
+  "retrieved": "2026-12-29",
+  "licence": "Google's published API reference"
+ },
+ "base": "https://analyticsdata.googleapis.com/v1beta",
+ "hosts": [
+  "https://analyticsdata.googleapis.com/v1beta",
+  "https://analyticsadmin.googleapis.com/v1beta"
+ ],
+ "fields": [],
+ "auth": {
+  "kind": "oauth",
+  "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+  "token": "https://oauth2.googleapis.com/token",
+  "scopes": [
+   "https://www.googleapis.com/auth/analytics.readonly"
+  ],
+  "pkce": true,
+  "client_secret": true,
+  "register": "https://console.cloud.google.com/apis/credentials",
+  "value": "Bearer {access_token}"
+ },
+ "aliases": [
+  "ga4"
+ ],
+ "check": "list_properties",
+ "operations": [
+  {
+   "name": "list_properties",
+   "method": "GET",
+   "path": "https://analyticsadmin.googleapis.com/v1beta/accountSummaries",
+   "title": "List the accounts and properties you can read",
+   "description": "Each account with its GA4 properties: property is properties/123456789; the number is the property_id the reports take.",
+   "objects": [
+    "property",
+    "account",
+    "website"
+   ],
+   "params": [
+    {
+     "name": "page_size",
+     "wire": "pageSize",
+     "in": "query",
+     "type": "Int?",
+     "description": "How many accounts, up to 200."
+    },
+    {
+     "name": "page_token",
+     "wire": "pageToken",
+     "in": "query",
+     "type": "String?",
+     "description": "The next page's token."
+    }
+   ],
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "run_report",
+   "method": "POST",
+   "path": "/properties/{property_id}:runReport",
+   "title": "Run a report",
+   "description": "Counts metrics by dimensions over date ranges, such as sessions by sessionSource over the last 28 days.",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "report",
+    "traffic",
+    "visitor",
+    "page view"
+   ],
+   "phrases": [
+    "how many visitors did the website get",
+    "top pages last month in Google Analytics",
+    "where does our traffic come from"
+   ],
+   "params": [
+    {
+     "name": "property_id",
+     "in": "path",
+     "type": "String",
+     "description": "The property's number, from list_properties."
+    },
+    {
+     "name": "date_ranges",
+     "wire": "dateRanges",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Such as [{\"startDate\": \"28daysAgo\", \"endDate\": \"today\"}]; dates are YYYY-MM-DD, today, yesterday or NdaysAgo."
+    },
+    {
+     "name": "metrics",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Such as [{\"name\": \"activeUsers\"}, {\"name\": \"sessions\"}, {\"name\": \"screenPageViews\"}, {\"name\": \"conversions\"}]."
+    },
+    {
+     "name": "dimensions",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "Such as [{\"name\": \"date\"}], pagePath, sessionSource, sessionDefaultChannelGroup, country or deviceCategory."
+    },
+    {
+     "name": "dimension_filter",
+     "wire": "dimensionFilter",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Such as {\"filter\": {\"fieldName\": \"country\", \"stringFilter\": {\"value\": \"France\"}}}."
+    },
+    {
+     "name": "metric_filter",
+     "wire": "metricFilter",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "A filter on metric values, in the same form."
+    },
+    {
+     "name": "order_bys",
+     "wire": "orderBys",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "Such as [{\"metric\": {\"metricName\": \"sessions\"}, \"desc\": true}]."
+    },
+    {
+     "name": "limit",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many rows (default 10000)."
+    },
+    {
+     "name": "offset",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many rows to skip."
+    }
+   ]
+  },
+  {
+   "name": "run_realtime_report",
+   "method": "POST",
+   "path": "/properties/{property_id}:runRealtimeReport",
+   "title": "Who is on the site now (the last 30 minutes)",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "realtime",
+    "visitor",
+    "active user"
+   ],
+   "params": [
+    {
+     "name": "property_id",
+     "in": "path",
+     "type": "String",
+     "description": "The property's number, from list_properties."
+    },
+    {
+     "name": "metrics",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Such as [{\"name\": \"activeUsers\"}]."
+    },
+    {
+     "name": "dimensions",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "Such as [{\"name\": \"unifiedScreenName\"}] or country."
+    },
+    {
+     "name": "limit",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many rows."
+    }
+   ],
+   "description": "Who is on the site now (the last 30 minutes)"
+  },
+  {
+   "name": "run_pivot_report",
+   "method": "POST",
+   "path": "/properties/{property_id}:runPivotReport",
+   "title": "Run a pivot report",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "report",
+    "pivot",
+    "table"
+   ],
+   "params": [
+    {
+     "name": "property_id",
+     "in": "path",
+     "type": "String",
+     "description": "The property's number."
+    },
+    {
+     "name": "date_ranges",
+     "wire": "dateRanges",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Such as [{\"startDate\": \"28daysAgo\", \"endDate\": \"today\"}]."
+    },
+    {
+     "name": "metrics",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Such as [{\"name\": \"sessions\"}]."
+    },
+    {
+     "name": "dimensions",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Every dimension the pivots use."
+    },
+    {
+     "name": "pivots",
+     "in": "body",
+     "type": "List<Map<String, Any>>",
+     "description": "Such as [{\"fieldNames\": [\"country\"], \"limit\": 5}, {\"fieldNames\": [\"deviceCategory\"], \"limit\": 3}]."
+    }
+   ],
+   "description": "Run a pivot report"
+  },
+  {
+   "name": "get_metadata",
+   "method": "GET",
+   "path": "/properties/{property_id}/metadata",
+   "title": "List the dimensions and metrics a property has",
+   "objects": [
+    "dimension",
+    "metric",
+    "metadata"
+   ],
+   "params": [
+    {
+     "name": "property_id",
+     "in": "path",
+     "type": "String",
+     "description": "The property's number, or 0 for the ones every property has."
+    }
+   ],
+   "description": "List the dimensions and metrics a property has",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "check_compatibility",
+   "method": "POST",
+   "path": "/properties/{property_id}:checkCompatibility",
+   "title": "Check which dimensions and metrics can go together",
+   "effect": "read",
+   "verb": "read",
+   "body": "json",
+   "objects": [
+    "dimension",
+    "metric"
+   ],
+   "params": [
+    {
+     "name": "property_id",
+     "in": "path",
+     "type": "String",
+     "description": "The property's number."
+    },
+    {
+     "name": "metrics",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The metrics, as in run_report."
+    },
+    {
+     "name": "dimensions",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "The dimensions, as in run_report."
+    }
+   ],
+   "description": "Check which dimensions and metrics can go together"
+  }
+ ]
+}

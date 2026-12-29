@@ -60,6 +60,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
       bar: Object.keys(window.ael.bar).sort(),
       tasks: Object.keys(window.ael.tasks).sort(),
       accounts: Object.keys(window.ael.accounts).sort(),
+      connectors: Object.keys(window.ael.connectors).sort(),
       packs: Object.keys(window.ael.packs).sort(),
       linkedin: Object.keys(window.ael.linkedin).sort(),
       modules: Object.keys(window.ael.modules).sort(),
@@ -74,7 +75,7 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     module: 'undefined',
     Buffer: 'undefined',
     ipcRenderer: 'undefined',
-    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'bar', 'browsing', 'capabilities', 'cloud', 'computer', 'docs', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
+    ael: ['accounts', 'app', 'approvals', 'auth', 'automations', 'backups', 'bar', 'browsing', 'capabilities', 'cloud', 'computer', 'connectors', 'docs', 'editor', 'engine', 'integrations', 'linkedin', 'memory', 'models', 'modules', 'packs', 'policy', 'runs', 'search', 'setup', 'tables', 'tasks', 'tools', 'updates', 'workspace'],
     app: ['copy', 'info', 'onNavigate', 'openDataFolder', 'openLogs', 'openNotices', 'setTheme'],
     engine: ['onStatus', 'restart', 'status'],
     // Sign-in hands the renderer no tokens and no way to set a session: only views and actions.
@@ -154,6 +155,9 @@ test('the renderer has no Node.js, only the ael bridge', async () => {
     // Accounts: passwords and sign-ins go in, never out. Saving, removing, the mail settings and
     // taking an address off the do-not-mail list each change the policy and need a click.
     accounts: ['cancelSignIn', 'chooseFolder', 'info', 'onChange', 'remove', 'save', 'setMail', 'signIn', 'signOut', 'unsuppress'],
+    // Connectors: keys, client secrets and sign-ins go in, never out. Saving, removing, Test and Sign in need a
+    // click; a page opens only from the engine's own list of the service's https pages, named by service and kind.
+    connectors: ['cancelSignIn', 'info', 'onChange', 'open', 'remove', 'save', 'signIn', 'test'],
     // Packs are named by inspections the main process made: the renderer never passes a path to read.
     packs: ['choose', 'import', 'info', 'inspectBuiltIn', 'inspectInstalled', 'install', 'onChange', 'remove', 'run', 'test', 'trustKey', 'untrustKey'],
     // The LinkedIn token never reaches the renderer.

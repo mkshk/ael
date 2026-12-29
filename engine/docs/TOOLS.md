@@ -31,6 +31,10 @@ A tool without a catalog (an MCP tool, a saved tool) gets one derived from its n
 the domain `mcp` or `tools`, a verb from the words of its name (`createInvoice` is `create`) or else from its
 effect, its name's words as tags, and its description's first sentence as `use_when`.
 
+A connector's operation (CONNECTORS.md) gets its catalog from its manifest: the service's domain, the reviewed
+verb and objects, its title, and the service's name and aliases as tags. Its record says which service it
+belongs to.
+
 The catalog is not part of the contract a compiled workflow pins: it can be improved without changing what any
 workflow compiles to.
 
@@ -74,6 +78,22 @@ Filters keep only some domains, verbs, effects (`read`, `write`, `external`, `ir
 
 A search never waits for a model: with no embed role, before the records are embedded, or when the model
 server does not answer, it ranks by words (and says so: `mode` is `keyword`).
+
+### Connectors
+
+The connectors' 873 operations (decision 0026) are in a full-text table of their own, `connectors_fts`. The
+ranking by words takes its 50 best candidates from each table and merges them by score, so the connectors'
+rows cannot crowd the built-in tools out of the candidates. Then:
+
+- **Only the services in use.** A task's searches (the agent loop's `tools.search` and the tools it is shown
+  for each step) pass the services the person has an account with. A connector's operations are left out unless their service is one of
+  them, or the query names it: by its name, its title or an alias ("qbo", "ga4", "google docs", "woo").
+  `GET /v1/capabilities/search` and `ael tools search` pass none, so they search every service.
+- **A named service first.** An operation of a service the query names gets 1 / 61 more.
+- **The person's own tools before other services.** Any other connector operation's score is multiplied by
+  `UNNAMED_CONNECTOR` (0.35), unless it matches more of the query's words than the best built-in tool does. So
+  "list my invoices" ranks `mail.search` before Xero's invoices, while "merge the pull request" ranks GitHub's
+  merge first when GitHub is connected.
 
 ## Using it
 
@@ -149,6 +169,30 @@ the letter into Spanish", `sheet.read` for "the first few lines of a huge CSV", 
 other words than their catalogs. The margins over the gate are small: recall@5 0.015, MRR 0.023,
 coverage@20 0.005. Coverage@10 fell from 0.648 to 0.574: the table and text tools now share the top 10 of
 the pack tasks that work on rows. The fused ranking was not measured again.
+
+With M17's 873 connector operations (1,074 tools in all; decision 0026), by words alone on 29 December 2026:
+
+| Requests | recall@1 | recall@5 | recall@10 | MRR | tasks coverage@10 | coverage@20 |
+|---|---|---|---|---|---|---|
+| the 157, no account connected | 0.637 | 0.885 | 0.936 | 0.743 | 0.574 | 0.755 |
+| the 157, all 29 services connected | 0.631 | 0.885 | 0.936 | 0.736 | 0.574 | 0.755 |
+
+With no account the built-in requests rank as they did with M16's 201 tools. With every service connected, five
+requests get a connector's operation first, such as Figma's project files for "is there a file called config.toml
+in this project" and Stripe's customers for "biggest customers first". CI checks the built-in gates in both
+cases.
+
+A third set, `src/ael/connector_search_eval.json`, has 153 requests for the connectors. 127 name their service
+and are searched with no account connected; 26 do not ("refund the charge for order 1042") and are searched with
+their service connected:
+
+| Requests | recall@1 | recall@5 | recall@10 | MRR |
+|---|---|---|---|---|
+| all 153 | 0.850 | 0.974 | 0.980 | 0.905 |
+| the 26 that do not name the service | 0.731 | 0.885 | | 0.808 |
+
+CI fails below recall@1 0.82, @5 0.95 or MRR 0.88 on all of them, and below @5 0.84 or MRR 0.77 on the 26. A
+search by words takes 1.0 ms on average with no account and 1.5 ms (p95 2.0 ms) with all 29 services.
 
 What it shows: on single requests, meaning finds more than words, and the fused ranking with a lower weight
 for words keeps most of that. For whole tasks, about a quarter of the tools a task needs are not in its top 10:

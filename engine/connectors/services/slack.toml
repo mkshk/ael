@@ -1,0 +1,284 @@
+# Slack: from Slack's own OpenAPI description of the Web API (github.com/slackapi/slack-api-specs, MIT; archived in
+# 2021, so each operation was checked against api.slack.com's method pages). Posting, scheduling, editing a posted
+# message, reacting and inviting people ask (others see them), as deleting and archiving do; reading does not.
+service = "slack"
+title = "Slack"
+domain = "chat"
+version = "1.0.0"
+summary = "Channels, messages and threads, users, reactions, pins, files and reminders"
+docs = "https://api.slack.com/methods"
+base = "https://slack.com/api"
+hosts = ["https://slack.com/api"]
+check = "auth_test"
+ok_field = "ok"
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/slackapi/slack-api-specs/bc08db496256/web-api/slack_web_openapi_v2.json"
+sha256 = "742a5c977180a829df8767cf57bc417d99b3713583aee83741efb9c08ca731e7"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "Authorization"
+value = "Bearer {token}"
+
+[[fields]]
+name = "token"
+label = "Token"
+secret = true
+pattern = "xox[bpe]-[A-Za-z0-9-]{10,}"
+help = "api.slack.com/apps → your app → OAuth & Permissions: the Bot User OAuth Token (xoxb-), or the User OAuth Token (xoxp-) to search messages. Give the app only the scopes the tasks need."
+
+[defaults]
+body = "form"
+drop = ["token"]
+
+[ops.auth_test]
+op = "auth_test"
+title = "Check the token and who it belongs to"
+objects = ["token", "user"]
+
+[ops.get_team]
+op = "team_info"
+title = "Get the workspace's details"
+objects = ["workspace", "team"]
+
+[ops.list_channels]
+op = "conversations_list"
+title = "List channels"
+params = ["types", "exclude_archived", "limit", "cursor"]
+objects = ["channel", "conversation"]
+phrases = ["Slack channels I am in"]
+
+[ops.get_channel]
+op = "conversations_info"
+title = "Get a channel's details"
+params = ["channel", "include_num_members"]
+required = ["channel"]
+objects = ["channel"]
+
+[ops.read_channel]
+op = "conversations_history"
+title = "Read a channel's messages"
+params = ["channel", "oldest", "latest", "limit", "cursor", "inclusive"]
+required = ["channel"]
+objects = ["message", "channel", "history"]
+phrases = ["what was said in the Slack channel today", "latest messages in Slack"]
+types = { oldest = "String", latest = "String" }
+describe = { oldest = "Only messages after this time: a message ts or a Unix time in seconds, as text.", latest = "Only messages before this time: a message ts or a Unix time in seconds, as text." }
+
+[ops.read_thread]
+op = "conversations_replies"
+title = "Read a thread's replies"
+params = ["channel", "ts", "oldest", "latest", "limit", "cursor"]
+required = ["channel", "ts"]
+objects = ["thread", "reply", "message"]
+types = { oldest = "String", latest = "String" }
+describe = { oldest = "Only messages after this time: a message ts or a Unix time in seconds, as text.", latest = "Only messages before this time: a message ts or a Unix time in seconds, as text." }
+
+[ops.list_channel_members]
+op = "conversations_members"
+title = "List a channel's members"
+params = ["channel", "limit", "cursor"]
+required = ["channel"]
+objects = ["member", "channel"]
+
+[ops.post_message]
+op = "chat_postMessage"
+title = "Post a message"
+effect = "external"
+verb = "send"
+params = ["channel", "text", "thread_ts", "reply_broadcast", "blocks", "unfurl_links", "mrkdwn"]
+objects = ["message", "channel"]
+phrases = ["post an update in Slack", "tell the team on Slack"]
+
+[ops.reply_in_thread]
+op = "chat_postMessage"
+title = "Reply in a thread"
+description = "Posts a reply under a message: thread_ts is the ts of the message replied to."
+effect = "external"
+verb = "send"
+params = ["channel", "thread_ts", "text", "reply_broadcast"]
+required = ["thread_ts", "text"]
+objects = ["reply", "thread", "message"]
+
+[ops.schedule_message]
+op = "chat_scheduleMessage"
+title = "Schedule a message"
+effect = "external"
+verb = "send"
+params = ["channel", "text", "post_at", "thread_ts", "blocks"]
+objects = ["message", "schedule"]
+
+[ops.post_ephemeral]
+op = "chat_postEphemeral"
+title = "Post a message only one person in the channel sees"
+effect = "external"
+verb = "send"
+params = ["channel", "user", "text", "thread_ts", "blocks"]
+objects = ["message"]
+
+[ops.update_message]
+op = "chat_update"
+title = "Edit a posted message"
+effect = "external"
+verb = "update"
+params = ["channel", "ts", "text", "blocks"]
+required = ["channel", "ts"]
+objects = ["message"]
+
+[ops.delete_message]
+op = "chat_delete"
+title = "Delete a message"
+effect = "irreversible"
+verb = "delete"
+params = ["channel", "ts"]
+required = ["channel", "ts"]
+objects = ["message"]
+
+[ops.get_permalink]
+op = "chat_getPermalink"
+title = "Get a link to a message"
+objects = ["message", "link"]
+
+[ops.create_channel]
+op = "conversations_create"
+title = "Create a channel"
+params = ["name", "is_private"]
+required = ["name"]
+objects = ["channel"]
+
+[ops.invite_to_channel]
+op = "conversations_invite"
+title = "Invite people to a channel"
+effect = "external"
+verb = "update"
+params = ["channel", "users"]
+required = ["channel", "users"]
+objects = ["channel", "member"]
+
+[ops.join_channel]
+op = "conversations_join"
+title = "Join a public channel"
+params = ["channel"]
+required = ["channel"]
+objects = ["channel"]
+
+[ops.set_topic]
+op = "conversations_setTopic"
+title = "Set a channel's topic"
+params = ["channel", "topic"]
+required = ["channel", "topic"]
+objects = ["channel", "topic"]
+
+[ops.archive_channel]
+op = "conversations_archive"
+title = "Archive a channel"
+effect = "external"
+verb = "update"
+params = ["channel"]
+required = ["channel"]
+objects = ["channel"]
+
+[ops.mark_read]
+op = "conversations_mark"
+title = "Mark a channel read up to a message"
+params = ["channel", "ts"]
+required = ["channel", "ts"]
+objects = ["channel", "read"]
+
+[ops.add_reaction]
+op = "reactions_add"
+title = "React to a message with an emoji"
+effect = "external"
+verb = "create"
+params = ["channel", "timestamp", "name"]
+required = ["channel", "timestamp", "name"]
+objects = ["reaction", "emoji", "message"]
+
+[ops.get_reactions]
+op = "reactions_get"
+title = "Get a message's reactions"
+params = ["channel", "timestamp", "full"]
+objects = ["reaction", "message"]
+
+[ops.pin_message]
+op = "pins_add"
+title = "Pin a message to a channel"
+params = ["channel", "timestamp"]
+required = ["channel", "timestamp"]
+objects = ["pin", "message"]
+
+[ops.list_pins]
+op = "pins_list"
+title = "List a channel's pinned items"
+params = ["channel"]
+required = ["channel"]
+objects = ["pin"]
+
+[ops.list_users]
+op = "users_list"
+title = "List the workspace's people"
+params = ["limit", "cursor"]
+objects = ["user", "member", "people"]
+
+[ops.get_user]
+op = "users_info"
+title = "Get a person's profile"
+params = ["user"]
+required = ["user"]
+objects = ["user", "profile"]
+
+[ops.find_user_by_email]
+op = "users_lookupByEmail"
+title = "Find a person by email address"
+params = ["email"]
+required = ["email"]
+objects = ["user", "email"]
+
+[ops.get_presence]
+op = "users_getPresence"
+title = "Whether a person is active"
+params = ["user"]
+required = ["user"]
+objects = ["presence", "user"]
+
+[ops.search_messages]
+op = "search_messages"
+title = "Search messages (needs a user token)"
+params = ["query", "count", "page", "sort", "sort_dir"]
+required = ["query"]
+objects = ["message", "search"]
+phrases = ["find the Slack message about", "search Slack for"]
+
+[ops.list_files]
+op = "files_list"
+title = "List files shared in the workspace"
+params = ["channel", "user", "types", "ts_from", "ts_to", "count", "page"]
+objects = ["file"]
+
+[ops.get_file]
+op = "files_info"
+title = "Get a file's details"
+params = ["file"]
+required = ["file"]
+objects = ["file"]
+
+[ops.add_reminder]
+op = "reminders_add"
+title = "Set a reminder"
+params = ["text", "time", "user"]
+objects = ["reminder"]
+
+[ops.list_user_groups]
+op = "usergroups_list"
+title = "List user groups"
+params = ["include_users", "include_count"]
+objects = ["group", "user"]
+
+[ops.list_emoji]
+op = "emoji_list"
+title = "List the workspace's custom emoji"
+objects = ["emoji"]

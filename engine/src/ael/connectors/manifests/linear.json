@@ -1,0 +1,562 @@
+{
+ "connector_version": 1,
+ "service": "linear",
+ "title": "Linear",
+ "domain": "projects",
+ "version": "1.0.0",
+ "summary": "Issues: search, create, edit, assign, move between states, comment; teams, projects, cycles, labels and documents",
+ "docs": "https://linear.app/developers/graphql",
+ "source": {
+  "kind": "graphql",
+  "url": "https://linear.app/developers/graphql",
+  "retrieved": "2026-12-29",
+  "licence": "written from Linear's API reference"
+ },
+ "base": "https://api.linear.app",
+ "hosts": [
+  "https://api.linear.app/graphql"
+ ],
+ "fields": [
+  {
+   "name": "api_key",
+   "label": "Personal API key",
+   "secret": true,
+   "pattern": "lin_api_[A-Za-z0-9]{30,60}",
+   "help": "Linear → Settings → Account → Security & access → Personal API keys → New API key."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "{api_key}"
+ },
+ "check": "get_viewer",
+ "operations": [
+  {
+   "name": "get_viewer",
+   "title": "Get the signed-in user and workspace",
+   "result": "data.viewer",
+   "objects": [
+    "user",
+    "workspace"
+   ],
+   "graphql": "query { viewer { id name email organization { name urlKey } } }",
+   "description": "Get the signed-in user and workspace",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_teams",
+   "title": "List teams",
+   "result": "data.teams",
+   "objects": [
+    "team"
+   ],
+   "graphql": "query { teams(first: 100) { nodes { id key name } } }",
+   "description": "List teams",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_users",
+   "title": "List the workspace's people",
+   "result": "data.users",
+   "objects": [
+    "user",
+    "member",
+    "assignee"
+   ],
+   "graphql": "query { users(first: 250) { nodes { id name displayName email active } } }",
+   "description": "List the workspace's people",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "my_issues",
+   "title": "List the open issues assigned to me",
+   "result": "data.viewer.assignedIssues",
+   "objects": [
+    "issue",
+    "task",
+    "assigned"
+   ],
+   "phrases": [
+    "my Linear issues",
+    "what am I working on in Linear"
+   ],
+   "graphql": "query($first: Int) { viewer { assignedIssues(first: $first, orderBy: updatedAt, filter: { state: { type: { nin: [\"completed\", \"canceled\"] } } }) { nodes { id identifier title priorityLabel state { name } team { key } dueDate url } } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many, up to 250 (default 50)."
+    }
+   ],
+   "description": "List the open issues assigned to me",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_issues",
+   "title": "List issues with a filter",
+   "result": "data.issues",
+   "objects": [
+    "issue",
+    "bug",
+    "task"
+   ],
+   "graphql": "query($filter: IssueFilter, $first: Int, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { pageInfo { hasNextPage endCursor } nodes { id identifier title priority priorityLabel state { name type } assignee { name } team { key } project { name } dueDate updatedAt url } } }",
+   "params": [
+    {
+     "name": "filter",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Such as {\"team\": {\"key\": {\"eq\": \"ENG\"}}, \"state\": {\"type\": {\"eq\": \"started\"}}, \"labels\": {\"name\": {\"eq\": \"Bug\"}}}."
+    },
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many, up to 250 (default 50)."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor."
+    }
+   ],
+   "description": "List issues with a filter",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "search_issues",
+   "title": "Search issues by words",
+   "result": "data.searchIssues",
+   "objects": [
+    "issue",
+    "search"
+   ],
+   "graphql": "query($term: String!, $first: Int) { searchIssues(term: $term, first: $first) { nodes { id identifier title state { name } assignee { name } url } } }",
+   "params": [
+    {
+     "name": "term",
+     "in": "body",
+     "type": "String",
+     "description": "Words in the issue's title or description."
+    },
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many (default 50)."
+    }
+   ],
+   "description": "Search issues by words",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "search"
+  },
+  {
+   "name": "get_issue",
+   "title": "Get an issue with its comments",
+   "result": "data.issue",
+   "objects": [
+    "issue",
+    "comment"
+   ],
+   "graphql": "query($id: String!) { issue(id: $id) { id identifier title description priorityLabel estimate dueDate url state { id name } assignee { id name } labels { nodes { name } } project { id name } cycle { number } parent { identifier } children { nodes { identifier title } } comments { nodes { body user { name } createdAt } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The issue's id or its identifier, such as ENG-123."
+    }
+   ],
+   "description": "Get an issue with its comments",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_issue",
+   "title": "Create an issue",
+   "result": "data.issueCreate",
+   "objects": [
+    "issue",
+    "bug",
+    "task"
+   ],
+   "phrases": [
+    "file a Linear issue",
+    "create a ticket in Linear"
+   ],
+   "graphql": "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier title url } } }",
+   "params": [
+    {
+     "name": "issue",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"teamId\": \"...\", \"title\": \"...\", \"description\": \"Markdown\", \"priority\": 2, \"assigneeId\": \"...\", \"labelIds\": [...], \"projectId\": \"...\", \"stateId\": \"...\", \"dueDate\": \"2026-12-31\"}; priority 1 is urgent, 4 low."
+    }
+   ],
+   "description": "Create an issue",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "update_issue",
+   "title": "Edit an issue (state, assignee, priority, title…)",
+   "result": "data.issueUpdate",
+   "objects": [
+    "issue",
+    "status",
+    "assignee"
+   ],
+   "phrases": [
+    "move the Linear issue to done"
+   ],
+   "graphql": "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { id identifier state { name } assignee { name } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The issue's id or identifier (ENG-123)."
+    },
+    {
+     "name": "changes",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "The fields to change: {\"stateId\": \"...\"}, {\"assigneeId\": \"...\"}, {\"priority\": 1}, {\"title\": \"...\"}."
+    }
+   ],
+   "description": "Edit an issue (state, assignee, priority, title…)",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "write",
+   "verb": "update"
+  },
+  {
+   "name": "archive_issue",
+   "title": "Archive an issue",
+   "effect": "irreversible",
+   "verb": "delete",
+   "result": "data.issueArchive",
+   "objects": [
+    "issue"
+   ],
+   "graphql": "mutation($id: String!) { issueArchive(id: $id) { success } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The issue's id or identifier."
+    }
+   ],
+   "description": "Archive an issue",
+   "method": "POST",
+   "path": "/graphql"
+  },
+  {
+   "name": "delete_issue",
+   "title": "Delete an issue",
+   "effect": "irreversible",
+   "verb": "delete",
+   "result": "data.issueDelete",
+   "objects": [
+    "issue"
+   ],
+   "graphql": "mutation($id: String!) { issueDelete(id: $id) { success } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The issue's id or identifier."
+    }
+   ],
+   "description": "Delete an issue",
+   "method": "POST",
+   "path": "/graphql"
+  },
+  {
+   "name": "comment_on_issue",
+   "title": "Comment on an issue",
+   "effect": "external",
+   "verb": "create",
+   "result": "data.commentCreate",
+   "objects": [
+    "comment",
+    "issue"
+   ],
+   "graphql": "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }",
+   "params": [
+    {
+     "name": "comment",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"issueId\": \"...\", \"body\": \"Markdown\"}."
+    }
+   ],
+   "description": "Comment on an issue",
+   "method": "POST",
+   "path": "/graphql"
+  },
+  {
+   "name": "list_workflow_states",
+   "title": "List workflow states (Todo, In Progress, Done…)",
+   "result": "data.workflowStates",
+   "objects": [
+    "state",
+    "status",
+    "workflow"
+   ],
+   "graphql": "query($filter: WorkflowStateFilter) { workflowStates(filter: $filter, first: 250) { nodes { id name type position team { key } } } }",
+   "params": [
+    {
+     "name": "filter",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Such as {\"team\": {\"key\": {\"eq\": \"ENG\"}}}."
+    }
+   ],
+   "description": "List workflow states (Todo, In Progress, Done…)",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_labels",
+   "title": "List issue labels",
+   "result": "data.issueLabels",
+   "objects": [
+    "label",
+    "tag"
+   ],
+   "graphql": "query { issueLabels(first: 250) { nodes { id name color team { key } } } }",
+   "description": "List issue labels",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_label",
+   "title": "Create an issue label",
+   "result": "data.issueLabelCreate",
+   "objects": [
+    "label",
+    "tag"
+   ],
+   "graphql": "mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id name } } }",
+   "params": [
+    {
+     "name": "label",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"name\": \"Bug\", \"color\": \"#eb5757\", \"teamId\": \"...\"} (no teamId: the whole workspace)."
+    }
+   ],
+   "description": "Create an issue label",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "list_projects",
+   "title": "List projects",
+   "result": "data.projects",
+   "objects": [
+    "project",
+    "roadmap"
+   ],
+   "graphql": "query($first: Int, $after: String) { projects(first: $first, after: $after) { pageInfo { hasNextPage endCursor } nodes { id name state progress startDate targetDate lead { name } url } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many (default 50)."
+    },
+    {
+     "name": "after_id",
+     "wire": "after",
+     "in": "body",
+     "type": "String?",
+     "description": "The next page's cursor."
+    }
+   ],
+   "description": "List projects",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "get_project",
+   "title": "Get a project with its issues",
+   "result": "data.project",
+   "objects": [
+    "project",
+    "milestone"
+   ],
+   "graphql": "query($id: String!) { project(id: $id) { id name description state progress startDate targetDate lead { name } url projectMilestones { nodes { name targetDate } } issues(first: 100) { nodes { identifier title state { name } assignee { name } } } } }",
+   "params": [
+    {
+     "name": "id",
+     "in": "body",
+     "type": "String",
+     "description": "The project's id."
+    }
+   ],
+   "description": "Get a project with its issues",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_project",
+   "title": "Create a project",
+   "result": "data.projectCreate",
+   "objects": [
+    "project"
+   ],
+   "graphql": "mutation($input: ProjectCreateInput!) { projectCreate(input: $input) { success project { id name url } } }",
+   "params": [
+    {
+     "name": "project",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"name\": \"...\", \"teamIds\": [\"...\"], \"description\": \"...\", \"targetDate\": \"2027-03-31\", \"leadId\": \"...\"}."
+    }
+   ],
+   "description": "Create a project",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "post_project_update",
+   "title": "Post a project status update",
+   "effect": "external",
+   "verb": "create",
+   "result": "data.projectUpdateCreate",
+   "objects": [
+    "project update",
+    "status"
+   ],
+   "graphql": "mutation($input: ProjectUpdateCreateInput!) { projectUpdateCreate(input: $input) { success projectUpdate { id url } } }",
+   "params": [
+    {
+     "name": "update",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"projectId\": \"...\", \"body\": \"Markdown\", \"health\": \"onTrack\"} (onTrack, atRisk or offTrack)."
+    }
+   ],
+   "description": "Post a project status update",
+   "method": "POST",
+   "path": "/graphql"
+  },
+  {
+   "name": "list_cycles",
+   "title": "List cycles (sprints)",
+   "result": "data.cycles",
+   "objects": [
+    "cycle",
+    "sprint"
+   ],
+   "graphql": "query($filter: CycleFilter) { cycles(filter: $filter, first: 50) { nodes { id number name startsAt endsAt progress team { key } } } }",
+   "params": [
+    {
+     "name": "filter",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Such as {\"team\": {\"key\": {\"eq\": \"ENG\"}}, \"isActive\": {\"eq\": true}}."
+    }
+   ],
+   "description": "List cycles (sprints)",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "list_documents",
+   "title": "List documents",
+   "result": "data.documents",
+   "objects": [
+    "document",
+    "doc"
+   ],
+   "graphql": "query($first: Int) { documents(first: $first) { nodes { id title url updatedAt project { name } } } }",
+   "params": [
+    {
+     "name": "first",
+     "in": "body",
+     "type": "Int?",
+     "description": "How many (default 50)."
+    }
+   ],
+   "description": "List documents",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "create_document",
+   "title": "Write a document",
+   "result": "data.documentCreate",
+   "objects": [
+    "document",
+    "doc"
+   ],
+   "graphql": "mutation($input: DocumentCreateInput!) { documentCreate(input: $input) { success document { id title url } } }",
+   "params": [
+    {
+     "name": "document",
+     "wire": "input",
+     "in": "body",
+     "type": "Map<String, Any>",
+     "description": "{\"title\": \"...\", \"content\": \"Markdown\", \"projectId\": \"...\"}."
+    }
+   ],
+   "description": "Write a document",
+   "method": "POST",
+   "path": "/graphql",
+   "effect": "write",
+   "verb": "create"
+  }
+ ]
+}

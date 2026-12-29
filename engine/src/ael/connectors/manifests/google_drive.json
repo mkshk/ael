@@ -1,0 +1,900 @@
+{
+ "connector_version": 1,
+ "service": "google_drive",
+ "title": "Google Drive",
+ "domain": "storage",
+ "version": "1.0.0",
+ "summary": "Files and folders: search, read, export Google Docs as text, copy, move, rename, share and comment",
+ "docs": "https://developers.google.com/workspace/drive/api/reference/rest/v3",
+ "source": {
+  "kind": "discovery",
+  "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
+  "sha256": "2b86afd6b0f4807eaeabc0cc0ee6a291804037dff7e2d55d702305e68e5f00ca",
+  "retrieved": "2026-12-29",
+  "licence": "Google's published API reference"
+ },
+ "base": "https://www.googleapis.com/drive/v3",
+ "hosts": [
+  "https://www.googleapis.com/drive/v3"
+ ],
+ "fields": [],
+ "auth": {
+  "kind": "oauth",
+  "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+  "token": "https://oauth2.googleapis.com/token",
+  "scopes": [
+   "https://www.googleapis.com/auth/drive"
+  ],
+  "pkce": true,
+  "client_secret": true,
+  "register": "https://console.cloud.google.com/apis/credentials",
+  "value": "Bearer {access_token}"
+ },
+ "aliases": [
+  "google docs",
+  "google doc",
+  "google sheets",
+  "google sheet",
+  "google slides",
+  "gdrive",
+  "my drive"
+ ],
+ "check": "get_about",
+ "operations": [
+  {
+   "name": "get_about",
+   "title": "Get the signed-in user and the Drive's storage",
+   "description": "Gets information about the user, the user's Drive, and system capabilities. For more information, see Return user info. Required: The fields parameter must be set. To return the exact fields you need, see Return specific fields.",
+   "method": "GET",
+   "path": "/about",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "storage",
+    "quota"
+   ],
+   "query": {
+    "fields": "user,storageQuota"
+   }
+  },
+  {
+   "name": "list_files",
+   "title": "Search files and folders",
+   "description": "Lists the user's files. For more information, see Search for files and folders. This method accepts the q parameter, which is a search query combining one or more search terms. This method returns all files by default, including trashed files. If you don't want trashed files to appear in the list, use the trashed=false query parameter to remove trashed files from the results.",
+   "method": "GET",
+   "path": "/files",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "folder",
+    "document",
+    "search"
+   ],
+   "phrases": [
+    "find the file in my Google Drive",
+    "what is in the Drive folder"
+   ],
+   "query": {
+    "fields": "nextPageToken,files(id,name,mimeType,parents,modifiedTime,size,webViewLink,owners(displayName,emailAddress),shared)"
+   },
+   "params": [
+    {
+     "name": "q",
+     "in": "query",
+     "type": "String?",
+     "description": "A Drive query, such as name contains 'budget' and trashed = false, or 'FOLDER_ID' in parents, or mimeType = 'application/vnd.google-apps.folder'."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "The maximum number of files to return. The service may return fewer than this value."
+    },
+    {
+     "name": "page_token",
+     "in": "query",
+     "type": "String?",
+     "wire": "pageToken",
+     "description": "The token for continuing a previous list request on the next page. This should be set to the value of nextPageToken from the previous response."
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "type": "String?",
+     "wire": "orderBy",
+     "description": "Such as modifiedTime desc or name."
+    },
+    {
+     "name": "corpora",
+     "in": "query",
+     "type": "String?",
+     "description": "Specifies a collection of items (files or documents) to which the query applies. Supported items include: * user * domain * drive * allDrives Prefer user or drive to allDrives for efficiency."
+    },
+    {
+     "name": "drive_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "driveId",
+     "description": "ID of the shared drive to search."
+    },
+    {
+     "name": "include_items_from_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "includeItemsFromAllDrives",
+     "description": "Whether both My Drive and shared drive items should be included in results."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    },
+    {
+     "name": "spaces",
+     "in": "query",
+     "type": "String?",
+     "description": "A comma-separated list of spaces to query within the corpora. Supported values are drive and appDataFolder. For more information, see File organization."
+    }
+   ]
+  },
+  {
+   "name": "get_file",
+   "title": "Get a file's details",
+   "description": "Gets a file's metadata or content by ID. For more information, see Search for files and folders. If you provide the URL parameter alt=media, then the response includes the file contents in the response body. Downloading content with alt=media only works if the file is stored in Drive. To download Google Docs, Sheets, and Slides use files.export instead.",
+   "method": "GET",
+   "path": "/files/{file_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "metadata"
+   ],
+   "query": {
+    "fields": "id,name,mimeType,parents,createdTime,modifiedTime,size,webViewLink,owners(displayName,emailAddress),shared,trashed,description"
+   },
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ]
+  },
+  {
+   "name": "read_file",
+   "method": "GET",
+   "path": "/files/{file_id}",
+   "title": "Read a file's content (not a Google Doc)",
+   "description": "The file's bytes: text as text, anything else as base64. For a Google Doc, Sheet or Slides, use export_file.",
+   "query": {
+    "alt": "media"
+   },
+   "objects": [
+    "file",
+    "content",
+    "download"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "wire": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The file's id, from list_files."
+    },
+    {
+     "name": "supports_all_drives",
+     "wire": "supportsAllDrives",
+     "in": "query",
+     "type": "Bool?",
+     "description": "True for a file in a shared drive."
+    }
+   ],
+   "effect": "read",
+   "verb": "read"
+  },
+  {
+   "name": "export_file",
+   "title": "Export a Google Doc, Sheet or Slides file",
+   "description": "Exports a Google Workspace document to the requested MIME type and returns exported byte content. For more information, see Download and export files. Note that the exported content is limited to 10 MB.",
+   "method": "GET",
+   "path": "/files/{file_id}/export",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "document",
+    "export",
+    "text",
+    "pdf"
+   ],
+   "phrases": [
+    "read the Google Doc",
+    "get the Google Sheet as CSV"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "mime_type",
+     "in": "query",
+     "type": "String",
+     "wire": "mimeType",
+     "description": "text/plain or text/markdown for a Doc, text/csv for a Sheet's first sheet, application/pdf for any."
+    }
+   ]
+  },
+  {
+   "name": "create_folder",
+   "method": "POST",
+   "path": "/files",
+   "title": "Create a folder",
+   "body": "json",
+   "constants": {
+    "mimeType": "application/vnd.google-apps.folder"
+   },
+   "query": {
+    "fields": "id,name,webViewLink"
+   },
+   "objects": [
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The folder's name."
+    },
+    {
+     "name": "parents",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The folder it goes in: a list of one folder id (default: My Drive)."
+    }
+   ],
+   "description": "Create a folder",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "create_google_doc",
+   "method": "POST",
+   "path": "/files",
+   "title": "Create an empty Google Doc, Sheet or Slides file",
+   "body": "json",
+   "query": {
+    "fields": "id,name,webViewLink"
+   },
+   "objects": [
+    "document",
+    "spreadsheet",
+    "file"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The file's name."
+    },
+    {
+     "name": "mime_type",
+     "wire": "mimeType",
+     "in": "body",
+     "type": "String",
+     "description": "application/vnd.google-apps.document, .spreadsheet or .presentation."
+    },
+    {
+     "name": "parents",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The folder it goes in: a list of one folder id."
+    }
+   ],
+   "description": "Create an empty Google Doc, Sheet or Slides file",
+   "effect": "write",
+   "verb": "create"
+  },
+  {
+   "name": "update_file",
+   "title": "Rename, describe, star or trash a file",
+   "description": "Updates a file's metadata, content, or both. When calling this method, only populate fields in the request that you want to modify. When updating fields, some fields might be changed automatically, such as modifiedDate. This method supports patch semantics.",
+   "method": "PATCH",
+   "path": "/files/{file_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "file",
+    "rename",
+    "trash"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the file. This isn't necessarily unique within a folder."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description",
+     "description": "A short description of the file."
+    },
+    {
+     "name": "starred",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether the user has starred the file."
+    },
+    {
+     "name": "trashed",
+     "in": "body",
+     "type": "Bool?",
+     "description": "True moves it to the trash (Google keeps it 30 days); false takes it back out."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "move_file",
+   "title": "Move a file to another folder",
+   "description": "Updates a file's metadata, content, or both. When calling this method, only populate fields in the request that you want to modify. When updating fields, some fields might be changed automatically, such as modifiedDate. This method supports patch semantics.",
+   "method": "PATCH",
+   "path": "/files/{file_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "file",
+    "folder",
+    "move"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "add_parents",
+     "in": "query",
+     "type": "String",
+     "wire": "addParents",
+     "description": "The folder id to move it into."
+    },
+    {
+     "name": "remove_parents",
+     "in": "query",
+     "type": "String?",
+     "wire": "removeParents",
+     "description": "The folder id it is in now (from get_file's parents)."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "copy_file",
+   "title": "Copy a file",
+   "description": "Creates a copy of a file and applies any requested updates with patch semantics. For more information, see Create and manage files.",
+   "method": "POST",
+   "path": "/files/{file_id}/copy",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "file",
+    "copy"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The name of the file. This isn't necessarily unique within a folder."
+    },
+    {
+     "name": "parents",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "The ID of the parent folder containing the file. A file can only have one parent folder; specifying multiple parents isn't supported."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_file",
+   "title": "Delete a file for good (skipping the trash)",
+   "description": "Permanently deletes a file owned by the user without moving it to the trash. For more information, see Trash or delete files and folders. If the file belongs to a shared drive, the user must be an organizer on the parent folder. If the target is a folder, all descendants owned by the user are also deleted.",
+   "method": "DELETE",
+   "path": "/files/{file_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "file"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ]
+  },
+  {
+   "name": "list_permissions",
+   "title": "List who a file is shared with",
+   "description": "Lists a file's or shared drive's permissions. For more information, see Share files, folders, and drives.",
+   "method": "GET",
+   "path": "/files/{file_id}/permissions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "permission",
+    "sharing",
+    "access"
+   ],
+   "query": {
+    "fields": "permissions(id,type,role,emailAddress,domain,displayName)"
+   },
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file or shared drive."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "The maximum number of permissions to return. The service may return fewer than this value."
+    },
+    {
+     "name": "page_token",
+     "in": "query",
+     "type": "String?",
+     "wire": "pageToken",
+     "description": "The token for continuing a previous list request on the next page. This should be set to the value of nextPageToken from the previous response."
+    }
+   ]
+  },
+  {
+   "name": "share_file",
+   "title": "Share a file with a person, a group, a domain or anyone with the link",
+   "description": "Creates a permission for a file or shared drive. For more information, see Share files, folders, and drives. Warning: Concurrent permission modifications (such as update or delete) on the same file, folder, or shared drive aren't supported across any users or clients; only the last update is applied.",
+   "method": "POST",
+   "path": "/files/{file_id}/permissions",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "sharing",
+    "permission",
+    "access"
+   ],
+   "phrases": [
+    "share the Google Drive file with"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file or shared drive."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "user, group, domain or anyone (anyone with the link)."
+    },
+    {
+     "name": "role",
+     "in": "body",
+     "type": "String",
+     "description": "reader, commenter, writer or organizer."
+    },
+    {
+     "name": "send_notification_email",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "sendNotificationEmail",
+     "description": "Whether to send a notification email when sharing to users or groups. This defaults to true for users and groups, and is not allowed for other requests."
+    },
+    {
+     "name": "email_message",
+     "in": "query",
+     "type": "String?",
+     "wire": "emailMessage",
+     "description": "A plain text custom message to include in the notification email."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    },
+    {
+     "name": "email_address",
+     "wire": "emailAddress",
+     "in": "body",
+     "type": "String?",
+     "description": "For a user or a group: their email address."
+    },
+    {
+     "name": "domain",
+     "in": "body",
+     "type": "String?",
+     "description": "For a domain: the domain, such as example.com."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "change_permission",
+   "title": "Change someone's access to a file",
+   "description": "Updates a permission with patch semantics. For more information, see Share files, folders, and drives. Warning: Concurrent permission modifications (such as update or delete) on the same file, folder, or shared drive aren't supported across any users or clients; only the last update is applied.",
+   "method": "PATCH",
+   "path": "/files/{file_id}/permissions/{permission_id}",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "permission",
+    "access"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file or shared drive."
+    },
+    {
+     "name": "permission_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the permission."
+    },
+    {
+     "name": "role",
+     "in": "body",
+     "type": "String?",
+     "description": "The role granted by this permission. Supported values include: * owner * organizer * fileOrganizer * writer * commenter * reader For more information, see Roles and permissions."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "unshare_file",
+   "title": "Remove someone's access to a file",
+   "description": "Deletes a permission. For more information, see Share files, folders, and drives. Warning: Concurrent permission modifications (such as update or delete) on the same file, folder, or shared drive aren't supported across any users or clients; only the last update is applied.",
+   "method": "DELETE",
+   "path": "/files/{file_id}/permissions/{permission_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "permission",
+    "access",
+    "sharing"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file or shared drive."
+    },
+    {
+     "name": "permission_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the permission."
+    },
+    {
+     "name": "supports_all_drives",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "supportsAllDrives",
+     "description": "Whether the requesting application supports both My Drives and shared drives."
+    }
+   ]
+  },
+  {
+   "name": "list_comments",
+   "title": "List a file's comments",
+   "description": "Lists a file's comments. For more information, see Manage comments and replies. Required: The fields parameter must be set. To return the exact fields you need, see Return specific fields.",
+   "method": "GET",
+   "path": "/files/{file_id}/comments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "comment",
+    "feedback"
+   ],
+   "query": {
+    "fields": "comments(id,content,author(displayName),createdTime,resolved,quotedFileContent,replies(content,author(displayName))),nextPageToken"
+   },
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "The maximum number of comments to return. The service may return fewer than this value. If unspecified, at most 20 comments will be returned. The maximum value is 100;"
+    },
+    {
+     "name": "page_token",
+     "in": "query",
+     "type": "String?",
+     "wire": "pageToken",
+     "description": "The token for continuing a previous list request on the next page. This should be set to the value of 'nextPageToken' from the previous response."
+    },
+    {
+     "name": "include_deleted",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "includeDeleted",
+     "description": "Whether to include deleted comments. Deleted comments will not include their original content."
+    },
+    {
+     "name": "start_modified_time",
+     "in": "query",
+     "type": "String?",
+     "wire": "startModifiedTime",
+     "description": "The minimum value of 'modifiedTime' for the result comments (RFC 3339 date-time)."
+    }
+   ]
+  },
+  {
+   "name": "add_comment",
+   "title": "Comment on a file",
+   "description": "Creates a comment on a file. For more information, see Manage comments and replies. Required: The fields parameter must be set. To return the exact fields you need, see Return specific fields.",
+   "method": "POST",
+   "path": "/files/{file_id}/comments",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "comment"
+   ],
+   "query": {
+    "fields": "id,content"
+   },
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String",
+     "description": "The plain text content of the comment. This field is used for setting the content, while htmlContent should be displayed."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "reply_to_comment",
+   "title": "Reply to a comment",
+   "description": "Creates a reply to a comment. For more information, see Manage comments and replies.",
+   "method": "POST",
+   "path": "/files/{file_id}/comments/{comment_id}/replies",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "reply",
+    "comment"
+   ],
+   "query": {
+    "fields": "id,content"
+   },
+   "params": [
+    {
+     "name": "comment_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the comment."
+    },
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String?",
+     "description": "The plain text content of the reply. This field is used for setting the content, while htmlContent should be displayed. This field is required by the create method if no action value is specified."
+    },
+    {
+     "name": "action",
+     "in": "body",
+     "type": "String?",
+     "description": "resolve to resolve the comment, reopen to reopen it."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_revisions",
+   "title": "List a file's versions",
+   "description": "Lists a file's revisions. For more information, see Manage file revisions. Important: The list of revisions returned by this method might be incomplete for files with a large revision history, including frequently edited Google Docs, Sheets, and Slides. Older revisions might be omitted from the response, meaning the first revision returned may not be the oldest existing revision.",
+   "method": "GET",
+   "path": "/files/{file_id}/revisions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "revision",
+    "version",
+    "history"
+   ],
+   "params": [
+    {
+     "name": "file_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the file."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "The maximum number of revisions to return. The service may return fewer than this value. If unspecified, at most 200 revisions will be returned. The maximum value is 1000;"
+    },
+    {
+     "name": "page_token",
+     "in": "query",
+     "type": "String?",
+     "wire": "pageToken",
+     "description": "The token for continuing a previous list request on the next page. This should be set to the value of 'nextPageToken' from the previous response."
+    }
+   ]
+  },
+  {
+   "name": "list_shared_drives",
+   "title": "List shared drives",
+   "description": "Lists the user's shared drives. This method accepts the q parameter, which is a search query combining one or more search terms. For more information, see the Search for shared drives guide.",
+   "method": "GET",
+   "path": "/drives",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "shared drive",
+    "team drive"
+   ],
+   "params": [
+    {
+     "name": "q",
+     "in": "query",
+     "type": "String?",
+     "description": "Query string for searching shared drives."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "wire": "pageSize",
+     "description": "The maximum number of shared drives to return. The service may return fewer than this value. If unspecified, at most 10 shared drives will be returned. The maximum value is 100;"
+    },
+    {
+     "name": "page_token",
+     "in": "query",
+     "type": "String?",
+     "wire": "pageToken",
+     "description": "Page token for shared drives."
+    }
+   ]
+  },
+  {
+   "name": "get_shared_drive",
+   "title": "Get a shared drive",
+   "description": "Gets a shared drive's metadata by ID. For more information, see Manage shared drives.",
+   "method": "GET",
+   "path": "/drives/{drive_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "shared drive"
+   ],
+   "params": [
+    {
+     "name": "drive_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the shared drive."
+    },
+    {
+     "name": "use_domain_admin_access",
+     "in": "query",
+     "type": "Bool?",
+     "wire": "useDomainAdminAccess",
+     "description": "Issue the request as a domain administrator; if set to true, then the requester will be granted access if they are an administrator of the domain to which the shared drive belongs."
+    }
+   ]
+  }
+ ]
+}

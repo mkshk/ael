@@ -1,0 +1,713 @@
+{
+ "connector_version": 1,
+ "service": "supabase",
+ "title": "Supabase",
+ "domain": "databases",
+ "version": "1.0.0",
+ "summary": "Your projects: read-only and full SQL, migrations, logs, health, Edge Functions, storage buckets and backups",
+ "docs": "https://supabase.com/docs/reference/api/introduction",
+ "source": {
+  "kind": "openapi",
+  "url": "https://api.supabase.com/api/v1-json",
+  "sha256": "993b82225a5bc2788ba1b5be5e26f09375f473d2b4769268babd7cb5721984e3",
+  "retrieved": "2026-12-29",
+  "licence": "Supabase's published API reference"
+ },
+ "base": "https://api.supabase.com",
+ "hosts": [
+  "https://api.supabase.com"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "Personal access token",
+   "secret": true,
+   "pattern": "sbp_[A-Za-z0-9]{30,60}",
+   "help": "supabase.com/dashboard/account/tokens → Generate new token."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {token}"
+ },
+ "idempotency": "Idempotency-Key",
+ "check": "get_profile",
+ "operations": [
+  {
+   "name": "get_profile",
+   "title": "Get the signed-in user",
+   "description": "Gets the user's profile",
+   "method": "GET",
+   "path": "/v1/profile",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "profile"
+   ]
+  },
+  {
+   "name": "list_organizations",
+   "title": "List organizations",
+   "description": "Returns a list of organizations that you currently belong to.",
+   "method": "GET",
+   "path": "/v1/organizations",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "organization"
+   ]
+  },
+  {
+   "name": "list_organization_members",
+   "title": "List an organization's members",
+   "description": "List members of an organization",
+   "method": "GET",
+   "path": "/v1/organizations/{slug}/members",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "member",
+    "organization"
+   ],
+   "params": [
+    {
+     "name": "slug",
+     "in": "path",
+     "type": "String",
+     "description": "Organization slug"
+    }
+   ]
+  },
+  {
+   "name": "list_projects",
+   "title": "List projects",
+   "description": "Returns a list of all projects you've previously created.",
+   "method": "GET",
+   "path": "/v1/projects",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "database"
+   ],
+   "phrases": [
+    "my Supabase projects"
+   ]
+  },
+  {
+   "name": "get_project",
+   "title": "Get a project",
+   "description": "Gets a specific project that belongs to the authenticated user",
+   "method": "GET",
+   "path": "/v1/projects/{ref}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "rename_project",
+   "title": "Rename a project",
+   "description": "Updates the given project",
+   "method": "PATCH",
+   "path": "/v1/projects/{ref}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "pause_project",
+   "title": "Pause a project (takes it offline)",
+   "description": "Pauses the given project",
+   "method": "POST",
+   "path": "/v1/projects/{ref}/pause",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "restart_project",
+   "title": "Restart a project",
+   "description": "Restarts the given project",
+   "method": "POST",
+   "path": "/v1/projects/{ref}/restart",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "project"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "get_health",
+   "title": "Get a project's service health",
+   "description": "Gets project's service health status",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/health",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "health",
+    "status"
+   ],
+   "phrases": [
+    "is my Supabase database up"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "services",
+     "in": "query",
+     "type": "List<String>",
+     "description": "The services to check: any of auth, db, db_postgres_user, pooler, realtime, rest, storage."
+    },
+    {
+     "name": "timeout_ms",
+     "in": "query",
+     "type": "Int?"
+    }
+   ]
+  },
+  {
+   "name": "read_only_query",
+   "title": "Run a read-only SQL query",
+   "description": "All entity references must be schema qualified. This endpoint is currently in its Beta stage.",
+   "method": "POST",
+   "path": "/v1/projects/{ref}/database/query/read-only",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "sql",
+    "query",
+    "table",
+    "row"
+   ],
+   "phrases": [
+    "query the Supabase database",
+    "how many rows in the Supabase table"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "parameters",
+     "in": "body",
+     "type": "List<Any>?"
+    },
+    {
+     "name": "disable_statement_timeout",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Disable statement timeout for the query. Role-based or global timeout still apply https://supabase.com/docs/guides/database/postgres/timeouts"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "run_query",
+   "title": "Run SQL that can change data",
+   "description": "This is an experimental endpoint. It is subject to change or removal in future versions. Use it with caution, as it may not remain supported or stable. This endpoint is currently in its Beta stage.",
+   "method": "POST",
+   "path": "/v1/projects/{ref}/database/query",
+   "effect": "irreversible",
+   "verb": "run",
+   "objects": [
+    "sql",
+    "query",
+    "table"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "parameters",
+     "in": "body",
+     "type": "List<Any>?"
+    },
+    {
+     "name": "read_only",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "disable_statement_timeout",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Disable statement timeout for the query. Role-based or global timeout still apply https://supabase.com/docs/guides/database/postgres/timeouts"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_database_context",
+   "title": "Get the database's schemas and tables",
+   "description": "This is an experimental endpoint. It is subject to change or removal in future versions. Use it with caution, as it may not remain supported or stable.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/database/context",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "schema",
+    "table",
+    "database"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "generate_typescript_types",
+   "title": "Generate TypeScript types for the database",
+   "description": "Returns the TypeScript types of your schema for use with supabase-js.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/types/typescript",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "types",
+    "typescript",
+    "schema"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "included_schemas",
+     "in": "query",
+     "type": "String?"
+    }
+   ]
+  },
+  {
+   "name": "list_migrations",
+   "title": "List applied migrations",
+   "description": "List applied migration versions",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/database/migrations",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "migration",
+    "schema"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "apply_migration",
+   "title": "Apply a database migration",
+   "description": "Apply a database migration",
+   "method": "POST",
+   "path": "/v1/projects/{ref}/database/migrations",
+   "effect": "irreversible",
+   "verb": "run",
+   "objects": [
+    "migration",
+    "schema"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "query",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "rollback",
+     "in": "body",
+     "type": "String?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_logs",
+   "title": "Query a project's logs",
+   "description": "Executes an SQL or LQL query on the project's unified logs stream. Either the iso_timestamp_start and iso_timestamp_end parameters must be provided. If both are not provided, only the last 1 minute of logs will be queried. The timestamp range must be no more than 24 hours and is rounded to the nearest minute. If the range is more than 24 hours, a validation error will be thrown.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/analytics/endpoints/logs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "log",
+    "error"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "sql",
+     "in": "query",
+     "type": "String?",
+     "description": "Custom SQL query to execute on the logs. See querying logs for more details."
+    },
+    {
+     "name": "lql",
+     "in": "query",
+     "type": "String?",
+     "description": "Custom LQL query to execute on the logs. See querying logs for more details."
+    },
+    {
+     "name": "iso_timestamp_start",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "iso_timestamp_end",
+     "in": "query",
+     "type": "String?"
+    }
+   ]
+  },
+  {
+   "name": "get_api_usage",
+   "title": "Count a project's API requests",
+   "description": "Gets project's usage api requests count",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/analytics/endpoints/usage.api-requests-count",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "usage",
+    "request"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "get_performance_advice",
+   "title": "Get performance advice (slow queries, missing indexes)",
+   "description": "This is an experimental endpoint. It is subject to change or removal in future versions. Use it with caution, as it may not remain supported or stable.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/advisors/performance",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "performance",
+    "index",
+    "advice"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "get_security_advice",
+   "title": "Get security advice (open tables, missing policies)",
+   "description": "This is an experimental endpoint. It is subject to change or removal in future versions. Use it with caution, as it may not remain supported or stable.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/advisors/security",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "security",
+    "policy",
+    "advice"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "lint_type",
+     "in": "query",
+     "type": "String?",
+     "description": "One of: sql."
+    }
+   ]
+  },
+  {
+   "name": "list_functions",
+   "title": "List Edge Functions",
+   "description": "Returns all functions you've previously added to the specified project.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/functions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "function",
+    "edge function"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "get_function",
+   "title": "Get an Edge Function",
+   "description": "Retrieves a function with the specified slug and project.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/functions/{function_slug}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "function"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "function_slug",
+     "in": "path",
+     "type": "String",
+     "description": "Function slug"
+    }
+   ]
+  },
+  {
+   "name": "get_function_body",
+   "title": "Get an Edge Function's code",
+   "description": "Retrieves a function body for the specified slug and project.",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/functions/{function_slug}/body",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "function",
+    "code"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "function_slug",
+     "in": "path",
+     "type": "String",
+     "description": "Function slug"
+    }
+   ]
+  },
+  {
+   "name": "delete_function",
+   "title": "Delete an Edge Function",
+   "description": "Deletes a function with the specified slug from the specified project.",
+   "method": "DELETE",
+   "path": "/v1/projects/{ref}/functions/{function_slug}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "function"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    },
+    {
+     "name": "function_slug",
+     "in": "path",
+     "type": "String",
+     "description": "Function slug"
+    }
+   ]
+  },
+  {
+   "name": "list_buckets",
+   "title": "List storage buckets",
+   "description": "Lists all buckets",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/storage/buckets",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "bucket",
+    "storage"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "list_backups",
+   "title": "List database backups",
+   "description": "Lists all backups",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/database/backups",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "backup"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "get_postgres_config",
+   "title": "Get a project's Postgres settings",
+   "description": "Gets project's Postgres config",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/config/database/postgres",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "settings",
+    "postgres"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  },
+  {
+   "name": "get_pooler_config",
+   "title": "Get a project's connection pooler settings",
+   "description": "Gets project's supavisor config",
+   "method": "GET",
+   "path": "/v1/projects/{ref}/config/database/pooler",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pooler",
+    "connection"
+   ],
+   "params": [
+    {
+     "name": "ref",
+     "in": "path",
+     "type": "String",
+     "description": "Project ref"
+    }
+   ]
+  }
+ ]
+}

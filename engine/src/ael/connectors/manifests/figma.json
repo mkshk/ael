@@ -1,0 +1,946 @@
+{
+ "connector_version": 1,
+ "service": "figma",
+ "title": "Figma",
+ "domain": "design",
+ "version": "1.0.0",
+ "summary": "Files and their layers, image exports, comments, projects, components, styles and variables",
+ "docs": "https://developers.figma.com/docs/rest-api/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://raw.githubusercontent.com/figma/rest-api-spec/af027cd20aca/openapi/openapi.yaml",
+  "sha256": "490cc17e98f72b8e5eff8f3cfcf8df2e059a67d89993c607761c2e9d6234fb7f",
+  "retrieved": "2026-12-29",
+  "licence": "MIT"
+ },
+ "base": "https://api.figma.com",
+ "hosts": [
+  "https://api.figma.com"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "Personal access token",
+   "secret": true,
+   "pattern": "figd_[A-Za-z0-9_-]{20,}",
+   "help": "Figma → Settings → Security → Personal access tokens → Generate new token. Choose the scopes the tasks need (file content read, comments)."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "X-Figma-Token",
+  "value": "{token}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user",
+   "description": "Returns the user information for the currently authenticated user.",
+   "method": "GET",
+   "path": "/v1/me",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user"
+   ]
+  },
+  {
+   "name": "get_file",
+   "title": "Get a file's document tree",
+   "description": "Returns the document identified by file_key as a JSON object. The file key can be parsed from any Figma file url: https://www.figma.com/file/{file_key}/{title}. The document property contains a node of type DOCUMENT. The components property contains a mapping from node IDs to component metadata. This is to help you determine which components each instance comes from.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "design",
+    "layer",
+    "frame"
+   ],
+   "phrases": [
+    "what is in the Figma file",
+    "read the Figma design"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to export JSON from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "depth",
+     "in": "query",
+     "type": "Int?",
+     "description": "How deep to go: 1 gives the pages, 2 the top-level frames. Leave it low; whole files are large."
+    },
+    {
+     "name": "ids",
+     "in": "query",
+     "type": "String?",
+     "description": "Only these node ids and what they contain, comma-separated."
+    },
+    {
+     "name": "geometry",
+     "in": "query",
+     "type": "String?",
+     "description": "Set to \"paths\" to export vector data."
+    },
+    {
+     "name": "version",
+     "in": "query",
+     "type": "String?",
+     "description": "A specific version ID to get. Omitting this will get the current version of the file."
+    },
+    {
+     "name": "branch_data",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Returns branch metadata for the requested file. If the file is a branch, the main file's key will be included in the returned response."
+    }
+   ]
+  },
+  {
+   "name": "get_file_nodes",
+   "title": "Get some of a file's layers",
+   "description": "Returns the nodes referenced to by ids as a JSON object. The nodes are retrieved from the Figma file referenced to by file_key. The node ID and file key can be parsed from any Figma node url: https://www.figma.com/file/{file_key}/{title}?node-id={id} The name, lastModified, thumbnailUrl, editorType, and version attributes are all metadata of the specified file.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/nodes",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "node",
+    "layer",
+    "frame"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to export JSON from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "ids",
+     "in": "query",
+     "type": "String",
+     "description": "A comma separated list of node IDs to retrieve and convert."
+    },
+    {
+     "name": "depth",
+     "in": "query",
+     "type": "Int?",
+     "description": "Positive integer representing how deep into the node tree to traverse. For example, setting this to 1 will return only the children directly underneath the desired nodes."
+    },
+    {
+     "name": "geometry",
+     "in": "query",
+     "type": "String?",
+     "description": "Set to \"paths\" to export vector data."
+    },
+    {
+     "name": "version",
+     "in": "query",
+     "type": "String?",
+     "description": "A specific version ID to get. Omitting this will get the current version of the file."
+    }
+   ]
+  },
+  {
+   "name": "get_file_meta",
+   "title": "Get a file's name, owner and when it changed",
+   "description": "Get file metadata",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/meta",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "metadata"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get metadata for. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    }
+   ]
+  },
+  {
+   "name": "export_images",
+   "title": "Export layers as images",
+   "description": "Renders images from a file. If no error occurs, \"images\" will be populated with a map from node IDs to URLs of the rendered images, and \"status\" will be omitted. The image assets will expire after 30 days. Images up to 32 megapixels can be exported. Any images that are larger will be scaled down. Important: the image map may contain values that are null.",
+   "method": "GET",
+   "path": "/v1/images/{file_key}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "image",
+    "export",
+    "png",
+    "svg"
+   ],
+   "phrases": [
+    "export the Figma frame as PNG"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to export images from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "ids",
+     "in": "query",
+     "type": "String",
+     "description": "A comma separated list of node IDs to render."
+    },
+    {
+     "name": "format",
+     "in": "query",
+     "type": "String?",
+     "description": "A string enum for the image output format. One of: jpg, png, svg, pdf."
+    },
+    {
+     "name": "scale",
+     "in": "query",
+     "type": "Float?",
+     "description": "A number between 0.01 and 4, the image scaling factor."
+    },
+    {
+     "name": "svg_include_id",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Whether to include id attributes for all SVG elements. Adds the layer name to the id attribute of an svg element."
+    },
+    {
+     "name": "use_absolute_bounds",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Use the full dimensions of the node regardless of whether or not it is cropped or the space around it is empty. Use this to export text nodes without cropping."
+    },
+    {
+     "name": "version",
+     "in": "query",
+     "type": "String?",
+     "description": "A specific version ID to get. Omitting this will get the current version of the file."
+    }
+   ]
+  },
+  {
+   "name": "get_image_fills",
+   "title": "Get links to a file's image fills",
+   "description": "Returns download links for all images present in image fills in a document. Image fills are how Figma represents any user supplied images. When you drag an image into Figma, we create a rectangle with a single fill that represents the image, and the user is able to transform the rectangle (and properties on the fill) as they wish.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/images",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "image",
+    "fill"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get image URLs from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    }
+   ]
+  },
+  {
+   "name": "duplicate_file",
+   "title": "Duplicate a file",
+   "description": "Duplicates a main file or branch into the specified folder as a new standalone file. The source file and destination folder must belong to the Enterprise plan associated with the private OAuth app. The authenticated user must be able to export the source file, edit the destination folder, and create files of the source editor type.",
+   "method": "POST",
+   "path": "/v1/files/{file_key}/duplicate",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "file",
+    "copy"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "The key of the main file or branch to duplicate."
+    },
+    {
+     "name": "folder_id",
+     "in": "body",
+     "type": "String",
+     "description": "The ID of the folder to create the duplicated file in."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_file_versions",
+   "title": "List a file's version history",
+   "description": "This endpoint fetches the version history of a file, allowing you to see the progression of a file over time. You can then use this information to render a specific version of the file, via another endpoint.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/versions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "version",
+    "history"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get version history from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "The number of items returned in a page of the response. If not included, page_size is 30."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "Int?",
+     "description": "A version ID for one of the versions in the history. Gets versions before this ID. Used for paginating. If the response is not paginated, this link returns the same data in the current response."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "Int?",
+     "wire": "after",
+     "description": "A version ID for one of the versions in the history. Gets versions after this ID. Used for paginating. If the response is not paginated, this property is not included."
+    }
+   ]
+  },
+  {
+   "name": "list_comments",
+   "title": "List a file's comments",
+   "description": "Gets a list of comments left on the file.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/comments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "comment",
+    "feedback"
+   ],
+   "phrases": [
+    "feedback on the Figma file"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get comments from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "as_md",
+     "in": "query",
+     "type": "Bool?",
+     "description": "If enabled, will return comments as their markdown equivalents when applicable."
+    }
+   ]
+  },
+  {
+   "name": "post_comment",
+   "title": "Comment on a file",
+   "description": "Posts a new comment on the file.",
+   "method": "POST",
+   "path": "/v1/files/{file_key}/comments",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "comment",
+    "feedback"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to add comments in. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "message",
+     "in": "body",
+     "type": "String",
+     "description": "The text contents of the comment to post."
+    },
+    {
+     "name": "comment_id",
+     "in": "body",
+     "type": "String?",
+     "description": "The ID of the comment to reply to, if any. This must be a root comment. You cannot reply to other replies (a comment that has a parent_id)."
+    },
+    {
+     "name": "client_meta",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "The position where to place the comment."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_comment",
+   "title": "Delete a comment",
+   "description": "Deletes a specific comment. Only the person who made the comment is allowed to delete it.",
+   "method": "DELETE",
+   "path": "/v1/files/{file_key}/comments/{comment_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "comment"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to delete comment from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "comment_id",
+     "in": "path",
+     "type": "String",
+     "description": "Comment id of comment to delete"
+    }
+   ]
+  },
+  {
+   "name": "list_comment_reactions",
+   "title": "List a comment's reactions",
+   "description": "Gets a paginated list of reactions left on the comment.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/comments/{comment_id}/reactions",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "reaction",
+    "comment"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get comment containing reactions from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "comment_id",
+     "in": "path",
+     "type": "String",
+     "description": "ID of comment to get reactions from."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Cursor for pagination, retrieved from the response of the previous call."
+    }
+   ]
+  },
+  {
+   "name": "react_to_comment",
+   "title": "React to a comment",
+   "description": "Posts a new comment reaction on a file comment.",
+   "method": "POST",
+   "path": "/v1/files/{file_key}/comments/{comment_id}/reactions",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "reaction",
+    "comment",
+    "emoji"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to post comment reactions to. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "comment_id",
+     "in": "path",
+     "type": "String",
+     "description": "ID of comment to react to."
+    },
+    {
+     "name": "emoji",
+     "in": "body",
+     "type": "String",
+     "description": "The emoji type of reaction as shortcode (e.g. :heart:, :+1::skin-tone-2:)."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_team",
+   "title": "Get a team",
+   "description": "Returns metadata for a team the caller can access. Private OAuth apps can use this endpoint for Professional, Organization, and Enterprise plans. Plan access tokens can use it for Organization and Enterprise plans.",
+   "method": "GET",
+   "path": "/v1/teams/{team_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "team"
+   ],
+   "params": [
+    {
+     "name": "team_id",
+     "in": "path",
+     "type": "String",
+     "description": "The ID of the team."
+    }
+   ]
+  },
+  {
+   "name": "list_team_projects",
+   "title": "List a team's projects",
+   "description": "Deprecated in favor of Get top-level folders in a team. You can use this endpoint to get a list of the top-level Projects (now called \"folders\") within the specified team. This will only return projects visible to the authenticated user or owner of the developer token. Note: it is not currently possible to programmatically obtain the team id of a user just from a token.",
+   "method": "GET",
+   "path": "/v1/teams/{team_id}/projects",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "project",
+    "team"
+   ],
+   "params": [
+    {
+     "name": "team_id",
+     "in": "path",
+     "type": "String",
+     "description": "ID of the team to list projects from"
+    }
+   ]
+  },
+  {
+   "name": "list_project_files",
+   "title": "List the files in a project",
+   "description": "Deprecated in favor of Get files in a folder. Get a list of all the Files within the specified project (now called a \"folder\").",
+   "method": "GET",
+   "path": "/v1/projects/{project_id}/files",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "project"
+   ],
+   "phrases": [
+    "Figma files in the project"
+   ],
+   "params": [
+    {
+     "name": "project_id",
+     "in": "path",
+     "type": "String",
+     "description": "ID of the project to list files from"
+    },
+    {
+     "name": "branch_data",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Returns branch metadata in the response for each main file with a branch inside the project."
+    }
+   ]
+  },
+  {
+   "name": "list_team_folders",
+   "title": "List a team's top-level folders",
+   "description": "Get a list of the top-level folders (previously called \"projects\") within the specified team. Subfolders can be traversed with the GET /v2/folders/{folder_id}/folders endpoint. It is not possible to programmatically obtain team IDs. To obtain a team ID, navigate to the team page in the Figma file browser. The team ID is present in the URL after the word team.",
+   "method": "GET",
+   "path": "/v2/teams/{team_id}/folders",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "folder",
+    "team"
+   ],
+   "params": [
+    {
+     "name": "team_id",
+     "in": "path",
+     "type": "String",
+     "description": "ID of the team to list folders from"
+    }
+   ]
+  },
+  {
+   "name": "list_folder_files",
+   "title": "List the files in a folder",
+   "description": "Get a list of the files directly within the specified folder.",
+   "method": "GET",
+   "path": "/v2/folders/{folder_id}/files",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "file",
+    "folder"
+   ],
+   "params": [
+    {
+     "name": "folder_id",
+     "in": "path",
+     "type": "String",
+     "description": "ID of the folder to list files from"
+    },
+    {
+     "name": "branch_data",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Returns branch metadata in the response for each main file with a branch inside the folder."
+    }
+   ]
+  },
+  {
+   "name": "list_team_components",
+   "title": "List a team library's components",
+   "description": "Get a paginated list of published components within a team library.",
+   "method": "GET",
+   "path": "/v1/teams/{team_id}/components",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "component",
+    "library"
+   ],
+   "params": [
+    {
+     "name": "team_id",
+     "in": "path",
+     "type": "String",
+     "description": "Id of the team to list components from."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return in a paged list of results. Defaults to 30. Maximum of 1000."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "Int?",
+     "wire": "after",
+     "description": "Cursor indicating which id after which to start retrieving components for. Exclusive with before. The cursor value is an internally tracked integer that doesn't correspond to any Ids."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "Int?",
+     "description": "Cursor indicating which id before which to start retrieving components for. Exclusive with after. The cursor value is an internally tracked integer that doesn't correspond to any Ids."
+    }
+   ]
+  },
+  {
+   "name": "list_file_components",
+   "title": "List a file's published components",
+   "description": "Get a list of published components within a file library.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/components",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "component"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to list components from. This must be a main file key, not a branch key, as it is not possible to publish from branches."
+    }
+   ]
+  },
+  {
+   "name": "get_component",
+   "title": "Get a component",
+   "description": "Get metadata on a component by key.",
+   "method": "GET",
+   "path": "/v1/components/{key}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "component"
+   ],
+   "params": [
+    {
+     "name": "key",
+     "in": "path",
+     "type": "String",
+     "description": "The unique identifier of the component."
+    }
+   ]
+  },
+  {
+   "name": "list_team_component_sets",
+   "title": "List a team library's component sets",
+   "description": "Get a paginated list of published component sets within a team library.",
+   "method": "GET",
+   "path": "/v1/teams/{team_id}/component_sets",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "component set",
+    "variant"
+   ],
+   "params": [
+    {
+     "name": "team_id",
+     "in": "path",
+     "type": "String",
+     "description": "Id of the team to list component sets from."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return in a paged list of results. Defaults to 30."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "Int?",
+     "wire": "after",
+     "description": "Cursor indicating which id after which to start retrieving component sets for. Exclusive with before. The cursor value is an internally tracked integer that doesn't correspond to any Ids."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "Int?",
+     "description": "Cursor indicating which id before which to start retrieving component sets for. Exclusive with after. The cursor value is an internally tracked integer that doesn't correspond to any Ids."
+    }
+   ]
+  },
+  {
+   "name": "list_team_styles",
+   "title": "List a team library's styles",
+   "description": "Get a paginated list of published styles within a team library.",
+   "method": "GET",
+   "path": "/v1/teams/{team_id}/styles",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "style",
+    "color",
+    "typography"
+   ],
+   "params": [
+    {
+     "name": "team_id",
+     "in": "path",
+     "type": "String",
+     "description": "Id of the team to list styles from."
+    },
+    {
+     "name": "page_size",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of items to return in a paged list of results. Defaults to 30."
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "Int?",
+     "wire": "after",
+     "description": "Cursor indicating which id after which to start retrieving styles for. Exclusive with before. The cursor value is an internally tracked integer that doesn't correspond to any Ids."
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "Int?",
+     "description": "Cursor indicating which id before which to start retrieving styles for. Exclusive with after. The cursor value is an internally tracked integer that doesn't correspond to any Ids."
+    }
+   ]
+  },
+  {
+   "name": "list_file_styles",
+   "title": "List a file's published styles",
+   "description": "Get a list of published styles within a file library.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/styles",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "style",
+    "color"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to list styles from. This must be a main file key, not a branch key, as it is not possible to publish from branches."
+    }
+   ]
+  },
+  {
+   "name": "get_local_variables",
+   "title": "Get a file's variables (design tokens)",
+   "description": "This API is available to full members of Enterprise orgs. The GET /v1/files/:file_key/variables/local endpoint lets you enumerate local variables created in the file and remote variables used in the file. Remote variables are referenced by their subscribed_id.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/variables/local",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "variable",
+    "token",
+    "design system"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get variables from. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    }
+   ]
+  },
+  {
+   "name": "get_published_variables",
+   "title": "Get a file's published variables",
+   "description": "This API is available to full members of Enterprise orgs. The GET /v1/files/:file_key/variables/published endpoint returns the variables that are published from the given file. The response for this endpoint contains some key differences compared to the GET /v1/files/:file_key/variables/local endpoint: - Each variable and variable collection contains a subscribed_id.",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/variables/published",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "variable",
+    "token"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to get variables from. This must be a main file key, not a branch key, as it is not possible to publish from branches."
+    }
+   ]
+  },
+  {
+   "name": "change_variables",
+   "title": "Create, change or delete variables",
+   "description": "This API is available to full members of Enterprise orgs with Editor seats. The POST /v1/files/:file_key/variables endpoint lets you bulk create, update, and delete variables and variable collections. The request body supports the following 4 top-level arrays. Changes from these arrays will be applied in the below order, and within each array, by array order.",
+   "method": "POST",
+   "path": "/v1/files/{file_key}/variables",
+   "effect": "irreversible",
+   "verb": "update",
+   "objects": [
+    "variable",
+    "token"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "File to modify variables in. This can be a file key or branch key. Use GET /v1/files/:key with the branch_data query param to get the branch key."
+    },
+    {
+     "name": "variable_collections",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "wire": "variableCollections",
+     "description": "For creating, updating, and deleting variable collections."
+    },
+    {
+     "name": "variable_modes",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "wire": "variableModes",
+     "description": "For creating, updating, and deleting modes within variable collections."
+    },
+    {
+     "name": "variables",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "description": "For creating, updating, and deleting variables."
+    },
+    {
+     "name": "variable_mode_values",
+     "in": "body",
+     "type": "List<Map<String, Any>>?",
+     "wire": "variableModeValues",
+     "description": "For setting a specific value, given a variable and a mode."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_dev_resources",
+   "title": "List a file's dev resources (linked docs and code)",
+   "description": "Get dev resources in a file",
+   "method": "GET",
+   "path": "/v1/files/{file_key}/dev_resources",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "dev resource",
+    "link"
+   ],
+   "params": [
+    {
+     "name": "file_key",
+     "in": "path",
+     "type": "String",
+     "description": "The file to get the dev resources from. This must be a main file key, not a branch key."
+    },
+    {
+     "name": "node_ids",
+     "in": "query",
+     "type": "String?",
+     "description": "Comma separated list of nodes that you care about in the document. If specified, only dev resources attached to these nodes will be returned."
+    }
+   ]
+  },
+  {
+   "name": "list_webhooks",
+   "title": "List webhooks",
+   "description": "Returns a list of webhooks corresponding to the context or plan provided, if they exist. For plan, the webhooks for all contexts that you have access to will be returned, and theresponse is paginated",
+   "method": "GET",
+   "path": "/v2/webhooks",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "webhook"
+   ],
+   "params": [
+    {
+     "name": "context",
+     "in": "query",
+     "type": "String?",
+     "description": "Context to create the resource on. Should be \"team\", \"project\", or \"file\"."
+    },
+    {
+     "name": "context_id",
+     "in": "query",
+     "type": "String?",
+     "description": "The id of the context that you want to get attached webhooks for. If you're using context_id, you cannot use plan_api_id."
+    },
+    {
+     "name": "plan_api_id",
+     "in": "query",
+     "type": "String?",
+     "description": "The id of your plan. Use this to get all webhooks for all contexts you have access to. If you're using plan_api_id, you cannot use context or context_id."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "If you're using plan_api_id, this is the cursor to use for pagination. If you're using context or context_id, this parameter is ignored."
+    }
+   ]
+  }
+ ]
+}

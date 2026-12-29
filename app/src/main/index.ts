@@ -86,6 +86,7 @@ import { cloudHandlers } from './cloud/handlers';
 import { SearchManager, searchHandlers } from './search';
 import { AccountsManager, accountsHandlers, withAccountSecrets } from './accounts/manager';
 import { IntegrationsManager, integrationsHandlers, withApiKeys } from './integrations/manager';
+import { ConnectorsManager, connectorsHandlers, withConnectorSecrets } from './integrations/connectors';
 import { AutomationsManager, automationsHandlers } from './automations';
 import { LinkedInManager, linkedinHandlers } from './accounts/linkedin';
 import { PacksManager, packsHandlers } from './packs/manager';
@@ -288,6 +289,7 @@ async function main(): Promise<void> {
   let search: SearchManager | null = null;
   let accounts: AccountsManager | null = null;
   let integrations: IntegrationsManager | null = null;
+  let connectors: ConnectorsManager | null = null;
   let linkedin: LinkedInManager | null = null;
   let background: Background | null = null;
   /**
@@ -324,9 +326,12 @@ async function main(): Promise<void> {
     } catch {
       // No editor here: the agent's search uses a ripgrep on PATH, or plain text search.
     }
-    return withApiKeys(
-      withAccountSecrets(withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) }), accounts?.engineSecrets() ?? {}),
-      integrations?.engineKeys() ?? {},
+    return withConnectorSecrets(
+      withApiKeys(
+        withAccountSecrets(withEngineKeys(env, { ...(cloud?.engineKeys() ?? {}), ...(search?.engineKeys() ?? {}) }), accounts?.engineSecrets() ?? {}),
+        integrations?.engineKeys() ?? {},
+      ),
+      connectors?.engineSecrets() ?? {},
     );
   }
   const supervisor = new EngineSupervisor({
@@ -673,6 +678,7 @@ async function main(): Promise<void> {
     fetch: (url, init) => fetch(url, init),
     mcpToken: (job) => (integrations ? integrations.tokenAnswer(job) : Promise.resolve({ error: { code: 'failed', message: 'the app is starting' } })),
     linkedinToken: (job) => (linkedin ? linkedin.tokenAnswer(job) : { error: { code: 'failed', message: 'the app is starting' } }),
+    connectorToken: (job) => (connectors ? connectors.tokenAnswer(job) : Promise.resolve({ error: { code: 'failed', message: 'the app is starting' } })),
   });
   const accountsIpc = accountsHandlers(accounts, presence, log);
   const chooseIn = async (options: Electron.OpenDialogOptions): Promise<string | null> => {
@@ -693,6 +699,16 @@ async function main(): Promise<void> {
     mcpDir: path.join(paths.dataDir, 'mcp'),
   });
   const integrationsIpc = integrationsHandlers(integrations, presence, log);
+  // Connectors: accounts at online services (./integrations/connectors.ts, decision 0026).
+  connectors = new ConnectorsManager({
+    client,
+    keys: secretStore(path.join(paths.settingsDir, 'connector-secrets.json')),
+    log,
+    emit: (info) => broadcast(Events.connectorsChanged, info),
+    openExternal: (url) => openExternal(url),
+    fetch: (url, init) => fetch(url, init),
+  });
+  const connectorsIpc = connectorsHandlers(connectors, presence, log);
   // Automations, and AEL in the background while any is on (./automations.ts, ./background.ts; decision 0014).
   const startedInBackground = process.argv.includes(BACKGROUND_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin === true);
   const startAtLogin = loginItem({ platform: process.platform, app, env: process.env, home: app.getPath('home'), execPath: process.execPath });
@@ -1507,6 +1523,13 @@ async function main(): Promise<void> {
       [Invoke.mcpSignIn]: integrationsIpc.mcpSignIn,
       [Invoke.mcpCancelSignIn]: integrationsIpc.mcpCancelSignIn,
       [Invoke.mcpSignOut]: integrationsIpc.mcpSignOut,
+      [Invoke.connectorsInfo]: connectorsIpc.connectorsInfo,
+      [Invoke.connectorSave]: connectorsIpc.connectorSave,
+      [Invoke.connectorRemove]: connectorsIpc.connectorRemove,
+      [Invoke.connectorTest]: connectorsIpc.connectorTest,
+      [Invoke.connectorSignIn]: connectorsIpc.connectorSignIn,
+      [Invoke.connectorCancelSignIn]: connectorsIpc.connectorCancelSignIn,
+      [Invoke.connectorOpen]: connectorsIpc.connectorOpen,
       [Invoke.automationsInfo]: automationsIpc.automationsInfo,
       [Invoke.automationsInspect]: automationsIpc.automationsInspect,
       [Invoke.automationsChooseWorkflow]: automationsIpc.automationsChooseWorkflow,
@@ -1736,6 +1759,7 @@ async function main(): Promise<void> {
     linkedin?.cancelSignIn();
     accounts?.stop();
     integrations?.stop();
+    connectors?.stop();
     background?.stop();
     computer.dispose();
     workspaceRuntimes.stopAll();

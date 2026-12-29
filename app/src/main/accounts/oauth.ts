@@ -182,6 +182,8 @@ export interface RedirectOptions {
   timeoutMs?: number;
   /** Where to start the sign-in again, for the page a wrong answer gets. */
   again: string;
+  /** A fixed port, for a provider that compares the redirect with the registered one exactly; else any free one. */
+  port?: number;
 }
 
 /**
@@ -235,8 +237,14 @@ export async function listenForRedirect(options: RedirectOptions): Promise<Redir
   };
   const first = http.createServer(handler);
   await new Promise<void>((resolve, reject) => {
-    first.once('error', reject);
-    first.listen(0, '127.0.0.1', () => resolve());
+    first.once('error', (error: NodeJS.ErrnoException) =>
+      reject(
+        error.code === 'EADDRINUSE' && options.port
+          ? new OAuthError('failed', `port ${options.port} on this computer is in use by another program, and the sign-in needs it: close that program and try again`)
+          : error,
+      ),
+    );
+    first.listen(options.port ?? 0, '127.0.0.1', () => resolve());
   });
   servers.push(first);
   port = (first.address() as AddressInfo).port;

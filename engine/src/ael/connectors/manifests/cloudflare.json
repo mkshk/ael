@@ -1,0 +1,977 @@
+{
+ "connector_version": 1,
+ "service": "cloudflare",
+ "title": "Cloudflare",
+ "domain": "hosting",
+ "version": "1.0.0",
+ "summary": "Zones and DNS records, cache purges, Pages projects and deployments, Workers and R2 buckets",
+ "docs": "https://developers.cloudflare.com/api/",
+ "source": {
+  "kind": "openapi",
+  "url": "https://raw.githubusercontent.com/cloudflare/api-schemas/2b56d7f1e030/openapi.json",
+  "sha256": "19b60b07520c5df390f0ebef21be4a2827e76ecce50066c7e3dd09af27881a1b",
+  "retrieved": "2026-12-29",
+  "licence": "BSD-3-Clause"
+ },
+ "base": "https://api.cloudflare.com/client/v4",
+ "hosts": [
+  "https://api.cloudflare.com/client/v4"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "API token",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_-]{30,60}",
+   "help": "Cloudflare dashboard → My Profile → API Tokens → Create Token. Give it only the zones and permissions the tasks need."
+  },
+  {
+   "name": "account_id",
+   "label": "Account ID",
+   "pattern": "[0-9a-f]{32}",
+   "help": "Cloudflare dashboard → any domain → Overview: Account ID, in the right-hand column."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bearer {token}"
+ },
+ "check": "verify_token",
+ "operations": [
+  {
+   "name": "verify_token",
+   "title": "Check the API token",
+   "description": "Test whether a token works.",
+   "method": "GET",
+   "path": "/user/tokens/verify",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "token"
+   ]
+  },
+  {
+   "name": "get_me",
+   "title": "Get the signed-in user",
+   "description": "Retrieves detailed information about the currently authenticated user, including email, name, and account memberships.",
+   "method": "GET",
+   "path": "/user",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "account"
+   ]
+  },
+  {
+   "name": "list_accounts",
+   "title": "List accounts",
+   "description": "List all accounts you have ownership or verified access to.",
+   "method": "GET",
+   "path": "/accounts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "account"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "query",
+     "type": "String?",
+     "description": "Name of the account."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Page number of paginated results."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "list_zones",
+   "title": "List zones (domains)",
+   "description": "Lists, searches, sorts, and filters your zones. Listing zones across more than 500 accounts is currently not allowed.",
+   "method": "GET",
+   "path": "/zones",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "zone",
+    "domain"
+   ],
+   "phrases": [
+    "my domains on Cloudflare"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "query",
+     "type": "String?",
+     "description": "A domain name. Optional filter operators can be provided to extend refine the search: * equal (default) * not_equal * starts_with * ends_with * contains * starts_with_case_sensitive * …"
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "type": "String?",
+     "description": "Specify a zone status to filter by. One of: initializing, pending, active, moved."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Page number of paginated results."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Number of zones per page."
+    }
+   ]
+  },
+  {
+   "name": "get_zone",
+   "title": "Get a zone",
+   "description": "Retrieves detailed information about a specific zone identified by its zone ID. Returns zone configuration, status, nameservers, and associated metadata.",
+   "method": "GET",
+   "path": "/zones/{zone_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "zone",
+    "domain"
+   ],
+   "params": [
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier"
+    }
+   ]
+  },
+  {
+   "name": "list_dns_records",
+   "title": "List DNS records",
+   "description": "List, search, sort, and filter a zone's DNS records. Requests with cursor or prev_cursor use cursor pagination. Otherwise, the endpoint uses offset pagination. To start cursor pagination, set cursor to an empty value, then pass result_info.cursor from the previous response to request the next page. Repeat the same filters and sort settings on each continuation request.",
+   "method": "GET",
+   "path": "/zones/{zone_id}/dns_records",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "dns",
+    "record"
+   ],
+   "phrases": [
+    "Cloudflare DNS records for my domain"
+   ],
+   "params": [
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier."
+    },
+    {
+     "name": "name",
+     "in": "query",
+     "type": "String?",
+     "description": "Exact value of the DNS record name. This is a convenience alias for name.exact."
+    },
+    {
+     "name": "type",
+     "in": "query",
+     "type": "String?",
+     "description": "Record type. One of: A, AAAA, CAA, CERT, CNAME, DNSKEY, DS, HTTPS, LOC, MX, …."
+    },
+    {
+     "name": "content",
+     "in": "query",
+     "type": "String?",
+     "description": "Exact value of the DNS record content. This is a convenience alias for content.exact."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Page number for offset pagination."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Number of DNS records per page."
+    }
+   ]
+  },
+  {
+   "name": "get_dns_record",
+   "title": "Get a DNS record",
+   "description": "Retrieves details for a specific DNS record in the zone.",
+   "method": "GET",
+   "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "dns",
+    "record"
+   ],
+   "params": [
+    {
+     "name": "dns_record_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier."
+    },
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier."
+    },
+    {
+     "name": "include_shadow_metadata",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Whether to include shadow metadata in the meta field of each record in the response. See Shadowed records."
+    }
+   ]
+  },
+  {
+   "name": "create_dns_record",
+   "method": "POST",
+   "path": "/zones/{zone_id}/dns_records",
+   "title": "Add a DNS record",
+   "description": "Adds a DNS record to a zone (from Cloudflare's API reference: Create DNS Record).",
+   "effect": "external",
+   "verb": "create",
+   "body": "json",
+   "params": [
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "The zone (domain) the record is in: its id from list_zones."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String",
+     "description": "The record type. One of: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "The record's name, such as www or the domain itself (@ or example.com)."
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String",
+     "description": "The record's value: an address for A and AAAA, a host name for CNAME and MX, the text for TXT."
+    },
+    {
+     "name": "ttl",
+     "in": "body",
+     "type": "Int?",
+     "description": "Time to live in seconds; 1 means automatic."
+    },
+    {
+     "name": "proxied",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether Cloudflare proxies the traffic (A, AAAA and CNAME only)."
+    },
+    {
+     "name": "priority",
+     "in": "body",
+     "type": "Int?",
+     "description": "The priority of an MX record."
+    },
+    {
+     "name": "comment",
+     "in": "body",
+     "type": "String?",
+     "description": "A note on the record."
+    }
+   ],
+   "objects": [
+    "dns",
+    "record"
+   ]
+  },
+  {
+   "name": "update_dns_record",
+   "method": "PATCH",
+   "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+   "title": "Change a DNS record",
+   "description": "Changes the fields given of a DNS record (from Cloudflare's API reference: Update DNS Record).",
+   "effect": "external",
+   "verb": "update",
+   "body": "json",
+   "params": [
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "The zone (domain) the record is in: its id from list_zones."
+    },
+    {
+     "name": "dns_record_id",
+     "in": "path",
+     "type": "String",
+     "description": "The record's id, from list_dns_records."
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "String?",
+     "description": "The record type. One of: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?",
+     "description": "The record's name, such as www or the domain itself (@ or example.com)."
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String?",
+     "description": "The record's value: an address for A and AAAA, a host name for CNAME and MX, the text for TXT."
+    },
+    {
+     "name": "ttl",
+     "in": "body",
+     "type": "Int?",
+     "description": "Time to live in seconds; 1 means automatic."
+    },
+    {
+     "name": "proxied",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Whether Cloudflare proxies the traffic (A, AAAA and CNAME only)."
+    },
+    {
+     "name": "priority",
+     "in": "body",
+     "type": "Int?",
+     "description": "The priority of an MX record."
+    },
+    {
+     "name": "comment",
+     "in": "body",
+     "type": "String?",
+     "description": "A note on the record."
+    }
+   ],
+   "objects": [
+    "dns",
+    "record"
+   ]
+  },
+  {
+   "name": "delete_dns_record",
+   "title": "Delete a DNS record",
+   "description": "Permanently removes a DNS record from the zone.",
+   "method": "DELETE",
+   "path": "/zones/{zone_id}/dns_records/{dns_record_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "dns",
+    "record"
+   ],
+   "params": [
+    {
+     "name": "dns_record_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier."
+    },
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier."
+    }
+   ]
+  },
+  {
+   "name": "purge_cache",
+   "title": "Purge cached files",
+   "description": "Deletes cached content in every Cloudflare data center and cache tier, including Cache Reserve. The next request for purged content is a cache MISS: Cloudflare fetches the full response from your origin and caches it again. Cloudflare does not serve purged content from cache again, even if your origin is unavailable.",
+   "method": "POST",
+   "path": "/zones/{zone_id}/purge_cache",
+   "effect": "write",
+   "verb": "run",
+   "objects": [
+    "cache"
+   ],
+   "params": [
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "The zone ID."
+    },
+    {
+     "name": "tags",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Cache tags. Targets all content whose Cache-Tag response header contains at least one of these tags. See Purge cache by cache-tags."
+    },
+    {
+     "name": "hosts",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Hostnames, such as www.example.com. Targets all content cached for these hostnames. See Purge cache by hostname."
+    },
+    {
+     "name": "prefixes",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "URL prefixes, each a hostname followed by a path, such as www.example.com/blog/. Targets all content whose URL starts with one of these prefixes. Do not include a scheme, query string, or fragment."
+    },
+    {
+     "name": "purge_everything",
+     "in": "body",
+     "type": "Bool?",
+     "description": "Set to true to target all cached content in the zone, or in the environment for the environment endpoints. Must be the only field in the request. See Purge everything."
+    },
+    {
+     "name": "files",
+     "in": "body",
+     "type": "List<String>?",
+     "description": "Full URLs, such as https://www.example.com/css/styles.css. Targets the content cached for each URL. If your cache key includes request headers, send objects with url and headers instead."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "get_zone_settings",
+   "title": "Get a zone's settings",
+   "description": "Available settings for your user in relation to a zone.",
+   "method": "GET",
+   "path": "/zones/{zone_id}/settings",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "settings",
+    "zone"
+   ],
+   "params": [
+    {
+     "name": "zone_id",
+     "in": "path",
+     "type": "String",
+     "description": "Identifier"
+    }
+   ]
+  },
+  {
+   "name": "list_pages_projects",
+   "title": "List Pages projects",
+   "description": "List the Cloudflare Pages projects in an account.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/pages/projects",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pages",
+    "project",
+    "site"
+   ],
+   "phrases": [
+    "my Cloudflare Pages sites"
+   ],
+   "params": [
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Page number of results to return."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of results to return per page (maximum 10)."
+    }
+   ]
+  },
+  {
+   "name": "get_pages_project",
+   "title": "Get a Pages project",
+   "description": "Retrieve the configuration and deployment settings for a Cloudflare Pages project.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "pages",
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    }
+   ]
+  },
+  {
+   "name": "create_pages_project",
+   "title": "Create a Pages project",
+   "description": "Create a Cloudflare Pages project for configuring and deploying a site or application.",
+   "method": "POST",
+   "path": "/accounts/{field:account_id}/pages/projects",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "pages",
+    "project",
+    "site"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "Name for the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    },
+    {
+     "name": "production_branch",
+     "in": "body",
+     "type": "String",
+     "description": "Production branch of the project. Used to identify production deployments."
+    },
+    {
+     "name": "build_config",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Configs for the project build process."
+    },
+    {
+     "name": "source",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Configs for the project source control."
+    },
+    {
+     "name": "deployment_configs",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Configs for deployments in a project."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_pages_project",
+   "title": "Change a Pages project's settings",
+   "description": "Update the build, deployment, source, or environment settings for a Cloudflare Pages project. To delete an environment variable, set its key to null.",
+   "method": "PATCH",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "pages",
+    "project",
+    "settings"
+   ],
+   "params": [
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    },
+    {
+     "name": "production_branch",
+     "in": "body",
+     "type": "String?",
+     "description": "Production branch of the project. Used to identify production deployments."
+    },
+    {
+     "name": "build_config",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Configs for the project build process."
+    },
+    {
+     "name": "deployment_configs",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Configs for deployments in a project."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_pages_project",
+   "title": "Delete a Pages project",
+   "description": "Permanently delete a Cloudflare Pages project and its deployments.",
+   "method": "DELETE",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "pages",
+    "project"
+   ],
+   "params": [
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    }
+   ]
+  },
+  {
+   "name": "list_pages_deployments",
+   "title": "List a Pages project's deployments",
+   "description": "List the production or preview deployments for a Cloudflare Pages project.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/deployments",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deployment",
+    "deploy",
+    "pages"
+   ],
+   "params": [
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    },
+    {
+     "name": "env",
+     "in": "query",
+     "type": "String?",
+     "description": "Deployment environment to return. Valid values are production and preview. One of: production, preview."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Page number of results to return."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of results to return per page."
+    }
+   ]
+  },
+  {
+   "name": "get_pages_deployment",
+   "title": "Get a Pages deployment",
+   "description": "Retrieve the status and details of a Cloudflare Pages deployment.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/deployments/{deployment_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "deployment",
+    "pages"
+   ],
+   "params": [
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String",
+     "description": "UUID of the Pages deployment, as returned by deployment list or create operations."
+    },
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    }
+   ]
+  },
+  {
+   "name": "get_pages_deployment_logs",
+   "title": "Get a Pages deployment's build log",
+   "description": "Retrieve the build logs for a Cloudflare Pages deployment.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/deployments/{deployment_id}/history/logs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "log",
+    "build",
+    "deployment"
+   ],
+   "params": [
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String",
+     "description": "UUID of the Pages deployment, as returned by deployment list or create operations."
+    },
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    }
+   ]
+  },
+  {
+   "name": "retry_pages_deployment",
+   "title": "Build and deploy a Pages deployment again",
+   "description": "Retry a previous Cloudflare Pages deployment.",
+   "method": "POST",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/deployments/{deployment_id}/retry",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "deployment",
+    "deploy",
+    "build"
+   ],
+   "params": [
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String",
+     "description": "UUID of the Pages deployment, as returned by deployment list or create operations."
+    },
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    }
+   ]
+  },
+  {
+   "name": "rollback_pages_deployment",
+   "title": "Roll production back to a Pages deployment",
+   "description": "Roll back production to a previous successful Cloudflare Pages deployment.",
+   "method": "POST",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/deployments/{deployment_id}/rollback",
+   "effect": "external",
+   "verb": "run",
+   "objects": [
+    "deployment",
+    "rollback"
+   ],
+   "params": [
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String",
+     "description": "UUID of the Pages deployment, as returned by deployment list or create operations."
+    },
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    }
+   ]
+  },
+  {
+   "name": "delete_pages_deployment",
+   "title": "Delete a Pages deployment",
+   "description": "Remove a deployment from a Cloudflare Pages project.",
+   "method": "DELETE",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/deployments/{deployment_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "deployment"
+   ],
+   "params": [
+    {
+     "name": "deployment_id",
+     "in": "path",
+     "type": "String",
+     "description": "UUID of the Pages deployment, as returned by deployment list or create operations."
+    },
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    },
+    {
+     "name": "force",
+     "in": "query",
+     "type": "Bool?",
+     "description": "Allow deletion when a non-production deployment has an active alias."
+    }
+   ]
+  },
+  {
+   "name": "list_pages_domains",
+   "title": "List a Pages project's custom domains",
+   "description": "List the custom domains associated with a Cloudflare Pages project.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/domains",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "domain",
+    "pages"
+   ],
+   "params": [
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    },
+    {
+     "name": "page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Page number of custom domains, starting at 1."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Int?",
+     "description": "Number of custom domains per page."
+    }
+   ]
+  },
+  {
+   "name": "add_pages_domain",
+   "title": "Add a custom domain to a Pages project",
+   "description": "Attach a custom domain to a Cloudflare Pages project.",
+   "method": "POST",
+   "path": "/accounts/{field:account_id}/pages/projects/{project_name}/domains",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "domain",
+    "pages"
+   ],
+   "params": [
+    {
+     "name": "project_name",
+     "in": "path",
+     "type": "String",
+     "description": "Name of the Pages project. Must begin with a lowercase letter or digit and contain only lowercase letters, digits, and hyphens."
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "Fully qualified domain name for the Pages project, such as example.com."
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_workers",
+   "title": "List Workers",
+   "description": "Fetch a list of uploaded Worker scripts.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/workers/scripts",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "worker",
+    "script"
+   ],
+   "params": [
+    {
+     "name": "tags",
+     "in": "query",
+     "type": "String?",
+     "description": "Filter scripts by tags. Format: comma-separated list of tag:allowed pairs where allowed is 'yes' or 'no'."
+    }
+   ]
+  },
+  {
+   "name": "list_r2_buckets",
+   "title": "List R2 buckets",
+   "description": "Lists a page of R2 buckets in the account and selected jurisdiction. Use the returned cursor to retrieve the next page.",
+   "method": "GET",
+   "path": "/accounts/{field:account_id}/r2/buckets",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "bucket",
+    "storage"
+   ],
+   "params": [
+    {
+     "name": "name_contains",
+     "in": "query",
+     "type": "String?",
+     "description": "Bucket names to filter by. Only buckets with this phrase in their name will be returned."
+    },
+    {
+     "name": "per_page",
+     "in": "query",
+     "type": "Float?",
+     "description": "Maximum number of buckets to return in a single call."
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "type": "String?",
+     "description": "Pagination cursor received during the last List Buckets call. R2 buckets are paginated using cursors instead of page numbers."
+    }
+   ]
+  },
+  {
+   "name": "create_r2_bucket",
+   "title": "Create an R2 bucket",
+   "description": "Creates an R2 bucket in the account and selected jurisdiction, with an optional location hint and default storage class.",
+   "method": "POST",
+   "path": "/accounts/{field:account_id}/r2/buckets",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "bucket",
+    "storage"
+   ],
+   "params": [
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String",
+     "description": "Name of the bucket."
+    },
+    {
+     "name": "location_hint",
+     "in": "body",
+     "type": "String?",
+     "wire": "locationHint",
+     "description": "Location of the bucket. One of: apac, eeur, enam, weur, wnam, oc."
+    },
+    {
+     "name": "storage_class",
+     "in": "body",
+     "type": "String?",
+     "wire": "storageClass",
+     "description": "Storage class for newly uploaded objects, unless specified otherwise. One of: Standard, InfrequentAccess."
+    }
+   ],
+   "body": "json"
+  }
+ ]
+}

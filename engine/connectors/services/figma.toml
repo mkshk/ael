@@ -1,0 +1,205 @@
+# Figma: from Figma's own OpenAPI description of the REST API (github.com/figma/rest-api-spec, MIT). Comments and
+# reactions ask (the file's people see them), as deletes do; reading files, exporting images and duplicating a file
+# do not.
+service = "figma"
+title = "Figma"
+domain = "design"
+version = "1.0.0"
+summary = "Files and their layers, image exports, comments, projects, components, styles and variables"
+docs = "https://developers.figma.com/docs/rest-api/"
+base = "https://api.figma.com"
+hosts = ["https://api.figma.com"]
+check = "get_me"
+
+[source]
+kind = "openapi"
+url = "https://raw.githubusercontent.com/figma/rest-api-spec/af027cd20aca/openapi/openapi.yaml"
+sha256 = "490cc17e98f72b8e5eff8f3cfcf8df2e059a67d89993c607761c2e9d6234fb7f"
+retrieved = "2026-12-29"
+licence = "MIT"
+
+[auth]
+kind = "header"
+header = "X-Figma-Token"
+value = "{token}"
+
+[[fields]]
+name = "token"
+label = "Personal access token"
+secret = true
+pattern = "figd_[A-Za-z0-9_-]{20,}"
+help = "Figma → Settings → Security → Personal access tokens → Generate new token. Choose the scopes the tasks need (file content read, comments)."
+
+[ops.get_me]
+op = "getMe"
+title = "Get the signed-in user"
+objects = ["user"]
+
+[ops.get_file]
+op = "getFile"
+title = "Get a file's document tree"
+params = ["depth", "ids", "geometry", "version", "branch_data"]
+types = { depth = "Int" }
+describe = { depth = "How deep to go: 1 gives the pages, 2 the top-level frames. Leave it low; whole files are large.", ids = "Only these node ids and what they contain, comma-separated." }
+objects = ["file", "design", "layer", "frame"]
+phrases = ["what is in the Figma file", "read the Figma design"]
+
+[ops.get_file_nodes]
+op = "getFileNodes"
+title = "Get some of a file's layers"
+params = ["ids", "depth", "geometry", "version"]
+types = { depth = "Int" }
+objects = ["node", "layer", "frame"]
+
+[ops.get_file_meta]
+op = "getFileMeta"
+title = "Get a file's name, owner and when it changed"
+objects = ["file", "metadata"]
+
+[ops.export_images]
+op = "getImages"
+title = "Export layers as images"
+params = ["ids", "format", "scale", "svg_include_id", "use_absolute_bounds", "version"]
+objects = ["image", "export", "png", "svg"]
+phrases = ["export the Figma frame as PNG"]
+
+[ops.get_image_fills]
+op = "getImageFills"
+title = "Get links to a file's image fills"
+objects = ["image", "fill"]
+
+[ops.duplicate_file]
+op = "postFileDuplicate"
+title = "Duplicate a file"
+verb = "create"
+objects = ["file", "copy"]
+
+[ops.list_file_versions]
+types = { page_size = "Int", after = "Int", before = "Int" }
+op = "getFileVersions"
+title = "List a file's version history"
+params = ["page_size", "before", "after"]
+objects = ["version", "history"]
+
+[ops.list_comments]
+op = "getComments"
+title = "List a file's comments"
+params = ["as_md"]
+objects = ["comment", "feedback"]
+phrases = ["feedback on the Figma file"]
+
+[ops.post_comment]
+op = "postComment"
+title = "Comment on a file"
+effect = "external"
+verb = "create"
+objects = ["comment", "feedback"]
+
+[ops.delete_comment]
+op = "deleteComment"
+title = "Delete a comment"
+objects = ["comment"]
+
+[ops.list_comment_reactions]
+op = "getCommentReactions"
+title = "List a comment's reactions"
+params = ["cursor"]
+objects = ["reaction", "comment"]
+
+[ops.react_to_comment]
+op = "postCommentReaction"
+title = "React to a comment"
+effect = "external"
+verb = "create"
+objects = ["reaction", "comment", "emoji"]
+
+[ops.get_team]
+op = "getTeam"
+title = "Get a team"
+objects = ["team"]
+
+[ops.list_team_projects]
+op = "getTeamProjects"
+title = "List a team's projects"
+objects = ["project", "team"]
+
+[ops.list_project_files]
+op = "getProjectFiles"
+title = "List the files in a project"
+params = ["branch_data"]
+objects = ["file", "project"]
+phrases = ["Figma files in the project"]
+
+[ops.list_team_folders]
+op = "getTeamFolders"
+title = "List a team's top-level folders"
+objects = ["folder", "team"]
+
+[ops.list_folder_files]
+op = "getFolderFiles"
+title = "List the files in a folder"
+objects = ["file", "folder"]
+
+[ops.list_team_components]
+types = { page_size = "Int", after = "Int", before = "Int" }
+op = "getTeamComponents"
+title = "List a team library's components"
+params = ["page_size", "after", "before"]
+objects = ["component", "library"]
+
+[ops.list_file_components]
+op = "getFileComponents"
+title = "List a file's published components"
+objects = ["component"]
+
+[ops.get_component]
+op = "getComponent"
+title = "Get a component"
+objects = ["component"]
+
+[ops.list_team_component_sets]
+types = { page_size = "Int", after = "Int", before = "Int" }
+op = "getTeamComponentSets"
+title = "List a team library's component sets"
+params = ["page_size", "after", "before"]
+objects = ["component set", "variant"]
+
+[ops.list_team_styles]
+types = { page_size = "Int", after = "Int", before = "Int" }
+op = "getTeamStyles"
+title = "List a team library's styles"
+params = ["page_size", "after", "before"]
+objects = ["style", "color", "typography"]
+
+[ops.list_file_styles]
+op = "getFileStyles"
+title = "List a file's published styles"
+objects = ["style", "color"]
+
+[ops.get_local_variables]
+op = "getLocalVariables"
+title = "Get a file's variables (design tokens)"
+objects = ["variable", "token", "design system"]
+
+[ops.get_published_variables]
+op = "getPublishedVariables"
+title = "Get a file's published variables"
+objects = ["variable", "token"]
+
+[ops.change_variables]
+op = "postVariables"
+title = "Create, change or delete variables"
+effect = "irreversible"
+objects = ["variable", "token"]
+
+[ops.list_dev_resources]
+op = "getDevResources"
+title = "List a file's dev resources (linked docs and code)"
+params = ["node_ids"]
+objects = ["dev resource", "link"]
+
+[ops.list_webhooks]
+op = "getWebhooks"
+title = "List webhooks"
+params = ["context", "context_id", "plan_api_id", "cursor"]
+objects = ["webhook"]

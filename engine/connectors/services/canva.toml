@@ -1,0 +1,227 @@
+# Canva: from Canva's own OpenAPI description of the Connect API. Sign-in: OAuth 2.0 with PKCE and the person's own
+# Canva integration (Canva wants its client secret at the token exchange, which the app keeps; decision 0026,
+# item 2). Exports, imports, resizes and autofills are jobs: start one, then read it until it has finished.
+# Comments ask, as deletes do; making and changing designs, folders and assets do not.
+service = "canva"
+title = "Canva"
+domain = "design"
+version = "1.0.0"
+summary = "Designs: create, export to PDF or PNG, resize, autofill brand templates; folders, assets and comments"
+docs = "https://www.canva.dev/docs/connect/"
+base = "https://api.canva.com/rest"
+hosts = ["https://api.canva.com/rest"]
+check = "get_me"
+
+[source]
+kind = "openapi"
+url = "https://www.canva.dev/sources/connect/api/latest/api.yml"
+sha256 = "15f460ade6c50816ae679b0655baec7d1e32d27d3e8129f93ed312ab4a988322"
+retrieved = "2026-12-29"
+licence = "Canva's published API reference"
+
+[auth]
+kind = "oauth"
+authorize = "https://www.canva.com/api/oauth/authorize"
+token = "https://api.canva.com/rest/v1/oauth/token"
+scopes = ["profile:read", "design:meta:read", "design:content:read", "design:content:write", "folder:read", "folder:write", "asset:read", "asset:write", "brandtemplate:meta:read", "brandtemplate:content:read", "comment:read", "comment:write"]
+pkce = true
+client_secret = true
+register = "https://www.canva.com/developers/integrations/connect-api"
+value = "Bearer {access_token}"
+token_auth = "basic"  # the token endpoint takes the app's ID and secret in a Basic header
+
+[ops.get_me]
+op = "usersMe"
+title = "Get the signed-in user's ids"
+objects = ["user", "team"]
+
+[ops.get_profile]
+op = "getUserProfile"
+title = "Get the signed-in user's name"
+objects = ["user", "profile"]
+
+[ops.get_capabilities]
+op = "getUserCapabilities"
+title = "What the account's plan lets the API do"
+objects = ["capability", "plan"]
+
+[ops.list_designs]
+op = "listDesigns"
+title = "List or search designs"
+params = ["query", "ownership", "sort_by", "continuation"]
+objects = ["design", "presentation", "poster"]
+phrases = ["my Canva designs", "find the Canva design"]
+
+[ops.get_design]
+op = "getDesign"
+title = "Get a design (with its edit and view links)"
+objects = ["design"]
+
+[ops.get_design_pages]
+op = "getDesignPages"
+title = "List a design's pages with thumbnails"
+params = ["offset", "limit"]
+objects = ["page", "thumbnail", "design"]
+
+[ops.create_design]
+op = "createDesign"
+title = "Create a design"
+describe = { design_type = "{\"type\": \"preset\", \"name\": \"doc\"} (or whiteboard, presentation), or {\"type\": \"custom\", \"width\": 1080, \"height\": 1080} in pixels." }
+objects = ["design", "presentation", "social post"]
+
+[ops.delete_design]
+op = "deleteDesign"
+title = "Move a design to the trash"
+objects = ["design"]
+
+[ops.list_export_formats]
+op = "getDesignExportFormats"
+title = "List the formats a design can be exported to"
+objects = ["export", "format"]
+
+[ops.export_design]
+op = "createDesignExportJob"
+title = "Start exporting a design (PDF, PNG, JPG, MP4…)"
+effect = "write"
+verb = "run"
+describe = { format = "Such as {\"type\": \"pdf\"}, {\"type\": \"png\", \"width\": 1200}, or {\"type\": \"jpg\", \"quality\": 80}." }
+objects = ["export", "pdf", "png", "download"]
+phrases = ["export the Canva design as PDF"]
+
+[ops.get_export]
+op = "getDesignExportJob"
+title = "Get an export job and its download links"
+objects = ["export", "download"]
+
+[ops.import_from_url]
+op = "createUrlImportJob"
+title = "Start importing a file from a link as a new design"
+effect = "write"
+verb = "create"
+objects = ["import", "design", "file"]
+
+[ops.get_url_import]
+op = "getUrlImportJob"
+title = "Get a link import job"
+objects = ["import"]
+
+[ops.resize_design]
+op = "createDesignResizeJob"
+title = "Start resizing a copy of a design"
+effect = "write"
+verb = "create"
+describe = { design_type = "The new size: {\"type\": \"preset\", \"name\": \"presentation\"} or {\"type\": \"custom\", \"width\": 1080, \"height\": 1920}." }
+objects = ["resize", "design", "copy"]
+
+[ops.get_resize]
+op = "getDesignResizeJob"
+title = "Get a resize job"
+objects = ["resize"]
+
+[ops.list_brand_templates]
+op = "listBrandTemplates"
+title = "List brand templates"
+params = ["query", "ownership", "sort_by", "dataset", "continuation"]
+objects = ["brand template", "template"]
+
+[ops.get_brand_template]
+op = "getBrandTemplate"
+title = "Get a brand template"
+objects = ["brand template"]
+
+[ops.get_brand_template_dataset]
+op = "getBrandTemplateDataset"
+title = "List a brand template's fields to fill"
+objects = ["brand template", "field", "autofill"]
+
+[ops.autofill_template]
+op = "createDesignAutofillJob"
+title = "Start making a design from a brand template, filling its fields"
+effect = "write"
+verb = "create"
+objects = ["autofill", "brand template", "design"]
+
+[ops.get_autofill]
+op = "getDesignAutofillJob"
+title = "Get an autofill job"
+objects = ["autofill"]
+
+[ops.get_folder]
+op = "getFolder"
+title = "Get a folder"
+objects = ["folder"]
+
+[ops.list_folder_items]
+op = "listFolderItems"
+title = "List a folder's designs, folders and images"
+params = ["item_types", "sort_by", "continuation"]
+describe = { folderId = "The folder's id, or root for the top level, or uploads." }
+objects = ["folder", "design", "image"]
+
+[ops.create_folder]
+op = "createFolder"
+title = "Create a folder"
+objects = ["folder"]
+
+[ops.rename_folder]
+op = "updateFolder"
+title = "Rename a folder"
+objects = ["folder"]
+
+[ops.move_item]
+op = "moveFolderItem"
+title = "Move a design, folder or image to another folder"
+verb = "update"
+objects = ["folder", "move"]
+
+[ops.delete_folder]
+op = "deleteFolder"
+title = "Delete a folder (its contents go to the trash)"
+objects = ["folder"]
+
+[ops.get_asset]
+op = "getAsset"
+title = "Get an uploaded image or video"
+objects = ["asset", "image", "video"]
+
+[ops.update_asset]
+op = "updateAsset"
+title = "Rename or tag an asset"
+objects = ["asset", "tag"]
+
+[ops.delete_asset]
+op = "deleteAsset"
+title = "Delete an asset"
+objects = ["asset"]
+
+[ops.upload_asset_from_url]
+op = "createUrlAssetUploadJob"
+title = "Start uploading an image or video from a link"
+effect = "write"
+verb = "create"
+objects = ["asset", "upload", "image"]
+
+[ops.get_asset_upload]
+op = "getUrlAssetUploadJob"
+title = "Get an asset upload job"
+objects = ["upload", "asset"]
+
+[ops.comment_on_design]
+op = "createThread"
+title = "Comment on a design"
+effect = "external"
+verb = "create"
+objects = ["comment", "feedback"]
+
+[ops.reply_to_comment]
+op = "createReply"
+title = "Reply to a comment"
+effect = "external"
+verb = "create"
+objects = ["reply", "comment"]
+
+[ops.list_replies]
+op = "listReplies"
+title = "List a comment's replies"
+params = ["limit", "continuation"]
+objects = ["reply", "comment"]

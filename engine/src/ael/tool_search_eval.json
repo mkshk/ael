@@ -50,7 +50,7 @@
     {"q": "look something up on the internet", "expect": ["web.search"]},
     {"q": "a page that only renders with javascript", "expect": ["browser.fetch"]},
     {"q": "latest posts from a blog's rss", "expect": ["feed.read"]},
-    {"q": "call the stripe api to list charges", "expect": ["http.request"]},
+    {"q": "call the stripe api to list charges", "expect": ["http.request", "stripe.list_charges"]},
     {"q": "POST some JSON to a webhook url", "expect": ["http.request"]},
     {"q": "execute a little python to add up the numbers", "expect": ["code.python"]},
     {"q": "run npm install in the project", "expect": ["terminal.run"]},

@@ -1,0 +1,1033 @@
+{
+ "connector_version": 1,
+ "service": "discord",
+ "title": "Discord",
+ "domain": "chat",
+ "version": "1.0.0",
+ "summary": "Servers, channels, messages and threads, members, roles and scheduled events, for your bot",
+ "docs": "https://discord.com/developers/docs/reference",
+ "source": {
+  "kind": "openapi",
+  "url": "https://raw.githubusercontent.com/discord/discord-api-spec/860a27080be0/specs/openapi.json",
+  "sha256": "151e5dccfa5e3d111fe869c8f13859f17366c40513e7322106357cf38765ead3",
+  "retrieved": "2026-12-29",
+  "licence": "MIT"
+ },
+ "base": "https://discord.com/api/v10",
+ "hosts": [
+  "https://discord.com/api/v10"
+ ],
+ "fields": [
+  {
+   "name": "token",
+   "label": "Bot token",
+   "secret": true,
+   "pattern": "[A-Za-z0-9_.-]{50,100}",
+   "help": "discord.com/developers/applications → your app → Bot → Reset Token. Add the bot to your server from OAuth2 → URL Generator with the bot scope."
+  }
+ ],
+ "auth": {
+  "kind": "header",
+  "header": "Authorization",
+  "value": "Bot {token}"
+ },
+ "check": "get_me",
+ "operations": [
+  {
+   "name": "get_me",
+   "title": "Get the bot's own user",
+   "description": "Get the bot's own user",
+   "method": "GET",
+   "path": "/users/@me",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "user",
+    "bot"
+   ]
+  },
+  {
+   "name": "list_servers",
+   "title": "List the servers the bot is in",
+   "description": "List the servers the bot is in",
+   "method": "GET",
+   "path": "/users/@me/guilds",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "server",
+    "guild"
+   ],
+   "params": [
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?"
+    }
+   ]
+  },
+  {
+   "name": "get_server",
+   "title": "Get a server's details",
+   "description": "Get a server's details",
+   "method": "GET",
+   "path": "/guilds/{guild_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "server",
+    "guild"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "with_counts",
+     "in": "query",
+     "type": "Bool?"
+    }
+   ]
+  },
+  {
+   "name": "list_channels",
+   "title": "List a server's channels",
+   "description": "List a server's channels",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/channels",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "channel",
+    "server"
+   ],
+   "phrases": [
+    "channels in my Discord server"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "get_channel",
+   "title": "Get a channel's details",
+   "description": "Get a channel's details",
+   "method": "GET",
+   "path": "/channels/{channel_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "create_channel",
+   "title": "Create a channel",
+   "description": "Create a channel",
+   "method": "POST",
+   "path": "/guilds/{guild_id}/channels",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "topic",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "parent_id",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "nsfw",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "position",
+     "in": "body",
+     "type": "Int?"
+    },
+    {
+     "name": "rate_limit_per_user",
+     "in": "body",
+     "type": "Int?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "update_channel",
+   "title": "Change a channel's name, topic or settings",
+   "description": "Change a channel's name, topic or settings",
+   "method": "PATCH",
+   "path": "/channels/{channel_id}",
+   "effect": "write",
+   "verb": "update",
+   "objects": [
+    "channel",
+    "topic"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "topic",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "parent_id",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "nsfw",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "position",
+     "in": "body",
+     "type": "Int?"
+    },
+    {
+     "name": "rate_limit_per_user",
+     "in": "body",
+     "type": "Int?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_channel",
+   "title": "Delete a channel",
+   "description": "Delete a channel",
+   "method": "DELETE",
+   "path": "/channels/{channel_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "list_messages",
+   "title": "Read a channel's messages",
+   "description": "Read a channel's messages",
+   "method": "GET",
+   "path": "/channels/{channel_id}/messages",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "message",
+    "channel",
+    "history"
+   ],
+   "phrases": [
+    "what was said in the Discord channel",
+    "latest Discord messages"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after"
+    },
+    {
+     "name": "around",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?"
+    }
+   ]
+  },
+  {
+   "name": "get_message",
+   "title": "Get a message",
+   "description": "Get a message",
+   "method": "GET",
+   "path": "/channels/{channel_id}/messages/{message_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "message_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "send_message",
+   "title": "Send a message to a channel",
+   "description": "Send a message to a channel",
+   "method": "POST",
+   "path": "/channels/{channel_id}/messages",
+   "effect": "external",
+   "verb": "send",
+   "objects": [
+    "message",
+    "channel"
+   ],
+   "phrases": [
+    "post in the Discord channel",
+    "announce on Discord"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "embeds",
+     "in": "body",
+     "type": "List<Map<String, Any>>?"
+    },
+    {
+     "name": "message_reference",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    },
+    {
+     "name": "allowed_mentions",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    },
+    {
+     "name": "tts",
+     "in": "body",
+     "type": "Bool?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "edit_message",
+   "title": "Edit a sent message",
+   "description": "Edit a sent message",
+   "method": "PATCH",
+   "path": "/channels/{channel_id}/messages/{message_id}",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "message_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "content",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "embeds",
+     "in": "body",
+     "type": "List<Map<String, Any>>?"
+    },
+    {
+     "name": "allowed_mentions",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "delete_message",
+   "title": "Delete a message",
+   "description": "Delete a message",
+   "method": "DELETE",
+   "path": "/channels/{channel_id}/messages/{message_id}",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "message_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "add_reaction",
+   "title": "React to a message with an emoji",
+   "description": "React to a message with an emoji",
+   "method": "PUT",
+   "path": "/channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "reaction",
+    "emoji",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "message_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "emoji_name",
+     "in": "path",
+     "type": "String",
+     "description": "The emoji: a Unicode emoji such as 👍, or name:id for a custom one."
+    }
+   ]
+  },
+  {
+   "name": "remove_reaction",
+   "title": "Take back the bot's reaction",
+   "description": "Take back the bot's reaction",
+   "method": "DELETE",
+   "path": "/channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me",
+   "effect": "irreversible",
+   "verb": "delete",
+   "objects": [
+    "reaction",
+    "emoji"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "message_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "emoji_name",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "start_thread_from_message",
+   "title": "Start a thread on a message",
+   "description": "Start a thread on a message",
+   "method": "POST",
+   "path": "/channels/{channel_id}/messages/{message_id}/threads",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "thread",
+    "message"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "message_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "auto_archive_duration",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "rate_limit_per_user",
+     "in": "body",
+     "type": "Int?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "start_thread",
+   "title": "Start a thread in a channel",
+   "description": "Start a thread in a channel",
+   "method": "POST",
+   "path": "/channels/{channel_id}/threads",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "thread",
+    "channel"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "type",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "auto_archive_duration",
+     "in": "body",
+     "type": "Any?"
+    },
+    {
+     "name": "invitable",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "message",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_active_threads",
+   "title": "List a server's active threads",
+   "description": "List a server's active threads",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/threads/active",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "thread"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "list_members",
+   "title": "List a server's members",
+   "description": "List a server's members",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/members",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "member",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?"
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after"
+    }
+   ]
+  },
+  {
+   "name": "search_members",
+   "title": "Find members by name",
+   "description": "Find members by name",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/members/search",
+   "effect": "read",
+   "verb": "search",
+   "objects": [
+    "member",
+    "user",
+    "search"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "query",
+     "in": "query",
+     "type": "String"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?"
+    }
+   ]
+  },
+  {
+   "name": "get_member",
+   "title": "Get a member",
+   "description": "Get a member",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/members/{user_id}",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "member",
+    "user"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "user_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "update_member",
+   "title": "Change a member's nickname or roles",
+   "description": "Change a member's nickname or roles",
+   "method": "PATCH",
+   "path": "/guilds/{guild_id}/members/{user_id}",
+   "effect": "external",
+   "verb": "update",
+   "objects": [
+    "member",
+    "role",
+    "nickname"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "user_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "nick",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "roles",
+     "in": "body",
+     "type": "List<String>?"
+    },
+    {
+     "name": "mute",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "deaf",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "communication_disabled_until",
+     "in": "body",
+     "type": "String?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_roles",
+   "title": "List a server's roles",
+   "description": "List a server's roles",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/roles",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "role"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "create_role",
+   "title": "Create a role",
+   "description": "Create a role",
+   "method": "POST",
+   "path": "/guilds/{guild_id}/roles",
+   "effect": "write",
+   "verb": "create",
+   "objects": [
+    "role"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "permissions",
+     "in": "body",
+     "type": "Int?"
+    },
+    {
+     "name": "color",
+     "in": "body",
+     "type": "Int?"
+    },
+    {
+     "name": "hoist",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "mentionable",
+     "in": "body",
+     "type": "Bool?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_scheduled_events",
+   "title": "List a server's scheduled events",
+   "description": "List a server's scheduled events",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/scheduled-events",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "event",
+    "schedule"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "with_user_count",
+     "in": "query",
+     "type": "Bool?"
+    }
+   ]
+  },
+  {
+   "name": "create_scheduled_event",
+   "title": "Schedule an event",
+   "description": "Schedule an event",
+   "method": "POST",
+   "path": "/guilds/{guild_id}/scheduled-events",
+   "effect": "external",
+   "verb": "create",
+   "objects": [
+    "event",
+    "schedule"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "name",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "scheduled_start_time",
+     "in": "body",
+     "type": "String"
+    },
+    {
+     "name": "privacy_level",
+     "in": "body",
+     "type": "Any"
+    },
+    {
+     "name": "entity_type",
+     "in": "body",
+     "type": "Any",
+     "description": "One of: 3."
+    },
+    {
+     "name": "details",
+     "in": "body",
+     "type": "String?",
+     "wire": "description"
+    },
+    {
+     "name": "image",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "scheduled_end_time",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "channel_id",
+     "in": "body",
+     "type": "String?"
+    },
+    {
+     "name": "recurrence_rule",
+     "in": "body",
+     "type": "Map<String, Any>?",
+     "description": "Recurrence rule for the scheduled event"
+    },
+    {
+     "name": "entity_metadata",
+     "in": "body",
+     "type": "Map<String, Any>?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "list_invites",
+   "title": "List a server's invite links",
+   "description": "List a server's invite links",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/invites",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "invite"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    }
+   ]
+  },
+  {
+   "name": "create_invite",
+   "title": "Create an invite link to a channel",
+   "description": "Create an invite link to a channel",
+   "method": "POST",
+   "path": "/channels/{channel_id}/invites",
+   "effect": "write",
+   "verb": "send",
+   "objects": [
+    "invite",
+    "link"
+   ],
+   "params": [
+    {
+     "name": "channel_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "max_age",
+     "in": "body",
+     "type": "Int?"
+    },
+    {
+     "name": "max_uses",
+     "in": "body",
+     "type": "Int?"
+    },
+    {
+     "name": "temporary",
+     "in": "body",
+     "type": "Bool?"
+    },
+    {
+     "name": "unique",
+     "in": "body",
+     "type": "Bool?"
+    }
+   ],
+   "body": "json"
+  },
+  {
+   "name": "read_audit_log",
+   "title": "Read a server's audit log",
+   "description": "Read a server's audit log",
+   "method": "GET",
+   "path": "/guilds/{guild_id}/audit-logs",
+   "effect": "read",
+   "verb": "read",
+   "objects": [
+    "audit log",
+    "history"
+   ],
+   "params": [
+    {
+     "name": "guild_id",
+     "in": "path",
+     "type": "String"
+    },
+    {
+     "name": "user_id",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "action_type",
+     "in": "query",
+     "type": "Any?"
+    },
+    {
+     "name": "before",
+     "in": "query",
+     "type": "String?"
+    },
+    {
+     "name": "after_id",
+     "in": "query",
+     "type": "String?",
+     "wire": "after"
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "Int?"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,435 @@
+{
+ "service": "plausible",
+ "account": {
+  "settings": {}
+ },
+ "calls": [
+  {
+   "op": "query",
+   "args": {
+    "site_id": "example.com",
+    "metrics": [
+     "visitors",
+     "pageviews"
+    ],
+    "date_range": "7d"
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://plausible.io/api/v2/query",
+    "body": {
+     "site_id": "example.com",
+     "metrics": [
+      "visitors",
+      "pageviews"
+     ],
+     "date_range": "7d"
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "metrics": [
+        1392,
+        4128
+       ],
+       "dimensions": []
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "example.com",
+      "metrics": [
+       "visitors",
+       "pageviews"
+      ],
+      "date_range": [
+       "2026-12-22T00:00:00Z",
+       "2026-12-28T23:59:59Z"
+      ],
+      "filters": [],
+      "dimensions": [],
+      "order_by": [
+       [
+        "visitors",
+        "desc"
+       ]
+      ],
+      "include": {},
+      "pagination": {
+       "limit": 10000,
+       "offset": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "top_pages",
+   "args": {
+    "site_id": "example.com",
+    "date_range": "7d"
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://plausible.io/api/v2/query",
+    "body": {
+     "dimensions": [
+      "event:page"
+     ],
+     "metrics": [
+      "visitors",
+      "pageviews"
+     ],
+     "order_by": [
+      [
+       "visitors",
+       "desc"
+      ]
+     ],
+     "site_id": "example.com",
+     "date_range": "7d"
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "metrics": [
+        812,
+        1730
+       ],
+       "dimensions": [
+        "/"
+       ]
+      },
+      {
+       "metrics": [
+        240,
+        302
+       ],
+       "dimensions": [
+        "/pricing"
+       ]
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "example.com",
+      "metrics": [
+       "visitors",
+       "pageviews"
+      ],
+      "dimensions": [
+       "event:page"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "top_sources",
+   "args": {
+    "site_id": "example.com",
+    "date_range": "30d"
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://plausible.io/api/v2/query",
+    "body": {
+     "dimensions": [
+      "visit:source"
+     ],
+     "metrics": [
+      "visitors",
+      "bounce_rate"
+     ],
+     "order_by": [
+      [
+       "visitors",
+       "desc"
+      ]
+     ],
+     "site_id": "example.com",
+     "date_range": "30d"
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "metrics": [
+        620,
+        41
+       ],
+       "dimensions": [
+        "Google"
+       ]
+      },
+      {
+       "metrics": [
+        210,
+        55
+       ],
+       "dimensions": [
+        "Direct / None"
+       ]
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "example.com",
+      "metrics": [
+       "visitors",
+       "bounce_rate"
+      ],
+      "dimensions": [
+       "visit:source"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "top_countries",
+   "args": {
+    "site_id": "example.com",
+    "date_range": "month"
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://plausible.io/api/v2/query",
+    "body": {
+     "dimensions": [
+      "visit:country_name"
+     ],
+     "metrics": [
+      "visitors"
+     ],
+     "order_by": [
+      [
+       "visitors",
+       "desc"
+      ]
+     ],
+     "site_id": "example.com",
+     "date_range": "month"
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "metrics": [
+        901
+       ],
+       "dimensions": [
+        "United Kingdom"
+       ]
+      },
+      {
+       "metrics": [
+        233
+       ],
+       "dimensions": [
+        "Germany"
+       ]
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "example.com",
+      "metrics": [
+       "visitors"
+      ],
+      "dimensions": [
+       "visit:country_name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "visitors_over_time",
+   "args": {
+    "site_id": "example.com",
+    "date_range": "7d"
+   },
+   "source": "docs",
+   "request": {
+    "method": "POST",
+    "url": "https://plausible.io/api/v2/query",
+    "body": {
+     "dimensions": [
+      "time:day"
+     ],
+     "metrics": [
+      "visitors",
+      "pageviews",
+      "bounce_rate"
+     ],
+     "site_id": "example.com",
+     "date_range": "7d"
+    }
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "results": [
+      {
+       "metrics": [
+        190,
+        560,
+        48
+       ],
+       "dimensions": [
+        "2026-12-22"
+       ]
+      },
+      {
+       "metrics": [
+        204,
+        611,
+        45
+       ],
+       "dimensions": [
+        "2026-12-23"
+       ]
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "example.com",
+      "metrics": [
+       "visitors",
+       "pageviews",
+       "bounce_rate"
+      ],
+      "dimensions": [
+       "time:day"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "realtime_visitors",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://plausible.io/api/v1/stats/realtime/visitors?site_id=example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": 21
+   }
+  },
+  {
+   "op": "list_sites",
+   "args": {},
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://plausible.io/api/v1/sites",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "sites": [
+      {
+       "domain": "example.com",
+       "timezone": "Europe/London"
+      }
+     ],
+     "meta": {
+      "after": null,
+      "before": null,
+      "limit": 100
+     }
+    }
+   }
+  },
+  {
+   "op": "get_site",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://plausible.io/api/v1/sites/example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "domain": "example.com",
+     "timezone": "Europe/London",
+     "custom_properties": [],
+     "tracker_script_configuration": {}
+    }
+   }
+  },
+  {
+   "op": "list_goals",
+   "args": {
+    "site_id": "example.com"
+   },
+   "source": "docs",
+   "request": {
+    "method": "GET",
+    "url": "https://plausible.io/api/v1/sites/goals?site_id=example.com",
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": {
+     "goals": [
+      {
+       "id": "1",
+       "display_name": "Visit /thank-you",
+       "goal_type": "page",
+       "event_name": null,
+       "page_path": "/thank-you"
+      },
+      {
+       "id": "2",
+       "display_name": "Signup",
+       "goal_type": "event",
+       "event_name": "Signup",
+       "page_path": null
+      }
+     ],
+     "meta": {
+      "after": null,
+      "before": null,
+      "limit": 100
+     }
+    }
+   }
+  }
+ ]
+}
