@@ -203,7 +203,7 @@
     {
       "name": "document.export",
       "version": "1.1.0",
-      "description": "Write a document as a file: html (one page with a print style), docx (Word), md, or pdf (printed by the desktop app). Give `document`, the id of one of AEL's documents, or `text`, Markdown. The format comes from the file name unless given. Headings, paragraphs, bullet, numbered and check lists, quotes, code, tables, links and charts are kept. Refuses to replace a file unless overwrite is true.",
+      "description": "Write a document as a file: html (one page with a print style), docx (Word), md, or pdf (printed by the desktop app). Give `document`, the id of one of AEL's documents, or `text`, Markdown; with neither, the one document this task made, if it made one. The format comes from the file name unless given. Headings, paragraphs, bullet, numbered and check lists, quotes, code, tables, links and charts are kept. Refuses to replace a file unless overwrite is true.",
       "input": {
         "document": {
           "type": "String?",

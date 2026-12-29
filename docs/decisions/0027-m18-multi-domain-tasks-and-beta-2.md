@@ -88,14 +88,17 @@ Facts that shaped the work:
      coding block it comes after gives the folder that holds the site's `index.html` in its result, a
      `SiteFolder` record (`folder`, `summary`) that the loop checks before the block may finish: told only to give
      the folder, a block described the site, and the deploy block guessed `/public`;
-   - a coding block that comes after the store's products is told that each product has a Buy link to the cart;
+   - a coding block that comes after the store's products is told that each product has a Buy link to the cart,
+     written into `index.html` itself: a script that built the links from the products got them wrong (the
+     store's name for its address, a slash in the variant's number);
    - a coding block given the person's whole request as its context is told what the task's other blocks do, so
      that it does only its own part (given "host it on Vercel", a site's block set up the deploy too);
    - when the person will send the document to someone ("my auditor", "I'll send it to"), the block that writes
      it also saves it as a file: it sets `ask` and is told to ask where (`human.request_folder`, write) and to
      export it there with the document's id, and the task gets `filesystem.write` on `"*"`, of which only the
-     folder the person picks is granted. When an export names neither the document nor the text, its error
-     says to give the id `document.create` gave (it said "not both", and the model gave up);
+     folder the person picks is granted. When an export names neither the document nor the text, it exports
+     the one document the task made, or, when the task made none or several, says which ids it made. Told
+     only "not both", and then the id, the model sent the same export again and again and said it was done;
    - a block that a document block comes after keeps every figure it read in its result (a profit and loss read
      as its totals alone gave a spend report without categories).
 10. **The eval across domains.** `ael eval --set tasks` gains connector tasks, an AEL document task, a planned

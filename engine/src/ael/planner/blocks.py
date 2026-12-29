@@ -211,8 +211,11 @@ STOREFRONT = (
     "the site's block uses that block's result. A product's Buy link is https://<myshopifyDomain>/cart/<the number "
     "at the end of the variant id>:1.\n")
 STORE_TOOLS = ("shopify.list_products", "shopify.get_shop")
+# A site's script that built the links from the products got them wrong (the store's name for its domain, a slash
+# in the variant's number); written out in the page, they were right (decision 0027).
 BUY_LINKS = (" Each product on the site has a Buy link to the store's cart: https://<the store's myshopifyDomain>/cart/"
-             "<the number at the end of its first variant's id>:1.")
+             "<the number at the end of its first variant's id>:1. Write each product, its price and its link into "
+             "index.html itself, not with a script.")
 # A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."

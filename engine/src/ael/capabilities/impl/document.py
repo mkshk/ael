@@ -381,11 +381,16 @@ def export(args: dict, ctx) -> dict:
 
     shown = args["path"]
     text, doc_id = args.get("text"), args.get("document")
-    if text is None and doc_id is None:  # a model exported with neither, again and again (decision 0027)
+    if text is None and doc_id is None:
+        # A 9B model left the id out again and again, though the error named it (decision 0027): with neither, the
+        # one document this task made is the one to export. It is the run's own, so it may read it.
         made = _made_by_run(ctx)
-        which = ("; this task made " + ", ".join(f"{i} ({t})" for i, t in made)) if made else ""
-        raise CapabilityError("give document: the id of the document to export (document.create returns it as "
-                              f"\"document\"){which}, or the text to export", type="InputError", retryable=False)
+        if len(made) != 1:
+            which = ("; this task made " + ", ".join(f"{i} ({t})" for i, t in made)) if made else ""
+            raise CapabilityError("give document: the id of the document to export (document.create returns it as "
+                                  f"\"document\"){which}, or the text to export", type="InputError",
+                                  retryable=False)
+        doc_id = made[0][0]
     if text is not None and doc_id is not None:
         raise CapabilityError("give the text to export or the document's id, not both", type="InputError",
                               retryable=False)
