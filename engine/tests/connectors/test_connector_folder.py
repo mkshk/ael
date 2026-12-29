@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -120,7 +121,7 @@ def test_a_file_given_as_the_folder_names_the_folder_that_holds_it(tmp_path):
     page = tmp_path / "public" / "index.html"
     page.parent.mkdir()
     page.write_text("<h1>Shop</h1>")
-    with pytest.raises(Exception, match=f"is a file: give the folder that holds it, {page.parent}"):
+    with pytest.raises(Exception, match=re.escape(f"is a file: give the folder that holds it, {page.parent}")):
         connector_call.folder_files(str(page))
 
 
