@@ -158,3 +158,26 @@ def test_a_project_given_whole_sends_the_site_in_its_public_folder(tmp_path):
     (project / "index.html").write_text("<h1>Top</h1>")  # a site at the top is the site
     assert [f["file"] for f in connector_call.folder_files(str(project))] == ["index.html", "package.json",
                                                                               "public/index.html"]
+
+
+def test_a_folder_with_no_page_at_its_top_names_the_folder_its_page_is_in(tmp_path):
+    # M19: a model deployed the folder the person gave, whose project's page was in <project>/public/
+    given = tmp_path / "site"
+    page = given / "shop-site" / "public" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<h1>Shop</h1>")
+    (given / "shop-site" / "README.md").write_text("x")
+    (given / "notes" / "old").mkdir(parents=True)
+    (given / "notes" / "old" / "index.html").write_text("old")
+    with pytest.raises(Exception, match=re.escape(f"home page: pages are in {given / 'notes' / 'old'}, {page.parent}: "
+                                                  "deploy the site's folder")):
+        connector_call.folder_files(str(given))
+    (given / "notes" / "old" / "index.html").unlink()
+    with pytest.raises(Exception, match=re.escape(f"{given} has no index.html at its top, so the site would have no "
+                                                  f"home page: its page is in {page.parent}, so deploy that folder")):
+        connector_call.folder_files(str(given))
+    (given / "shop-site" / "public" / "index.html").unlink()
+    with pytest.raises(Exception, match="write the site's index.html first"):
+        connector_call.folder_files(str(given))
+    (given / "package.json").write_text("{}")  # a project the host builds
+    assert "package.json" in [f["file"] for f in connector_call.folder_files(str(given))]

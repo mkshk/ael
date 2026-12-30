@@ -1,6 +1,6 @@
 # 0028. Task reliability (M19)
 
-- Status: items 1–4 decided by the owner on 2026-12-30. Items 5–14 are proposed by the agent in M19, for the
+- Status: items 1–4 decided by the owner on 2026-12-30. Items 5–15 are proposed by the agent in M19, for the
   owner to confirm. They follow decisions 0021 (loop agents), 0022 and 0027.
 - Date: 2026-12-30
 
@@ -79,7 +79,12 @@ Facts that shaped the work:
     objective as planned, with its latest revision beside it, so revisions do not pile up; and a block's checks
     hold it to its objective as planned: the files it names, and the review, which sees the revision too and is
     told a revision may add specifics but not drop what the planned objective asks.
-14. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
+14. **A deploy with no home page fails.** `vercel.create_deployment` given a folder with no `index.html`,
+    `package.json` or `vercel.json` at its top fails, and names the folders whose `index.html` it found (up to
+    three) to deploy instead. In a baseline run of the example task, the site's block and the deploy block both
+    deployed the folder the person gave, whose project's page was in `<project>/public/`; the deploy went ahead
+    without a home page. An error the block can act on, rather than a guess at which folder is the site.
+15. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
     stopped, and, while it runs, the latest check that sent its finish back.
 
 ## Where M19 differs from the plans
