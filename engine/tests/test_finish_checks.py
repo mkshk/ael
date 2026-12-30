@@ -98,7 +98,8 @@ def test_a_finish_before_the_named_file_is_written_is_sent_back(server, folder):
     r = go(writer(), server, folder)
     assert r.ok, r.error
     [check] = events(r, "agent_check")
-    assert check["check"] == "files" and str(folder / "count.txt") in check["message"]
+    # the check names the file as the objective spells it ("${input.dir}/count.txt", so on Windows with a \ and a /)
+    assert check["check"] == "files" and f"{folder}/count.txt" in check["message"]
     assert "not written yet" in model.last(1) and (folder / "count.txt").read_text() == "2"
     assert len(model.reviewed) == 1  # only the finish that passed the other checks was reviewed
 

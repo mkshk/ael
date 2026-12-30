@@ -401,7 +401,7 @@ def folder_files(root: str) -> list[dict]:
     rels = {rel for rel, _ in found}
     if not rels & SITE_TOP:  # no page at its top, and nothing for the host to build: the site would be a 404
         pages = sorted((rel for rel in rels if rel.endswith("/index.html")), key=lambda r: (r.count("/"), r))
-        dirs = [os.path.join(root, os.path.dirname(rel)) for rel in pages[:3]]
+        dirs = [os.path.join(root, *os.path.dirname(rel).split("/")) for rel in pages[:3]]  # rel's "/" as the OS spells it
         where = (f": its page is in {dirs[0]}, so deploy that folder" if len(dirs) == 1
                  else f": pages are in {', '.join(dirs)}: deploy the site's folder" if dirs
                  else ": write the site's index.html first")
