@@ -193,7 +193,8 @@ and state, the finished blocks' results
 not started yet**, and nothing else: not their tools, permissions, inputs or order, and not finished or running
 blocks. So a revision never needs the person's approval. It shows as a `plan_revised` event and in the block's
 prompt ("the task's plan was revised: ..."). A block that needs more than it was given asks for it with
-`human.request_permission`. The role is told that a revision keeps what the block is for: it never tells a
+`human.request_permission`. The role is told to start from the block's objective as planned and keep all of it,
+every step and what its result must give, and that a revision keeps what the block is for: it never tells a
 block to skip its work, leave out its tools, or use placeholder or made-up values (M19: a local model, after an
 unrelated declined permission, revised the financials block of the example task to "skip querying QuickBooks"
 and the report block to use the placeholders). The checks of a block's finish hold it to its objective as
