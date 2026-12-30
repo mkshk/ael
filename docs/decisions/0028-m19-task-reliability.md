@@ -1,7 +1,8 @@
 # 0028. Task reliability (M19)
 
 - Status: items 1–5 decided by the owner on 2026-12-30. Items 6–20 are proposed by the agent in M19, for the
-  owner to confirm. They follow decisions 0021 (loop agents), 0022 and 0027.
+  owner to confirm. They follow decisions 0021 (loop agents), 0022 and 0027. Of item 4's three criteria, the
+  example task and the 51-task eval are met, and the held-out set is not ("Results").
 - Date: 2026-12-30
 
 ## Context
@@ -68,7 +69,7 @@ Facts that shaped the work:
     (`<agent>/review<turn>`). The trade-off: on the local model a block that finishes takes 5 to 20 seconds more.
     The review is told that a tool's limit stands: when a tool said it cannot do something, the nearest thing is
     ok. In a run of the example task, the review sent back an HTML export because the objective asked for a PDF,
-    which the CLI cannot make (item 20).
+    which the CLI cannot make (item 20). Measured, that sentence did not stop it ("Results").
 12. **A turn to fix what the last turn's check found.** A finish refused on the block's last turn gets one more
     turn, once.
     A check that refuses three finishes in a row, with no tool call that succeeded between them, ends the try
@@ -129,5 +130,73 @@ Facts that shaped the work:
 
 ## Results
 
-To be measured on the dev box before the PR is opened: the held-out set 3 times and the example task 10 times
-on M18's code and on M19's, and the 51-task eval once on M19's.
+Measured on the dev box on 2026-12-30 with the dev policy: `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192,
+no thinking, 24,000 characters a request at most) on the 8 GB laptop GPU. M18's code is commit 8bb6512 (`main`
+and the held-out set); M19's is commit 44a8037. Later commits change only comments and docs.
+
+| | M18's code | M19's code | Done when (item 4) |
+|---|---|---|---|
+| The example task, 10 runs | 3/10 | **10/10**: met | at least 6/10 |
+| The held-out set, 3 rounds of its 10 tasks | 7/30 (3, 2, 2) | **8/30** (3, 3, 2): not met | clearly more |
+| The 51-task eval | 45/51 (M18's PR) | **48/51**: met | 45/51 or better |
+
+**The example task.** All 10 runs passed, in 24 to 33 turns and 8 to 12 minutes each (M18's 3 passes: 25 or 26
+turns, 7 to 11 minutes). No run had a second try or a model call sent again. Replanning revised the financials
+block once in each of 4 runs (M18's: twice in each of its 10), and no revision of any block spoke of skipping
+QuickBooks (M18's: 15 revisions, in every run; in 5 the financials block was told to make its figures up and
+did). The baseline's failures did not come back: the 5 runs harmed so (item 17), the 2 that deployed the
+person's folder with the site's page two levels down (items 17, 18) and the site folder made up (item 9). No
+files, paths, links or tools check sent a finish back in these runs; the review sent back two in every run, and
+the failed-call rule refused 3 calls in 2 runs.
+
+**The review, measured.** On this model the review changed few results, and costs about 10 seconds a block:
+
+- In the example task it sent back the same two finishes in all 10 runs. The financials block's ("keep every
+  figure read line by line"): in 9 runs the block finished again with the same result, in 1 it read the lines
+  again and gave them as a list. The export block's, for its HTML export, asking for the PDF the CLI cannot
+  make: telling the review that a tool's limit stands (item 11) did not stop it. The block then tried the PDF
+  again or exported a DOCX too, and finished saying why there is no PDF. What kept it from going round, as it
+  did in a run on commit 58b21db, is that the review advises once a try, and the failed-call rule (item 20): in
+  one run, after two failed PDF exports, a third was refused.
+- In the 51-task eval it sent back 16 finishes in 15 tasks. 14 came back with the result first given (the
+  other 2 are the example task's above); 14 of the 15 tasks passed. The one it was right about
+  (`person-request-file`: the agent parsed a CSV text it made up instead of the file it had asked for) still
+  failed: the agent finished again with the same result, and a second finish is accepted.
+- Each review took 5 to 14 seconds. The 51 tasks took 50 minutes against M18's 33, and 4.3 turns a task against
+  3.5; the reviews, and the turn after each one that sends a finish back, are part of that.
+
+The owner chose the review (item 3), and it is on by default. In the example task, what changed the result is
+what keeps a run from going wrong (replanning's safeguards, the loop's rules), not a check sending a finish back:
+the review changed the financials block's result in one run, and the export block's message (and a DOCX besides
+the HTML) in nine. `RunOptions(review=False)` turns the review off; a policy setting for it is
+not built. Whether it stays on by default is the owner's call, on these numbers.
+
+**The 51-task eval: 48 of 51.** The failures: the two counting tasks known since M12, and `person-request-file`
+above. Documents 6/8, the person 6/7, every other category all.
+
+**The held-out set: 8 of 30, against 7 of 30.** That is not clearly more: the second criterion of item 4 is not
+met, and what M19 did for the example task did not carry over to tasks it was not made for. By task, over the 3
+rounds: the GitHub triage and the store's low stock passed 3 of 3 on both codes, the latest deployment 2 of 3 (1
+of 3 on M18's), and the other 7 tasks 0 of 3 on both, each failing the same way every time:
+
+- 3 never reach a loop agent, so nothing M19 changed acts on them. Every draft of the planner's blocks for
+  `ho-owed-by-client` and `ho-compare-laptops` declares no permissions for its tools (E0305), and the repair does
+  not add them; its plan for `ho-qbo-rent-share` takes an input named after a tool
+  (`quickbooks_report_profit_and_loss`) that nothing gives.
+- 4 run, and are wrong. The action items document and the team page lack what the files hold; the project's
+  status is written, or not, without asking the person which project; the de-duplicated contacts give a record
+  where the count is asked, and in 2 rounds the file is not written. The review sent back finishes in 3 of
+  them and the tools check in 2; neither changed the outcome.
+
+The 3 rounds took 121 minutes, against 66 on M18's code. After the final measurement the agent read these
+failures, as above, to report them: the set is no longer held out, and a change made for them needs a new
+held-out set to be measured.
+
+**How it was measured, and what was seen of the held-out set.** The baseline (M18's code) ran first: the
+held-out set 3 times, the example task 10 times. A first version of M19 (commit 5c2b17f) ran the held-out set
+once, 1 of 10: a block refused by the files check 22 times in a row, then a model-server error that ended the
+try. To find that, the agent read what those runs' loops did (their checks, refusals and errors), not what the
+tasks asked; the fixes (items 12 and 14) are general, and no held-out task, check or answer was changed. That run
+was stopped. A second version (commit 58b21db) passed the example task 9 of 10 times; its failure (item 20)
+changed the code again, so its held-out round was stopped 4 minutes in, unread, and its 51-task eval never ran.
+The final code ran the 51-task eval, then the example task 10 times, then the held-out set 3 times.

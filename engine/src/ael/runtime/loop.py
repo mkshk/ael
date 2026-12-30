@@ -12,16 +12,19 @@ It is an ordinary agent (ael.runtime.agent) with more to work with, so it can ca
   model that keeps sending a change with others still gets on;
 - a turn that repeats the calls of the turn before, unchanged, refused (unless the person wrote in between):
   a model that is stuck would otherwise run the same effect, and ask for the same approval, again and again.
-  After two such refusals in a row, the next turn offers only finish;
+  After two such refusals in a row, the next turn offers only finish. A call that failed twice, with nothing
+  changed since (no call with an effect succeeded), is refused too, whichever turns it came in;
 - large results kept whole as artifacts of the run, shown in part and read further with `artifact.read`;
 - older turns compacted to one line each when the conversation outgrows `budget.context` characters;
 - the person's messages (`POST /v1/runs/{id}/messages`, `ael message`) delivered at the start of the next
   turn, recorded with the turn so a resumed run sees them at the same place;
 - a pause the person asks for taken at the start of the next turn;
 - budgets of turns, tool calls, tokens and time;
-- a finish checked before it is accepted (ael.runtime.checks): the files its objective names, the links in what it
-  wrote, and once a try a review by the `review` role. A check that fails is the reason the finish was not
-  accepted, so the agent fixes it with everything it knows; a finish refused on the last turn gets one more turn;
+- a finish checked before it is accepted (ael.runtime.checks): the files its objective names, the paths and the
+  links it gives (they must come from its inputs or tools), its tools called at all (once a try), and once a try
+  a review by the `review` role. A check that fails is the reason the finish was not accepted, so the agent fixes
+  it with everything it knows; a finish refused on the last turn gets one more turn, and three refused by one
+  check, with no call that succeeded between them, end the try;
 - a second try when one ends without a result (run_agent, `budget.retries`), told what the first did.
 
 Everything the model asks for stays untrusted input: every call is checked against its contract and runs as a

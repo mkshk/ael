@@ -140,7 +140,8 @@ class TaskResult:
     plan_repairs: int | None = None  # and how many times it sent the errors back
     replans: int = 0
     retries: int = 0  # second tries of its blocks (decision 0028)
-    checks: list[str] = field(default_factory=list)  # the finish checks that sent a finish back: files, links, review
+    # the finish checks that sent a finish back: files, paths, links, tools, review
+    checks: list[str] = field(default_factory=list)
     round: int = 1  # with --repeat, which round of the set this run was
     seconds: float = 0.0
     source: str = ""

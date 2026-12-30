@@ -4,6 +4,8 @@ A result that has the output's type is not yet a result that is right. When a lo
 
 - **the files its objective names**: a file the objective names (an absolute path with an extension), that did
   not exist when the block started and that the block may write, must exist and not be empty;
+- **its paths**: a value of type `Path` in the result must be a path the inputs or the tools gave, a folder of one or
+  a path inside one: a block once gave a site folder that dropped two of the real one's parts;
 - **its links**: a link in the result, or in what the block wrote, on a host that the block's tools or inputs
   gave links on, must be one of those links (or lead to one of them): a 9B model once made up a store's cart
   link (`/buy/1002`) on the store's own host;

@@ -94,7 +94,9 @@ and the message). In order:
    agent is told what and to fix it if that is right, or to finish again with the same result if it already meets
    the objective. Its next finish is not reviewed again, so the review alone never keeps a block from finishing.
    A tool's limit stands: the review is told that when a tool said it cannot do something, the nearest thing is
-   ok, and never to ask for what a tool cannot do. A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
+   ok, and never to ask for what a tool cannot do (measured in M19, the local model asks all the same). On the
+   local model the review seldom changes a result, and adds 5 to 14 seconds a block (decision 0028, "Results").
+   A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
    of its own (`<agent>/review<turn>`), checkpointed like a turn; on the local model it takes 5 to 20 seconds.
    `RunOptions(review=False)` turns it off.
 
@@ -315,9 +317,34 @@ whether to try again after something that cannot be taken back, the eval answers
 tasks it was not made for. Its tasks were written and committed before M19's work on the loop began, and are
 never changed to make them pass: files, a document, a GitHub triage, a store's low stock, a share of the
 profit and loss, a team page, a comparison from two web pages, de-duplicated contacts, a question to the person,
-and the latest deployment. `ael eval --set tasks --tasks src/ael/task_eval_heldout.json --repeat 3`.
+and the latest deployment. `ael eval --set tasks --tasks src/ael/task_eval_heldout.json --repeat 3`. Its
+failures were read after M19's measurement (decision 0028, "Results"), so a change made since needs a new
+held-out set to be measured.
 
 ### Results on the dev box
+
+Measured 2026-12-30 (M19) with the same model and machine as below, on M19's code (decision 0028, "Results"):
+all 51 tasks, **48 of 51 passed**, 4.3 turns a task on average, 50 minutes in all; the example task alone, 10 of
+10 runs (3 of 10 on M18's code); the held-out set, 8 of 30 in 3 rounds (7 of 30 on M18's code: not clearly
+more; 3 of its 10 tasks fail in planning, before a block runs).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 6/8 |
+| data | 8/8 |
+| the person | 6/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 6/6 |
+| the example task | 1/1 |
+| **all** | **48/51** |
+
+Two failures are the counting tasks below, again. In the third, `person-request-file`, the agent parsed a CSV
+text it made up instead of the file it had asked for; the review said so, and the agent finished again with the
+same result. The review sent a finish back in 15 of the 51 tasks, and 14 of those came back with the result
+first given; with its turns, the set took 50 minutes against M18's 33.
 
 Measured 2026-12-29 (M18) with the same model and machine as below, all 51 tasks: **45 of 51 passed**, 3.5 turns a
 task on average, 33 minutes in all.

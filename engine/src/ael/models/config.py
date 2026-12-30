@@ -42,10 +42,9 @@ class ModelConfigError(ValueError):
     pass
 
 
-# Roles of the agent platform (docs/plan/AGENT_PLAN.md, 4.8) that use the default model until the policy names
-# their own: the orchestrator plans and replans tasks, agent runs their blocks, fast serves LLM tools.
-# the agent platform's roles, until the policy names them: each falls back along this chain (a review uses the
-# agents' model, decision 0028)
+# Roles of the agent platform (docs/plan/AGENT_PLAN.md, 4.8), each falling back along this chain until the policy
+# names it: the orchestrator plans and replans tasks, agent runs their blocks, fast serves LLM tools, and review
+# checks a block's finish with the agents' model (decision 0028).
 FALLBACK_ROLES = {"orchestrator": "default", "agent": "default", "fast": "default", "review": "agent"}
 
 
