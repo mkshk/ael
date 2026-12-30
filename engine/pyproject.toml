@@ -60,7 +60,8 @@ where = ["src"]
 "ael.capabilities" = ["manifests/*.json"]
 "ael.connectors" = ["manifests/*.json"]
 "ael.planner" = ["eval_tasks.json"]
-"ael" = ["tool_search_eval.json", "connector_search_eval.json", "task_eval.json", "coding_eval.json"]
+"ael" = ["tool_search_eval.json", "connector_search_eval.json", "task_eval.json", "task_eval_heldout.json",
+         "coding_eval.json"]
 "ael.code" = ["templates/*/*", "templates/*/*/*", "templates/*/*/*/*"]
 
 [tool.pytest.ini_options]
