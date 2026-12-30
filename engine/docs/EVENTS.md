@@ -100,13 +100,16 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | Event | Fields |
 |---|---|
 | `agent_started` | `node`, `agent`, `role` (model role), `tools` (names), `max_turns`, `loop`? (`true`: a loop agent, [TASKS.md](TASKS.md)) |
-| `agent_turn` | `node`, `turn`, `action` (`call`, `finish` or `invalid`), `tokens` (total so far), `tool`? (the tool called), `args`? (its arguments, with strings over 300 characters and lists over 10 items shortened), `problem`? (why the reply was rejected). A loop agent's turn has `say` (its line for the person) and `calls`? (`[{tool, args}]`) instead of `tool` and `args` |
+| `agent_turn` | `node`, `turn`, `action` (`call`, `finish` or `invalid`), `tokens` (total so far), `tool`? (the tool called), `args`? (its arguments, with strings over 300 characters and lists over 10 items shortened), `problem`? (why the reply was rejected). A loop agent's turn has `say` (its line for the person) and `calls`? (`[{tool, args}]`) instead of `tool` and `args`, and `attempt` on a try after the first |
 | `agent_finished` | `node`, `turns`, `tool_calls`, `tokens` |
 | `agent_plan` | `node`, `turn`, `steps` (`[{step, status}]`, status `todo`, `doing`, `done` or `dropped`) |
 | `agent_notes` | `node`, `turn`, `chars` (the scratchpad's length; its text is not sent) |
 | `tools_loaded` | `node`, `turn`, `tools` (the names a search loaded) |
 | `agent_artifact` | `node`, `artifact` (its id, such as `a1`), `chars` (a result too long to show whole) |
 | `agent_compacted` | `node`, `turns` (how many of the oldest turns are now one line each) |
+| `agent_check` | `node`, `turn`, `check` (`files`, `links` or `review`), `message` (what the agent is told to fix: a loop agent's finish that was not accepted, [TASKS.md](TASKS.md)) |
+| `agent_review` | `node`, `turn`, `ok`, `missing`? (what the `review` role found missing in a finish) |
+| `agent_retry` | `node`, `attempt` (the try that starts: 2 or more), `why` (why the last stopped), `asked` (`true`: it had done something that cannot be taken back, and the person said to try again) |
 | `plan_revised` | `node` (the block, a step not started yet), `objective` (the new one), `why`, `by` (the `replan#N` that revised it) |
 | `replan_skipped` | `node`, `error` (replanning failed or gave nothing usable; the plan stays as it was) |
 

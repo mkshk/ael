@@ -544,14 +544,66 @@ async def model_turn(run: "_Run", path: str, role_name: str, messages: list[dict
     return rec.result
 
 
+RETRY_YES, RETRY_NO = "Try it again", "Stop here"
+DEFAULT_RETRIES = 1  # a loop agent's tries after the first, unless budget.retries says otherwise (decision 0028)
+
+
 async def run_agent(run: "_Run", agent: dict, args: dict, path: str, timeout_ms: int | None,
                     perms: "PermissionSet", read_only: bool) -> Any:
     if is_loop_agent(agent):
-        from .loop import LoopAgent
+        return await run_loop_agent(run, agent, args, path, timeout_ms, perms, read_only)
+    return await _execute(AgentLoop(run, agent, args, path, perms, read_only), agent, timeout_ms)
 
-        loop: AgentLoop = LoopAgent(run, agent, args, path, perms, read_only)
-    else:
-        loop = AgentLoop(run, agent, args, path, perms, read_only)
+
+async def run_loop_agent(run: "_Run", agent: dict, args: dict, path: str, timeout_ms: int | None,
+                         perms: "PermissionSet", read_only: bool) -> Any:
+    """A loop agent, tried again when a try ends without a result (its turns, tool calls or tokens spent, its
+    finishes refused), up to `budget.retries` times (default 1). The next try is told what the last one did. When
+    that try did something that cannot be taken back (an external or irreversible call), the person is asked first
+    (decision 0028). A try goes on numbering turns where the last stopped, so each has its own checkpoints and a
+    resumed run takes the same tries."""
+    from .loop import LoopAgent
+
+    retries = (agent.get("budget") or {}).get("retries")
+    retries = DEFAULT_RETRIES if retries is None else int(retries)
+    attempt, first, lesson = 1, 1, ""
+    while True:
+        loop = LoopAgent(run, agent, args, path, perms, read_only, attempt=attempt, first_turn=first, lesson=lesson)
+        try:
+            return await _execute(loop, agent, timeout_ms)
+        except LimitExceeded as exc:
+            if attempt > retries or run.opts.dry_run:
+                raise
+            lasting = loop.lasting()
+            if lasting and not await _may_retry(run, loop, exc, lasting, path, perms, read_only):
+                raise
+            run.emit("agent_retry", {"node": path, "attempt": attempt + 1, "why": str(exc)[:300],
+                                     "asked": bool(lasting)})
+            lesson, attempt, first = loop.lesson_for(exc), attempt + 1, loop.last_turn + 1
+
+
+async def _may_retry(run: "_Run", loop: Any, error: AELRuntimeError, lasting: list[dict], path: str,
+                     perms: "PermissionSet", read_only: bool) -> bool:
+    """Ask the person whether to try the step again, after a try that did something lasting: their answer is a
+    question of the run (`<agent>/retry<n>`), stored and resumed like any. Declined, or not answerable: no."""
+    from .engine import PERMS, READ_ONLY
+
+    done = "; ".join(f"{d['tool']}({d['args']})" for d in lasting[:8])
+    question = (f"The step {loop.name} stopped before it was done ({str(error)[:200]}). It had already done what "
+                f"cannot be taken back: {done}. Try the step again? It is told what it did, so it does not do it again "
+                "unless it must.")
+    node = {"id": f"retry{loop.attempt}", "kind": "step",
+            "call": {"type": "capability", "ref": "human.choose@1", "name": "human.choose", "version": "1.0.0"},
+            "args": {"question": {"lit": question}, "options": {"lit": [RETRY_YES, RETRY_NO]}},
+            "effect": "read", "idempotent": True, "requirements": [], "resources": [], "timeout_ms": None,
+            "retry": {"attempts": 1, "backoff": "fixed", "delay_ms": 0, "max_delay_ms": 0, "on": []},
+            "on_failure": "continue", "verify": [], "result_type": "String"}
+    rec = run.record(f"{path}/{node['id']}", node)
+    values = await run.step(node, rec, {PERMS: perms, READ_ONLY: read_only}, path + "/")
+    return values.get(node["id"]) == RETRY_YES
+
+
+async def _execute(loop: "AgentLoop", agent: dict, timeout_ms: int | None) -> Any:
     limits = [t for t in (timeout_ms, agent.get("timeout_ms"), (agent.get("budget") or {}).get("time")) if t]
     timeout = min(limits) if limits else None
     try:

@@ -1,0 +1,248 @@
+"""A loop agent's finish checked before it is accepted, and a second try (decision 0028)."""
+import asyncio
+import json
+
+from ael.runtime import RunOptions, resume
+from ael.runtime import checks
+from ael.runtime.agent import RETRY_NO, RETRY_YES
+
+from fake_server import FakeServer  # noqa: F401 - the fixtures below need it
+from test_loop_agents import (Model, call, compile_src, events, finish, folder, go, server, store)  # noqa: F401
+
+WRITER = """
+agent helper {
+  model: agent
+  objective: "Count the files in ${input.dir} and write the number to ${input.dir}/count.txt"
+  tools: [TOOLS]
+  plan: true
+  PROPS
+  input { dir: Path }
+  output: OUT
+}
+workflow w {
+  input { dir: Path }
+  permissions { filesystem.read: [input.dir]  filesystem.write: [input.dir]  filesystem.delete: [input.dir] }
+  step n { use agent.helper dir: input.dir }
+  output { n = n }
+}
+"""
+
+
+def writer(tools="filesystem.list, filesystem.write", props="", out="Int"):
+    return compile_src(WRITER.replace("TOOLS", tools).replace("PROPS", props).replace("OUT", out))
+
+
+def write(path, text="2"):
+    return call(("filesystem.write", {"path": str(path), "content": text}))
+
+
+# ------------------------------------------------------------ the checks themselves
+
+def test_the_files_an_objective_names_that_are_not_there_yet():
+    text = "Read /d/in.csv and write the totals to /d/out.csv, then save /e/x.md."
+    assert checks.named_paths(text) == ["/d/in.csv", "/d/out.csv", "/e/x.md"]
+    there = {"/d/in.csv"}
+    assert checks.expected_files(text, lambda p: p.startswith("/d/"), lambda p: p in there) == ["/d/out.csv"]
+    assert checks.named_paths("the folder /d/site, version 1.2, https://a.example.com/x.html") == []
+
+
+def test_a_link_on_a_host_the_tools_gave_must_be_one_they_gave():
+    given = ['{"cartUrl": "https://shop.example.com/cart/7:1", "image": "https://cdn.example.com/a.jpg"}']
+    written = ['<a href="https://shop.example.com/buy/7">Buy</a> <a href="https://shop.example.com">Shop</a> '
+               '<img src="https://cdn.example.com/a.jpg"> <a href="https://shop.example.com/cart/7:1">ok</a> '
+               '<link href="https://fonts.example.org/css">']
+    assert checks.ungrounded_links(written, given) == ["https://shop.example.com/buy/7"]
+
+
+def test_a_review_that_cannot_be_read_finds_nothing_missing():
+    reply = lambda text, done=True: {"text": text, "finished": done}  # noqa: E731
+    assert checks.review_verdict(reply('{"ok": true}')) == ""
+    assert checks.review_verdict(reply('{"ok": false, "missing": "the total"}')) == "the total"
+    assert checks.review_verdict(reply('{"ok": false}')) == "something the objective asks for is missing"
+    assert checks.review_verdict(reply("not json")) == ""
+    assert checks.review_verdict(reply('{"ok": false}', done=False)) == ""
+
+
+# ------------------------------------------------------------ in the loop
+
+def test_a_finish_before_the_named_file_is_written_is_sent_back(server, folder):
+    model = Model(server, [finish(2), write(folder / "count.txt"), finish(2)])
+    r = go(writer(), server, folder)
+    assert r.ok, r.error
+    [check] = events(r, "agent_check")
+    assert check["check"] == "files" and str(folder / "count.txt") in check["message"]
+    assert "not written yet" in model.last(1) and (folder / "count.txt").read_text() == "2"
+    assert len(model.reviewed) == 1  # only the finish that passed the other checks was reviewed
+
+
+def test_a_made_up_link_on_a_store_the_tools_gave_is_sent_back(server, folder):
+    (folder / "products.json").write_text(json.dumps({"cartUrl": "https://shop.example.com/cart/7:1"}))
+    model = Model(server, [call(("filesystem.read", {"path": str(folder / "products.json")})),
+                           finish("Buy it at https://shop.example.com/buy/7"),
+                           finish("Buy it at https://shop.example.com/cart/7:1")])
+    src = WRITER.replace("Count the files in ${input.dir} and write the number to ${input.dir}/count.txt",
+                         "Give the link to buy the product in ${input.dir}/products.json")
+    r = go(compile_src(src.replace("TOOLS", "filesystem.read").replace("PROPS", "").replace("OUT", "String")),
+           server, folder)
+    assert r.ok and r.outputs == {"n": "Buy it at https://shop.example.com/cart/7:1"}, r.error
+    [check] = events(r, "agent_check")
+    assert check["check"] == "links" and "https://shop.example.com/buy/7" in check["message"]
+    assert "not among the links" in model.last(2)
+
+
+def test_the_review_is_advice_once_a_try(server, folder):
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [finish(2), finish(2)], reviews=[{"ok": False, "missing": "the number of folders"}])
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    assert [e["check"] for e in events(r, "agent_check")] == ["review"]
+    assert "a review of your result found: the number of folders" in model.last(1)
+    assert len(model.reviewed) == 1  # the second finish was not reviewed again
+    assert [e["ok"] for e in events(r, "agent_review")] == [False]
+    body = model.reviewed[0]["messages"][1]["content"]
+    assert body.startswith("Objective: Count the files in") and "Result: 2" in body
+
+
+def test_a_review_that_fails_does_not_stop_the_task(server, folder):
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [finish(2)])
+    route = model.route
+
+    def failing(body):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):
+            return 500, {"error": "the reviewer is down"}
+        return route(body)
+
+    server.routes["/api/chat"] = failing
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+
+
+def test_no_review_when_the_run_says_so(server, folder):
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [finish(2)])
+    r = go(writer(), server, folder, review=False)
+    assert r.ok and model.reviewed == []
+
+
+def test_a_finish_refused_on_the_last_turn_gets_one_more(server, folder):
+    model = Model(server, [finish(2), write(folder / "count.txt"), finish(2)])
+    r = go(writer(props="budget { turns: 1, retries: 0 }"), server, folder)
+    assert not r.ok and r.error["type"] == "LimitExceeded"  # one more turn to fix it, which it used to write
+    model = Model(server, [finish(2), finish(2)])
+    (folder / "count.txt").write_text("2")
+    r = go(writer(props="budget { turns: 1, retries: 0 }"), server, folder)
+    assert r.ok  # nothing was refused: one turn was enough
+
+
+# ------------------------------------------------------------ a second try
+
+def test_a_try_that_ends_without_a_result_is_tried_again_told_what_it_did(server, folder):
+    model = Model(server, [call(("filesystem.list", {"path": str(folder)})),
+                           call(("filesystem.list", {"path": str(folder), "recursive": True})),
+                           write(folder / "count.txt"), finish(2)])
+    r = go(writer(props="budget { turns: 2 }"), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [retry] = events(r, "agent_retry")
+    assert retry["attempt"] == 2 and retry["asked"] is False and "did not finish within 2 turns" in retry["why"]
+    assert [e["turn"] for e in events(r, "agent_turn")] == [1, 2, 3, 4]  # the second try goes on numbering
+    assert [e.get("attempt") for e in events(r, "agent_turn")] == [None, None, 2, 2]
+    second = model.bodies[2]["messages"][1]["content"]
+    assert "This is try 2 at this step" in second and "filesystem.list" in second
+    assert "Turn 1 of 2" in model.last(2)
+    assert not events(r, "question_asked")
+
+
+def test_no_second_try_when_its_budget_has_none(server, folder):
+    Model(server, [call(("filesystem.list", {"path": str(folder)}))] * 4)
+    r = go(writer(props="budget { turns: 2, retries: 0 }"), server, folder)
+    assert not r.ok and r.error["type"] == "LimitExceeded" and not events(r, "agent_retry")
+
+
+def deleting(server, folder):
+    """The test policy, with filesystem.delete in the folder too."""
+    from ael.policy import Policy
+
+    return Policy.from_dict({"permissions": {"filesystem.read": [str(folder)], "filesystem.write": [str(folder)],
+                                             "filesystem.delete": [str(folder)]},
+                             "models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+
+
+def lasting(server, folder):
+    """A try that deleted a file (irreversible), then ran out of turns; the second try finishes."""
+    (folder / "old.txt").write_text("old")
+    return Model(server, [call(("filesystem.delete", {"path": str(folder / "old.txt")})),
+                          call(("filesystem.list", {"path": str(folder)})),
+                          write(folder / "count.txt"), finish(2)])
+
+
+def test_after_an_act_that_cannot_be_taken_back_the_person_is_asked_first(server, folder):
+    lasting(server, folder)
+    asked = []
+
+    def asker(request):
+        asked.append(request)
+        return {"answer": RETRY_YES}
+
+    r = go(writer("filesystem.list, filesystem.write, filesystem.delete", "budget { turns: 2 }"), server, folder,
+           asker=asker, approver=lambda request: True, policy=deleting(server, folder))
+    assert r.ok, r.error
+    [q] = asked
+    assert q["capability"] == "human.choose" and q["node"] == "n/retry1"
+    assert q["args"]["options"] == [RETRY_YES, RETRY_NO] and "filesystem.delete" in q["args"]["question"]
+    assert events(r, "agent_retry")[0]["asked"] is True
+
+
+def test_the_person_may_stop_the_step_instead(server, folder):
+    lasting(server, folder)
+    r = go(writer("filesystem.list, filesystem.write, filesystem.delete", "budget { turns: 2 }"), server, folder,
+           asker=lambda request: {"answer": RETRY_NO}, approver=lambda request: True,
+           policy=deleting(server, folder))
+    assert not r.ok and r.error["type"] == "LimitExceeded" and not events(r, "agent_retry")
+    assert not (folder / "count.txt").exists()
+
+
+def test_the_question_waits_in_the_store_and_the_run_resumes_with_its_answer(server, folder, store):
+    model = lasting(server, folder)
+    doc = writer("filesystem.list, filesystem.write, filesystem.delete", "budget { turns: 2 }")
+    opts = dict(store=store, approver=lambda request: True, policy=deleting(server, folder))
+    first = go(doc, server, folder, **opts)
+    assert first.status == "waiting" and first.pending_questions == ["n/retry1"], first.error
+    [q] = store.questions(first.run_id)
+    assert store.answer(first.run_id, "n/retry1", "answered", RETRY_YES, "tester", q["args_hash"])
+    done = asyncio.run(resume(store, first.run_id, _bindings(doc), RunOptions(workdir="/", **opts)))
+    assert done.ok and done.outputs == {"n": 2}, done.error
+    assert len(model.bodies) == 4  # the first try's turns came from their checkpoints
+    assert not (folder / "old.txt").exists() and (folder / "count.txt").read_text() == "2"
+
+
+def _bindings(doc):
+    from ael.runtime import Bindings
+
+    b = Bindings()
+    b.bind_contracts(doc["capabilities"])
+    return b
+
+
+def test_the_eval_runs_its_set_again_and_reports_each_tasks_passes(server, tmp_path):
+    from ael import taskeval
+    from ael.policy import Policy
+    from test_loop_agents import REG
+
+    replies = [finish(2), finish(3)]  # round 1 wrong, round 2 right
+
+    def route(body):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):
+            return 200, {"model": body["model"], "message": {"role": "assistant", "content": '{"ok": true}'},
+                         "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies.pop(0))},
+                     "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
+
+    server.routes["/api/chat"] = route
+    pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+    task = {"id": "three", "category": "files", "objective": "Return 3.", "output": "Int", "check": {"equals": 3}}
+    report = taskeval.run_eval([task], REG, pol, keep=str(tmp_path / "e"), repeat=2)
+    assert report["tasks"] == 1 and report["runs"] == 2 and report["passed"] == 1 and report["pass_rate"] == 0.5
+    assert report["by_task"] == {"three": "1/2"} and report["by_category"] == {"files": "1/2"}
+    assert [r["round"] for r in report["results"]] == [1, 2]
+    assert (tmp_path / "e" / "round1" / "three").is_dir() and (tmp_path / "e" / "round2" / "three").is_dir()

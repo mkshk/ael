@@ -108,6 +108,9 @@ def test_a_running_task_pauses_at_its_next_turn_and_resumes(serve):
     turns = []
 
     def route(body):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):  # the finish's review
+            return 200, {"model": body["model"], "message": {"role": "assistant", "content": '{"ok": true}'},
+                         "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
         turns.append(body)
         if len(turns) == 1:
             time.sleep(0.6)  # the pause arrives during the first turn

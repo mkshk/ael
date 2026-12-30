@@ -33,17 +33,29 @@ def compile_src(src):
     return lower(result, src)
 
 
+def review_ok(body):
+    """The fake model's answer to a finish's review (decision 0028), or None when `body` is not one."""
+    if body["messages"][0]["content"].startswith("You check the work of an agent"):
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps({"ok": True})},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+    return None
+
+
 class Model:
     """The fake model: answers each chat with the next reply (a dict is sent as JSON); `replan` answers the
     orchestrator. `bodies` keeps what each turn was sent."""
 
-    def __init__(self, server, replies, replan=None, fail_at=None):
+    def __init__(self, server, replies, replan=None, fail_at=None, reviews=None):
         self.replies, self.replan, self.fail_at = list(replies), replan, fail_at
-        self.bodies, self.replans, self.calls = [], [], 0
+        self.reviews = list(reviews or [])  # the review's answers, in order; then {"ok": true}
+        self.bodies, self.replans, self.reviewed, self.calls = [], [], [], 0
         server.routes["/api/chat"] = self.route
 
     def route(self, body):
-        if body["messages"][0]["content"].startswith("You review the plan"):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):
+            self.reviewed.append(body)
+            reply = self.reviews.pop(0) if self.reviews else {"ok": True}
+        elif body["messages"][0]["content"].startswith("You review the plan"):
             self.replans.append(body)
             if self.replan == "fail":
                 return 500, {"error": "the orchestrator is down"}
@@ -202,7 +214,7 @@ def test_a_turn_with_an_effect_runs_only_what_comes_before_it(server, folder):
 
 def test_the_turn_budget_ends_with_a_finish_only_turn(server, folder):
     model = Model(server, [call(("filesystem.list", {"path": str(folder)}))] * 3)
-    r = go(agent_doc(props="budget { turns: 2 }"), server, folder)
+    r = go(agent_doc(props="budget { turns: 2, retries: 0 }"), server, folder)
     assert r.status == "failed" and r.error["type"] == "LimitExceeded" and "2 turns" in r.error["message"]
     first, last = (json.dumps(b["format"]) for b in model.bodies)
     assert '"calls"' in first and '"calls"' not in last and "This is your last turn" in model.last(1)
@@ -746,6 +758,8 @@ def test_a_task_resumes_after_its_process_is_killed(server, tmp_path, folder):
     reached, release = threading.Event(), threading.Event()
 
     def route(body):
+        if review_ok(body):
+            return review_ok(body)
         turn = sum(1 for m in body["messages"] if m["role"] == "assistant")
         asked.append(turn)
         if turn == 2 and not reached.is_set():
@@ -795,6 +809,8 @@ def test_the_task_eval_runs_tasks_and_checks_their_results(server, tmp_path):
     replies = []
 
     def route(body):
+        if review_ok(body):
+            return review_ok(body)
         return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies.pop(0))},
                      "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
 

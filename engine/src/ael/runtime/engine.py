@@ -94,6 +94,8 @@ class RunOptions:
     asker: Callable[[dict], Any] | None = None
     # what loop agents use to find tools (ael.runtime.loop.ToolFinder); None: `search` finds nothing
     tools: Any = None
+    # whether a loop agent's finish is reviewed by the `review` role before it is accepted (decision 0028)
+    review: bool = True
     # set by whoever runs the run (ael serve): a pause the person asked for (ael.runtime.loop.Control)
     control: Any = None
     # what the person granted the run when they started it (a PermissionSet): the files and folders they attached

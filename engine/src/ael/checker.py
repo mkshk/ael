@@ -37,11 +37,12 @@ PRESETS = {
     "read_only": "only capabilities with effect 'read'; resources are limited by the runtime policy",
     "none": "no capability that needs a permission scope",
 }
-BUDGET_KEYS = {"tokens", "tool_calls", "model_calls", "turns", "time", "context"}
-LOOP_BUDGET_KEYS = {"turns", "time", "context"}  # ael-ir/2: only loop agents (plan, ask or search) take these
+BUDGET_KEYS = {"tokens", "tool_calls", "model_calls", "turns", "time", "context", "retries"}
+LOOP_BUDGET_KEYS = {"turns", "time", "context", "retries"}  # ael-ir/2: only loop agents (plan, ask or search) take these
 MAX_LOOP_ITERATIONS = 1000  # `loop until ... max N`
 MAX_AGENT_TURNS = 1000  # budget.turns of a loop agent
 MIN_CONTEXT_CHARS = 4000  # budget.context: characters of conversation kept before older turns are compacted
+MAX_AGENT_RETRIES = 3  # budget.retries of a loop agent: tries after the first (decision 0028)
 PERSON_PREFIX = "human."  # the person-in-the-loop tools that `ask: true` gives an agent
 MEMORY_MODES = ("none", "read", "read_write")
 # the capabilities an agent's memory uses, on the collection agent.<name> (ael.memory)
@@ -453,6 +454,9 @@ class Checker:
         turns = decl.budget.get("turns")
         if turns is not None and not 1 <= turns <= MAX_AGENT_TURNS:
             self.err("E0232", f"budget.turns must be between 1 and {MAX_AGENT_TURNS}", decl.span)
+        retries = decl.budget.get("retries")
+        if retries is not None and (not isinstance(retries, int) or not 0 <= retries <= MAX_AGENT_RETRIES):
+            self.err("E0232", f"budget.retries must be between 0 and {MAX_AGENT_RETRIES}", decl.span)
         context = decl.budget.get("context")
         if context is not None and context < MIN_CONTEXT_CHARS:
             self.err("E0232", f"budget.context is in characters and must be at least {MIN_CONTEXT_CHARS}", decl.span)
