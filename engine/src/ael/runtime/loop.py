@@ -226,6 +226,8 @@ class LoopAgent(AgentLoop):
         self.evidence: list[str] = []  # what tools returned, whole, and what the person wrote
         self.expected: list[str] = []  # files the objective names that are not there yet (checks.expected_files)
         self.reviewed = False  # the review refused a finish in this try
+        self.called = 0  # calls of the block's tools (not its own plan, notes or search) in this try
+        self.nudged = False  # a finish with no tool called was sent back in this try
         self.review_on = getattr(run.opts, "review", True)
         turns = budget.get("turns") or agent.get("max_iterations") or 50
         self.max_turns = min(turns, budget.get("model_calls") or 10 ** 6)
@@ -466,6 +468,13 @@ class LoopAgent(AgentLoop):
                        "links exactly as given, or leave these out")
             self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "links", "message": problem})
             return problem
+        own = [n for n in self.tools if not n.startswith("human.")]
+        if own and not self.called and not self.nudged:  # once a try: a block may need none of them
+            self.nudged = True
+            problem = (f"you are finishing without having called any of your tools ({', '.join(own[:6])}): if the "
+                       "objective needs what they give, call them first; if it does not, finish again with this result")
+            self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "tools", "message": problem})
+            return problem
         if self.review_on and not self.reviewed:
             missing_text = await self.review(turn, value)
             if missing_text:
@@ -644,6 +653,7 @@ class LoopAgent(AgentLoop):
         from .engine import PERMS, READ_ONLY
 
         self.tool_calls += 1
+        self.called += 1
         if tool.name in self.loaded:
             problem = self.bind(tool)
             if problem:

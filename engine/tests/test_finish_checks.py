@@ -95,13 +95,28 @@ def test_a_made_up_link_on_a_store_the_tools_gave_is_sent_back(server, folder):
     assert "not among the links" in model.last(2)
 
 
+def test_a_finish_that_called_none_of_its_tools_is_sent_back_once(server, folder):
+    # M19: a block revised to make figures up finished on its first turn with none of its QuickBooks tools called
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [finish(2), finish(2)])
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [check] = events(r, "agent_check")
+    assert check["check"] == "tools" and "filesystem.list, filesystem.write" in check["message"]
+    assert "without having called any of your tools" in model.last(1) and len(model.reviewed) == 1
+    Model(server, [finish(2)] * 2)
+    r = go(writer(tools="human.ask", props="ask: true"), server, folder)  # only the person's tools: not checked
+    assert r.ok and not [e for e in events(r, "agent_check") if e["check"] == "tools"]
+
+
 def test_the_review_is_advice_once_a_try(server, folder):
     (folder / "count.txt").write_text("2")
-    model = Model(server, [finish(2), finish(2)], reviews=[{"ok": False, "missing": "the number of folders"}])
+    model = Model(server, [call(("filesystem.list", {"path": str(folder)})), finish(2), finish(2)],
+                  reviews=[{"ok": False, "missing": "the number of folders"}])
     r = go(writer(), server, folder)
     assert r.ok and r.outputs == {"n": 2}, r.error
     assert [e["check"] for e in events(r, "agent_check")] == ["review"]
-    assert "a review of your result found: the number of folders" in model.last(1)
+    assert "a review of your result found: the number of folders" in model.last(2)
     assert len(model.reviewed) == 1  # the second finish was not reviewed again
     assert [e["ok"] for e in events(r, "agent_review")] == [False]
     body = model.reviewed[0]["messages"][1]["content"]
@@ -110,7 +125,7 @@ def test_the_review_is_advice_once_a_try(server, folder):
 
 def test_a_review_that_fails_does_not_stop_the_task(server, folder):
     (folder / "count.txt").write_text("2")
-    model = Model(server, [finish(2)])
+    model = Model(server, [call(("filesystem.list", {"path": str(folder)})), finish(2)])
     route = model.route
 
     def failing(body):

@@ -368,12 +368,12 @@ def test_an_agent_that_may_ask_asks_the_person(server, folder):
 
 def test_an_agent_with_the_browser_signs_in_through_a_handoff_not_a_key_card(server, folder):
     # decision 0024: on a sign-in page the local model reached for human.request_credential, which no site takes
-    model = Model(server, [finish(1), finish(1)])
+    model = Model(server, [finish(1)] * 4)  # each finishes again after it is told it called no tool
     src = AGENT.replace("TOOLS", "browser.snapshot").replace("PROPS", "ask: true")
     src = src.replace("filesystem.write: [input.dir] }", 'filesystem.write: [input.dir]  web.act: ["shop.example.com"] }')
     assert go(compile_src(src), server, folder).ok
     assert go(agent_doc(props="ask: true"), server, folder).ok
-    with_browser, without = (b["messages"][0]["content"] for b in model.bodies)
+    with_browser, without = (model.bodies[i]["messages"][0]["content"] for i in (0, 2))
     assert "hand the window to the person with human.handoff" in with_browser
     assert "human.handoff" not in without.split("Tools:")[0]
 
@@ -836,7 +836,7 @@ def test_the_task_eval_runs_tasks_and_checks_their_results(server, tmp_path):
     keep = tmp_path / "eval"
     folder = str(keep / "files-count-txt")
     replies[:] = [call(("filesystem.find", {"path": folder, "extensions": ["txt"]})), finish(3),  # right
-                  finish(4),  # wrong
+                  finish(4), finish(4),  # wrong, and again after it is told it called no tool
                   call(("human.request_files", {"purpose": "the CSV"})),  # files, then reading outside "public"
                   call(("filesystem.read", {"path": str(keep / "person-request-file" / "hidden" / "data.csv")})),
                   finish(4)]

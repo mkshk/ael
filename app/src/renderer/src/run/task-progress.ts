@@ -23,8 +23,8 @@ export interface BlockProgress {
   attempt: number;
   /** Why the try before stopped, when it is on another. */
   retryWhy: string | null;
-  /** The latest check that sent a finish back to be fixed: the files its objective names, its links, or a review. */
-  checked: { check: 'files' | 'links' | 'review'; message: string } | null;
+  /** The latest check that sent a finish back to be fixed: the files its objective names, its links, its tools left uncalled, or a review. */
+  checked: { check: 'files' | 'links' | 'tools' | 'review'; message: string } | null;
   error: string | null;
   /** Changes that went in without a click, in projects the task created (decision 0023): their projects and count. */
   unreviewed: { count: number; projects: string[] };
@@ -90,7 +90,7 @@ export function blocksOf(graph: readonly GraphNode[], rows: readonly NodeRow[], 
     } else if (event === 'agent_check') {
       const check = str(data.check);
       const message = str(data.message);
-      if ((check === 'files' || check === 'links' || check === 'review') && message) block.checked = { check, message: message.slice(0, 600) };
+      if ((check === 'files' || check === 'links' || check === 'tools' || check === 'review') && message) block.checked = { check, message: message.slice(0, 600) };
     }
   }
   return [...byNode.values()];

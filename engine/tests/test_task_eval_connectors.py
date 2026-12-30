@@ -129,7 +129,7 @@ def test_a_deploy_asks_sends_the_folder_and_its_page_is_the_task_s(server, tmp_p
 
 def test_a_deploy_that_did_not_ask_and_a_file_that_was_not_written_fail(server, tmp_path):
     task = {**DEPLOY, "id": "no-deploy", "approvals": ["vercel.create_deployment"], "files": [{"path": "out/*.pdf"}]}
-    model(server, [finish("Mugs")])
+    model(server, [finish("Mugs"), finish("Mugs")])  # again after it is told it called no tool
     (r,) = taskeval.run_eval([task], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
     assert r["failed_checks"] == ["out/*.pdf was not written", "vercel.create_deployment was not called",
                                   "vercel.create_deployment did not ask to be approved"], r

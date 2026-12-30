@@ -1802,6 +1802,7 @@ const en = {
   'tasks.block.retry': 'Try {n}: the try before stopped without a result ({why}). This one was told what it did.',
   'tasks.block.checked.files': 'Checked before finishing, and sent back: {message}',
   'tasks.block.checked.links': 'Checked before finishing, and sent back: {message}',
+  'tasks.block.checked.tools': 'Checked before finishing, and sent back: {message}',
   'tasks.block.checked.review': 'Reviewed before finishing, and sent back: {message}',
   'tasks.block.unreviewed.one': '1 change went in without a click, in {projects}, a project this task created. Each command waits for you and shows the changes made since the one before.',
   'tasks.block.unreviewed.other': '{count} changes went in without a click, in {projects}, a project this task created. Each command waits for you and shows the changes made since the one before.',
