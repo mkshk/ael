@@ -379,7 +379,7 @@ class LoopAgent(AgentLoop):
                                         "loop": True})
         problem = ""
         self.expected = (self.carried if self.carried is not None
-                         else checks.expected_files(self.text("objective") or "", self.may_write))
+                         else checks.expected_files(self.planned_objective(), self.may_write))
         end = self.first_turn + self.max_turns - 1
         grace = 0
         turn = self.first_turn - 1
@@ -440,6 +440,10 @@ class LoopAgent(AgentLoop):
                             f"{'s' if self.max_turns != 1 else ''}{why}")
 
     # ------------------------------------------------------------ checks (ael.runtime.checks)
+    def planned_objective(self) -> str:
+        """The block's objective as planned, which the person started: a revision by replanning is not held to."""
+        return super().text("objective") or ""
+
     def may_write(self, path: str) -> bool:
         """Whether this block could write `path`: with its own grants or what the person granted the run."""
         base = self.run.opts.workdir
@@ -476,7 +480,12 @@ class LoopAgent(AgentLoop):
     async def review(self, turn: int, value: Any) -> str:
         """The review role's verdict on this finish: '' when nothing is missing, or when there is no model for it
         (a review never stops a task on its own failure). Checkpointed like a turn (`<agent>/review<turn>`)."""
-        messages = checks.review_messages(self.text("objective") or "", value,
+        objective = self.planned_objective()
+        revised = self.run.revisions.get(self.path)
+        if revised is not None:  # the review holds the block to the objective the person started
+            objective += ("\n(Revised before this block started; a revision may add specifics, not drop what the "
+                          f"objective above asks: {revised['objective']})")
+        messages = checks.review_messages(objective, value,
                                           [x["digest"] for x in self.exchanges], self.written)
 
         def model():

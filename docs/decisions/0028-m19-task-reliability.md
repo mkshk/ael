@@ -1,6 +1,6 @@
 # 0028. Task reliability (M19)
 
-- Status: items 1–4 decided by the owner on 2026-12-30. Items 5–13 are proposed by the agent in M19, for the
+- Status: items 1–4 decided by the owner on 2026-12-30. Items 5–14 are proposed by the agent in M19, for the
   owner to confirm. They follow decisions 0021 (loop agents), 0022 and 0027.
 - Date: 2026-12-30
 
@@ -70,7 +70,16 @@ Facts that shaped the work:
     (`task_eval_heldout.json`, 10 tasks across the domains) was committed before M19's work on the loop began
     (commit 8bb6512) and its tasks are not changed to make them pass; the baseline is the same set on M18's
     code with that file added.
-13. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
+13. **Replanning keeps what a block is for.** In a baseline run of the example task on M18's code, the local
+    model's replanning, after the site's block asked for a permission the eval declined, rewrote the financials
+    block's objective to "skip querying QuickBooks due to missing connector/permissions" and make placeholder
+    figures, and the report block's to use them: no block had said QuickBooks was missing. Within decision 0021
+    (item 4: replanning rewrites objectives), the role is now told never to tell a block to skip its work, leave
+    out its tools or use made-up values, nor to assume a tool or an account is missing; it is shown each block's
+    objective as planned, with its latest revision beside it, so revisions do not pile up; and a block's checks
+    hold it to its objective as planned: the files it names, and the review, which sees the revision too and is
+    told a revision may add specifics but not drop what the planned objective asks.
+14. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
     stopped, and, while it runs, the latest check that sent its finish back.
 
 ## Where M19 differs from the plans

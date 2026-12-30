@@ -187,12 +187,17 @@ workflow monthly_books {
 ```
 
 At each quiet point of the workflow's own graph (no step running, a block finished since the last look,
-blocks still to start), the role is shown each block's objective and state, the finished blocks' results
+blocks still to start), the role is shown each block's objective as planned (with its latest revision, if any)
+and state, the finished blocks' results
 (cut to 1,500 characters, as data) and the blocks not started yet. It may **rewrite the objectives of blocks
 not started yet**, and nothing else: not their tools, permissions, inputs or order, and not finished or running
 blocks. So a revision never needs the person's approval. It shows as a `plan_revised` event and in the block's
 prompt ("the task's plan was revised: ..."). A block that needs more than it was given asks for it with
-`human.request_permission`. The replanning call is checkpointed (`replan#<n>`), so a resumed or replayed run
+`human.request_permission`. The role is told that a revision keeps what the block is for: it never tells a
+block to skip its work, leave out its tools, or use placeholder or made-up values (M19: a local model, after an
+unrelated declined permission, revised the financials block of the example task to "skip querying QuickBooks"
+and the report block to use the placeholders). The checks of a block's finish hold it to its objective as
+planned: the files it names, and the review, which also sees the revision. The replanning call is checkpointed (`replan#<n>`), so a resumed or replayed run
 gets the same revisions. Without a model, or with an unusable reply, the plan stays as it is
 (`replan_skipped`).
 

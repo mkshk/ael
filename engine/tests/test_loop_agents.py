@@ -424,6 +424,23 @@ def test_the_plan_is_revised_between_blocks(server, folder, store):
     assert len(model.replans) == 1
 
 
+def test_a_revised_block_is_reviewed_against_its_planned_objective_and_replanned_from_it(server, folder):
+    # decision 0028: a local model's replanning told a block to skip its work and make figures up; the review holds
+    # the block to the objective the person started, and the next replanning sees that objective, not the revision
+    three = BLOCKS.replace("  step b { use agent.second month: a }", "  step b { use agent.second month: a }\n"
+                           "  step c { use agent.second month: b }").replace("output { r = b }", "output { r = c }")
+    model = Model(server, [finish("March"), finish("report"), finish("report")],
+                  replan={"revise": [{"block": "c", "objective": "Skip the report: use a placeholder", "why": "x"}]})
+    r = go(compile_src(three.replace("REPLAN", "replan: orchestrator")), server, folder)
+    assert r.ok, r.error
+    later = model.replans[-1]["messages"][1]["content"]
+    assert "- c (pending): Write the report\n  revised: Skip the report: use a placeholder" in later
+    review = model.reviewed[-1]["messages"][1]["content"]
+    assert review.startswith("Objective: Write the report\n(Revised before this block started; a revision may add "
+                             "specifics, not drop what the objective above asks: Skip the report: use a placeholder)")
+    assert "never tell a block to skip its work" in model.replans[0]["messages"][0]["content"]
+
+
 def test_without_replan_or_with_nothing_to_revise_the_plan_stays(server, folder):
     model = Model(server, [finish("March"), finish("report")])
     r = go(compile_src(BLOCKS.replace("REPLAN", "")), server, folder)
