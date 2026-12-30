@@ -26,6 +26,8 @@ from urllib.parse import urlsplit
 PATH = re.compile(r"(?<![\w:/\\.])((?:[A-Za-z]:[\\/]|/)[^\s\"'`<>|*?]*?\.[A-Za-z0-9]{1,8})(?=[\s\"'`<>|,;:)\]}]|\.(?:\s|$)|$)")
 URL = re.compile(r"https?://[^\s\"'`<>()\[\]{}\\]+")
 URL_END = ".,;:!?'\""
+# an absolute path, file or folder, in a text (a tool's JSON result, an input): Windows drives too
+ANY_PATH = re.compile(r"(?<![\w:/\\.])((?:[A-Za-z]:[\\/]|/)[^\s\"'`<>|*?,;()\[\]{}]*)")
 REVIEW_CHARS = 9000  # what the review is shown, at most
 RESULT_CHARS = 2500
 WRITTEN_CHARS = 1500  # of each text the block wrote
@@ -157,5 +159,63 @@ def review_verdict(reply: dict) -> str:
             else "something the objective asks for is missing")
 
 
-__all__ = ["REVIEW_SCHEMA", "expected_files", "links", "missing_files", "named_paths", "review_messages",
+def result_paths(value: Any, t: Any, types: dict) -> list[str]:
+    """The values of type Path in a result of type `t`, in order."""
+    out: list[str] = []
+
+    def walk(v: Any, t: Any) -> None:
+        if v is None:
+            return
+        if isinstance(t, str):
+            if t == "Path" and isinstance(v, str):
+                out.append(v)
+            return
+        if "optional" in t:
+            walk(v, t["optional"])
+        elif "list" in t and isinstance(v, list):
+            for item in v:
+                walk(item, t["list"])
+        elif "map" in t and isinstance(v, dict):
+            for item in v.values():
+                walk(item, t["map"][1])
+        elif ("record" in t or "fields" in t) and isinstance(v, dict):
+            fields = types.get(t["record"], {}).get("fields", {}) if "record" in t else t["fields"]
+            for name, ft in fields.items():
+                walk(v.get(name), ft)
+
+    walk(value, t)
+    return out
+
+
+def _absolute(path: str) -> bool:
+    return path.startswith("/") or bool(re.match(r"[A-Za-z]:[\\/]", path))
+
+
+def _norm(path: str) -> str:
+    """A path as compared: forward slashes, no trailing slash, and a Windows path (with a drive) in lower case."""
+    p = path.replace("\\", "/").rstrip("/") or "/"
+    return p.lower() if re.match(r"[A-Za-z]:/", p) else p
+
+
+def ungrounded_paths(paths: Iterable[str], evidence: Iterable[str]) -> list[str]:
+    """The absolute paths in `paths` that no evidence (inputs, tool results, the paths of calls that succeeded)
+    gave: neither one of its paths, a folder that holds one, nor inside one. Relative paths are not judged."""
+    given = set()
+    for text in evidence:
+        for match in ANY_PATH.finditer((text or "").replace("\\\\", "\\")):
+            given.add(_norm(match.group(1).rstrip(URL_END)))
+    out = []
+    for path in paths:
+        if not _absolute(path):
+            continue
+        p = _norm(path)
+        if any(p == g or g.startswith(p.rstrip("/") + "/") or p.startswith(g.rstrip("/") + "/") for g in given):
+            continue
+        if path not in out:
+            out.append(path)
+    return out
+
+
+__all__ = ["REVIEW_SCHEMA", "expected_files", "links", "missing_files", "named_paths", "result_paths",
+           "review_messages", "ungrounded_paths",
            "review_verdict", "ungrounded_links"]

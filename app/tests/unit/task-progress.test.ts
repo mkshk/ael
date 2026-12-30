@@ -56,10 +56,12 @@ describe('blocksOf', () => {
       ev('agent_check', { node: 'totals', turn: 2, check: 'files', message: 'the objective names /tmp/out.csv, which is not written yet or empty' }),
       ev('agent_check', { node: 'totals', turn: 3, check: 'review', message: 'a review of your result found: March is missing' }),
       ev('agent_check', { node: 'totals', turn: 3, check: 'other', message: 'ignored' }),
+      ev('agent_check', { node: 'statements', turn: 1, check: 'paths', message: 'your result gives /t/shop, which no input or tool gave' }),
       ev('agent_check', { node: 'statements', turn: 1, check: 'tools', message: 'you are finishing without having called any of your tools' }),
     ];
     expect(blocksOf(graph, rows, events)[1]).toMatchObject({ attempt: 1, retryWhy: null, checked: { check: 'review', message: 'a review of your result found: March is missing' } });
     expect(blocksOf(graph, rows, events)[0]!.checked).toEqual({ check: 'tools', message: 'you are finishing without having called any of your tools' });
+    expect(blocksOf(graph, rows, events.slice(0, 4))[0]!.checked).toEqual({ check: 'paths', message: 'your result gives /t/shop, which no input or tool gave' });
     const retried = [...events, ev('agent_retry', { node: 'totals', attempt: 2, why: 'it used its 12 turns', asked: false }), ev('agent_turn', { node: 'totals', turn: 4, attempt: 2, action: 'call', tool: 'table.sum' })];
     expect(blocksOf(graph, rows, retried)[1]).toMatchObject({ attempt: 2, retryWhy: 'it used its 12 turns', checked: null, turns: 4 });
     expect(blocksOf(graph, rows, [...retried, ev('agent_retry', { node: 'totals', attempt: 2, why: 'again' })])[1]!.retryWhy).toBe('it used its 12 turns'); // a repeated event

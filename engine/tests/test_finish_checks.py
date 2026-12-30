@@ -59,6 +59,28 @@ def test_a_link_on_a_host_the_tools_gave_must_be_one_they_gave():
         "https://shop.example.com/cart/7:10"]  # another variant; the cart's own page is the start of the one given
 
 
+def test_a_path_in_a_result_must_be_one_an_input_or_a_tool_gave():
+    types = {"SiteFolder": {"fields": {"folder": "Path", "summary": "String"}}}
+    assert checks.result_paths({"folder": "/a/site", "summary": "/b"}, {"record": "SiteFolder"}, types) == ["/a/site"]
+    given = ['{"path": "/t/run/site/shop", "files": ["public/index.html"]}', 'Inputs: {"dir": "/t/run"}',
+             '{"folder": "C:\\\\Users\\\\me\\\\site"}']
+    # one given, inside one, a folder holding one, Windows paths whatever their case, relative ones: all fine
+    fine = ["/t/run/site/shop", "/t/run/site/shop/public", "/t/run/site", "c:/users/me/site/public", "public"]
+    assert checks.ungrounded_paths(fine, given) == []
+    # M19: a block's SiteFolder named a folder that dropped two of the real one's parts
+    assert checks.ungrounded_paths(["/t/shop", "/t/run2/site"], given) == ["/t/shop", "/t/run2/site"]
+
+
+def test_a_made_up_path_in_a_result_is_sent_back(server, folder):
+    model = Model(server, [write(folder / "count.txt"), finish(str(folder.parent / "count.txt")),
+                           finish(str(folder / "count.txt"))])
+    r = go(writer(out="Path"), server, folder)
+    assert r.ok and r.outputs == {"n": str(folder / "count.txt")}, r.error
+    [check] = events(r, "agent_check")
+    assert check["check"] == "paths" and str(folder.parent / "count.txt") in check["message"]
+    assert "which no input or tool gave" in model.last(2)
+
+
 def test_a_review_that_cannot_be_read_finds_nothing_missing():
     reply = lambda text, done=True: {"text": text, "finished": done}  # noqa: E731
     assert checks.review_verdict(reply('{"ok": true}')) == ""

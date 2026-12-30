@@ -64,22 +64,26 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
 
 A finish whose result fits the output type is checked before it is accepted. A check that fails goes back to the
 model as the reason the finish was not accepted, in the same conversation, so the agent fixes it with everything
-it has read; the refused turn counts (`agent_check` event: `files`, `links`, `tools` or `review`, and the
-message). In order:
+it has read; the refused turn counts (`agent_check` event: `files`, `paths`, `links`, `tools` or `review`,
+and the message). In order:
 
 1. **The files its objective names.** A path in the objective (`/home/me/report.md`, `C:\out\totals.csv`) that
    did not exist when the agent's first try started, and that the agent or the person's grants may write, must
    exist and not be empty. Folders, versions and links are not taken for paths.
-2. **Its links.** A link in the result, or in text the agent wrote with a tool (40 characters or more of an
+2. **The paths in its result.** A value of type `Path` in the result (a site's folder, say) must be one that
+   the inputs or a tool's results gave, or that a call which succeeded was given, or a folder that holds one,
+   or inside one. Relative paths are not judged, and the disk is not looked at. A block gave a site's folder
+   that had lost two of the real one's parts, and the deploy could not read it.
+3. **Its links.** A link in the result, or in text the agent wrote with a tool (40 characters or more of an
    argument of a call that is not a read), on a host that the task's inputs or a tool's results gave links on,
    must be one of those links or the start of one. A Buy link the model makes up for a store
    (`https://shop.example/buy/1002`) is refused; the store's own links, other hosts and the store's home page
    are not.
-3. **Its tools, once a try.** A finish before any of the block's tools was called (other than the person's
+4. **Its tools, once a try.** A finish before any of the block's tools was called (other than the person's
    `human.*` tools and its own plan, notes and search) is sent back once: call them if the objective needs what
    they give, or finish again with the same result. A block told to make figures up finished on its first turn
    with none of its QuickBooks tools called.
-4. **A review, once a try.** The `review` role (which falls back to `agent`) reads the objective, the result, a
+5. **A review, once a try.** The `review` role (which falls back to `agent`) reads the objective, the result, a
    line for each call and what the agent wrote, and replies `{ok, missing}`. When it finds something missing, the
    agent is told what and to fix it if that is right, or to finish again with the same result if it already meets
    the objective. Its next finish is not reviewed again, so the review alone never keeps a block from finishing.

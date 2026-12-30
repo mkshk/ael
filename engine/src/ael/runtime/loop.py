@@ -224,6 +224,7 @@ class LoopAgent(AgentLoop):
         self.done: list[dict] = []  # calls with an effect that succeeded: {"tool", "effect", "args"}
         self.written: list[tuple[str, str]] = []  # (where, text) of what write calls sent
         self.evidence: list[str] = []  # what tools returned, whole, and what the person wrote
+        self.touched: list[str] = []  # the paths calls that succeeded were given (they exist, or were made)
         self.expected: list[str] = []  # files the objective names that are not there yet (checks.expected_files)
         self.reviewed = False  # the review refused a finish in this try
         self.called = 0  # calls of the block's tools (not its own plan, notes or search) in this try
@@ -461,6 +462,13 @@ class LoopAgent(AgentLoop):
                        f"empty: write {'it' if one else 'them'} before you finish")
             self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "files", "message": problem})
             return problem
+        stray = checks.ungrounded_paths(checks.result_paths(value, self.output, self.types),
+                                        [self.task, *self.evidence, *self.touched])
+        if stray:
+            problem = (f"your result gives {', '.join(stray[:3])}, which no input or tool gave: give the path as your "
+                       "tools gave it")
+            self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "paths", "message": problem})
+            return problem
         bad = checks.ungrounded_links([dumps(value)] + [text for _, text in self.written],
                                       [self.task, *self.evidence])
         if bad:
@@ -671,6 +679,8 @@ class LoopAgent(AgentLoop):
             if error is None:
                 text = dumps(values[node["id"]])
                 self.evidence.append(text)
+                self.touched += [v for v in args.values() if isinstance(v, str) and len(v) < 1000 and "\n" not in v
+                                 and checks._absolute(v)]
                 effect = tool.contract.get("effect", "read")
                 if effect != "read":
                     self.done.append({"tool": tool.name, "effect": effect, "args": _short(args)})

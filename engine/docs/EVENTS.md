@@ -107,7 +107,7 @@ RUNTIME_SPEC.md, "Node paths". An `error` is `{type, message, step, attempt}`.
 | `tools_loaded` | `node`, `turn`, `tools` (the names a search loaded) |
 | `agent_artifact` | `node`, `artifact` (its id, such as `a1`), `chars` (a result too long to show whole) |
 | `agent_compacted` | `node`, `turns` (how many of the oldest turns are now one line each) |
-| `agent_check` | `node`, `turn`, `check` (`files`, `links`, `tools` or `review`), `message` (what the agent is told to fix: a loop agent's finish that was not accepted, [TASKS.md](TASKS.md)) |
+| `agent_check` | `node`, `turn`, `check` (`files`, `paths`, `links`, `tools` or `review`), `message` (what the agent is told to fix: a loop agent's finish that was not accepted, [TASKS.md](TASKS.md)) |
 | `agent_review` | `node`, `turn`, `ok`, `missing`? (what the `review` role found missing in a finish) |
 | `agent_retry` | `node`, `attempt` (the try that starts: 2 or more), `why` (why the last stopped), `asked` (`true`: it had done something that cannot be taken back, and the person said to try again) |
 | `plan_revised` | `node` (the block, a step not started yet), `objective` (the new one), `why`, `by` (the `replan#N` that revised it) |

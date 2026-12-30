@@ -32,7 +32,7 @@ const PHASE_KEY: Record<TaskPhase, MessageKey> = {
 };
 
 const PLAN_ICON: Record<PlanStatus, typeof Circle> = { todo: Circle, doing: CircleDot, done: CircleCheck, dropped: CircleMinus };
-const CHECK_KEY: Record<'files' | 'links' | 'tools' | 'review', MessageKey> = { files: 'tasks.block.checked.files', links: 'tasks.block.checked.links', tools: 'tasks.block.checked.tools', review: 'tasks.block.checked.review' };
+const CHECK_KEY: Record<'files' | 'paths' | 'links' | 'tools' | 'review', MessageKey> = { files: 'tasks.block.checked.files', paths: 'tasks.block.checked.paths', links: 'tasks.block.checked.links', tools: 'tasks.block.checked.tools', review: 'tasks.block.checked.review' };
 const PLAN_KEY: Record<PlanStatus, MessageKey> = { todo: 'tasks.block.todo', doing: 'tasks.block.doing', done: 'tasks.block.done', dropped: 'tasks.block.dropped' };
 
 function Block({ block, index }: { block: BlockProgress; index: number }): React.JSX.Element {
