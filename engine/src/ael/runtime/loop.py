@@ -67,6 +67,7 @@ STATUSES = ("todo", "doing", "done", "dropped")
 INTERNAL = ("plan.update", "scratchpad.write", "tools.search", "artifact.read")
 GRACE_TURNS = 1  # turns added when a finish on the last turn fails its checks
 CHECK_LIMIT = 3  # finishes one check refuses, with no tool call that succeeded between them, before the try ends
+FAILED_LIMIT = 2  # failures of one call (a tool and its arguments), with nothing changed since, before it is refused
 WRITTEN_MIN = 40  # a write call's text argument this long is what the block wrote (its links are checked)
 REVIEW_TOKENS = 300
 
@@ -232,6 +233,7 @@ class LoopAgent(AgentLoop):
         self.called = 0  # calls of the block's tools (not its own plan, notes or search) in this try
         self.nudged = False  # a finish with no tool called was sent back in this try
         self.last_check = ""  # the check that refused the latest finish
+        self.failed_calls: dict[str, int] = {}  # failures of each call (tool and arguments) since the last change
         self.check_refusals: dict[str, int] = {}  # refusals by check since the last tool call that succeeded
         self.review_on = getattr(run.opts, "review", True)
         turns = budget.get("turns") or agent.get("max_iterations") or 50
@@ -589,6 +591,12 @@ class LoopAgent(AgentLoop):
         the person has not written since. It depends only on the replies and the delivered messages, which are
         both kept, so a resumed or replayed run refuses the same turns."""
         key = json.dumps([[t.name, a] for t, a in calls], sort_keys=True, ensure_ascii=False, default=str)
+        for t, a in calls:  # M19: a model went round "folder, export as PDF (failed), ask (declined)" for 40 turns
+            n = self.failed_calls.get(_call_key(t.name, a), 0)
+            if n >= FAILED_LIMIT and not heard:
+                return (f"{t.name} with these arguments failed {n} times, and nothing has changed since (the errors "
+                        "are above): do not send it again. Do it another way, or finish with what you have and say "
+                        "what could not be done")
         if key == self.last_calls and not heard:
             same = "these calls" if len(calls) > 1 else "this call"
             if self.last_failed:  # a 9B model sent a failed export again twice, then said it was done (0027)
@@ -703,6 +711,7 @@ class LoopAgent(AgentLoop):
                                  and checks._absolute(v)]
                 effect = tool.contract.get("effect", "read")
                 if effect != "read":
+                    self.failed_calls.clear()  # a change may have mended what made a call fail
                     self.done.append({"tool": tool.name, "effect": effect, "args": _short(args)})
                     where = next((str(args[k]) for k in ("path", "file", "document", "folder") if args.get(k)),
                                  tool.name)
@@ -712,6 +721,8 @@ class LoopAgent(AgentLoop):
                 digest = f"{tool.name}({_short(args)}) → ok" + (f" (artifact {handle})" if handle else "")
                 return f"Result of {tool.name}:\n{shown}", digest
         self.last_failed = True
+        k = _call_key(tool.name, args)
+        self.failed_calls[k] = self.failed_calls.get(k, 0) + 1
         return (f"{tool.name} failed ({error['type']}): {error['message']}",
                 f"{tool.name}({_short(args)}) → failed: {error['message'][:100]}")
 
@@ -861,6 +872,11 @@ class LoopAgent(AgentLoop):
         # document scopes are checked at each call (the run's own and attached documents; others ask)
         return all(self.perms.has(p.scope) or grants.has(p.scope) or p.scope in DOCUMENT_SCOPES
                    for p in spec.permissions)
+
+
+def _call_key(name: str, args: dict) -> str:
+    """A call as compared: its tool and its arguments, as canonical JSON."""
+    return json.dumps([name, args], sort_keys=True, ensure_ascii=False, default=str)
 
 
 def _short(args: dict) -> str:

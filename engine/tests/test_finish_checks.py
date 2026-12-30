@@ -7,7 +7,8 @@ from ael.runtime import checks
 from ael.runtime.agent import RETRY_NO, RETRY_YES
 
 from fake_server import FakeServer  # noqa: F401 - the fixtures below need it
-from test_loop_agents import (Model, call, compile_src, events, finish, folder, go, server, store)  # noqa: F401
+from test_loop_agents import (Model, call, compile_src, events, finish, folder, go, policy, server,  # noqa: F401
+                              store)
 
 WRITER = """
 agent helper {
@@ -225,6 +226,42 @@ def test_a_check_counts_again_after_a_call_that_succeeded(server, folder):
     r = go(writer(props="budget { turns: 20, retries: 0 }"), server, folder)
     assert r.ok, r.error  # two refusals, a call, two more: never three in a row
     assert [e["check"] for e in events(r, "agent_check")] == ["files"] * 4
+
+
+def test_a_call_that_failed_twice_in_a_try_is_not_sent_again(server, folder):
+    # M19: a model went round "a folder, an export as PDF (failed), a question (declined)" for 40 turns
+    (folder / "count.txt").write_text("2")
+    gone, listing = call(("filesystem.read", {"path": str(folder / "gone.txt")})), call(("filesystem.list", {"path": str(folder)}))
+    model = Model(server, [gone, listing, gone, listing, gone, finish(2)])
+    r = go(writer(tools="filesystem.list, filesystem.read, filesystem.write"), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    refused = [e for e in events(r, "agent_turn") if e.get("problem")]
+    assert [e["turn"] for e in refused] == [5]
+    assert refused[0]["problem"].startswith("filesystem.read with these arguments failed 2 times, and nothing has")
+    assert "never ask for what a tool cannot do" in model.reviewed[0]["messages"][0]["content"]
+
+
+def test_a_failed_call_may_be_sent_again_after_a_change(server, folder):
+    (folder / "count.txt").write_text("2")
+    path = str(folder / "later.txt")
+    gone, listing = call(("filesystem.read", {"path": path})), call(("filesystem.list", {"path": str(folder)}))
+    write = call(("filesystem.write", {"path": path, "content": "now here"}))
+    Model(server, [gone, listing, gone, write, gone, finish(2)])
+    r = go(writer(tools="filesystem.list, filesystem.read, filesystem.write"), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    assert not [e for e in events(r, "agent_turn") if e.get("problem")]
+    assert [e["node"].rsplit("/", 1)[-1] for e in events(r, "node_failed") if "/tool" in e["node"]] == ["tool1", "tool3"]
+    assert open(path).read() == "now here"
+
+
+def test_a_conversation_too_long_for_the_role_ends_the_try_and_another_starts(server, folder):
+    big = call(("filesystem.write", {"path": str(folder / "count.txt"), "content": "2" + " " * 20000}))
+    Model(server, [big, finish(2), finish(2)])  # the second try is sent back once: none of its tools called yet
+    pol = policy(server, folder, models={"url": server.url, "max_input_chars": 14000, "roles": {"default": "chat:1"}})
+    r = go(writer(), server, folder, policy=pol)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [retry] = events(r, "agent_retry")
+    assert retry["attempt"] == 2 and "the conversation reached" in retry["why"] and retry["asked"] is False
 
 
 def test_a_model_call_the_server_failed_is_sent_again(server, folder):

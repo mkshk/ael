@@ -1,6 +1,6 @@
 # 0028. Task reliability (M19)
 
-- Status: items 1–5 decided by the owner on 2026-12-30. Items 6–19 are proposed by the agent in M19, for the
+- Status: items 1–5 decided by the owner on 2026-12-30. Items 6–20 are proposed by the agent in M19, for the
   owner to confirm. They follow decisions 0021 (loop agents), 0022 and 0027.
 - Date: 2026-12-30
 
@@ -66,6 +66,9 @@ Facts that shaped the work:
     again with the same result if it already meets the objective, and the next finish is not reviewed. A review
     that fails, or a reply it cannot read, accepts the finish. It is checkpointed like a turn
     (`<agent>/review<turn>`). The trade-off: on the local model a block that finishes takes 5 to 20 seconds more.
+    The review is told that a tool's limit stands: when a tool said it cannot do something, the nearest thing is
+    ok. In a run of the example task, the review sent back an HTML export because the objective asked for a PDF,
+    which the CLI cannot make (item 20).
 12. **A turn to fix what the last turn's check found.** A finish refused on the block's last turn gets one more
     turn, once.
     A check that refuses three finishes in a row, with no tool call that succeeded between them, ends the try
@@ -74,7 +77,7 @@ Facts that shaped the work:
     the model server failed. The files check now says whether a file is missing or empty, and the review's
     message says to keep what was done and written.
 13. **Another try.** A loop agent whose try ends without a result (`LimitExceeded`: turns, tool calls or tokens
-    spent) is tried again, `budget.retries` times (0 to 3, default 1; E0232). The next try is told why the last
+    spent, or a conversation that even compacted is more than the role takes in) is tried again, `budget.retries` times (0 to 3, default 1; E0232). The next try is told why the last
     stopped, a line for each of its calls, and the calls with an effect that stay done, and gets the whole budget
     again. Its turns are numbered on from the last try's, so each try has its own checkpoints and a resumed run
     takes the same tries. Other failures (a denied permission, a model that is not there) are not tried again:
@@ -111,6 +114,14 @@ Facts that shaped the work:
     without a home page. An error the block can act on, rather than a guess at which folder is the site.
 19. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
     stopped, and, while it runs, the latest check that sent its finish back.
+20. **A call that failed twice is refused.** The same tool with the same arguments, after two failures and no
+    call that changes something succeeding since, is refused unless the person has written; the block is told to
+    do it another way, or finish with what it has and say what could not be done. A command that exits with an
+    error is a result, not a failure, so tests can be run again. In the run of item 11, the block then went round
+    "a folder, a PDF export, a question" for 36 turns (14 PDF exports in all), until its conversation, compacted to
+    a line a turn, passed the policy's 24,000 characters; the existing rule against repeats sees only the turn
+    before. That failure was not tried again either: a model turn's `LimitExceeded` reached the retry as another
+    kind of error. It now starts another try (item 13).
 
 ## Where M19 differs from the plans
 

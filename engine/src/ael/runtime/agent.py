@@ -625,8 +625,11 @@ async def _execute(loop: "AgentLoop", agent: dict, timeout_ms: int | None) -> An
     except asyncio.TimeoutError:
         raise StepTimeout(f"agent {loop.name} timed out after {timeout} ms", retryable=False) from None
     except StepFailed as exc:  # a model turn failed (or diverged on replay)
-        raise AELRuntimeError(f"agent {loop.name} failed at {exc.path}: {exc.error.message}", type=exc.error.type,
-                              retryable=False) from None
+        # a conversation grown past what the role takes in is a spent try like any other: the next starts afresh
+        # (M19: a block that went round for 44 turns failed so, and was not tried again)
+        kind = LimitExceeded if exc.error.type == LimitExceeded.type else AELRuntimeError
+        raise kind(f"agent {loop.name} failed at {exc.path}: {exc.error.message}", type=exc.error.type,
+                   retryable=False) from None
     except AELRuntimeError as exc:
         exc.retryable = False  # tools may have had effects: never repeated by the calling step's retry
         raise

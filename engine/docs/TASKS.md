@@ -58,6 +58,12 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   has not written in between. The model is told the result is already above and to take the next step or
   finish, or, when the call failed, to change what its error says; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
   the same file again and again, and each write would have asked for its own approval.
+- **A call that failed twice is refused** (M19): the same tool with the same arguments, after two failures with
+  no call that changes something (an effect other than `read`) succeeding since, and the person not having
+  written. The model is told not to send it again, and to do it another way or finish with what it has and say
+  what could not be done. A command that exits with an error is a result, not a failure, so a test can be run
+  again and again. In the eval, a block went round "a folder, a PDF export (which needs the desktop app), a
+  question the eval declined" for 40 turns, until its conversation was too long.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
@@ -87,7 +93,8 @@ and the message). In order:
    line for each call and what the agent wrote, and replies `{ok, missing}`. When it finds something missing, the
    agent is told what and to fix it if that is right, or to finish again with the same result if it already meets
    the objective. Its next finish is not reviewed again, so the review alone never keeps a block from finishing.
-   A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
+   A tool's limit stands: the review is told that when a tool said it cannot do something, the nearest thing is
+   ok, and never to ask for what a tool cannot do. A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
    of its own (`<agent>/review<turn>`), checkpointed like a turn; on the local model it takes 5 to 20 seconds.
    `RunOptions(review=False)` turns it off.
 
@@ -101,8 +108,8 @@ again after 3 seconds, then after 15 (`capability_log`: "model call failed, sent
 
 ### Another try
 
-A loop agent that stops without a result (its turns, tool calls or tokens spent, so `LimitExceeded`) is tried
-again, `budget.retries` times (0 to 3; default 1). The next try is told why the last stopped, a line for each of
+A loop agent that stops without a result (its turns, tool calls or tokens spent, or its conversation grown past
+what its role takes in even compacted, so `LimitExceeded`) is tried again, `budget.retries` times (0 to 3; default 1). The next try is told why the last stopped, a line for each of
 its calls, and the calls with an effect that stay done, and has the agent's whole budget again. Its turns are
 numbered on from the last try's (`agent_turn` events carry `attempt`), so each try has its own checkpoints and a
 resumed run takes the same tries (`agent_retry` event: `attempt`, `why`, `asked`).
