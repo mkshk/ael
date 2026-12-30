@@ -566,9 +566,10 @@ async def run_loop_agent(run: "_Run", agent: dict, args: dict, path: str, timeou
 
     retries = (agent.get("budget") or {}).get("retries")
     retries = DEFAULT_RETRIES if retries is None else int(retries)
-    attempt, first, lesson = 1, 1, ""
+    attempt, first, lesson, expected = 1, 1, "", None
     while True:
-        loop = LoopAgent(run, agent, args, path, perms, read_only, attempt=attempt, first_turn=first, lesson=lesson)
+        loop = LoopAgent(run, agent, args, path, perms, read_only, attempt=attempt, first_turn=first, lesson=lesson,
+                         expected=expected)
         try:
             return await _execute(loop, agent, timeout_ms)
         except LimitExceeded as exc:
@@ -580,6 +581,7 @@ async def run_loop_agent(run: "_Run", agent: dict, args: dict, path: str, timeou
             run.emit("agent_retry", {"node": path, "attempt": attempt + 1, "why": str(exc)[:300],
                                      "asked": bool(lasting)})
             lesson, attempt, first = loop.lesson_for(exc), attempt + 1, loop.last_turn + 1
+            expected = loop.expected
 
 
 async def _may_retry(run: "_Run", loop: Any, error: AELRuntimeError, lasting: list[dict], path: str,

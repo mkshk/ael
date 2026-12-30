@@ -68,8 +68,8 @@ it has read; the refused turn counts (`agent_check` event: `files`, `links` or `
 order:
 
 1. **The files its objective names.** A path in the objective (`/home/me/report.md`, `C:\out\totals.csv`) that
-   did not exist when the agent started, and that the agent or the person's grants may write, must exist and not
-   be empty. Folders, versions and links are not taken for paths.
+   did not exist when the agent's first try started, and that the agent or the person's grants may write, must
+   exist and not be empty. Folders, versions and links are not taken for paths.
 2. **Its links.** A link in the result, or in text the agent wrote with a tool (40 characters or more of an
    argument of a call that is not a read), on a host that the task's inputs or a tool's results gave links on,
    must be one of those links or the start of one. A Buy link the model makes up for a store

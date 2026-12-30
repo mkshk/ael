@@ -92,8 +92,10 @@ def _host(url: str) -> str:
 
 
 def _bare(url: str) -> str:
-    """A link as compared: without its fragment and trailing slash."""
-    return url.split("#", 1)[0].rstrip("/")
+    """A link as compared: without its scheme, fragment and trailing slash, its host in lower case."""
+    url = url.split("#", 1)[0].split("://", 1)[-1]
+    host, slash, rest = url.partition("/")
+    return (host.lower() + slash + rest).rstrip("/")
 
 
 def ungrounded_links(written: Iterable[str], evidence: Iterable[str]) -> list[str]:
@@ -114,7 +116,9 @@ def ungrounded_links(written: Iterable[str], evidence: Iterable[str]) -> list[st
             if not given:
                 continue
             bare = _bare(url)
-            if bare in given or any(g.startswith(bare + "/") or g.startswith(bare + "?") for g in given):
+            # one of the links given, the start of one (a store's front page), or one with a query added to it
+            if bare in given or any(g.startswith(bare + "/") or g.startswith(bare + "?") or bare.startswith(g + "?")
+                                    for g in given):
                 continue
             if url not in out:
                 out.append(url)

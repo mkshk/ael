@@ -52,6 +52,11 @@ def test_a_link_on_a_host_the_tools_gave_must_be_one_they_gave():
                '<img src="https://cdn.example.com/a.jpg"> <a href="https://shop.example.com/cart/7:1">ok</a> '
                '<link href="https://fonts.example.org/css">']
     assert checks.ungrounded_links(written, given) == ["https://shop.example.com/buy/7"]
+    # the same link by http, with its host in capitals, with a slash or a query added: still the one given
+    same = ["http://Shop.Example.com/cart/7:1/ https://shop.example.com/cart/7:1?ref=site#buy"]
+    assert checks.ungrounded_links(same, given) == []
+    assert checks.ungrounded_links(["https://shop.example.com/cart/7:10 https://shop.example.com/cart"], given) == [
+        "https://shop.example.com/cart/7:10"]  # another variant; the cart's own page is the start of the one given
 
 
 def test_a_review_that_cannot_be_read_finds_nothing_missing():
@@ -151,6 +156,17 @@ def test_a_try_that_ends_without_a_result_is_tried_again_told_what_it_did(server
     assert "This is try 2 at this step" in second and "filesystem.list" in second
     assert "Turn 1 of 2" in model.last(2)
     assert not events(r, "question_asked")
+
+
+def test_a_later_try_still_has_to_write_the_file_the_first_left_empty(server, folder):
+    listing = call(("filesystem.list", {"path": str(folder)}))
+    Model(server, [write(folder / "count.txt", ""), listing, call(("filesystem.list", {"path": str(folder), "recursive": True})),
+                   finish(2), call(("filesystem.write", {"path": str(folder / "count.txt"), "content": "2",
+                                                         "overwrite": True})), finish(2)])
+    r = go(writer(props="budget { turns: 3 }"), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [check] = events(r, "agent_check")
+    assert check["check"] == "files" and check["turn"] == 4 and (folder / "count.txt").read_text() == "2"
 
 
 def test_no_second_try_when_its_budget_has_none(server, folder):

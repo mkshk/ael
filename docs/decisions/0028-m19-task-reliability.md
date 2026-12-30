@@ -39,10 +39,10 @@ Facts that shaped the work:
    check that fails is the reason the finish was not accepted, given to the model in the same conversation, so
    it fixes what was found with everything it has read; the refused turn counts. Each refusal is an
    `agent_check` event (`files`, `links` or `review`). Checking after the block ended would lose its context.
-6. **The files its objective names.** A path in the objective that did not exist when the block started, and
-   that the block or the person's grants may write, must exist and not be empty before the block may finish.
-   Folders, versions (`1.2.3`) and links are not taken for paths. A path the block may not write is left alone:
-   it is something to read, or to ask for.
+6. **The files its objective names.** A path in the objective that did not exist when the block's first try
+   started, and that the block or the person's grants may write, must exist and not be empty before the block may
+   finish. Folders, versions (`1.2.3`) and links are not taken for paths. A path the block may not write is left
+   alone: it is something to read, or to ask for. A later try is held to the files the first was.
 7. **Links come from the tools.** A link in the result, or in text the block wrote with a tool (an argument of
    40 characters or more of a call that is not a read), is refused when its host is one that the inputs or a
    tool's results gave links on and it is neither one of those links nor the start of one. Hosts no tool spoke

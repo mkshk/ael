@@ -213,12 +213,13 @@ def found_tool(spec: "CapabilitySpec", source_trusted: bool) -> dict:
 
 class LoopAgent(AgentLoop):
     def __init__(self, run, agent: dict, args: dict, path: str, perms, read_only: bool, *, attempt: int = 1,
-                 first_turn: int = 1, lesson: str = ""):
+                 first_turn: int = 1, lesson: str = "", expected: list[str] | None = None):
         super().__init__(run, agent, args, path, perms, read_only)
         budget = agent.get("budget") or {}
         # a second try goes on numbering turns where the first stopped: its turns and calls have their own
         # checkpoints, and the person sees one block that went on (decision 0028)
         self.attempt, self.first_turn, self.lesson = attempt, first_turn, lesson
+        self.carried = expected  # the files the first try was expected to make: a later try may find them begun
         self.last_turn = first_turn - 1  # the latest turn taken
         self.done: list[dict] = []  # calls with an effect that succeeded: {"tool", "effect", "args"}
         self.written: list[tuple[str, str]] = []  # (where, text) of what write calls sent
@@ -377,7 +378,8 @@ class LoopAgent(AgentLoop):
                                         "tools": list(self.tools) + list(self.internal), "max_turns": self.max_turns,
                                         "loop": True})
         problem = ""
-        self.expected = checks.expected_files(self.text("objective") or "", self.may_write)
+        self.expected = (self.carried if self.carried is not None
+                         else checks.expected_files(self.text("objective") or "", self.may_write))
         end = self.first_turn + self.max_turns - 1
         grace = 0
         turn = self.first_turn - 1
