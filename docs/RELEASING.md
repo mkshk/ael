@@ -12,7 +12,7 @@ Three things have versions, and each changes on its own:
 |---|---|---|---|
 | The app | `app/package.json` `version` | [SemVer](https://semver.org); `0.x` while in beta | every release; the release tag is `v<version>` |
 | The engine | `engine/pyproject.toml` and `engine/src/ael/__init__.py` (`__version__`) | SemVer; its own tags `engine-v<version>` | the engine changes; a release names the engine it bundles (`resources/build.json`, `BUNDLE.json`) |
-| The IR | `engine/src/ael/ir.py` (`IR_VERSION`, now `ael-ir/1`) | a number that changes only on an incompatible change | the compiled form of a workflow changes so that an older runtime could not read it ([engine/docs/IR.md](../engine/docs/IR.md)) |
+| The IR | `engine/src/ael/ir.py` (`IR_VERSION`, now `ael-ir/2`; it reads `ael-ir/1` too) | a number that changes only on an incompatible change | the compiled form of a workflow changes so that an older runtime could not read it ([engine/docs/IR.md](../engine/docs/IR.md)) |
 
 A new app version may bundle the same engine. A release that bundles a new engine says so in its
 notes. A new IR version needs a new engine version, and an app release that carries it.

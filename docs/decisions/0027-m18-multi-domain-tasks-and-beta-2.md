@@ -1,9 +1,11 @@
 # 0027. Multi-domain tasks and beta 2 (M18)
 
-- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–16 are proposed by the agent in M18, for the
-  owner to confirm. They follow the plan's M18 ([AGENT_PLAN.md](../plan/AGENT_PLAN.md), sections 1 and 7) and
+- Status: items 1–4 decided by the owner on 2026-12-29. Items 5–16, proposed by the agent in M18, were
+  confirmed by the owner on 2026-12-30. They follow the plan's M18 ([AGENT_PLAN.md](../plan/AGENT_PLAN.md), sections 1 and 7) and
   decisions 0018, 0022, 0023, 0025 and 0026.
 - Date: 2026-12-29
+- Released: AEL 0.2.0 (tag `v0.2.0`) on 2026-12-30, published by the agent at the owner's request, with the
+  engine's tag `engine-v0.8.0` on the same commit.
 
 ## Context
 
@@ -45,7 +47,7 @@ Facts that shaped the work:
 4. **Release: v0.2.0, unsigned.** After the merge the agent pushes the tag `v0.2.0`; CI builds the installers and
    drafts the release; the owner publishes it.
 
-## The agent's proposals (for the owner to confirm)
+## The agent's proposals (confirmed by the owner on 2026-12-30)
 
 5. **A connector's tools in a planned task.** The block planner corrects the outline a local model writes
    (`for_connectors`):
@@ -127,7 +129,8 @@ Facts that shaped the work:
     whose exports are the ones these packages use.
 13. **Versions.** The app is 0.2.0. The engine is 0.8.0: 0.7.0 (tag `engine-v0.7.0`) is the engine as it came into
     this repository on 2026-12-22, and it has changed in each milestone since; RELEASING.md gives it a new
-    version when it changes. Its tag `engine-v0.8.0` is the owner's to push.
+    version when it changes. Its tag `engine-v0.8.0`, on the same commit as `v0.2.0`, was pushed on 2026-12-30 at the
+    owner's word.
 14. **Two of a loop agent's messages say more.** A call sent again with the same arguments right after it failed
     is refused with "it failed (the error is above): change what the error says" (it said to do the next step,
     and a model said it was done). A connector call that names an account the policy does not have says which
