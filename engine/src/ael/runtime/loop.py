@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from typing import TYPE_CHECKING, Any, Callable
 
 from .. import types as ty
@@ -65,6 +66,7 @@ DESCRIPTION_CHARS = 300  # of a found tool that is not built in
 STATUSES = ("todo", "doing", "done", "dropped")
 INTERNAL = ("plan.update", "scratchpad.write", "tools.search", "artifact.read")
 GRACE_TURNS = 1  # turns added when a finish on the last turn fails its checks
+CHECK_LIMIT = 3  # finishes one check refuses, with no tool call that succeeded between them, before the try ends
 WRITTEN_MIN = 40  # a write call's text argument this long is what the block wrote (its links are checked)
 REVIEW_TOKENS = 300
 
@@ -229,6 +231,8 @@ class LoopAgent(AgentLoop):
         self.reviewed = False  # the review refused a finish in this try
         self.called = 0  # calls of the block's tools (not its own plan, notes or search) in this try
         self.nudged = False  # a finish with no tool called was sent back in this try
+        self.last_check = ""  # the check that refused the latest finish
+        self.check_refusals: dict[str, int] = {}  # refusals by check since the last tool call that succeeded
         self.review_on = getattr(run.opts, "review", True)
         turns = budget.get("turns") or agent.get("max_iterations") or 50
         self.max_turns = min(turns, budget.get("model_calls") or 10 ** 6)
@@ -415,6 +419,13 @@ class LoopAgent(AgentLoop):
                 event["attempt"] = self.attempt
             if action == "finish" and not problem:
                 problem = await self.finish_problem(turn, value)
+                if problem:
+                    n = self.check_refusals[self.last_check] = self.check_refusals.get(self.last_check, 0) + 1
+                    if n >= CHECK_LIMIT:  # the agent finishes again and again without acting: end this try
+                        event["problem"] = problem
+                        self.run.emit("agent_turn", event)
+                        raise LimitExceeded(f"agent {self.name} finished {n} times without passing its "
+                                            f"{self.last_check} check: {problem[:300]}")
                 if problem and last and grace < GRACE_TURNS:  # one more turn to fix what the check found
                     grace += 1
                     end += 1
@@ -458,41 +469,49 @@ class LoopAgent(AgentLoop):
         missing = checks.missing_files(self.expected)
         if missing:
             one = len(missing) == 1
-            problem = (f"the objective names {', '.join(missing)}, which {'is' if one else 'are'} not written yet or "
-                       f"empty: write {'it' if one else 'them'} before you finish")
-            self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "files", "message": problem})
-            return problem
+            absent = [p for p in missing if not os.path.lexists(p)]
+            empty = [p for p in missing if p not in absent]
+            parts = [f"{', '.join(absent)} {'is' if len(absent) == 1 else 'are'} not written yet"] if absent else []
+            parts += [f"{', '.join(empty)} {'is' if len(empty) == 1 else 'are'} empty: a write left nothing in "
+                      f"{'it' if len(empty) == 1 else 'them'}"] if empty else []
+            problem = (f"the objective names files to write, and {'; '.join(parts)}. Write {'it' if one else 'them'}, "
+                       f"with {'its' if one else 'their'} whole content, before you finish")
+            return self.refuse(turn, "files", problem)
         stray = checks.ungrounded_paths(checks.result_paths(value, self.output, self.types),
                                         [self.task, *self.evidence, *self.touched])
         if stray:
             problem = (f"your result gives {', '.join(stray[:3])}, which no input or tool gave: give the path as your "
                        "tools gave it")
-            self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "paths", "message": problem})
-            return problem
+            return self.refuse(turn, "paths", problem)
         bad = checks.ungrounded_links([dumps(value)] + [text for _, text in self.written],
                                       [self.task, *self.evidence])
         if bad:
             problem = (f"these links are not among the links your tools or inputs gave: {', '.join(bad[:5])}. Use those "
                        "links exactly as given, or leave these out")
-            self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "links", "message": problem})
-            return problem
+            return self.refuse(turn, "links", problem)
         own = [n for n in self.tools if not n.startswith("human.")]
         if own and not self.called and not self.nudged:  # once a try: a block may need none of them
             self.nudged = True
             problem = (f"you are finishing without having called any of your tools ({', '.join(own[:6])}): if the "
                        "objective needs what they give, call them first; if it does not, finish again with this result")
-            self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "tools", "message": problem})
-            return problem
+            return self.refuse(turn, "tools", problem)
         if self.review_on and not self.reviewed:
             missing_text = await self.review(turn, value)
             if missing_text:
                 self.reviewed = True  # advice once a try: the next finish is not reviewed again
-                problem = (f"a review of your result found: {missing_text} Fix it if that is right; if the result "
-                           "already meets the objective, finish again with it")
+                problem = (f"a review of your result found: {missing_text} Fix it if that is right, keeping what you "
+                           "have done and written; if the result already meets the objective, finish again with it")
+                self.last_check = "review"
                 self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": "review",
                                               "message": missing_text})
                 return problem
         return ""
+
+    def refuse(self, turn: int, check: str, problem: str) -> str:
+        """A finish a check sent back: the event, and the problem the agent is told."""
+        self.last_check = check
+        self.run.emit("agent_check", {"node": self.path, "turn": turn, "check": check, "message": problem})
+        return problem
 
     async def review(self, turn: int, value: Any) -> str:
         """The review role's verdict on this finish: '' when nothing is missing, or when there is no model for it
@@ -679,6 +698,7 @@ class LoopAgent(AgentLoop):
             if error is None:
                 text = dumps(values[node["id"]])
                 self.evidence.append(text)
+                self.check_refusals.clear()
                 self.touched += [v for v in args.values() if isinstance(v, str) and len(v) < 1000 and "\n" not in v
                                  and checks._absolute(v)]
                 effect = tool.contract.get("effect", "read")

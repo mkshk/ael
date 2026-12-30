@@ -91,7 +91,13 @@ and the message). In order:
    of its own (`<agent>/review<turn>`), checkpointed like a turn; on the local model it takes 5 to 20 seconds.
    `RunOptions(review=False)` turns it off.
 
-A finish refused on the agent's last turn gets one more turn to fix what the check found.
+A finish refused on the agent's last turn gets one more turn to fix what the check found. A check that refuses
+three finishes in a row, with no tool call that succeeded between them, ends the try (`LimitExceeded`), so the
+next try starts afresh, told why: a block that had emptied the file it was to write finished 22 times, each
+refused, until the model server failed.
+
+A model call that the server fails with a 5xx or a 429 (a crashed runner, a model being loaded again) is sent
+again after 3 seconds, then after 15 (`capability_log`: "model call failed, sent again").
 
 ### Another try
 

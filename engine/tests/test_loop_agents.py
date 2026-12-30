@@ -64,7 +64,7 @@ class Model:
             self.calls += 1
             if self.fail_at is not None and self.calls == self.fail_at:
                 self.fail_at = None
-                return 500, {"error": "the model crashed"}
+                return 400, {"error": "the model refused the request"}  # not sent again, unlike a 5xx
             self.bodies.append(body)
             reply = self.replies.pop(0) if self.replies else {"say": "done", "action": "finish", "result": 0}
         return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(reply)},

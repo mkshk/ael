@@ -519,22 +519,31 @@ async def model_turn(run: "_Run", path: str, role_name: str, messages: list[dict
     run.checkpoint(rec)
     think = False if role.think is None else role.think
     sems = [run.resources.setdefault("gpu", asyncio.Semaphore(run.opts.resources.get("gpu", 1)))]
-    try:
-        async with run.workers:
-            for sem in sems:
-                await sem.acquire()
-            try:
-                async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
-                    reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
-                                                    schema=schema, max_tokens=max_tokens, seed=config.seed,
-                                                    think=think, cache=True)
-            finally:
+    tries = 0
+    while True:
+        tries += 1
+        try:
+            async with run.workers:
                 for sem in sems:
-                    sem.release()
-    except AELRuntimeError as exc:
-        raise run.fail(rec, exc, 1) from None
-    except Exception as exc:  # pragma: no cover - a bug in the client
-        raise run.fail(rec, CapabilityError(f"{type(exc).__name__}: {exc}", type="ModelError"), 1) from None
+                    await sem.acquire()
+                try:
+                    async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
+                        reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
+                                                        schema=schema, max_tokens=max_tokens, seed=config.seed,
+                                                        think=think, cache=True)
+                finally:
+                    for sem in sems:
+                        sem.release()
+            break
+        except AELRuntimeError as exc:
+            if exc.retryable and tries <= len(MODEL_RETRY_WAITS):  # a cancel ends the wait
+                run.emit("capability_log", {"node": rec.path, "message": f"model call failed, sent again: {exc}"[:300],
+                                            "role": role.name})
+                await asyncio.sleep(MODEL_RETRY_WAITS[tries - 1])
+                continue
+            raise run.fail(rec, exc, tries) from None
+        except Exception as exc:  # pragma: no cover - a bug in the client
+            raise run.fail(rec, CapabilityError(f"{type(exc).__name__}: {exc}", type="ModelError"), tries) from None
     run.emit("capability_log", {"node": rec.path, "message": "model call", "role": role.name,
                                 "model": reply.model, "input_tokens": reply.input_tokens,
                                 "output_tokens": reply.output_tokens})
@@ -545,6 +554,9 @@ async def model_turn(run: "_Run", path: str, role_name: str, messages: list[dict
 
 
 RETRY_YES, RETRY_NO = "Try it again", "Stop here"
+# A model call the server failed with a 5xx or a 429 (a crashed runner, a model being loaded again) is sent again
+# after these waits, in seconds (M19: Ollama's CUDA error ended a block's try)
+MODEL_RETRY_WAITS = (3.0, 15.0)
 DEFAULT_RETRIES = 1  # a loop agent's tries after the first, unless budget.retries says otherwise (decision 0028)
 
 

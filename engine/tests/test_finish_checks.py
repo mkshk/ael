@@ -206,6 +206,49 @@ def test_a_later_try_still_has_to_write_the_file_the_first_left_empty(server, fo
     assert check["check"] == "files" and check["turn"] == 4 and (folder / "count.txt").read_text() == "2"
 
 
+def test_a_check_that_refuses_three_finishes_in_a_row_ends_the_try(server, folder):
+    # M19: a block that had emptied the file it was to write finished 22 times, each refused, until its turns ran out
+    Model(server, [write(folder / "count.txt", "")] + [finish(2)] * 3 + [
+        call(("filesystem.write", {"path": str(folder / "count.txt"), "content": "2", "overwrite": True})), finish(2)])
+    r = go(writer(props="budget { turns: 20 }"), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [retry] = events(r, "agent_retry")
+    assert retry["why"].startswith("agent helper finished 3 times without passing its files check")
+    first = [e for e in events(r, "agent_check")][0]["message"]
+    assert "count.txt is empty: a write left nothing in it" in first and "with its whole content" in first
+    assert [e["turn"] for e in events(r, "agent_turn")] == [1, 2, 3, 4, 5, 6]
+
+
+def test_a_check_counts_again_after_a_call_that_succeeded(server, folder):
+    listing = call(("filesystem.list", {"path": str(folder)}))
+    Model(server, [finish(2), finish(2), listing, finish(2), finish(2), write(folder / "count.txt"), finish(2)])
+    r = go(writer(props="budget { turns: 20, retries: 0 }"), server, folder)
+    assert r.ok, r.error  # two refusals, a call, two more: never three in a row
+    assert [e["check"] for e in events(r, "agent_check")] == ["files"] * 4
+
+
+def test_a_model_call_the_server_failed_is_sent_again(server, folder):
+    (folder / "count.txt").write_text("2")
+    replies = [call(("filesystem.list", {"path": str(folder)})), finish(2)]
+    failed = []
+
+    def route(body):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):
+            return 200, {"model": body["model"], "message": {"role": "assistant", "content": '{"ok": true}'},
+                         "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
+        if not failed:
+            failed.append(1)
+            return 500, {"error": "CUDA error: unknown error"}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies.pop(0))},
+                     "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
+
+    server.routes["/api/chat"] = route
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [log] = [e for e in events(r, "capability_log") if "sent again" in e.get("message", "")]
+    assert log["node"] == "n/turn1" and "CUDA error" in log["message"]
+
+
 def test_no_second_try_when_its_budget_has_none(server, folder):
     Model(server, [call(("filesystem.list", {"path": str(folder)}))] * 4)
     r = go(writer(props="budget { turns: 2, retries: 0 }"), server, folder)

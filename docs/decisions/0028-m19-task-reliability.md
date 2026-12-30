@@ -1,6 +1,6 @@
 # 0028. Task reliability (M19)
 
-- Status: items 1–5 decided by the owner on 2026-12-30. Items 6–18 are proposed by the agent in M19, for the
+- Status: items 1–5 decided by the owner on 2026-12-30. Items 6–19 are proposed by the agent in M19, for the
   owner to confirm. They follow decisions 0021 (loop agents), 0022 and 0027.
 - Date: 2026-12-30
 
@@ -34,7 +34,7 @@ Facts that shaped the work:
    51-task eval stays no worse than 45 of 51. All three measured.
 5. **Replanning keeps rewriting objectives** (decision 0021, item 4, stands). Asked whether a revision should be
    a note added to the block's planned objective instead, after it harmed 3 of 5 baseline runs of the example
-   task (item 16), the owner chose to keep rewriting, with the safeguards of item 16 only.
+   task (item 17), the owner chose to keep rewriting, with the safeguards of item 17 only.
 
 ## The agent's proposals (for the owner to confirm)
 
@@ -58,8 +58,8 @@ Facts that shaped the work:
 10. **A finish with none of its tools called is sent back once a try.** A block whose tools (other than the
     person's `human.*` tools and its own plan, notes and search) were not called before it finishes is told so,
     and to call them if the objective needs what they give, or finish again with the same result (`agent_check`
-    `tools`). In 4 of 8 baseline runs of the example task, the financials block, revised to make figures up
-    (item 16), finished without calling QuickBooks; this check does not depend on the review's model.
+    `tools`). In 5 of 10 baseline runs of the example task, the financials block, revised to make figures up
+    (item 17), finished without calling QuickBooks; this check does not depend on the review's model.
 11. **The review.** A role of its own, `review`, which falls back to `agent`. It reads the objective, the result,
     a line for each call and what the block wrote, and replies `{ok, missing}` (300 tokens at most). It runs once
     a try, after the mechanical checks: when it finds something missing, the block is told what, and to finish
@@ -68,25 +68,33 @@ Facts that shaped the work:
     (`<agent>/review<turn>`). The trade-off: on the local model a block that finishes takes 5 to 20 seconds more.
 12. **A turn to fix what the last turn's check found.** A finish refused on the block's last turn gets one more
     turn, once.
+    A check that refuses three finishes in a row, with no tool call that succeeded between them, ends the try
+    (`LimitExceeded`), so that another try starts afresh, told why: in a held-out run, a block that the review had
+    sent back emptied the file it was to write, and then finished 22 times, each refused by the files check, until
+    the model server failed. The files check now says whether a file is missing or empty, and the review's
+    message says to keep what was done and written.
 13. **Another try.** A loop agent whose try ends without a result (`LimitExceeded`: turns, tool calls or tokens
     spent) is tried again, `budget.retries` times (0 to 3, default 1; E0232). The next try is told why the last
     stopped, a line for each of its calls, and the calls with an effect that stay done, and gets the whole budget
     again. Its turns are numbered on from the last try's, so each try has its own checkpoints and a resumed run
     takes the same tries. Other failures (a denied permission, a model that is not there) are not tried again:
     another try would meet the same. A dry run is not tried again.
-14. **What asks first.** A call whose effect is `external` or `irreversible` (decision 0026's effects: a sent mail,
+14. **A model call the server failed is sent again.** A 5xx or a 429 from the model server (Ollama's runner
+    crashed with a CUDA error in a held-out run, which ended the block's try) is sent again after 3 seconds, then
+    after 15, without holding the GPU while it waits.
+15. **What asks first.** A call whose effect is `external` or `irreversible` (decision 0026's effects: a sent mail,
     a deploy, a payment, a deleted file) makes the next try ask: a `human.choose` at `<agent>/retry<n>`, "Try it
     again" or "Stop here", that lists those calls. It waits, pauses and resumes like any question. A `write`
     (a file, a draft, an issue) does not ask: it can be undone, and the next try is told it is there.
-15. **The eval.** The task eval answers the retry question "Try it again", and `ael eval --set tasks` gains
+16. **The eval.** The task eval answers the retry question "Try it again", and `ael eval --set tasks` gains
     `--repeat N` (each round in its own folder, each task's passes out of N). The held-out set
     (`task_eval_heldout.json`, 10 tasks across the domains) was committed before M19's work on the loop began
     (commit 8bb6512) and its tasks are not changed to make them pass; the baseline is the same set on M18's
     code with that file added.
-16. **Replanning keeps what a block is for.** In 5 of the first 8 baseline runs of the example task on M18's
-    code, the local model's replanning harmed the run. Four times it rewrote the financials block's objective to "skip
+17. **Replanning keeps what a block is for.** In 6 of the 10 baseline runs of the example task on M18's code,
+    the local model's replanning harmed the run. Five times it rewrote the financials block's objective to "skip
     querying QuickBooks due to missing connector/permissions" and make placeholder figures, and the report block's
-    to use them (in two of them, the site's block had just asked for a permission the eval declined): no block had said
+    to use them (in two of them at least, the site's block had just asked for a permission the eval declined): no block had said
     QuickBooks was missing. Once, its rewrite of the site's objective dropped the planner's "its result's folder is
     the path of the folder that holds the site's index.html", and the deploy sent the person's folder. Within
     decision 0021 (item 4: replanning rewrites objectives; item 5 above), the role is now told to start from the
@@ -96,12 +104,12 @@ Facts that shaped the work:
     objective as planned, with its latest revision beside it, so revisions do not pile up; and a block's checks
     hold it to its objective as planned: the files it names, and the review, which sees the revision too and is
     told a revision may add specifics but not drop what the planned objective asks.
-17. **A deploy with no home page fails.** `vercel.create_deployment` given a folder with no `index.html`,
+18. **A deploy with no home page fails.** `vercel.create_deployment` given a folder with no `index.html`,
     `package.json` or `vercel.json` at its top fails, and names the folders whose `index.html` it found (up to
     three) to deploy instead. In a baseline run of the example task, the site's block and the deploy block both
     deployed the folder the person gave, whose project's page was in `<project>/public/`; the deploy went ahead
     without a home page. An error the block can act on, rather than a guess at which folder is the site.
-18. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
+19. **What the person sees.** A block's card in the Tasks thread shows which try it is on and why the last
     stopped, and, while it runs, the latest check that sent its finish back.
 
 ## Where M19 differs from the plans
