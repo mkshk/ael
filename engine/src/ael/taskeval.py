@@ -27,7 +27,8 @@ A task is one of:
 
 `{dir}` in an objective, an outline, an answer or a check is the task's folder. The person is scripted:
 `answers` maps a human.* tool to its answer (`{"decline": true}` declines; `human.request_folder+code` and
-`+write` answer a request that asked for that first), and `messages` are written to the task before it starts. The
+`+write` answer a request that asked for that first; a `human.choose` answer picks the option that is it or holds it,
+as the model words the options), and `messages` are written to the task before it starts. The
 question whether to try a step again (decision 0028) is answered yes, as every approval is. Tools are searched by keyword only (no embedding model), so the eval needs only the
 chat model. Nothing outside the task's folder is touched: its permissions name only that folder.
 """
@@ -325,9 +326,20 @@ def _asker(task: dict, folder: str) -> Callable[[dict], dict]:
         reply = next((answers[k] for k in flags if k in answers), answers.get(request["capability"]))
         if reply is None:
             return {"decline": True, "note": "the eval has no answer for this question"}
+        if request["capability"] == "human.choose" and isinstance(reply, str):  # as a person picks among the options
+            reply = _option(reply, args.get("options") or [])
         return reply if isinstance(reply, dict) and ("decline" in reply or "answer" in reply) else {"answer": reply}
 
     return ask
+
+
+def _option(answer: str, options: list) -> Any:
+    """The option a scripted answer picks: the one it is, else the only one that holds it ("Brightline" picks
+    "Brightline Signs, 1,480 GBP"), else the answer itself, which the question refuses as a person's would be."""
+    if answer in options:
+        return answer
+    holding = [o for o in options if answer.lower() in str(o).lower()]
+    return holding[0] if len(holding) == 1 else answer
 
 
 def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, finder: ToolFinder,

@@ -64,6 +64,13 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   what could not be done. A command that exits with an error is a result, not a failure, so a test can be run
   again and again. In the eval, a block went round "a folder, a PDF export (which needs the desktop app), a
   question the eval declined" for 40 turns, until its conversation was too long.
+- **A file written with no content is refused** (M20): a `filesystem.write` whose content is empty or only
+  spaces, unless the block's objective asks for an empty or blank file. The model is told to write the whole
+  content the objective asks for, or to finish and say what it does not have. In development, a block that had
+  nothing to write wrote an empty `index.html` over the page the block before it had made. Reading a folder with
+  `filesystem.read` now says that it is a folder and names the files in it to read (up to 20, by their whole
+  paths), not "file not found": an agent told that of its notes folder listed the folder above, which it could
+  not read, and told only to list the folder, listed the one above again.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
@@ -98,7 +105,8 @@ and the message). In order:
    local model the review seldom changes a result, and adds 5 to 14 seconds a block (decision 0028, "Results").
    A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
    of its own (`<agent>/review<turn>`), checkpointed like a turn; on the local model it takes 5 to 20 seconds.
-   `RunOptions(review=False)` turns it off.
+   `RunOptions(review=False)` turns it off, and so does the policy's `[tasks] review = false` (decision 0029),
+   for a machine where each review takes too long; it is on unless the policy says so.
 
 A finish refused on the agent's last turn gets one more turn to fix what the check found. A check that refuses
 three finishes in a row, with no tool call that succeeded between them, ends the try (`LimitExceeded`), so the
@@ -278,6 +286,38 @@ errors back for up to two repairs. In the rendered source:
   it sets `ask`, to ask where to save the file, and the task gets `filesystem.write` on `"*"`: only the folder
   the person picks is granted.
 
+**Made to fit the request (M20).** Last, the outline is fitted to the person's request (`for_request`, decision
+0029). In M19's held-out runs 7 of 10 tasks failed in the plan: three before a block ran (no permissions, three
+repairs of three; an input named after a tool), four in blocks that lacked what their part needed. This adds to
+what the model wrote, and takes away only inputs no one could give; the one thing it changes is the type of a
+result the request asks to be a number:
+
+- **permissions.** A scope that a block's named tools need and the task does not ask for, the task asks for on
+  what the request names: `filesystem.read` on its paths (files and folders), `filesystem.write` on those it says
+  to write to ("to", "into", "as", "at" a path; else on all its paths), `filesystem.delete` only when it says to
+  take files away, and `web.fetch` on its sites. A scope with nothing named for it stays missing, for the repair.
+  None of this grants anything: the plan card shows each before the task starts, and the policy decides;
+- **inputs no one gives.** An input with no default that a person could not give on the plan card (a `Map`, a
+  `List`, a record, or one named after a tool, such as `quickbooks_report_profit_and_loss`) goes: it is data a
+  block's tools fetch;
+- **tools.** A block whose objective reads a file or a folder gets `filesystem.read` when it has no tool that
+  reads files, and a block with `filesystem.read` gets `filesystem.list`; a block whose objective writes a file,
+  or names a path the request writes to, gets `filesystem.write` when it has no tool that writes files (not a
+  block of AEL's documents, of code or of the browser); a file to write with no block that can goes to the last
+  block. A block whose objective names one of the request's files by its name alone ("the list in
+  `projects.json`") counts as reading it, or as writing it when the request writes to it;
+- **asking.** A block whose objective asks the person sets `ask`; when the request says "ask me" and no block may
+  ask, the first may;
+- **the request as context.** Every block has the person's request as its context, and what the other blocks
+  do, as coding, browser and document blocks had: a small model's objective left out the path to write to;
+- **what a block passes on.** A block that other blocks come after is told that its result is all they get from
+  it, so it gives the data itself, not a summary of what it did (not a coding or browser block, whose result is
+  set by their own passes). In development, blocks kept what they found in their scratchpad and passed on
+  "I have extracted names and roles";
+- **a number asked for.** When the request asks for a number as the answer ("answer with the number", "how
+  many ...?"), the task's result is a number: an `Int` for a count ("how many", "count", "number of"), else a
+  `Float` (a net income of 11,839.50 is not 11,839).
+
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
 [CODE.md](CODE.md), "How a task about code is planned".
@@ -311,7 +351,9 @@ answer a folder request that asked for that. Tools are searched by keyword only,
 tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report, and
 `--repeat N` runs the set N times (each round in its own folder) and reports each task's passes out of N. The
 set is `src/ael/task_eval.json`; `--tasks FILE` runs another; the runner is `ael.taskeval`. When a block asks
-whether to try again after something that cannot be taken back, the eval answers "Try it again".
+whether to try again after something that cannot be taken back, the eval answers "Try it again". A
+scripted `human.choose` answer picks the one option that holds it, as a person picks "Brightline Signs (1,480
+GBP)" for "Brightline" (M20); with no such option, or more than one, the answer stays as written.
 
 **The held-out set** (`src/ael/task_eval_heldout.json`, 10 tasks, M19) measures whether a change to the loop helps
 tasks it was not made for. Its tasks were written and committed before M19's work on the loop began, and are
@@ -321,7 +363,39 @@ and the latest deployment. `ael eval --set tasks --tasks src/ael/task_eval_heldo
 failures were read after M19's measurement (decision 0028, "Results"), so a change made since needs a new
 held-out set to be measured.
 
+**M20's held-out set** (`src/ael/task_eval_heldout_m20.json`, 10 tasks) was written the same way, and committed
+before M20's work on the planner began: a CSV totalled by category, an AEL document from notes, five services
+(Stripe refunds, Linear issues, WooCommerce orders, GitHub pull requests, Xero invoices), a page from a menu, two
+web pages compared, and a choice asked of the person. `ael eval --set tasks --tasks
+src/ael/task_eval_heldout_m20.json --repeat 3`. Its failures were read after M20's measurement (decision 0029,
+"Results"), so it is spent too.
+
 ### Results on the dev box
+
+Measured 2026-12-31 (M20) with the same model and machine as below, on M20's code (decision 0029, "Results"):
+all 51 tasks, **46 of 51 passed**, 4.7 turns a task on average, 47 minutes in all; the example task alone, 10 of
+10 runs; M20's held-out set, 14 of 30 in 3 rounds (6 of 30 on M19's code).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 6/8 |
+| data | 8/8 |
+| the person | 5/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 5/6 |
+| the example task | 1/1 |
+| **all** | **46/51** |
+
+Three failures are M19's: the two counting tasks below and `person-request-file`. The two new ones are single loop
+agents, which the plan fitting does not reach (neither loop fix came into play), and each passed in M19. In `person-ask-month` the model wrote `month.txt` to the
+task's path with one of its folders left out, and then asked for a permission and a folder, which the eval does
+not give. In `conn-qbo-send-invoice` the invoice was sent, but the eval has no answer for `quickbooks.get_invoice`,
+which the task offers: the review sent the finish back over that 404, and the agent fetched the invoice again and
+finished saying it was not found. The review sent back 21 finishes in 19 tasks, and 18 came back with the result
+first given.
 
 Measured 2026-12-30 (M19) with the same model and machine as below, on M19's code (decision 0028, "Results"):
 all 51 tasks, **48 of 51 passed**, 4.3 turns a task on average, 50 minutes in all; the example task alone, 10 of

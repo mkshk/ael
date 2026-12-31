@@ -21,6 +21,9 @@ Without a policy file nothing that needs a permission scope can run.
     [resources]
     gpu = 1
 
+    [tasks]
+    review = true                                 # a model reviews each block's result (decisions 0028, 0029)
+
     [terminal]                                    # the coding agent's commands (see ael.terminal)
     allow = ["npm test", "pytest *"]
 
@@ -130,6 +133,9 @@ class Policy:
     linkedin: Any = None  # ael.linkedin.LinkedInConfig from [linkedin], written when the person signs in; None: not
     packs: dict = field(default_factory=dict)  # PackGrant by pack id, from [packs.<id>] (decision 0015, item 2)
     connectors: dict = field(default_factory=dict)  # ael.connectors.accounts.Account by name, from [connectors.*]
+    # [tasks] review: a loop agent's finish is reviewed by the review role's model before it is accepted (decision
+    # 0028); false keeps only the mechanical checks, for a machine where each review takes too long (decision 0029)
+    task_review: bool = True
 
     def __post_init__(self) -> None:
         from .sandbox import SandboxConfig
@@ -214,7 +220,7 @@ class Policy:
             raise PolicyError(f"{where}: the policy must be a TOML table")
         unknown = set(data) - {"permissions", "approvals", "limits", "resources", "models", "sandbox", "web", "mcp",
                                "browser", "terminal", "workspace", "memory", "computer", "accounts", "mail", "keys",
-                               "triggers", "webhooks", "linkedin", "packs", "connectors"}
+                               "triggers", "webhooks", "linkedin", "packs", "connectors", "tasks"}
         if unknown:
             raise PolicyError(f"{where}: unknown sections {', '.join(sorted(unknown))}")
         raw = data.get("permissions", {})
@@ -259,6 +265,12 @@ class Policy:
                 setattr(policy, key, value)
         if "timeout" in limits:
             policy.timeout_ms = _duration(limits["timeout"], where)
+        tasks = data.get("tasks", {})
+        if not isinstance(tasks, dict) or set(tasks) - {"review"}:
+            raise PolicyError(f"{where}: [tasks] takes only review = true or false")
+        if not isinstance(tasks.get("review", True), bool):
+            raise PolicyError(f"{where}: tasks.review must be true or false")
+        policy.task_review = tasks.get("review", True)
 
         def section_duration(text, key):
             return _duration(text, where, key)

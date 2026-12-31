@@ -230,6 +230,9 @@ STORE_RESULT = " Its result is the store and its products, each with its cartUrl
 # A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
+# M20: blocks put what they found in their scratchpad and passed on "I have extracted names and roles"
+PASS_ON = (" Its result is all that {users} {get} from it: give in it the data itself (every name, figure and line "
+           "{they}), not a summary of what it did.")
 # A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
 # it exported to no folder with no document id (decision 0027).
 SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
@@ -438,6 +441,7 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                 outline = for_browser(outline, task.split("\n\nContext:\n", 1)[0])
             if any(_documents(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
                 outline = for_documents(outline, task.split("\n\nContext:\n", 1)[0])
+            outline = for_request(outline, registry, task.split("\n\nContext:\n", 1)[0])
             source = render(outline, registry)
             errors, warnings, workflows = check(source, registry)
             errors = outline_problems(outline) + errors
@@ -924,5 +928,206 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
     return _expr(text, known)
 
 
-__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_connectors", "for_documents", "for_hosting", "outline_problems", "plain_references", "render",
-           "system_prompt"]
+# M20 (decision 0029): the plan, made to fit the person's request (for_request)
+# the request asks to be asked
+ASKS_ME = re.compile(r"(?<![a-z])(ask (me|us)|check with me|confirm with me|let me (choose|pick|decide|say))(?![a-z])")
+# a block's objective asks the person
+ASKS_PERSON = re.compile(r"(?<![a-z])(ask (the |a )?(user|person|people|me|them|customer|owner)|(user|person) (to )?"
+                         r"(choose|select|pick|decide)|wait(s|ing)? for (the |their )?((user|person)'?s? )?"
+                         r"(answer|reply|response|choice|selection))(?![a-z])")
+# a block's objective writes a file: "write the totals to the specified CSV file", "save it as a file"
+WRITES_FILE = re.compile(r"(?<![a-z])(write|save|store|export|put|output)(?![a-z])[^.;]{0,80}?(?<![a-z])(to|into|as|in) "
+                         r"((the|a|an|its|their|this|that|specified|given|output|new|same) ){0,3}([a-z]+ )?"
+                         r"(file|path|csv|folder|disk|location)(?![a-z])")
+# a block's objective reads a file: "read the team CSV file", "go through the invoice files in the folder"
+READS_FILE = re.compile(r"(?<![a-z])(read|reads|parse|parses|load|loads|open|opens|go through|goes through|look at|"
+                        r"looks at|scan|scans|list|lists)(?![a-z])[^.;]{0,60}?(?<![a-z])(file|files|csv|json|txt|"
+                        r"folder|directory|notes|spreadsheet)(?![a-z])")
+# the request names a path as somewhere to write to: "... to /d/owed.csv", "save it as ...", "a page at ..."
+TARGET = re.compile(r"(?:^|\s)(?:to|into|as|at)\s+(?:(?:the|a|an|my|new)\s+)?(?:(?:file|folder|page|csv)\s+)?$")
+# the request asks for a number as the answer
+NUMBER_ASKED = re.compile(r"(?<![a-z])((answer|reply|respond) with (just |only )?(the |a )?(number|count)|tell me how many)"
+                          r"(?![a-z])|(?<![a-z])how many (?:[^.?!]|\.(?=\S))*\?\s*$")  # a dot in a file name
+# of those, a count: a whole number; any other number asked for (a net income, a total) may have a fraction
+COUNT_ASKED = re.compile(r"(?<![a-z])(how many|count|number of)(?![a-z])")
+# words for taking files away: only then does a plan that deletes get the request's paths to delete in
+DELETES = re.compile(r"(?<![a-z])(delete|remove|move|rename|clean up|tidy)(?![a-z])")
+# input types a person can give on the plan card; an input of another type with no default is data a tool fetches
+GIVEN_TYPES = ("String", "Int", "Float", "Bool", "Path", "Number", "Date", "DateTime")
+
+
+def _file_name(path: str) -> str:
+    """A path's last part when it is a file's name (it has an extension: projects.json), else ''."""
+    name = re.split(r"[\\/]", path.rstrip("/\\"))[-1]
+    return name if re.fullmatch(r"[^.\s]+(\.[^.\s]+)+", name) and not name.startswith(".") else ""
+
+
+def paths_in(text: str) -> tuple[list[str], list[str]]:
+    """The absolute paths a request names, files and folders, in order, and those of them it names as somewhere to
+    write to ("write the totals to /d/owed.csv", "save the clean list as ...", "a web page at ...")."""
+    from ..runtime.checks import ANY_PATH
+
+    named: list[str] = []
+    targets: list[str] = []
+    for m in ANY_PATH.finditer(text or ""):
+        path = m.group(1).rstrip(".:!?'\"")
+        stripped = path.rstrip("/\\")
+        path = stripped if stripped and not re.fullmatch(r"[A-Za-z]:", stripped) else path
+        if len(path) < 2 or path in named:
+            continue
+        named.append(path)
+        if TARGET.search(text[max(0, m.start() - 40):m.start()].lower()):
+            targets.append(path)
+    return named, targets
+
+
+def _result_block(outline: dict, blocks: list[dict]) -> dict | None:
+    """The block whose result is the task's: the one its only output names, else the last."""
+    outputs = [o for o in outline.get("outputs") or [] if isinstance(o, dict)]
+    if not outputs:
+        return blocks[-1] if blocks else None
+    if len(outputs) == 1:
+        return next((b for b in blocks if b["name"] == str(outputs[0].get("value", "")).strip()), None)
+    return None
+
+
+def for_request(outline: dict, registry: Registry | None, request: str = "") -> dict:
+    """An outline made to fit the person's request (decision 0029). A 9B model's plans failed before a block ran, or
+    left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to what
+    the model wrote, from the request and the tools it chose, takes away only inputs no one could give, and changes
+    only the type of a result the request asks to be a number:
+
+    - permissions: a scope that a block's named tools need and the task does not ask for, the task asks for on what
+      the request names: filesystem.read on its paths, filesystem.write on those it says to write to (else on its
+      paths), filesystem.delete on its paths only when it says to take files away, web.fetch on its sites. A scope
+      with nothing named stays missing, for the repair. None of this grants anything: the person sees each on the
+      plan card before the task starts, and the policy decides what it gets (as for_connectors);
+    - an input with no default that a person could not give on the plan card (a Map, a List, a record, or one
+      named after a tool, such as quickbooks_report_profit_and_loss) goes: it is data a block's tools fetch, and
+      the run would stop for want of it;
+    - a block whose objective says to read a file or a folder, with no tool that reads files, gets filesystem.read;
+      a block with filesystem.read gets filesystem.list (a folder's files are found by listing it); a block whose
+      objective says to write a file, or names a path the request writes to, and has no tool that writes files,
+      gets filesystem.write (not one that writes AEL's documents, codes or browses); and when the request names a
+      file to write and no block can write files, the last such block gets filesystem.write;
+    - a block whose objective names a file the request names, by its name ("the list in projects.json"), counts as
+      reading it, or writing it when the request writes to it;
+    - a block whose objective asks the person sets `ask`; when the request says to ask and no block may, the first
+      block may;
+    - a block that other blocks come after is told that its result is all they get from it, so it gives the data
+      itself (PASS_ON), not what it did (not a coding or browser block: what they give back is set by their own
+      passes);
+    - every block has the request as its context, and what the other blocks do (as coding, browser and document
+      blocks have had): a small model's objective leaves out parts of the request, such as the path to write to;
+    - when the request asks for a number as the answer ("answer with the number", "how many ...?"), the task's
+      result is a number: an Int for a count, else a Float."""
+    out = json.loads(json.dumps(outline))
+    blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
+    lowered = " ".join(str(request or "").lower().split())
+    named, targets = paths_in(request)
+
+    # inputs no one can give
+    tool_names = {n.replace(".", "_") for n in registry.names()} if registry is not None else set()
+    inputs, dropped = [], set()
+    for i in out.get("inputs") or []:
+        if not isinstance(i, dict) or not i.get("name"):
+            inputs.append(i)
+            continue
+        kind = str(i.get("type") or "Any").strip()
+        given = kind.endswith("?") or i.get("default") not in (None, "")
+        if not given and (kind.split("<")[0].strip() not in GIVEN_TYPES or str(i["name"]) in tool_names):
+            dropped.add(str(i["name"]))
+            continue
+        inputs.append(i)
+    if dropped:
+        out["inputs"] = inputs
+
+    # tools that fit each block's objective
+    writers, readers = set(), set()
+    if registry is not None:
+        files = [n for n in registry.names() if n.startswith("filesystem.")]
+        writers = {n for n in files if registry.resolve(n).effect != "read"}
+        readers = {n for n in files if registry.resolve(n).effect == "read"}
+    file_names = {_file_name(p): p in targets for p in named if _file_name(p)}  # projects.json: is it written to
+    for b in blocks:
+        if _coding(b) or _browsing(b):
+            continue
+        tools = [str(t) for t in b.get("tools") or []]
+        names, patterns = _tools(b)
+        whole = "filesystem.*" in patterns
+        objective = " ".join(str(b.get("objective") or "").split())
+        mentioned = [written for name, written in file_names.items()
+                     if re.search(rf"(?<![\w./\\-]){re.escape(name)}(?!\.?[\w/\\-])", objective)]
+        reads = READS_FILE.search(objective.lower()) or (False in mentioned)
+        if reads and not whole and not set(names) & readers and not _documents(b):
+            tools.append("filesystem.read")
+        if "filesystem.read" in tools and "filesystem.list" not in names and not whole:
+            tools.append("filesystem.list")
+        writes = WRITES_FILE.search(objective.lower()) or any(t in objective for t in targets) or (True in mentioned)
+        if writes and not whole and not (set(names) & writers) and not _documents(b):
+            tools.append("filesystem.write")
+        b["tools"] = list(dict.fromkeys(tools))
+        if ASKS_PERSON.search(objective.lower()):
+            b["ask"] = True
+    if blocks and ASKS_ME.search(lowered) and not any(b.get("ask") for b in blocks):
+        blocks[0]["ask"] = True
+    plain = [b for b in blocks if not (_coding(b) or _browsing(b) or _documents(b))]
+    if targets and plain and not any("filesystem.*" in _tools(b)[1] or set(_tools(b)[0]) & writers for b in blocks):
+        last = plain[-1]  # a file to write, and no block that can: the last block that is not of another kind
+        last["tools"] = list(dict.fromkeys([str(t) for t in last.get("tools") or []] + ["filesystem.write"]))
+
+    # permissions the blocks' named tools need, on what the request names
+    perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
+    if dropped:  # a grant on an input that went grants nothing
+        for p in perms:
+            p["resources"] = [r for r in p.get("resources") or []
+                              if not (isinstance(r, str) and r.strip().split("/")[0].removeprefix("input.") in dropped)]
+    declared = {p.get("scope") for p in perms}
+    needed: set[str] = set()
+    if registry is not None:
+        for b in blocks:
+            for name in _tools(b)[0]:
+                spec = registry.resolve(name)
+                needed |= {q.scope for q in spec.permissions if q.scope} if spec is not None else set()
+    sites = sites_in(request)
+    for scope in sorted(needed - declared):
+        if scope == "filesystem.read" and named:
+            resources = named
+        elif scope == "filesystem.write" and named:
+            resources = targets or named
+        elif scope == "filesystem.delete" and named and DELETES.search(lowered):
+            resources = named
+        elif scope == "web.fetch" and sites:
+            resources = sites
+        else:
+            continue
+        perms.append({"scope": scope, "resources": list(resources)})
+    if perms or "permissions" in out:
+        out["permissions"] = perms + [p for p in out.get("permissions") or [] if not isinstance(p, dict)]
+
+    # the request as each block's context
+    asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
+    if asked:
+        for b in blocks:
+            if not b.get("_context"):
+                b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, blocks, 160)
+
+    # a block's result is what the blocks after it get
+    for b in blocks:
+        users = [u["name"] for u in blocks if b["name"] in (u.get("after") or [])]
+        if users and not (_coding(b) or _browsing(b)) and KEEP_FIGURES not in str(b.get("objective") or ""):
+            one = len(users) == 1
+            _tell(b, PASS_ON.format(users=" and ".join(users), get="gets" if one else "get",
+                                    they="it needs" if one else "they need"))
+
+    # a number asked for
+    if NUMBER_ASKED.search(lowered):
+        result = _result_block(out, blocks)
+        if result is not None and _type(str(result.get("output") or "String")) not in ("Int", "Float"):
+            result["output"] = "Int" if COUNT_ASKED.search(lowered) else "Float"
+    out["blocks"] = blocks + [b for b in out.get("blocks") or [] if not (isinstance(b, dict) and b.get("name"))]
+    return out
+
+
+__all__ = ["SCHEMA", "draft_blocks", "for_code", "for_connectors", "for_documents", "for_hosting", "for_request",
+           "outline_problems", "paths_in", "plain_references", "render", "system_prompt"]

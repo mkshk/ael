@@ -13,7 +13,8 @@ It is an ordinary agent (ael.runtime.agent) with more to work with, so it can ca
 - a turn that repeats the calls of the turn before, unchanged, refused (unless the person wrote in between):
   a model that is stuck would otherwise run the same effect, and ask for the same approval, again and again.
   After two such refusals in a row, the next turn offers only finish. A call that failed twice, with nothing
-  changed since (no call with an effect succeeded), is refused too, whichever turns it came in;
+  changed since (no call with an effect succeeded), is refused too, whichever turns it came in; so is a file
+  written with no content, unless the objective asks for an empty file;
 - large results kept whole as artifacts of the run, shown in part and read further with `artifact.read`;
 - older turns compacted to one line each when the conversation outgrows `budget.context` characters;
 - the person's messages (`POST /v1/runs/{id}/messages`, `ael message`) delivered at the start of the next
@@ -36,6 +37,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from typing import TYPE_CHECKING, Any, Callable
 
 from .. import types as ty
@@ -71,6 +73,7 @@ INTERNAL = ("plan.update", "scratchpad.write", "tools.search", "artifact.read")
 GRACE_TURNS = 1  # turns added when a finish on the last turn fails its checks
 CHECK_LIMIT = 3  # finishes one check refuses, with no tool call that succeeded between them, before the try ends
 FAILED_LIMIT = 2  # failures of one call (a tool and its arguments), with nothing changed since, before it is refused
+EMPTY_ASKED = re.compile(r"\b(?:empty|blank)\b", re.IGNORECASE)  # an objective that asks for an empty file
 WRITTEN_MIN = 40  # a write call's text argument this long is what the block wrote (its links are checked)
 REVIEW_TOKENS = 300
 
@@ -238,7 +241,8 @@ class LoopAgent(AgentLoop):
         self.last_check = ""  # the check that refused the latest finish
         self.failed_calls: dict[str, int] = {}  # failures of each call (tool and arguments) since the last change
         self.check_refusals: dict[str, int] = {}  # refusals by check since the last tool call that succeeded
-        self.review_on = getattr(run.opts, "review", True)
+        # the run's option, and the policy's [tasks] review (decision 0029): either turns the review off
+        self.review_on = getattr(run.opts, "review", True) and getattr(run.opts.policy, "task_review", True)
         turns = budget.get("turns") or agent.get("max_iterations") or 50
         self.max_turns = min(turns, budget.get("model_calls") or 10 ** 6)
         self.context_chars = budget.get("context") or CONTEXT_CHARS
@@ -417,7 +421,7 @@ class LoopAgent(AgentLoop):
             self.held = ""
             action, problem, say, value = self.interpret_loop(reply, can_call)
             if action == "call" and not problem:
-                problem = self.repeated(value, heard)
+                problem = self.repeated(value, heard) or self.empty_write(value)
                 self.refused = self.refused + 1 if problem else 0
             event = {"node": self.path, "turn": turn, "action": action, "tokens": self.tokens, "say": say}
             if self.attempt > 1:
@@ -608,6 +612,20 @@ class LoopAgent(AgentLoop):
             return (f"you made {same}, with the same arguments, in your last turn, and the result is above: "
                     "do the next step, or finish if the objective is met")
         self.last_calls = key
+        return ""
+
+    def empty_write(self, calls: list[tuple[Any, dict]]) -> str:
+        """'' unless a call writes a file with no content and the objective does not ask for an empty file (M20: a
+        block that had nothing to write wrote an empty index.html over the page the block before it had made). It
+        depends only on the reply and the objective, so a resumed or replayed run refuses the same calls."""
+        asked = f"{self.planned_objective()} {self.text('objective') or ''}"
+        for t, a in calls:
+            content = a.get("content") if isinstance(a, dict) else None
+            if t.name == "filesystem.write" and isinstance(content, str) and not content.strip() \
+                    and not EMPTY_ASKED.search(asked):
+                return (f"filesystem.write with no content would leave {a.get('path')} empty: write the whole "
+                        "content the objective asks for (take it from your inputs or the files you read), or finish "
+                        "and say what you do not have")
         return ""
 
     def interpret_loop(self, reply: dict, can_call: bool) -> tuple[str, str, str, Any]:

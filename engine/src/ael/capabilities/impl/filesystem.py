@@ -34,6 +34,26 @@ def _not_found(path: str, what: str = "file") -> CapabilityError:
     return CapabilityError(f"{what} not found: {path}", type="NotFound", retryable=False)
 
 
+FOLDER_NAMES = 20  # the most of a folder's files named when it is read as a file
+
+
+def _not_a_file(shown: str, real: str) -> CapabilityError:
+    """The error for a path that is not a file to read: a folder says so, and names the files in it (M20: an agent
+    told "file not found" for its notes folder listed the folder above, which it could not read, and told to list
+    the folder, listed the one above again). Reading a path needs the same grant as listing it."""
+    if not os.path.isdir(real):
+        return _not_found(shown)
+    try:
+        names = sorted(n for n in os.listdir(real) if not n.startswith(".") and os.path.isfile(os.path.join(real, n)))
+    except OSError:
+        names = []
+    files = ", ".join(os.path.join(shown, n) for n in names[:FOLDER_NAMES])
+    more = f" and {len(names) - FOLDER_NAMES} more" if len(names) > FOLDER_NAMES else ""
+    found = f"read its files one by one: {files}{more}" if names else "it has no files"
+    return CapabilityError(f"{shown} is a folder, not a file: {found} (filesystem.list with path {shown} lists it)",
+                           type="InvalidArgument", retryable=False)
+
+
 def _file_record(shown: str, real: str) -> dict:
     st = os.stat(real)
     name = os.path.basename(shown.rstrip(os.sep)) or shown
@@ -83,7 +103,7 @@ def read(args: dict, ctx) -> dict:
     shown = args["path"]
     path = ctx.resolve(shown)
     if not os.path.isfile(path):
-        raise _not_found(shown)
+        raise _not_a_file(shown, path)
     limit = min(args.get("max_bytes", 10 * 1024 * 1024), ctx.limits.get("max_file_bytes", 10 * 1024 * 1024))
     size = os.path.getsize(path)
     if size > limit:
@@ -492,7 +512,7 @@ def read_lines(args: dict, ctx) -> dict:
     shown = args["path"]
     path = ctx.resolve(shown)
     if not os.path.isfile(path):
-        raise _not_found(shown)
+        raise _not_a_file(shown, path)
     start, count = max(1, args.get("start", 1)), max(1, min(args.get("count", 200), 2000))
     encoding = args.get("encoding", "utf-8")
     lines, more = [], False

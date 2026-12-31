@@ -154,6 +154,17 @@ def test_a_folder_request_is_answered_by_what_it_asks_for():
     assert ask({"capability": "human.ask", "args": {}})["decline"] is True
 
 
+def test_a_scripted_choice_picks_the_option_that_holds_it():
+    ask = taskeval._asker({"answers": {"human.choose": "Brightline"}}, "/t")
+    choose = {"capability": "human.choose"}
+    worded = ["Brightline Signs (1,480 GBP)", "Oakmark Print (1,325 GBP)"]
+    assert ask({**choose, "args": {"options": worded}}) == {"answer": "Brightline Signs (1,480 GBP)"}
+    assert ask({**choose, "args": {"options": ["brightline", "oakmark"]}}) == {"answer": "brightline"}
+    # none holds it, or two do: the answer as written, which the question refuses
+    assert ask({**choose, "args": {"options": ["the first", "the second"]}}) == {"answer": "Brightline"}
+    assert ask({**choose, "args": {"options": ["Brightline A", "Brightline B"]}}) == {"answer": "Brightline"}
+
+
 def test_the_documents_check_reads_the_task_s_own_documents(server, tmp_path):
     task = {"id": "report", "category": "documents", "objective": "Write a spend report as an AEL document.",
             "tools": ["document.create"], "output": "String", "check": {"contains": ["d"]},
