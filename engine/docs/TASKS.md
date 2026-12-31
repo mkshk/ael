@@ -29,9 +29,10 @@ agent bookkeeper {
 - **`tools`** holds capability names, saved tools, **patterns** (`filesystem.*`: every capability under that
   name that the agent's own permissions cover, checked when the workflow is checked) and `search`.
 - **Budgets**: `turns` (1 to 1,000; 50 by default for a loop agent, where `max_iterations` is 3 for others),
-  `time`, `tool_calls`, `model_calls`, `tokens`, and `context`: the characters of conversation kept before
-  older turns are compacted (default 20,000, at least 4,000). `turns`, `time` and `context` are for loop
-  agents only (E0233).
+  `time`, `tool_calls`, `model_calls`, `tokens`, `context`: the characters of conversation kept before
+  older turns are compacted (default 20,000, at least 4,000), and `retries`: the tries after the first when a
+  try ends without a result (0 to 3, default 1; "Another try" below). `turns`, `time`, `context` and `retries`
+  are for loop agents only (E0233), and each try has the whole budget.
 
 ### A turn
 
@@ -57,7 +58,69 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   has not written in between. The model is told the result is already above and to take the next step or
   finish, or, when the call failed, to change what its error says; the refused turn still counts. In the eval, the local model, wanting a tool it did not have, wrote
   the same file again and again, and each write would have asked for its own approval.
+- **A call that failed twice is refused** (M19): the same tool with the same arguments, after two failures with
+  no call that changes something (an effect other than `read`) succeeding since, and the person not having
+  written. The model is told not to send it again, and to do it another way or finish with what it has and say
+  what could not be done. A command that exits with an error is a result, not a failure, so a test can be run
+  again and again. In the eval, a block went round "a folder, a PDF export (which needs the desktop app), a
+  question the eval declined" for 40 turns, until its conversation was too long.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
+
+### Before a finish is accepted (M19)
+
+A finish whose result fits the output type is checked before it is accepted. A check that fails goes back to the
+model as the reason the finish was not accepted, in the same conversation, so the agent fixes it with everything
+it has read; the refused turn counts (`agent_check` event: `files`, `paths`, `links`, `tools` or `review`,
+and the message). In order:
+
+1. **The files its objective names.** A path in the objective (`/home/me/report.md`, `C:\out\totals.csv`) that
+   did not exist when the agent's first try started, and that the agent or the person's grants may write, must
+   exist and not be empty. Folders, versions and links are not taken for paths.
+2. **The paths in its result.** A value of type `Path` in the result (a site's folder, say) must be one that
+   the inputs or a tool's results gave, or that a call which succeeded was given, or a folder that holds one,
+   or inside one. Relative paths are not judged, and the disk is not looked at. A block gave a site's folder
+   that had lost two of the real one's parts, and the deploy could not read it.
+3. **Its links.** A link in the result, or in text the agent wrote with a tool (40 characters or more of an
+   argument of a call that is not a read), on a host that the task's inputs or a tool's results gave links on,
+   must be one of those links or the start of one. A Buy link the model makes up for a store
+   (`https://shop.example/buy/1002`) is refused; the store's own links, other hosts and the store's home page
+   are not.
+4. **Its tools, once a try.** A finish before any of the block's tools was called (other than the person's
+   `human.*` tools and its own plan, notes and search) is sent back once: call them if the objective needs what
+   they give, or finish again with the same result. A block told to make figures up finished on its first turn
+   with none of its QuickBooks tools called.
+5. **A review, once a try.** The `review` role (which falls back to `agent`) reads the objective, the result, a
+   line for each call and what the agent wrote, and replies `{ok, missing}`. When it finds something missing, the
+   agent is told what and to fix it if that is right, or to finish again with the same result if it already meets
+   the objective. Its next finish is not reviewed again, so the review alone never keeps a block from finishing.
+   A tool's limit stands: the review is told that when a tool said it cannot do something, the nearest thing is
+   ok, and never to ask for what a tool cannot do (measured in M19, the local model asks all the same). On the
+   local model the review seldom changes a result, and adds 5 to 14 seconds a block (decision 0028, "Results").
+   A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
+   of its own (`<agent>/review<turn>`), checkpointed like a turn; on the local model it takes 5 to 20 seconds.
+   `RunOptions(review=False)` turns it off.
+
+A finish refused on the agent's last turn gets one more turn to fix what the check found. A check that refuses
+three finishes in a row, with no tool call that succeeded between them, ends the try (`LimitExceeded`), so the
+next try starts afresh, told why: a block that had emptied the file it was to write finished 22 times, each
+refused, until the model server failed.
+
+A model call that the server fails with a 5xx or a 429 (a crashed runner, a model being loaded again) is sent
+again after 3 seconds, then after 15 (`capability_log`: "model call failed, sent again").
+
+### Another try
+
+A loop agent that stops without a result (its turns, tool calls or tokens spent, or its conversation grown past
+what its role takes in even compacted, so `LimitExceeded`) is tried again, `budget.retries` times (0 to 3; default 1). The next try is told why the last stopped, a line for each of
+its calls, and the calls with an effect that stay done, and has the agent's whole budget again. Its turns are
+numbered on from the last try's (`agent_turn` events carry `attempt`), so each try has its own checkpoints and a
+resumed run takes the same tries (`agent_retry` event: `attempt`, `why`, `asked`).
+
+When the try did something that cannot be taken back (a call whose effect is external or irreversible: sent,
+deployed, paid), the person is asked first, in the task's thread: the question (`<agent>/retry<n>`, a
+`human.choose` between "Try it again" and "Stop here") lists what it did. Until they answer, the run waits; a run
+with no one to ask pauses, as for any question ([PERSON.md](PERSON.md)). "Stop here" fails the block as it was.
+A dry run is not tried again.
 
 ### The agent's own tools
 
@@ -147,12 +210,18 @@ workflow monthly_books {
 ```
 
 At each quiet point of the workflow's own graph (no step running, a block finished since the last look,
-blocks still to start), the role is shown each block's objective and state, the finished blocks' results
+blocks still to start), the role is shown each block's objective as planned (with its latest revision, if any)
+and state, the finished blocks' results
 (cut to 1,500 characters, as data) and the blocks not started yet. It may **rewrite the objectives of blocks
 not started yet**, and nothing else: not their tools, permissions, inputs or order, and not finished or running
 blocks. So a revision never needs the person's approval. It shows as a `plan_revised` event and in the block's
 prompt ("the task's plan was revised: ..."). A block that needs more than it was given asks for it with
-`human.request_permission`. The replanning call is checkpointed (`replan#<n>`), so a resumed or replayed run
+`human.request_permission`. The role is told to start from the block's objective as planned and keep all of it,
+every step and what its result must give, and that a revision keeps what the block is for: it never tells a
+block to skip its work, leave out its tools, or use placeholder or made-up values (M19: a local model, after an
+unrelated declined permission, revised the financials block of the example task to "skip querying QuickBooks"
+and the report block to use the placeholders). The checks of a block's finish hold it to its objective as
+planned: the files it names, and the review, which also sees the revision. The replanning call is checkpointed (`replan#<n>`), so a resumed or replayed run
 gets the same revisions. Without a model, or with an unusable reply, the plan stays as it is
 (`replan_skipped`).
 
@@ -217,8 +286,9 @@ The result is source for the person to review, never a run.
 
 ## Roles
 
-The task loop uses the roles `orchestrator` (replanning, block outlines), `agent` (loop agents) and `fast`.
-Until the policy names them, each falls back to `default` ([MODELS.md](MODELS.md)).
+The task loop uses the roles `orchestrator` (replanning, block outlines), `agent` (loop agents), `review` (the
+review of a loop agent's finish) and `fast`. Until the policy names them, `review` falls back to `agent`, and the
+others to `default` ([MODELS.md](MODELS.md)).
 
 ## The task eval set
 
@@ -238,10 +308,43 @@ gets a 404. A task with `pages` has `web.fetch` answer from them, under its gran
 approval and notes it, but never a command on this computer: its policy has no allow rules, so each command
 asks, and one outside a container is refused (D9). `human.request_folder+code` and `+write` in `answers`
 answer a folder request that asked for that. Tools are searched by keyword only, so only the chat model is needed. `--only` picks
-tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report. The set is
-`src/ael/task_eval.json`; the runner is `ael.taskeval`.
+tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report, and
+`--repeat N` runs the set N times (each round in its own folder) and reports each task's passes out of N. The
+set is `src/ael/task_eval.json`; `--tasks FILE` runs another; the runner is `ael.taskeval`. When a block asks
+whether to try again after something that cannot be taken back, the eval answers "Try it again".
+
+**The held-out set** (`src/ael/task_eval_heldout.json`, 10 tasks, M19) measures whether a change to the loop helps
+tasks it was not made for. Its tasks were written and committed before M19's work on the loop began, and are
+never changed to make them pass: files, a document, a GitHub triage, a store's low stock, a share of the
+profit and loss, a team page, a comparison from two web pages, de-duplicated contacts, a question to the person,
+and the latest deployment. `ael eval --set tasks --tasks src/ael/task_eval_heldout.json --repeat 3`. Its
+failures were read after M19's measurement (decision 0028, "Results"), so a change made since needs a new
+held-out set to be measured.
 
 ### Results on the dev box
+
+Measured 2026-12-30 (M19) with the same model and machine as below, on M19's code (decision 0028, "Results"):
+all 51 tasks, **48 of 51 passed**, 4.3 turns a task on average, 50 minutes in all; the example task alone, 10 of
+10 runs (3 of 10 on M18's code); the held-out set, 8 of 30 in 3 rounds (7 of 30 on M18's code: not clearly
+more; 3 of its 10 tasks fail in planning, before a block runs).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 6/8 |
+| data | 8/8 |
+| the person | 6/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 6/6 |
+| the example task | 1/1 |
+| **all** | **48/51** |
+
+Two failures are the counting tasks below, again. In the third, `person-request-file`, the agent parsed a CSV
+text it made up instead of the file it had asked for; the review said so, and the agent finished again with the
+same result. The review sent a finish back in 15 of the 51 tasks, and 14 of those came back with the result
+first given; with its turns, the set took 50 minutes against M18's 33.
 
 Measured 2026-12-29 (M18) with the same model and machine as below, all 51 tasks: **45 of 51 passed**, 3.5 turns a
 task on average, 33 minutes in all.

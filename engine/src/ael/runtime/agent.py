@@ -519,22 +519,31 @@ async def model_turn(run: "_Run", path: str, role_name: str, messages: list[dict
     run.checkpoint(rec)
     think = False if role.think is None else role.think
     sems = [run.resources.setdefault("gpu", asyncio.Semaphore(run.opts.resources.get("gpu", 1)))]
-    try:
-        async with run.workers:
-            for sem in sems:
-                await sem.acquire()
-            try:
-                async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
-                    reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
-                                                    schema=schema, max_tokens=max_tokens, seed=config.seed,
-                                                    think=think, cache=True)
-            finally:
+    tries = 0
+    while True:
+        tries += 1
+        try:
+            async with run.workers:
                 for sem in sems:
-                    sem.release()
-    except AELRuntimeError as exc:
-        raise run.fail(rec, exc, 1) from None
-    except Exception as exc:  # pragma: no cover - a bug in the client
-        raise run.fail(rec, CapabilityError(f"{type(exc).__name__}: {exc}", type="ModelError"), 1) from None
+                    await sem.acquire()
+                try:
+                    async with module_gpu.ARBITER.call():  # waits for a media job on the GPU (ael.modules.gpu)
+                        reply = await asyncio.to_thread(client.chat, role, messages, allow_remote=config.allow_remote,
+                                                        schema=schema, max_tokens=max_tokens, seed=config.seed,
+                                                        think=think, cache=True)
+                finally:
+                    for sem in sems:
+                        sem.release()
+            break
+        except AELRuntimeError as exc:
+            if exc.retryable and tries <= len(MODEL_RETRY_WAITS):  # a cancel ends the wait
+                run.emit("capability_log", {"node": rec.path, "message": f"model call failed, sent again: {exc}"[:300],
+                                            "role": role.name})
+                await asyncio.sleep(MODEL_RETRY_WAITS[tries - 1])
+                continue
+            raise run.fail(rec, exc, tries) from None
+        except Exception as exc:  # pragma: no cover - a bug in the client
+            raise run.fail(rec, CapabilityError(f"{type(exc).__name__}: {exc}", type="ModelError"), tries) from None
     run.emit("capability_log", {"node": rec.path, "message": "model call", "role": role.name,
                                 "model": reply.model, "input_tokens": reply.input_tokens,
                                 "output_tokens": reply.output_tokens})
@@ -544,14 +553,71 @@ async def model_turn(run: "_Run", path: str, role_name: str, messages: list[dict
     return rec.result
 
 
+RETRY_YES, RETRY_NO = "Try it again", "Stop here"
+# A model call the server failed with a 5xx or a 429 (a crashed runner, a model being loaded again) is sent again
+# after these waits, in seconds (M19: Ollama's CUDA error ended a block's try)
+MODEL_RETRY_WAITS = (3.0, 15.0)
+DEFAULT_RETRIES = 1  # a loop agent's tries after the first, unless budget.retries says otherwise (decision 0028)
+
+
 async def run_agent(run: "_Run", agent: dict, args: dict, path: str, timeout_ms: int | None,
                     perms: "PermissionSet", read_only: bool) -> Any:
     if is_loop_agent(agent):
-        from .loop import LoopAgent
+        return await run_loop_agent(run, agent, args, path, timeout_ms, perms, read_only)
+    return await _execute(AgentLoop(run, agent, args, path, perms, read_only), agent, timeout_ms)
 
-        loop: AgentLoop = LoopAgent(run, agent, args, path, perms, read_only)
-    else:
-        loop = AgentLoop(run, agent, args, path, perms, read_only)
+
+async def run_loop_agent(run: "_Run", agent: dict, args: dict, path: str, timeout_ms: int | None,
+                         perms: "PermissionSet", read_only: bool) -> Any:
+    """A loop agent, tried again when a try ends without a result (its turns, tool calls or tokens spent, its
+    finishes refused), up to `budget.retries` times (default 1). The next try is told what the last one did. When
+    that try did something that cannot be taken back (an external or irreversible call), the person is asked first
+    (decision 0028). A try goes on numbering turns where the last stopped, so each has its own checkpoints and a
+    resumed run takes the same tries."""
+    from .loop import LoopAgent
+
+    retries = (agent.get("budget") or {}).get("retries")
+    retries = DEFAULT_RETRIES if retries is None else int(retries)
+    attempt, first, lesson, expected = 1, 1, "", None
+    while True:
+        loop = LoopAgent(run, agent, args, path, perms, read_only, attempt=attempt, first_turn=first, lesson=lesson,
+                         expected=expected)
+        try:
+            return await _execute(loop, agent, timeout_ms)
+        except LimitExceeded as exc:
+            if attempt > retries or run.opts.dry_run:
+                raise
+            lasting = loop.lasting()
+            if lasting and not await _may_retry(run, loop, exc, lasting, path, perms, read_only):
+                raise
+            run.emit("agent_retry", {"node": path, "attempt": attempt + 1, "why": str(exc)[:300],
+                                     "asked": bool(lasting)})
+            lesson, attempt, first = loop.lesson_for(exc), attempt + 1, loop.last_turn + 1
+            expected = loop.expected
+
+
+async def _may_retry(run: "_Run", loop: Any, error: AELRuntimeError, lasting: list[dict], path: str,
+                     perms: "PermissionSet", read_only: bool) -> bool:
+    """Ask the person whether to try the step again, after a try that did something lasting: their answer is a
+    question of the run (`<agent>/retry<n>`), stored and resumed like any. Declined, or not answerable: no."""
+    from .engine import PERMS, READ_ONLY
+
+    done = "; ".join(f"{d['tool']}({d['args']})" for d in lasting[:8])
+    question = (f"The step {loop.name} stopped before it was done ({str(error)[:200]}). It had already done what "
+                f"cannot be taken back: {done}. Try the step again? It is told what it did, so it does not do it again "
+                "unless it must.")
+    node = {"id": f"retry{loop.attempt}", "kind": "step",
+            "call": {"type": "capability", "ref": "human.choose@1", "name": "human.choose", "version": "1.0.0"},
+            "args": {"question": {"lit": question}, "options": {"lit": [RETRY_YES, RETRY_NO]}},
+            "effect": "read", "idempotent": True, "requirements": [], "resources": [], "timeout_ms": None,
+            "retry": {"attempts": 1, "backoff": "fixed", "delay_ms": 0, "max_delay_ms": 0, "on": []},
+            "on_failure": "continue", "verify": [], "result_type": "String"}
+    rec = run.record(f"{path}/{node['id']}", node)
+    values = await run.step(node, rec, {PERMS: perms, READ_ONLY: read_only}, path + "/")
+    return values.get(node["id"]) == RETRY_YES
+
+
+async def _execute(loop: "AgentLoop", agent: dict, timeout_ms: int | None) -> Any:
     limits = [t for t in (timeout_ms, agent.get("timeout_ms"), (agent.get("budget") or {}).get("time")) if t]
     timeout = min(limits) if limits else None
     try:
@@ -559,8 +625,11 @@ async def run_agent(run: "_Run", agent: dict, args: dict, path: str, timeout_ms:
     except asyncio.TimeoutError:
         raise StepTimeout(f"agent {loop.name} timed out after {timeout} ms", retryable=False) from None
     except StepFailed as exc:  # a model turn failed (or diverged on replay)
-        raise AELRuntimeError(f"agent {loop.name} failed at {exc.path}: {exc.error.message}", type=exc.error.type,
-                              retryable=False) from None
+        # a conversation grown past what the role takes in is a spent try like any other: the next starts afresh
+        # (M19: a block that went round for 44 turns failed so, and was not tried again)
+        kind = LimitExceeded if exc.error.type == LimitExceeded.type else AELRuntimeError
+        raise kind(f"agent {loop.name} failed at {exc.path}: {exc.error.message}", type=exc.error.type,
+                   retryable=False) from None
     except AELRuntimeError as exc:
         exc.retryable = False  # tools may have had effects: never repeated by the calling step's retry
         raise

@@ -344,6 +344,9 @@ def build(svc: Service, op: Operation, account: Account, args: dict) -> tuple[st
 FOLDER_FILES = 200
 FOLDER_BYTES = 8 * 1024 * 1024
 FOLDER_SKIP = ("node_modules",)
+# what a deployed folder holds at its top: a page, or a project the host builds (M19: a model deployed the folder the
+# person gave, whose site was two folders down, and the deploy went ahead with no home page)
+SITE_TOP = {"index.html", "package.json", "vercel.json"}
 
 
 def _plain_dir(path: str) -> bool:
@@ -395,6 +398,15 @@ def folder_files(root: str) -> list[dict]:
                                       retryable=False)
     if not found:
         raise CapabilityError(f"{root} has no files to deploy", type="InputError", retryable=False)
+    rels = {rel for rel, _ in found}
+    if not rels & SITE_TOP:  # no page at its top, and nothing for the host to build: the site would be a 404
+        pages = sorted((rel for rel in rels if rel.endswith("/index.html")), key=lambda r: (r.count("/"), r))
+        dirs = [os.path.join(root, *os.path.dirname(rel).split("/")) for rel in pages[:3]]  # rel's "/" as the OS spells it
+        where = (f": its page is in {dirs[0]}, so deploy that folder" if len(dirs) == 1
+                 else f": pages are in {', '.join(dirs)}: deploy the site's folder" if dirs
+                 else ": write the site's index.html first")
+        raise CapabilityError(f"{root} has no index.html at its top, so the site would have no home page{where}",
+                              type="InputError", retryable=False)
     out = []
     for rel, full in sorted(found):
         with open(full, "rb") as f:

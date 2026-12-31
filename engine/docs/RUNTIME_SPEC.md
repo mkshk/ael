@@ -209,8 +209,11 @@ called from a `read_only` workflow, cannot run a tool whose effect is not
 `read`, even in hand-written IR.
 
 **Failure.** A failed agent fails its step with the error's type, and that
-step is not retried, because tools may have had effects. Errors of single
-tools do not fail the agent: the model hears about them.
+step is not retried by the step's `retry`, because tools may have had effects.
+Errors of single tools do not fail the agent: the model hears about them. A
+loop agent whose try ends without a result is tried again under its own rules
+instead (`budget.retries`; it asks the person first after a call that cannot
+be taken back: TASKS.md, "Another try").
 
 **Checkpoints.** Each turn is recorded at `<step>/turnN`. Its key is the role
 and the whole conversation so far, including tool results. On resume, a turn
@@ -225,7 +228,9 @@ replay. Replay does not re-run the turns of a recorded agent.
 model or the tools.
 
 **Events:** `agent_started`, `agent_turn` (turn, action, tool, tokens so far,
-and a `problem` when the reply was rejected) and `agent_finished`. Model calls
+and a `problem` when the reply was rejected) and `agent_finished`; loop agents
+add others (EVENTS.md), among them `agent_check`, `agent_review` and
+`agent_retry`. Model calls
 are logged as `capability_log` with the token counts.
 
 **Memory.** An agent with `memory: read` or `read_write` keeps memories in the
@@ -241,7 +246,10 @@ collection `agent.<name>` (CAPABILITIES.md, "Memory").
 checkpoints, permissions and approvals, and more: a plan and a scratchpad, tools found by search
 (`<step>/search<N>`, checkpointed), several read calls in one turn (`<step>/tool<N>-<k>`), artifacts for long
 results, compaction of old turns, the person's messages and pauses. A turn that repeats the turn before
-exactly, with no message from the person in between, is refused without running. See [TASKS.md](TASKS.md).
+exactly, with no message from the person in between, is refused without running. A finish is checked before
+it is accepted (the files its objective names, its links, a review by the `review` role at `<step>/review<N>`),
+and a try that ends without a result is tried again (`<step>/retry<N>` when the person is asked first). See
+[TASKS.md](TASKS.md).
 
 **Not implemented:** streaming.
 

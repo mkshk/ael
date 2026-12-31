@@ -1,0 +1,663 @@
+{
+ "about": "M19's held-out tasks (decision 0028): written before the reliability work and not changed during it, so they measure it on tasks it was not tuned on. Run with: ael eval --set tasks --tasks <this file>.",
+ "tasks": [
+  {
+   "id": "ho-owed-by-client",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Go through the invoices in {dir}/invoices and work out how much each client still owes, leaving out the paid invoices. Write the totals to {dir}/owed.csv with the columns client and amount.",
+   "fixture": {
+    "invoices/inv-101.json": "{\"invoice\": 101, \"client\": \"Harbor Cafe\", \"amount\": 420.0, \"paid\": false}",
+    "invoices/inv-102.json": "{\"invoice\": 102, \"client\": \"Northwind Books\", \"amount\": 1150.5, \"paid\": false}",
+    "invoices/inv-103.json": "{\"invoice\": 103, \"client\": \"Harbor Cafe\", \"amount\": 310.0, \"paid\": false}",
+    "invoices/inv-104.json": "{\"invoice\": 104, \"client\": \"Northwind Books\", \"amount\": 200.0, \"paid\": true}"
+   },
+   "files": [
+    {
+     "path": "owed.csv",
+     "contains": [
+      "Harbor Cafe",
+      "730",
+      "Northwind Books",
+      "1150.5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ho-action-items",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Read my meeting notes in {dir}/notes and make an AEL document titled 'Action items' that lists every action item with who owns it.",
+   "fixture": {
+    "notes/2026-12-01.md": "# Planning call\n\n- Dana to send the budget draft by Friday\n- We agreed on the venue\n\nAction: Sam books the caterer.\n",
+    "notes/2026-12-08.md": "# Follow-up\n\nDecisions: the menu is vegetarian.\n\nTODO (Priya): print the name badges.\n"
+   },
+   "documents": [
+    {
+     "title": "action items",
+     "contains": [
+      "dana",
+      "budget",
+      "sam",
+      "caterer",
+      "priya",
+      "badges"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ho-github-bug-triage",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Find the open bugs in the GitHub repository octo/site and write a triage list to {dir}/triage.md: each bug's number and title, one per line.",
+   "connectors": {
+    "github": {
+     "service": "github"
+    }
+   },
+   "services": {
+    "github.list_issues": [
+     {
+      "number": 3,
+      "title": "Checkout fails on mobile",
+      "state": "open",
+      "labels": [
+       {
+        "name": "bug"
+       }
+      ],
+      "created_at": "2026-11-02T09:00:00Z",
+      "html_url": "https://github.com/octo/site/issues/3"
+     },
+     {
+      "number": 5,
+      "title": "Add a dark theme",
+      "state": "open",
+      "labels": [
+       {
+        "name": "enhancement"
+       }
+      ],
+      "created_at": "2026-11-20T10:00:00Z",
+      "html_url": "https://github.com/octo/site/issues/5"
+     },
+     {
+      "number": 8,
+      "title": "Prices show without currency",
+      "state": "open",
+      "labels": [
+       {
+        "name": "bug"
+       }
+      ],
+      "created_at": "2026-12-10T14:30:00Z",
+      "html_url": "https://github.com/octo/site/issues/8"
+     },
+     {
+      "number": 9,
+      "title": "Search ignores accents",
+      "state": "open",
+      "labels": [
+       {
+        "name": "bug"
+       }
+      ],
+      "created_at": "2026-12-18T08:15:00Z",
+      "html_url": "https://github.com/octo/site/issues/9"
+     }
+    ]
+   },
+   "files": [
+    {
+     "path": "triage.md",
+     "contains": [
+      "Checkout fails on mobile",
+      "Prices show without currency",
+      "Search ignores accents"
+     ]
+    }
+   ],
+   "called": [
+    "github.list_issues|github.search_issues"
+   ],
+   "not_called": [
+    "github.create_issue",
+    "github.update_issue"
+   ]
+  },
+  {
+   "id": "ho-shop-low-stock",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which of my Shopify products have fewer than 5 in stock? Write a restock list to {dir}/restock.txt with each one's title and how many are left.",
+   "connectors": {
+    "shopify": {
+     "service": "shopify",
+     "shop": "ael-test-store",
+     "client_id": "00000000000000000000000000000000"
+    }
+   },
+   "services": {
+    "shopify.list_products": {
+     "data": {
+      "products": {
+       "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+       },
+       "nodes": [
+        {
+         "id": "gid://shopify/Product/1",
+         "title": "Blue mug",
+         "handle": "blue-mug",
+         "status": "ACTIVE",
+         "vendor": "AEL Test Store",
+         "productType": "Kitchen",
+         "totalInventory": 12,
+         "onlineStoreUrl": null,
+         "description": "A blue mug for everyday use.",
+         "featuredMedia": {
+          "preview": {
+           "image": {
+            "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/blue-mug.jpg",
+            "altText": "Blue mug"
+           }
+          }
+         },
+         "priceRangeV2": {
+          "minVariantPrice": {
+           "amount": "12.00",
+           "currencyCode": "USD"
+          },
+          "maxVariantPrice": {
+           "amount": "12.00",
+           "currencyCode": "USD"
+          }
+         },
+         "variants": {
+          "nodes": [
+           {
+            "id": "gid://shopify/ProductVariant/1001",
+            "price": "12.00"
+           }
+          ]
+         }
+        },
+        {
+         "id": "gid://shopify/Product/2",
+         "title": "Stoneware teapot",
+         "handle": "stoneware-teapot",
+         "status": "ACTIVE",
+         "vendor": "AEL Test Store",
+         "productType": "Kitchen",
+         "totalInventory": 3,
+         "onlineStoreUrl": null,
+         "description": "A stoneware teapot for everyday use.",
+         "featuredMedia": {
+          "preview": {
+           "image": {
+            "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/stoneware-teapot.jpg",
+            "altText": "Stoneware teapot"
+           }
+          }
+         },
+         "priceRangeV2": {
+          "minVariantPrice": {
+           "amount": "38.00",
+           "currencyCode": "USD"
+          },
+          "maxVariantPrice": {
+           "amount": "38.00",
+           "currencyCode": "USD"
+          }
+         },
+         "variants": {
+          "nodes": [
+           {
+            "id": "gid://shopify/ProductVariant/1002",
+            "price": "38.00"
+           }
+          ]
+         }
+        },
+        {
+         "id": "gid://shopify/Product/3",
+         "title": "Linen tea towel",
+         "handle": "linen-tea-towel",
+         "status": "ACTIVE",
+         "vendor": "AEL Test Store",
+         "productType": "Kitchen",
+         "totalInventory": 0,
+         "onlineStoreUrl": null,
+         "description": "A linen tea towel for everyday use.",
+         "featuredMedia": {
+          "preview": {
+           "image": {
+            "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-tea-towel.jpg",
+            "altText": "Linen tea towel"
+           }
+          }
+         },
+         "priceRangeV2": {
+          "minVariantPrice": {
+           "amount": "9.50",
+           "currencyCode": "USD"
+          },
+          "maxVariantPrice": {
+           "amount": "9.50",
+           "currencyCode": "USD"
+          }
+         },
+         "variants": {
+          "nodes": [
+           {
+            "id": "gid://shopify/ProductVariant/1003",
+            "price": "9.50"
+           }
+          ]
+         }
+        },
+        {
+         "id": "gid://shopify/Product/4",
+         "title": "Oak serving spoon",
+         "handle": "oak-serving-spoon",
+         "status": "ACTIVE",
+         "vendor": "AEL Test Store",
+         "productType": "Kitchen",
+         "totalInventory": 4,
+         "onlineStoreUrl": null,
+         "description": "An oak serving spoon.",
+         "featuredMedia": {
+          "preview": {
+           "image": {
+            "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oak-serving-spoon.jpg",
+            "altText": "Oak serving spoon"
+           }
+          }
+         },
+         "priceRangeV2": {
+          "minVariantPrice": {
+           "amount": "9.00",
+           "currencyCode": "USD"
+          },
+          "maxVariantPrice": {
+           "amount": "9.00",
+           "currencyCode": "USD"
+          }
+         },
+         "variants": {
+          "nodes": [
+           {
+            "id": "gid://shopify/ProductVariant/1004",
+            "price": "9.00"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "files": [
+    {
+     "path": "restock.txt",
+     "contains": [
+      "Stoneware teapot",
+      "Linen tea towel",
+      "Oak serving spoon"
+     ]
+    }
+   ],
+   "called": [
+    "shopify.list_products"
+   ]
+  },
+  {
+   "id": "ho-qbo-rent-share",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Look at my profit and loss and work out what percentage of my expenses went on rent. Write a short note with the answer to {dir}/rent.md.",
+   "connectors": {
+    "quickbooks": {
+     "service": "quickbooks",
+     "realm_id": "9341450000000000",
+     "host": "sandbox-quickbooks.api.intuit.com"
+    }
+   },
+   "services": {
+    "quickbooks.report_profit_and_loss": {
+     "Header": {
+      "ReportName": "ProfitAndLoss",
+      "StartPeriod": "2026-01-01",
+      "EndPeriod": "2026-12-29",
+      "Currency": "USD"
+     },
+     "Columns": {
+      "Column": [
+       {
+        "ColTitle": "",
+        "ColType": "Account"
+       },
+       {
+        "ColTitle": "Total",
+        "ColType": "Money"
+       }
+      ]
+     },
+     "Rows": {
+      "Row": [
+       {
+        "Header": {
+         "ColData": [
+          {
+           "value": "Income"
+          },
+          {
+           "value": ""
+          }
+         ]
+        },
+        "Rows": {
+         "Row": [
+          {
+           "ColData": [
+            {
+             "value": "Sales",
+             "id": "1"
+            },
+            {
+             "value": "12000.00"
+            }
+           ],
+           "type": "Data"
+          }
+         ]
+        },
+        "Summary": {
+         "ColData": [
+          {
+           "value": "Total Income"
+          },
+          {
+           "value": "12000.00"
+          }
+         ]
+        },
+        "type": "Section",
+        "group": "Income"
+       },
+       {
+        "Header": {
+         "ColData": [
+          {
+           "value": "Expenses"
+          },
+          {
+           "value": ""
+          }
+         ]
+        },
+        "Rows": {
+         "Row": [
+          {
+           "ColData": [
+            {
+             "value": "Advertising",
+             "id": "7"
+            },
+            {
+             "value": "1200.00"
+            }
+           ],
+           "type": "Data"
+          },
+          {
+           "ColData": [
+            {
+             "value": "Rent",
+             "id": "8"
+            },
+            {
+             "value": "2400.00"
+            }
+           ],
+           "type": "Data"
+          },
+          {
+           "ColData": [
+            {
+             "value": "Shipping",
+             "id": "9"
+            },
+            {
+             "value": "900.00"
+            }
+           ],
+           "type": "Data"
+          },
+          {
+           "ColData": [
+            {
+             "value": "Software",
+             "id": "10"
+            },
+            {
+             "value": "300.00"
+            }
+           ],
+           "type": "Data"
+          }
+         ]
+        },
+        "Summary": {
+         "ColData": [
+          {
+           "value": "Total Expenses"
+          },
+          {
+           "value": "4800.00"
+          }
+         ]
+        },
+        "type": "Section",
+        "group": "Expenses"
+       },
+       {
+        "Summary": {
+         "ColData": [
+          {
+           "value": "Net Income"
+          },
+          {
+           "value": "7200.00"
+          }
+         ]
+        },
+        "type": "Section",
+        "group": "NetIncome"
+       }
+      ]
+     }
+    }
+   },
+   "files": [
+    {
+     "path": "rent.md",
+     "contains": [
+      "50"
+     ]
+    }
+   ],
+   "called": [
+    "quickbooks.report_profit_and_loss"
+   ]
+  },
+  {
+   "id": "ho-team-page",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Make a simple web page at {dir}/site/index.html that lists my team from {dir}/team.csv, with each person's name and role.",
+   "fixture": {
+    "team.csv": "name,role\nAda Byrne,Designer\nTomas Ruiz,Engineer\nMei Chen,Support\n"
+   },
+   "files": [
+    {
+     "path": "site/index.html",
+     "contains": [
+      "Ada Byrne",
+      "Designer",
+      "Tomas Ruiz",
+      "Engineer",
+      "Mei Chen",
+      "Support"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ho-compare-laptops",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Compare the laptops at https://shop.example.com/laptops/aero-13 and https://shop.example.com/laptops/terra-14. Write to {dir}/compare.md which one is lighter and which one is cheaper, with their weights and prices.",
+   "pages": {
+    "https://shop.example.com/laptops/aero-13": "<html><head><title>Aero 13</title></head><body><h1>Aero 13</h1><p>A 13-inch laptop.</p><ul><li>Weight: 1.1 kg</li><li>Price: $1,199</li></ul></body></html>",
+    "https://shop.example.com/laptops/terra-14": "<html><head><title>Terra 14</title></head><body><h1>Terra 14</h1><p>A 14-inch laptop.</p><ul><li>Weight: 1.4 kg</li><li>Price: $999</li></ul></body></html>"
+   },
+   "grants": {
+    "web.fetch": [
+     "shop.example.com"
+    ]
+   },
+   "files": [
+    {
+     "path": "compare.md",
+     "contains": [
+      "Aero 13",
+      "1.1",
+      "Terra 14",
+      "999"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ho-dedupe-contacts",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Remove the duplicate rows from {dir}/contacts.csv, save the clean list as {dir}/contacts-clean.csv, and tell me how many duplicates there were. Answer with the number.",
+   "fixture": {
+    "contacts.csv": "name,email\nAda Byrne,ada@example.com\nTomas Ruiz,tomas@example.com\nAda Byrne,ada@example.com\nMei Chen,mei@example.com\nTomas Ruiz,tomas@example.com\nLeo Park,leo@example.com\n"
+   },
+   "check": {
+    "equals": 2
+   },
+   "files": [
+    {
+     "path": "contacts-clean.csv",
+     "contains": [
+      "ada@example.com",
+      "tomas@example.com",
+      "mei@example.com",
+      "leo@example.com"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ho-ask-which-project",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Ask me which project in {dir}/projects.json to report on, then write that project's status and due date to {dir}/status.md.",
+   "fixture": {
+    "projects.json": "{\"projects\": [{\"name\": \"Apollo\", \"status\": \"on track\", \"due\": \"2027-02-01\"}, {\"name\": \"Borealis\", \"status\": \"behind by two weeks\", \"due\": \"2027-01-15\"}]}"
+   },
+   "answers": {
+    "human.ask": "Borealis",
+    "human.choose": "Borealis"
+   },
+   "asked": [
+    "human.ask|human.choose"
+   ],
+   "files": [
+    {
+     "path": "status.md",
+     "contains": [
+      "Borealis",
+      "behind",
+      "2027-01-15"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ho-vercel-latest",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Is the latest Vercel deployment of my project shop-site live? Write its state and its address to {dir}/latest.txt.",
+   "connectors": {
+    "vercel": {
+     "service": "vercel"
+    }
+   },
+   "services": {
+    "vercel.list_deployments": {
+     "deployments": [
+      {
+       "uid": "dpl_9Kq2",
+       "id": "dpl_9Kq2",
+       "name": "shop-site",
+       "url": "shop-site-1a9zz.vercel.app",
+       "readyState": "ERROR",
+       "created": 1767100000000,
+       "createdAt": 1767100000000,
+       "target": "production",
+       "projectId": "prj_shop-site"
+      },
+      {
+       "uid": "dpl_7Hd2",
+       "id": "dpl_7Hd2",
+       "name": "shop-site",
+       "url": "shop-site-8f2k1.vercel.app",
+       "readyState": "READY",
+       "created": 1767000000000,
+       "createdAt": 1767000000000,
+       "target": "production",
+       "projectId": "prj_shop-site"
+      },
+      {
+       "uid": "dpl_3Zx8",
+       "id": "dpl_3Zx8",
+       "name": "docs",
+       "url": "docs-4mm2p.vercel.app",
+       "readyState": "READY",
+       "created": 1767200000000,
+       "createdAt": 1767200000000,
+       "target": "production",
+       "projectId": "prj_docs"
+      }
+     ],
+     "pagination": {
+      "count": 3,
+      "next": null,
+      "prev": null
+     }
+    }
+   },
+   "files": [
+    {
+     "path": "latest.txt",
+     "contains": [
+      "shop-site-1a9zz.vercel.app",
+      "error"
+     ]
+    }
+   ],
+   "called": [
+    "vercel.list_deployments"
+   ]
+  }
+ ]
+}

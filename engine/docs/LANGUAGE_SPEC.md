@@ -244,14 +244,14 @@ grant every scope the tool's steps need. See CAPABILITIES.md, "Saved tools".
 - **Agent checks:**
   - it needs an `objective` or a `workflow` (E0231), and an objective needs a `model` (E0239);
   - `max_iterations` must be between 1 and 50 (E0232);
-  - the budget keys are `tokens`, `tool_calls` and `model_calls`, and for loop agents `turns`, `time` and `context` (E0233);
+  - the budget keys are `tokens`, `tool_calls` and `model_calls`, and for loop agents `turns`, `time`, `context` and `retries` (E0233);
   - `memory` is `none`, `read` or `read_write` (E0241). Memory needs `vector.search`, and `read_write` also `vector.index`, in the capability registry (E0242). A deterministic agent cannot have memory (E0243): its workflow uses those capabilities itself;
   - an agent's own permissions must cover its tools.
 - **Running a deterministic agent** (`workflow:`) runs its workflow with the caller's permissions narrowed by the agent's.
 - **Loop agents** (ael-ir/2): `plan: true`, `ask: true` or `search` in `tools` make an agent a loop agent, which keeps a plan and a scratchpad, may find tools by search, ask the person (`ask` gives every `human.*` tool), call several read tools in one turn and has a context budget. See TASKS.md.
   - `tools` may hold patterns such as `filesystem.*`: every capability under that name that the agent's own `permissions` cover. A pattern needs the agent's own permissions (E0244); it must match a capability, and the permissions must cover one (E0245).
   - `plan` and `ask` are `true` or `false` (E0128); a loop agent needs an `objective` (E0246).
-  - Its budget may also have `turns` (1 to 1,000; default 50; E0232), `time` (a duration, E0119) and `context` (at least 4,000 characters, E0232). These three are for loop agents only (E0233).
+  - Its budget may also have `turns` (1 to 1,000; default 50; E0232), `time` (a duration, E0119), `context` (at least 4,000 characters, E0232) and `retries` (the tries after the first when a try ends without a result: 0 to 3, default 1; E0232). These four are for loop agents only (E0233).
 - **Running a model-backed agent** (`objective:`) is a loop of model turns: each turn the model calls one of the agent's `tools` or finishes with a result of the `output` type. See RUNTIME_SPEC.md, "Agents".
   - `model` names a model role in the policy: `local.reasoning` and `reasoning` both mean the role `reasoning`.
   - `max_iterations` is the number of model turns (default 3). The last turn can only finish.
@@ -357,7 +357,7 @@ Precedence, from loosest to tightest:
 | E0229 | a step that uses its own result |
 | E0230 | agent delegates to an unknown workflow |
 | E0231 | agent has neither objective nor workflow |
-| E0232 | bad `max_iterations`, `budget.turns` or `budget.context` |
+| E0232 | bad `max_iterations`, `budget.turns`, `budget.context` or `budget.retries` |
 | E0233 | unknown budget key |
 | E0234 | output type mismatch |
 | E0235 | output declared twice |

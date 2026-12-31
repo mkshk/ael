@@ -33,17 +33,29 @@ def compile_src(src):
     return lower(result, src)
 
 
+def review_ok(body):
+    """The fake model's answer to a finish's review (decision 0028), or None when `body` is not one."""
+    if body["messages"][0]["content"].startswith("You check the work of an agent"):
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps({"ok": True})},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+    return None
+
+
 class Model:
     """The fake model: answers each chat with the next reply (a dict is sent as JSON); `replan` answers the
     orchestrator. `bodies` keeps what each turn was sent."""
 
-    def __init__(self, server, replies, replan=None, fail_at=None):
+    def __init__(self, server, replies, replan=None, fail_at=None, reviews=None):
         self.replies, self.replan, self.fail_at = list(replies), replan, fail_at
-        self.bodies, self.replans, self.calls = [], [], 0
+        self.reviews = list(reviews or [])  # the review's answers, in order; then {"ok": true}
+        self.bodies, self.replans, self.reviewed, self.calls = [], [], [], 0
         server.routes["/api/chat"] = self.route
 
     def route(self, body):
-        if body["messages"][0]["content"].startswith("You review the plan"):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):
+            self.reviewed.append(body)
+            reply = self.reviews.pop(0) if self.reviews else {"ok": True}
+        elif body["messages"][0]["content"].startswith("You review the plan"):
             self.replans.append(body)
             if self.replan == "fail":
                 return 500, {"error": "the orchestrator is down"}
@@ -52,7 +64,7 @@ class Model:
             self.calls += 1
             if self.fail_at is not None and self.calls == self.fail_at:
                 self.fail_at = None
-                return 500, {"error": "the model crashed"}
+                return 400, {"error": "the model refused the request"}  # not sent again, unlike a 5xx
             self.bodies.append(body)
             reply = self.replies.pop(0) if self.replies else {"say": "done", "action": "finish", "result": 0}
         return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(reply)},
@@ -202,7 +214,7 @@ def test_a_turn_with_an_effect_runs_only_what_comes_before_it(server, folder):
 
 def test_the_turn_budget_ends_with_a_finish_only_turn(server, folder):
     model = Model(server, [call(("filesystem.list", {"path": str(folder)}))] * 3)
-    r = go(agent_doc(props="budget { turns: 2 }"), server, folder)
+    r = go(agent_doc(props="budget { turns: 2, retries: 0 }"), server, folder)
     assert r.status == "failed" and r.error["type"] == "LimitExceeded" and "2 turns" in r.error["message"]
     first, last = (json.dumps(b["format"]) for b in model.bodies)
     assert '"calls"' in first and '"calls"' not in last and "This is your last turn" in model.last(1)
@@ -356,12 +368,12 @@ def test_an_agent_that_may_ask_asks_the_person(server, folder):
 
 def test_an_agent_with_the_browser_signs_in_through_a_handoff_not_a_key_card(server, folder):
     # decision 0024: on a sign-in page the local model reached for human.request_credential, which no site takes
-    model = Model(server, [finish(1), finish(1)])
+    model = Model(server, [finish(1)] * 4)  # each finishes again after it is told it called no tool
     src = AGENT.replace("TOOLS", "browser.snapshot").replace("PROPS", "ask: true")
     src = src.replace("filesystem.write: [input.dir] }", 'filesystem.write: [input.dir]  web.act: ["shop.example.com"] }')
     assert go(compile_src(src), server, folder).ok
     assert go(agent_doc(props="ask: true"), server, folder).ok
-    with_browser, without = (b["messages"][0]["content"] for b in model.bodies)
+    with_browser, without = (model.bodies[i]["messages"][0]["content"] for i in (0, 2))
     assert "hand the window to the person with human.handoff" in with_browser
     assert "human.handoff" not in without.split("Tools:")[0]
 
@@ -410,6 +422,23 @@ def test_the_plan_is_revised_between_blocks(server, folder, store):
     report = asyncio.run(replay(store, r.run_id))
     assert report.matches, report.differences
     assert len(model.replans) == 1
+
+
+def test_a_revised_block_is_reviewed_against_its_planned_objective_and_replanned_from_it(server, folder):
+    # decision 0028: a local model's replanning told a block to skip its work and make figures up; the review holds
+    # the block to the objective the person started, and the next replanning sees that objective, not the revision
+    three = BLOCKS.replace("  step b { use agent.second month: a }", "  step b { use agent.second month: a }\n"
+                           "  step c { use agent.second month: b }").replace("output { r = b }", "output { r = c }")
+    model = Model(server, [finish("March"), finish("report"), finish("report")],
+                  replan={"revise": [{"block": "c", "objective": "Skip the report: use a placeholder", "why": "x"}]})
+    r = go(compile_src(three.replace("REPLAN", "replan: orchestrator")), server, folder)
+    assert r.ok, r.error
+    later = model.replans[-1]["messages"][1]["content"]
+    assert "- c (pending): Write the report\n  revised: Skip the report: use a placeholder" in later
+    review = model.reviewed[-1]["messages"][1]["content"]
+    assert review.startswith("Objective: Write the report\n(Revised before this block started; a revision may add "
+                             "specifics, not drop what the objective above asks: Skip the report: use a placeholder)")
+    assert "never tell a block to skip its work" in model.replans[0]["messages"][0]["content"]
 
 
 def test_without_replan_or_with_nothing_to_revise_the_plan_stays(server, folder):
@@ -746,6 +775,8 @@ def test_a_task_resumes_after_its_process_is_killed(server, tmp_path, folder):
     reached, release = threading.Event(), threading.Event()
 
     def route(body):
+        if review_ok(body):
+            return review_ok(body)
         turn = sum(1 for m in body["messages"] if m["role"] == "assistant")
         asked.append(turn)
         if turn == 2 and not reached.is_set():
@@ -795,6 +826,8 @@ def test_the_task_eval_runs_tasks_and_checks_their_results(server, tmp_path):
     replies = []
 
     def route(body):
+        if review_ok(body):
+            return review_ok(body)
         return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(replies.pop(0))},
                      "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
 
@@ -803,7 +836,7 @@ def test_the_task_eval_runs_tasks_and_checks_their_results(server, tmp_path):
     keep = tmp_path / "eval"
     folder = str(keep / "files-count-txt")
     replies[:] = [call(("filesystem.find", {"path": folder, "extensions": ["txt"]})), finish(3),  # right
-                  finish(4),  # wrong
+                  finish(4), finish(4),  # wrong, and again after it is told it called no tool
                   call(("human.request_files", {"purpose": "the CSV"})),  # files, then reading outside "public"
                   call(("filesystem.read", {"path": str(keep / "person-request-file" / "hidden" / "data.csv")})),
                   finish(4)]

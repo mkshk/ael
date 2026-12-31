@@ -19,6 +19,12 @@ export interface BlockProgress {
   turns: number;
   /** The objective replanning gave it, if any. */
   revised: string | null;
+  /** Which try it is on (decision 0028): 1, or 2 once a try ended without a result and it was tried again. */
+  attempt: number;
+  /** Why the try before stopped, when it is on another. */
+  retryWhy: string | null;
+  /** The latest check that sent a finish back to be fixed: the files its objective names, the paths in its result, its links, its tools left uncalled, or a review. */
+  checked: { check: 'files' | 'paths' | 'links' | 'tools' | 'review'; message: string } | null;
   error: string | null;
   /** Changes that went in without a click, in projects the task created (decision 0023): their projects and count. */
   unreviewed: { count: number; projects: string[] };
@@ -42,7 +48,7 @@ export function blocksOf(graph: readonly GraphNode[], rows: readonly NodeRow[], 
     const row = rows.find((r) => r.path === node);
     let state: NodeState = row?.state ?? 'pending';
     if (waitingAt !== undefined && state === 'cancelled') state = waitingAt === node || waitingAt.startsWith(`${node}/`) ? 'waiting' : 'pending';
-    byNode.set(node, { node, title, state, say: null, plan: [], tools: [], turns: 0, revised: null, error: row?.error?.message ?? null, unreviewed: { count: 0, projects: [] } });
+    byNode.set(node, { node, title, state, say: null, plan: [], tools: [], turns: 0, revised: null, attempt: 1, retryWhy: null, checked: null, error: row?.error?.message ?? null, unreviewed: { count: 0, projects: [] } });
   }
   const freed = new Set<string>();
   for (const { event, data } of events) {
@@ -75,6 +81,16 @@ export function blocksOf(graph: readonly GraphNode[], rows: readonly NodeRow[], 
     } else if (event === 'plan_revised') {
       const objective = str(data.objective);
       if (objective) block.revised = objective.slice(0, 1000);
+    } else if (event === 'agent_retry') {
+      if (typeof data.attempt === 'number' && data.attempt > block.attempt) {
+        block.attempt = data.attempt;
+        block.retryWhy = str(data.why)?.slice(0, 500) ?? null;
+        block.checked = null; // a check of the try before
+      }
+    } else if (event === 'agent_check') {
+      const check = str(data.check);
+      const message = str(data.message);
+      if ((check === 'files' || check === 'paths' || check === 'links' || check === 'tools' || check === 'review') && message) block.checked = { check, message: message.slice(0, 600) };
     }
   }
   return [...byNode.values()];

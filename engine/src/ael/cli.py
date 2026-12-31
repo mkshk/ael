@@ -792,21 +792,27 @@ def cmd_task_eval(args: argparse.Namespace, registry, policy) -> int:
         if args.json:
             return
         why = "" if r.passed else (r.error or "; ".join(r.failed_checks))
-        print(f"{'PASS' if r.passed else 'FAIL'}  {r.id:<24} turns {r.turns:<3} calls {r.tool_calls:<3} "
+        mark = f"[{r.round}] " if args.repeat > 1 else ""
+        print(f"{mark}{'PASS' if r.passed else 'FAIL'}  {r.id:<24} turns {r.turns:<3} calls {r.tool_calls:<3} "
               f"{r.seconds:>7}s  {why[:160]}", file=sys.stderr, flush=True)
 
     if not args.json:
         print(f"task eval: {len(tasks)} tasks, model {policy.models.role('agent').model} (role agent)",
               file=sys.stderr)
-    report = taskeval.run_eval(tasks, registry, policy, keep=args.keep, on_result=show)
+    if args.repeat < 1:
+        print("ael: --repeat needs a number of rounds, 1 or more", file=sys.stderr)
+        return EXIT_USAGE
+    report = taskeval.run_eval(tasks, registry, policy, keep=args.keep, on_result=show, repeat=args.repeat)
     if args.output:
         Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
     else:
         cats = "  ".join(f"{k} {v}" for k, v in report["by_category"].items())
-        print(f"\npassed {report['passed']}/{report['tasks']}  ({cats})  mean turns {report['mean_turns']}  "
-              f"{report['seconds']}s", file=sys.stderr)
+        if "by_task" in report:
+            print("\n" + "\n".join(f"{v:>7}  {k}" for k, v in report["by_task"].items()), file=sys.stderr)
+        print(f"\npassed {report['passed']}/{report.get('runs', report['tasks'])}  ({cats})  mean turns "
+              f"{report['mean_turns']}  {report['seconds']}s", file=sys.stderr)
     return EXIT_OK
 
 
@@ -1769,6 +1775,8 @@ def build_parser() -> argparse.ArgumentParser:
     eval_p.add_argument("--only", metavar="IDS", help="comma-separated task ids (with --set tasks: or categories)")
     eval_p.add_argument("--keep", metavar="DIR", help="with --set tasks or coding: keep each task's folder and run "
                         "store here")
+    eval_p.add_argument("--repeat", type=int, default=1, metavar="N",
+                        help="with --set tasks: run the set N times, and report each task's passes out of N")
     eval_p.add_argument("--role")
     eval_p.add_argument("--repairs", type=int, default=2)
     eval_p.add_argument("--no-fallback", action="store_true")

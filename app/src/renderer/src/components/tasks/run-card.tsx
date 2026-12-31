@@ -32,6 +32,7 @@ const PHASE_KEY: Record<TaskPhase, MessageKey> = {
 };
 
 const PLAN_ICON: Record<PlanStatus, typeof Circle> = { todo: Circle, doing: CircleDot, done: CircleCheck, dropped: CircleMinus };
+const CHECK_KEY: Record<'files' | 'paths' | 'links' | 'tools' | 'review', MessageKey> = { files: 'tasks.block.checked.files', paths: 'tasks.block.checked.paths', links: 'tasks.block.checked.links', tools: 'tasks.block.checked.tools', review: 'tasks.block.checked.review' };
 const PLAN_KEY: Record<PlanStatus, MessageKey> = { todo: 'tasks.block.todo', doing: 'tasks.block.doing', done: 'tasks.block.done', dropped: 'tasks.block.dropped' };
 
 function Block({ block, index }: { block: BlockProgress; index: number }): React.JSX.Element {
@@ -50,6 +51,16 @@ function Block({ block, index }: { block: BlockProgress; index: number }): React
           {block.turns > 0 && <span className="text-xs text-fg-subtle">{t('tasks.block.turns', { turns: block.turns })}</span>}
         </p>
         {block.revised && <p className="text-sm text-fg-muted">{t('tasks.block.revised', { objective: block.revised })}</p>}
+        {block.attempt > 1 && (
+          <p className="text-sm text-fg-muted" data-testid="run-block-retry">
+            {t('tasks.block.retry', { n: block.attempt, why: block.retryWhy ?? '' })}
+          </p>
+        )}
+        {block.checked && block.state !== 'succeeded' && (
+          <p className="text-sm text-fg-muted" data-testid="run-block-checked">
+            {t(CHECK_KEY[block.checked.check], { message: block.checked.message })}
+          </p>
+        )}
         {block.say && (
           <p className="mt-1 text-sm whitespace-pre-wrap" data-testid="run-block-say">
             {block.say}

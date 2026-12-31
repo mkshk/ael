@@ -27,7 +27,8 @@ A task is one of:
 
 `{dir}` in an objective, an outline, an answer or a check is the task's folder. The person is scripted:
 `answers` maps a human.* tool to its answer (`{"decline": true}` declines; `human.request_folder+code` and
-`+write` answer a request that asked for that first), and `messages` are written to the task before it starts. Tools are searched by keyword only (no embedding model), so the eval needs only the
+`+write` answer a request that asked for that first), and `messages` are written to the task before it starts. The
+question whether to try a step again (decision 0028) is answered yes, as every approval is. Tools are searched by keyword only (no embedding model), so the eval needs only the
 chat model. Nothing outside the task's folder is touched: its permissions name only that folder.
 """
 from __future__ import annotations
@@ -138,6 +139,10 @@ class TaskResult:
     plan_seconds: float | None = None  # a drafted task: how long the planner took
     plan_repairs: int | None = None  # and how many times it sent the errors back
     replans: int = 0
+    retries: int = 0  # second tries of its blocks (decision 0028)
+    # the finish checks that sent a finish back: files, paths, links, tools, review
+    checks: list[str] = field(default_factory=list)
+    round: int = 1  # with --repeat, which round of the set this run was
     seconds: float = 0.0
     source: str = ""
 
@@ -312,6 +317,10 @@ def _asker(task: dict, folder: str) -> Callable[[dict], dict]:
 
     def ask(request: dict) -> dict:
         args = request.get("args") or {}
+        if request["capability"] == "human.choose" and str(request.get("node", "")).rsplit("/", 1)[-1].startswith("retry"):
+            from .runtime.agent import RETRY_YES
+
+            return {"answer": RETRY_YES}  # try a step again, as the eval approves every approval (decision 0028)
         flags = [f"{request['capability']}+{flag}" for flag in ("code", "write") if args.get(flag)]
         reply = next((answers[k] for k in flags if k in answers), answers.get(request["capability"]))
         if reply is None:
@@ -429,6 +438,8 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         r.searches = sum(1 for p in run.nodes if "/search" in p)
         r.asked = [e["capability"] for e in run.events if e["event"] == "question_asked"]
         r.replans = sum(1 for p in run.nodes if "replan#" in p)
+        r.retries = sum(1 for e in run.events if e["event"] == "agent_retry")
+        r.checks = [e["check"] for e in run.events if e["event"] == "agent_check"]
         r.calls = list(answers.calls) if accounts else []
         r.failed_checks = check(_fill(task, d), r.result, folder, r.asked, r.calls, r.approvals,
                                 answers.sent if accounts else None) if run.ok \
@@ -444,33 +455,41 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
 
 
 def run_eval(tasks: list[dict], registry: Registry, policy: Policy, *, keep: str | None = None,
-             on_result: Callable[[TaskResult], None] | None = None) -> dict:
-    """Run every task; `keep` keeps the task folders and run stores there (otherwise a temporary folder)."""
+             on_result: Callable[[TaskResult], None] | None = None, repeat: int = 1) -> dict:
+    """Run every task, `repeat` times (the whole set, round after round, each round in a folder of its own); `keep`
+    keeps the task folders and run stores there (otherwise a temporary folder). A local model passes a task some
+    times and not others, so a pass rate needs several runs (decision 0028): with `repeat` above 1 the report has
+    each task's passes as `by_task`, and `passed` and `by_category` count runs."""
     root = Path(keep) if keep else Path(tempfile.mkdtemp(prefix="ael-task-eval-"))
     root.mkdir(parents=True, exist_ok=True)
     finder = ToolFinder.local(registry, None)  # keyword search: no embedding model beside the chat model
     started = time.monotonic()
     results = []
     try:
-        for task in tasks:
-            r = run_task(task, registry, policy, root, finder=finder)
-            results.append(r)
-            if on_result is not None:
-                on_result(r)
+        for k in range(1, max(1, repeat) + 1):
+            where = root if repeat <= 1 else root / f"round{k}"
+            where.mkdir(parents=True, exist_ok=True)
+            for task in tasks:
+                r = run_task(task, registry, policy, where, finder=finder)
+                r.round = k
+                results.append(r)
+                if on_result is not None:
+                    on_result(r)
     finally:
         if not keep:
             shutil.rmtree(root, ignore_errors=True)
     categories: dict[str, list[int]] = {}
+    by_task: dict[str, list[int]] = {}
     for r in results:
-        c = categories.setdefault(r.category, [0, 0])
-        c[0] += r.passed
-        c[1] += 1
+        for counts in (categories.setdefault(r.category, [0, 0]), by_task.setdefault(r.id, [0, 0])):
+            counts[0] += r.passed
+            counts[1] += 1
     n = len(results) or 1
     role = policy.models.role("agent")
-    return {
+    report = {
         "model": role.model,
         "num_ctx": (role.options or {}).get("num_ctx"),
-        "tasks": len(results),
+        "tasks": len(by_task),
         "passed": sum(r.passed for r in results),
         "by_category": {k: f"{v[0]}/{v[1]}" for k, v in sorted(categories.items())},
         "mean_turns": round(sum(r.turns for r in results) / n, 1),
@@ -478,6 +497,10 @@ def run_eval(tasks: list[dict], registry: Registry, policy: Policy, *, keep: str
         "seconds": round(time.monotonic() - started, 1),
         "results": [r.to_dict() for r in results],
     }
+    if repeat > 1:
+        report.update(repeat=repeat, runs=len(results), pass_rate=round(report["passed"] / n, 3),
+                      by_task={k: f"{v[0]}/{v[1]}" for k, v in by_task.items()})
+    return report
 
 
 __all__ = ["TaskResult", "agent_source", "check", "load_tasks", "run_eval", "run_task"]

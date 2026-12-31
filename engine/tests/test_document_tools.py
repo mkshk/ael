@@ -514,6 +514,9 @@ def test_a_resumed_agent_keeps_its_turns_when_a_document_was_renamed_meanwhile(t
     server, sent = FakeServer(), []
 
     def chat(body):
+        if body["messages"][0]["content"].startswith("You check the work of an agent"):  # the finish's review
+            return 200, {"model": body["model"], "message": {"role": "assistant", "content": '{"ok": true}'},
+                         "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
         sent.append(body)
         reply = replies.pop(0) if replies else {"say": "again", "action": "finish", "result": "asked again"}
         return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(reply)},
