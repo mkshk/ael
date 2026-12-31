@@ -98,7 +98,8 @@ and the message). In order:
    local model the review seldom changes a result, and adds 5 to 14 seconds a block (decision 0028, "Results").
    A review that fails, or a reply it cannot read, accepts the finish (`agent_review` event). It is a model turn
    of its own (`<agent>/review<turn>`), checkpointed like a turn; on the local model it takes 5 to 20 seconds.
-   `RunOptions(review=False)` turns it off.
+   `RunOptions(review=False)` turns it off, and so does the policy's `[tasks] review = false` (decision 0029),
+   for a machine where each review takes too long; it is on unless the policy says so.
 
 A finish refused on the agent's last turn gets one more turn to fix what the check found. A check that refuses
 three finishes in a row, with no tool call that succeeded between them, ends the try (`LimitExceeded`), so the
@@ -277,6 +278,31 @@ errors back for up to two repairs. In the rendered source:
 - when the person will send the document to someone ("my auditor", "I'll send it to"), a block that can export
   it sets `ask`, to ask where to save the file, and the task gets `filesystem.write` on `"*"`: only the folder
   the person picks is granted.
+
+**Made to fit the request (M20).** Last, the outline is fitted to the person's request (`for_request`, decision
+0029). In M19's held-out runs 7 of 10 tasks failed in the plan: three before a block ran (no permissions, three
+repairs of three; an input named after a tool), four in blocks that lacked what their part needed. This only adds
+to what the model wrote:
+
+- **permissions.** A scope that a block's named tools need and the task does not ask for, the task asks for on
+  what the request names: `filesystem.read` on its paths (files and folders), `filesystem.write` on those it says
+  to write to ("to", "into", "as", "at" a path; else on all its paths), `filesystem.delete` only when it says to
+  take files away, and `web.fetch` on its sites. A scope with nothing named for it stays missing, for the repair.
+  None of this grants anything: the plan card shows each before the task starts, and the policy decides;
+- **inputs no one gives.** An input with no default that a person could not give on the plan card (a `Map`, a
+  `List`, a record, or one named after a tool, such as `quickbooks_report_profit_and_loss`) goes: it is data a
+  block's tools fetch;
+- **tools.** A block whose objective reads a file or a folder gets `filesystem.read` when it has no tool that
+  reads files, and a block with `filesystem.read` gets `filesystem.list`; a block whose objective writes a file,
+  or names a path the request writes to, gets `filesystem.write` when it has no tool that writes files (not a
+  block of AEL's documents, of code or of the browser); a file to write with no block that can goes to the last
+  block;
+- **asking.** A block whose objective asks the person sets `ask`; when the request says "ask me" and no block may
+  ask, the first may;
+- **the request as context.** Every block has the person's request as its context, and what the other blocks
+  do, as coding, browser and document blocks had: a small model's objective left out the path to write to;
+- **a number asked for.** When the request asks for a number as the answer ("answer with the number", "how
+  many ...?"), the task's result is an `Int`.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see

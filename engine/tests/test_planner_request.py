@@ -1,0 +1,215 @@
+"""A plan made to fit the person's request (ael.planner.blocks.for_request, decision 0029).
+
+The outlines here are the shapes a 9B model wrote in M19's held-out runs: plans with no permissions, an input named
+after a tool, a block that should write a file with no tool for it, a block that should ask with no way to.
+"""
+from ael.capabilities import Registry
+from ael.planner import check
+from ael.planner.blocks import for_request, paths_in, render
+
+from fake_server import FakeServer  # noqa: F401
+from test_loop_agents import server  # noqa: F401 - the fake model server
+
+REG = Registry.default()
+
+
+def codes(outline):
+    return [e["code"] for e in check(render(outline, REG), REG)[0]]
+
+
+def block(name, objective, tools, after=(), output="String"):
+    return {"name": name, "objective": objective, "tools": list(tools), "after": list(after), "output": output}
+
+
+OWED = "Go through the invoices in /d/invoices and work out how much each client still owes. Write the totals to " \
+       "/d/owed.csv with the columns client and amount."
+
+
+def owed_outline():
+    return {"name": "owed", "permissions": [],
+            "inputs": [{"name": "invoices_dir", "type": "String", "default": "/d/invoices"},
+                       {"name": "output_path", "type": "String", "default": "/d/owed.csv"}],
+            "blocks": [block("read_invoices", "Read the invoice files and extract each client and amount.",
+                             ["filesystem.read", "data.parse_csv"], output="Any"),
+                       block("total", "Group the invoices by client and sum the amounts.", ["data.group"],
+                             ["read_invoices"], "Any"),
+                       block("write_output", "Write the totals to the specified CSV file.",
+                             ["data.to_csv", "filesystem.write"], ["total"])]}
+
+
+def test_the_paths_a_request_names_and_those_it_writes_to():
+    assert paths_in(OWED) == (["/d/invoices", "/d/owed.csv"], ["/d/owed.csv"])
+    assert paths_in("Save the clean list as /d/clean.csv, and make a page at /d/site/index.html.") == \
+        (["/d/clean.csv", "/d/site/index.html"], ["/d/clean.csv", "/d/site/index.html"])
+    assert paths_in("Read C:\\Users\\me\\notes\\ and https://example.com/a/b") == (["C:\\Users\\me\\notes"], [])
+
+
+def test_a_plan_with_no_permissions_asks_for_what_the_request_names():
+    outline = owed_outline()
+    assert "E0305" in codes(outline)  # as the model wrote it, three repairs of three
+    fitted = for_request(outline, REG, OWED)
+    perms = {p["scope"]: p["resources"] for p in fitted["permissions"]}
+    assert perms == {"filesystem.read": ["/d/invoices", "/d/owed.csv"], "filesystem.write": ["/d/owed.csv"]}
+    assert codes(fitted) == []
+    assert outline["permissions"] == []  # the model's outline is not changed in place
+
+
+def test_a_plan_that_fetches_pages_asks_for_the_request_s_sites():
+    asked = "Compare https://shop.example.com/laptops/aero-13 and https://shop.example.com/laptops/terra-14. " \
+            "Write to /d/compare.md which one is lighter."
+    outline = {"name": "compare", "permissions": [], "inputs": [],
+               "blocks": [block("fetch", "Fetch both pages and note their weights.", ["web.fetch"]),
+                          block("compare", "Write which is lighter to the output file.", ["filesystem.write"],
+                                ["fetch"])]}
+    fitted = for_request(outline, REG, asked)
+    assert {p["scope"]: p["resources"] for p in fitted["permissions"]} == \
+        {"web.fetch": ["shop.example.com"], "filesystem.write": ["/d/compare.md"]}
+    assert codes(fitted) == []
+
+
+def test_a_scope_with_nothing_named_for_it_stays_missing():
+    outline = {"name": "news", "permissions": [], "inputs": [],
+               "blocks": [block("fetch", "Fetch today's news.", ["web.fetch"])]}
+    fitted = for_request(outline, REG, "Tell me today's news.")
+    assert fitted["permissions"] == [] and "E0305" in codes(fitted)
+
+
+def test_deleting_is_asked_for_only_when_the_request_says_to_take_files_away():
+    outline = {"name": "tidy", "permissions": [], "inputs": [],
+               "blocks": [block("tidy", "Delete the old installers.", ["filesystem.list", "filesystem.delete"])]}
+    keep = for_request(outline, REG, "Look at the installers in /d/downloads.")
+    assert {p["scope"] for p in keep["permissions"]} == {"filesystem.read"}
+    gone = for_request(outline, REG, "Delete the old installers in /d/downloads.")
+    assert {p["scope"]: p["resources"] for p in gone["permissions"]} == \
+        {"filesystem.read": ["/d/downloads"], "filesystem.delete": ["/d/downloads"]}
+
+
+def test_permissions_the_model_wrote_stay_as_they_are():
+    outline = owed_outline()
+    outline["permissions"] = [{"scope": "filesystem.read", "resources": ["input.invoices_dir"]},
+                              {"scope": "filesystem.write", "resources": ["input.output_path"]}]
+    fitted = for_request(outline, REG, OWED)
+    assert fitted["permissions"] == outline["permissions"] and codes(fitted) == []
+
+
+def test_an_input_no_one_can_give_goes():
+    asked = "Look at my profit and loss and work out what percentage of my expenses went on rent. Write a short " \
+            "note with the answer to /d/rent.md."
+    outline = {"name": "rent", "inputs": [{"name": "quickbooks_report_profit_and_loss", "type": "Map<String, Any>"},
+                                          {"name": "month", "type": "String"},
+                                          {"name": "report", "type": "PL"}],
+               "permissions": [{"scope": "connector.quickbooks", "resources": ["*"]},
+                               {"scope": "filesystem.write", "resources": ["/d/rent.md"]}],
+               "blocks": [block("get_pl", "Get the profit and loss report.", ["quickbooks.report_profit_and_loss"],
+                                output="Map<String, Any>"),
+                          block("note", "Write a short note with the rent's share to the file.",
+                                ["filesystem.write"], ["get_pl"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [i["name"] for i in fitted["inputs"]] == ["month"]  # a person can give a month on the plan card
+    assert "quickbooks_report_profit_and_loss" not in render(fitted, REG)
+
+
+def test_a_block_gets_the_tools_its_objective_needs():
+    asked = "Remove the duplicate rows from /d/contacts.csv and save the clean list as /d/clean.csv."
+    outline = {"name": "dedupe", "inputs": [], "permissions": [],
+               "blocks": [block("dedupe", "Read the CSV file, remove the duplicate rows, write the cleaned data to "
+                                          "the output path.", ["filesystem.read", "data.dedupe", "data.to_csv"])]}
+    fitted = for_request(outline, REG, asked)
+    assert fitted["blocks"][0]["tools"] == ["filesystem.read", "data.dedupe", "data.to_csv", "filesystem.list",
+                                            "filesystem.write"]
+    assert {p["scope"]: p["resources"] for p in fitted["permissions"]} == \
+        {"filesystem.read": ["/d/contacts.csv", "/d/clean.csv"], "filesystem.write": ["/d/clean.csv"]}
+    assert codes(fitted) == []
+    # a block that writes AEL's documents, or that only makes text, gets no file tools
+    doc = {"name": "doc", "inputs": [], "permissions": [],
+           "blocks": [block("doc", "Create a document and save it to the document store.", ["document.create"]),
+                      block("words", "Make the summary's text.", ["llm.generate"])]}
+    assert [b["tools"] for b in for_request(doc, REG, "Summarize my notes.")["blocks"]] == \
+        [["document.create"], ["llm.generate"]]
+
+
+def test_a_block_that_should_ask_may_and_so_may_one_when_the_request_says_to_ask():
+    asked = "Ask me which project in /d/projects.json to report on, then write its status to /d/status.md."
+    outline = {"name": "status", "inputs": [], "permissions": [],
+               "blocks": [block("ask_user", "Ask the user to select a project and wait for their response.",
+                                ["filesystem.read"]),
+                          block("write_status", "Write the chosen project's status.", ["filesystem.write"],
+                                ["ask_user"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [b.get("ask") for b in fitted["blocks"]] == [True, None]
+    assert "ask: true" in render(fitted, REG) and codes(fitted) == []
+    quiet = {**outline, "blocks": [block("read", "Read the projects.", ["filesystem.read"]),
+                                   block("write", "Write the status.", ["filesystem.write"], ["read"])]}
+    assert [b.get("ask") for b in for_request(quiet, REG, asked)["blocks"]] == [True, None]
+    assert not any(b.get("ask") for b in for_request(quiet, REG, "Report on Apollo in /d.")["blocks"])
+
+
+def test_each_block_has_the_request_and_what_the_others_do():
+    fitted = for_request(owed_outline(), REG, OWED)
+    first = fitted["blocks"][0]["_context"]
+    assert first.startswith(f"The person asked for this task, in their words: {OWED}")
+    assert "do only yours" in first and "total: Group the invoices" in first
+    one = for_request({**owed_outline(), "blocks": owed_outline()["blocks"][:1]}, REG, OWED)
+    assert one["blocks"][0]["_context"] == f"The person asked for this task, in their words: {OWED}"
+    assert "context: " in render(fitted, REG)
+
+
+def test_a_number_asked_for_is_the_task_s_result():
+    outline = {"name": "count", "inputs": [], "permissions": [],
+               "blocks": [block("dedupe", "Remove the duplicates and count them.", ["data.dedupe"],
+                                output="Map<String, Any>")]}
+    for asked in ("Remove the duplicate rows from /d/c.csv. Answer with the number.",
+                  "How many duplicate rows are there in /d/c.csv?", "Tell me how many rows /d/c.csv has."):
+        assert for_request(outline, REG, asked)["blocks"][0]["output"] == "Int", asked
+    assert for_request(outline, REG, "Count the rows of /d/c.csv and write how many to /d/n.txt.")["blocks"][0][
+        "output"] == "Map<String, Any>"
+
+
+def test_a_block_that_reads_a_file_gets_a_tool_for_it():
+    asked = "Make a simple web page at /d/site/index.html that lists my team from /d/team.csv, with each person's " \
+            "name and role."
+    outline = {"name": "team", "inputs": [{"name": "team_csv_path", "type": "String", "default": "/d/team.csv"}],
+               "permissions": [],
+               "blocks": [block("read_team", "Read the team CSV file to extract names and roles.", ["data.parse_csv"],
+                                output="Any"),
+                          block("html", "Generate an HTML page listing the team members' names and roles.",
+                                ["llm.generate"], ["read_team"], "Any"),
+                          block("write_page", "Write the generated HTML content to the specified path.",
+                                ["filesystem.write"], ["html"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [b["tools"] for b in fitted["blocks"]] == [["data.parse_csv", "filesystem.read", "filesystem.list"],
+                                                      ["llm.generate"], ["filesystem.write"]]
+    assert {p["scope"]: p["resources"] for p in fitted["permissions"]} == \
+        {"filesystem.read": ["/d/site/index.html", "/d/team.csv"], "filesystem.write": ["/d/site/index.html"]}
+    assert "/d/site/index.html" in fitted["blocks"][2]["_context"] and codes(fitted) == []
+
+
+def test_a_file_to_write_with_no_block_that_can_goes_to_the_last_block():
+    outline = {"name": "notes", "inputs": [], "permissions": [],
+               "blocks": [block("read", "Read the notes.", ["filesystem.read"]),
+                          block("summary", "Summarize them in three lines.", ["llm.generate"], ["read"])]}
+    fitted = for_request(outline, REG, "Summarize /d/notes.txt into /d/summary.md.")
+    assert fitted["blocks"][1]["tools"] == ["llm.generate", "filesystem.write"]
+    assert {p["scope"]: p["resources"] for p in fitted["permissions"]} == \
+        {"filesystem.read": ["/d/notes.txt", "/d/summary.md"], "filesystem.write": ["/d/summary.md"]}
+    assert codes(fitted) == []
+    # with nothing to write, nothing is added
+    assert for_request(outline, REG, "Summarize /d/notes.txt for me.")["blocks"][1]["tools"] == ["llm.generate"]
+
+
+def test_a_drafted_plan_with_no_permissions_compiles_with_the_request_s_paths(server):
+    import json
+
+    from ael.planner import draft_blocks
+    from ael.policy import Policy
+
+    def route(body):
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(owed_outline())},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = route
+    pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+    result = draft_blocks(OWED, REG, pol.models)
+    assert result.ok and result.repairs == 0, result.attempts[-1].errors
+    assert 'filesystem.read: ["/d/invoices", "/d/owed.csv"]' in result.source
+    assert 'filesystem.write: ["/d/owed.csv"]' in result.source

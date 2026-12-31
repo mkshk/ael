@@ -2,6 +2,9 @@
 import asyncio
 import json
 
+import pytest
+
+from ael.policy import PolicyError
 from ael.runtime import RunOptions, resume
 from ael.runtime import checks
 from ael.runtime.agent import RETRY_NO, RETRY_YES
@@ -167,6 +170,17 @@ def test_no_review_when_the_run_says_so(server, folder):
     model = Model(server, [finish(2)])
     r = go(writer(), server, folder, review=False)
     assert r.ok and model.reviewed == []
+
+
+def test_no_review_when_the_policy_says_so(server, folder):
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [finish(2)])
+    r = go(writer(), server, folder, policy=policy(server, folder, tasks={"review": False}))
+    assert r.ok and model.reviewed == []
+    assert policy(server, folder).task_review is True  # on unless the policy turns it off
+    for bad in ({"review": "no"}, {"reviews": False}, []):
+        with pytest.raises(PolicyError):
+            policy(server, folder, tasks=bad)
 
 
 def test_a_finish_refused_on_the_last_turn_gets_one_more(server, folder):

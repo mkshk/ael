@@ -238,7 +238,8 @@ class LoopAgent(AgentLoop):
         self.last_check = ""  # the check that refused the latest finish
         self.failed_calls: dict[str, int] = {}  # failures of each call (tool and arguments) since the last change
         self.check_refusals: dict[str, int] = {}  # refusals by check since the last tool call that succeeded
-        self.review_on = getattr(run.opts, "review", True)
+        # the run's option, and the policy's [tasks] review (decision 0029): either turns the review off
+        self.review_on = getattr(run.opts, "review", True) and getattr(run.opts.policy, "task_review", True)
         turns = budget.get("turns") or agent.get("max_iterations") or 50
         self.max_turns = min(turns, budget.get("model_calls") or 10 ** 6)
         self.context_chars = budget.get("context") or CONTEXT_CHARS
