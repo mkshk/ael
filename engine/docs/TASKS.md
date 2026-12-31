@@ -351,7 +351,9 @@ answer a folder request that asked for that. Tools are searched by keyword only,
 tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report, and
 `--repeat N` runs the set N times (each round in its own folder) and reports each task's passes out of N. The
 set is `src/ael/task_eval.json`; `--tasks FILE` runs another; the runner is `ael.taskeval`. When a block asks
-whether to try again after something that cannot be taken back, the eval answers "Try it again".
+whether to try again after something that cannot be taken back, the eval answers "Try it again". A
+scripted `human.choose` answer picks the one option that holds it, as a person picks "Brightline Signs (1,480
+GBP)" for "Brightline" (M20); with no such option, or more than one, the answer stays as written.
 
 **The held-out set** (`src/ael/task_eval_heldout.json`, 10 tasks, M19) measures whether a change to the loop helps
 tasks it was not made for. Its tasks were written and committed before M19's work on the loop began, and are
@@ -361,7 +363,39 @@ and the latest deployment. `ael eval --set tasks --tasks src/ael/task_eval_heldo
 failures were read after M19's measurement (decision 0028, "Results"), so a change made since needs a new
 held-out set to be measured.
 
+**M20's held-out set** (`src/ael/task_eval_heldout_m20.json`, 10 tasks) was written the same way, and committed
+before M20's work on the planner began: a CSV totalled by category, an AEL document from notes, five services
+(Stripe refunds, Linear issues, WooCommerce orders, GitHub pull requests, Xero invoices), a page from a menu, two
+web pages compared, and a choice asked of the person. `ael eval --set tasks --tasks
+src/ael/task_eval_heldout_m20.json --repeat 3`. Its failures were read after M20's measurement (decision 0029,
+"Results"), so it is spent too.
+
 ### Results on the dev box
+
+Measured 2026-12-31 (M20) with the same model and machine as below, on M20's code (decision 0029, "Results"):
+all 51 tasks, **46 of 51 passed**, 4.7 turns a task on average, 47 minutes in all; the example task alone, 10 of
+10 runs; M20's held-out set, 14 of 30 in 3 rounds (6 of 30 on M19's code).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 6/8 |
+| data | 8/8 |
+| the person | 5/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 5/6 |
+| the example task | 1/1 |
+| **all** | **46/51** |
+
+Three failures are M19's: the two counting tasks below and `person-request-file`. The two new ones are single loop
+agents, which the plan fitting does not reach (neither loop fix came into play), and each passed in M19. In `person-ask-month` the model wrote `month.txt` to the
+task's path with one of its folders left out, and then asked for a permission and a folder, which the eval does
+not give. In `conn-qbo-send-invoice` the invoice was sent, but the eval has no answer for `quickbooks.get_invoice`,
+which the task offers: the review sent the finish back over that 404, and the agent fetched the invoice again and
+finished saying it was not found. The review sent back 21 finishes in 19 tasks, and 18 came back with the result
+first given.
 
 Measured 2026-12-30 (M19) with the same model and machine as below, on M19's code (decision 0028, "Results"):
 all 51 tasks, **48 of 51 passed**, 4.3 turns a task on average, 50 minutes in all; the example task alone, 10 of
