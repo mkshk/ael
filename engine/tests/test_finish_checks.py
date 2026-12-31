@@ -224,9 +224,12 @@ def test_a_later_try_still_has_to_write_the_file_the_first_left_empty(server, fo
 
 def test_a_check_that_refuses_three_finishes_in_a_row_ends_the_try(server, folder):
     # M19: a block that had emptied the file it was to write finished 22 times, each refused, until its turns ran out
-    Model(server, [write(folder / "count.txt", "")] + [finish(2)] * 3 + [
+    # (an empty filesystem.write is refused since M20, so the file is emptied here by an append of nothing)
+    empty = call(("filesystem.append", {"path": str(folder / "count.txt"), "content": ""}))
+    Model(server, [empty] + [finish(2)] * 3 + [
         call(("filesystem.write", {"path": str(folder / "count.txt"), "content": "2", "overwrite": True})), finish(2)])
-    r = go(writer(props="budget { turns: 20 }"), server, folder)
+    r = go(writer(tools="filesystem.list, filesystem.write, filesystem.append", props="budget { turns: 20 }"),
+           server, folder)
     assert r.ok and r.outputs == {"n": 2}, r.error
     [retry] = events(r, "agent_retry")
     assert retry["why"].startswith("agent helper finished 3 times without passing its files check")
@@ -241,6 +244,29 @@ def test_a_check_counts_again_after_a_call_that_succeeded(server, folder):
     r = go(writer(props="budget { turns: 20, retries: 0 }"), server, folder)
     assert r.ok, r.error  # two refusals, a call, two more: never three in a row
     assert [e["check"] for e in events(r, "agent_check")] == ["files"] * 4
+
+
+def test_a_write_with_no_content_is_refused(server, folder):
+    # M20: a block that had nothing to write wrote an empty index.html over the page the block before had made
+    (folder / "count.txt").write_text("2")
+    blank = call(("filesystem.write", {"path": str(folder / "count.txt"), "content": " \n", "overwrite": True}))
+    Model(server, [blank, call(("filesystem.list", {"path": str(folder)})), finish(2)])
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [refused] = [e for e in events(r, "agent_turn") if e.get("problem")]
+    assert refused["turn"] == 1 and refused["problem"].startswith(
+        f"filesystem.write with no content would leave {folder / 'count.txt'} empty: write the whole content")
+    assert (folder / "count.txt").read_text() == "2"
+
+
+def test_an_empty_file_may_be_written_when_the_objective_asks_for_one(server, folder):
+    src = WRITER.replace("Count the files in ${input.dir} and write the number to ${input.dir}/count.txt",
+                         "Make an empty file named keep in ${input.dir}, then count the files in it")
+    Model(server, [call(("filesystem.write", {"path": str(folder / "keep"), "content": ""})), finish(1)])
+    r = go(compile_src(src.replace("TOOLS", "filesystem.list, filesystem.write").replace("PROPS", "")
+                       .replace("OUT", "Int")), server, folder)
+    assert r.ok and not [e for e in events(r, "agent_turn") if e.get("problem")], r.error
+    assert (folder / "keep").read_text() == ""
 
 
 def test_a_call_that_failed_twice_in_a_try_is_not_sent_again(server, folder):

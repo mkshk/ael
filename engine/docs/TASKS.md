@@ -64,6 +64,12 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   what could not be done. A command that exits with an error is a result, not a failure, so a test can be run
   again and again. In the eval, a block went round "a folder, a PDF export (which needs the desktop app), a
   question the eval declined" for 40 turns, until its conversation was too long.
+- **A file written with no content is refused** (M20): a `filesystem.write` whose content is empty or only
+  spaces, unless the block's objective asks for an empty or blank file. The model is told to write the whole
+  content the objective asks for, or to finish and say what it does not have. In development, a block that had
+  nothing to write wrote an empty `index.html` over the page the block before it had made. Reading a folder with
+  `filesystem.read` now says that it is a folder and to list it, not "file not found": an agent told that of its
+  notes folder listed the folder above, which it could not read.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
@@ -302,7 +308,8 @@ to what the model wrote:
 - **the request as context.** Every block has the person's request as its context, and what the other blocks
   do, as coding, browser and document blocks had: a small model's objective left out the path to write to;
 - **a number asked for.** When the request asks for a number as the answer ("answer with the number", "how
-  many ...?"), the task's result is an `Int`.
+  many ...?"), the task's result is a number: an `Int` for a count ("how many", "count", "number of"), else a
+  `Float` (a net income of 11,839.50 is not 11,839).
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see

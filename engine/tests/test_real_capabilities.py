@@ -85,6 +85,14 @@ def test_read_limits_and_encoding(tmp_path):
     with pytest.raises(CapabilityError) as exc:
         filesystem.read({"path": "bin.dat"}, ctx)
     assert exc.value.type == "Encoding" and not exc.value.retryable
+    (tmp_path / "notes").mkdir()
+    with pytest.raises(CapabilityError) as exc:  # M20: "file not found" sent an agent to the folder above
+        filesystem.read({"path": "notes"}, ctx)
+    assert exc.value.type == "InvalidArgument" and str(exc.value).startswith(
+        "notes is a folder, not a file: list what is in it with filesystem.list")
+    with pytest.raises(CapabilityError) as exc:
+        filesystem.read({"path": "none.txt"}, ctx)
+    assert exc.value.type == "NotFound"
 
 
 def test_write_is_idempotent_safe_and_creates_parents(tmp_path):

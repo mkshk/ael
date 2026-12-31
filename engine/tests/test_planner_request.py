@@ -158,9 +158,13 @@ def test_a_number_asked_for_is_the_task_s_result():
     outline = {"name": "count", "inputs": [], "permissions": [],
                "blocks": [block("dedupe", "Remove the duplicates and count them.", ["data.dedupe"],
                                 output="Map<String, Any>")]}
-    for asked in ("Remove the duplicate rows from /d/c.csv. Answer with the number.",
+    for asked in ("Remove the duplicate rows from /d/c.csv. Answer with the count.",
                   "How many duplicate rows are there in /d/c.csv?", "Tell me how many rows /d/c.csv has."):
         assert for_request(outline, REG, asked)["blocks"][0]["output"] == "Int", asked
+    # M20: "answer with the number" made a net income of 11839.50 an Int, 11839
+    for asked in ("Look at my financials and tell me this fiscal year's net income. Answer with the number.",
+                  "Remove the duplicate rows from /d/c.csv. Answer with the number."):
+        assert for_request(outline, REG, asked)["blocks"][0]["output"] == "Float", asked
     assert for_request(outline, REG, "Count the rows of /d/c.csv and write how many to /d/n.txt.")["blocks"][0][
         "output"] == "Map<String, Any>"
 

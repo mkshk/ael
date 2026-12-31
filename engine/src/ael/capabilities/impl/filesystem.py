@@ -34,6 +34,15 @@ def _not_found(path: str, what: str = "file") -> CapabilityError:
     return CapabilityError(f"{what} not found: {path}", type="NotFound", retryable=False)
 
 
+def _not_a_file(shown: str, real: str) -> CapabilityError:
+    """The error for a path that is not a file to read: a folder says so, and how to see what is in it (M20: an
+    agent told "file not found" for its notes folder listed the folder above, which it could not read)."""
+    if os.path.isdir(real):
+        return CapabilityError(f"{shown} is a folder, not a file: list what is in it with filesystem.list, then "
+                               "read its files one by one", type="InvalidArgument", retryable=False)
+    return _not_found(shown)
+
+
 def _file_record(shown: str, real: str) -> dict:
     st = os.stat(real)
     name = os.path.basename(shown.rstrip(os.sep)) or shown
@@ -83,7 +92,7 @@ def read(args: dict, ctx) -> dict:
     shown = args["path"]
     path = ctx.resolve(shown)
     if not os.path.isfile(path):
-        raise _not_found(shown)
+        raise _not_a_file(shown, path)
     limit = min(args.get("max_bytes", 10 * 1024 * 1024), ctx.limits.get("max_file_bytes", 10 * 1024 * 1024))
     size = os.path.getsize(path)
     if size > limit:
@@ -492,7 +501,7 @@ def read_lines(args: dict, ctx) -> dict:
     shown = args["path"]
     path = ctx.resolve(shown)
     if not os.path.isfile(path):
-        raise _not_found(shown)
+        raise _not_a_file(shown, path)
     start, count = max(1, args.get("start", 1)), max(1, min(args.get("count", 200), 2000))
     encoding = args.get("encoding", "utf-8")
     lines, more = [], False

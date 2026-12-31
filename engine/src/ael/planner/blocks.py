@@ -945,6 +945,8 @@ TARGET = re.compile(r"(?:^|\s)(?:to|into|as|at)\s+(?:(?:the|a|an|my|new)\s+)?(?:
 # the request asks for a number as the answer
 NUMBER_ASKED = re.compile(r"(?<![a-z])((answer|reply|respond) with (just |only )?(the |a )?(number|count)|tell me how many)"
                           r"(?![a-z])|(?<![a-z])how many (?:[^.?!]|\.(?=\S))*\?\s*$")  # a dot in a file name
+# of those, a count: a whole number; any other number asked for (a net income, a total) may have a fraction
+COUNT_ASKED = re.compile(r"(?<![a-z])(how many|count|number of)(?![a-z])")
 # words for taking files away: only then does a plan that deletes get the request's paths to delete in
 DELETES = re.compile(r"(?<![a-z])(delete|remove|move|rename|clean up|tidy)(?![a-z])")
 # input types a person can give on the plan card; an input of another type with no default is data a tool fetches
@@ -1095,7 +1097,7 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     if NUMBER_ASKED.search(lowered):
         result = _result_block(out, blocks)
         if result is not None and _type(str(result.get("output") or "String")) not in ("Int", "Float"):
-            result["output"] = "Int"
+            result["output"] = "Int" if COUNT_ASKED.search(lowered) else "Float"
     out["blocks"] = blocks + [b for b in out.get("blocks") or [] if not (isinstance(b, dict) and b.get("name"))]
     return out
 
