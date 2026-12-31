@@ -88,8 +88,16 @@ def test_read_limits_and_encoding(tmp_path):
     (tmp_path / "notes").mkdir()
     with pytest.raises(CapabilityError) as exc:  # M20: "file not found" sent an agent to the folder above
         filesystem.read({"path": "notes"}, ctx)
-    assert exc.value.type == "InvalidArgument" and str(exc.value).startswith(
-        "notes is a folder, not a file: list what is in it with filesystem.list")
+    assert exc.value.type == "InvalidArgument" and str(exc.value) == (
+        "notes is a folder, not a file: it has no files (filesystem.list with path notes lists it)")
+    for name in ("b.md", "a.md", ".hidden"):
+        (tmp_path / "notes" / name).write_text("x")
+    (tmp_path / "notes" / "sub").mkdir()
+    with pytest.raises(CapabilityError) as exc:  # it names the files to read, with their whole paths
+        filesystem.read({"path": "notes"}, ctx)
+    a, b = os.path.join("notes", "a.md"), os.path.join("notes", "b.md")
+    assert str(exc.value) == (f"notes is a folder, not a file: read its files one by one: {a}, {b} "
+                              "(filesystem.list with path notes lists it)")
     with pytest.raises(CapabilityError) as exc:
         filesystem.read({"path": "none.txt"}, ctx)
     assert exc.value.type == "NotFound"

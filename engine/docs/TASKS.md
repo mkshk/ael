@@ -68,8 +68,9 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   spaces, unless the block's objective asks for an empty or blank file. The model is told to write the whole
   content the objective asks for, or to finish and say what it does not have. In development, a block that had
   nothing to write wrote an empty `index.html` over the page the block before it had made. Reading a folder with
-  `filesystem.read` now says that it is a folder and to list it, not "file not found": an agent told that of its
-  notes folder listed the folder above, which it could not read.
+  `filesystem.read` now says that it is a folder and names the files in it to read (up to 20, by their whole
+  paths), not "file not found": an agent told that of its notes folder listed the folder above, which it could
+  not read, and told only to list the folder, listed the one above again.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
