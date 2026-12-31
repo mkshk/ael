@@ -1,0 +1,784 @@
+{
+ "about": "M20's held-out tasks (decision 0029): written before the planning work and not changed during it, so they measure it on tasks it was not tuned on. M19's set (task_eval_heldout.json) was spent: its failures were read. Run with: ael eval --set tasks --tasks <this file>.",
+ "tasks": [
+  {
+   "id": "h20-expenses-by-category",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Add up the expenses in {dir}/expenses.csv by category and write the totals to {dir}/by-category.csv with the columns category and total, the biggest first.",
+   "fixture": {
+    "expenses.csv": "date,description,category,amount\n2026-12-01,Train to Leeds,Travel,48.20\n2026-12-02,Printer paper,Office,12.99\n2026-12-04,Client lunch,Meals,36.50\n2026-12-08,Hotel in Leeds,Travel,119.00\n2026-12-09,Ink cartridges,Office,27.45\n2026-12-15,Team coffee,Meals,14.80\n2026-12-18,Taxi to the airport,Travel,32.60\n"
+   },
+   "files": [
+    {
+     "path": "by-category.csv",
+     "contains": [
+      "Travel",
+      "199.8",
+      "Meals",
+      "51.3",
+      "Office",
+      "40.44"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-standup-summary",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Make an AEL document titled 'Standup summary' from my notes in {dir}/standup.txt, with what each person did and anything they are blocked on.",
+   "fixture": {
+    "standup.txt": "Standup, 30 December\n\nPriya: finished the invoice export; next is the PDF layout. Blocked: waiting for the logo files from design.\nTom: fixed the login timeout bug and reviewed two pull requests. Not blocked.\nAisha: started the pricing page copy. Blocked: needs the new prices from finance.\n"
+   },
+   "documents": [
+    {
+     "title": "Standup summary",
+     "contains": [
+      "Priya",
+      "logo",
+      "Tom",
+      "login",
+      "Aisha",
+      "prices"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-stripe-refunds",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Add up all the refunds in my Stripe account and write the total in dollars, and how many refunds there were, to {dir}/refunds.txt.",
+   "connectors": {
+    "stripe": {
+     "service": "stripe"
+    }
+   },
+   "services": {
+    "stripe.list_refunds": {
+     "object": "list",
+     "url": "/v1/refunds",
+     "has_more": false,
+     "data": [
+      {
+       "id": "re_3Qc4",
+       "object": "refund",
+       "amount": 799,
+       "balance_transaction": "txn_3Qc4",
+       "charge": "ch_3Qc4",
+       "created": 1797933600,
+       "currency": "usd",
+       "metadata": {},
+       "payment_intent": "pi_3Qc4",
+       "reason": "requested_by_customer",
+       "receipt_number": null,
+       "source_transfer_reversal": null,
+       "status": "succeeded",
+       "transfer_reversal": null
+      },
+      {
+       "id": "re_3Qb7",
+       "object": "refund",
+       "amount": 1250,
+       "balance_transaction": "txn_3Qb7",
+       "charge": "ch_3Qb7",
+       "created": 1796983200,
+       "currency": "usd",
+       "metadata": {},
+       "payment_intent": "pi_3Qb7",
+       "reason": "requested_by_customer",
+       "receipt_number": null,
+       "source_transfer_reversal": null,
+       "status": "succeeded",
+       "transfer_reversal": null
+      },
+      {
+       "id": "re_3Qa1",
+       "object": "refund",
+       "amount": 2500,
+       "balance_transaction": "txn_3Qa1",
+       "charge": "ch_3Qa1",
+       "created": 1796292000,
+       "currency": "usd",
+       "metadata": {},
+       "payment_intent": "pi_3Qa1",
+       "reason": "requested_by_customer",
+       "receipt_number": null,
+       "source_transfer_reversal": null,
+       "status": "succeeded",
+       "transfer_reversal": null
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "refunds.txt",
+     "contains": [
+      "45.49"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-linear-not-done",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which Linear issues assigned to me are not done yet? List them with their identifiers and titles in {dir}/todo.md, and answer with how many there are.",
+   "connectors": {
+    "linear": {
+     "service": "linear"
+    }
+   },
+   "services": {
+    "linear.my_issues": {
+     "data": {
+      "viewer": {
+       "assignedIssues": {
+        "nodes": [
+         {
+          "id": "a7d1c3e5-1b2c-4d5e-8f9a-0b1c2d3e4f51",
+          "identifier": "ENG-42",
+          "title": "Export fails for large invoices",
+          "priorityLabel": "High",
+          "state": {
+           "name": "In Progress"
+          },
+          "team": {
+           "key": "ENG"
+          },
+          "dueDate": "2027-01-10",
+          "url": "https://linear.app/example/issue/ENG-42/export-fails-for-large-invoices"
+         },
+         {
+          "id": "b8e2d4f6-2c3d-4e6f-9a0b-1c2d3e4f5a62",
+          "identifier": "ENG-51",
+          "title": "Add CSV import for contacts",
+          "priorityLabel": "Medium",
+          "state": {
+           "name": "Todo"
+          },
+          "team": {
+           "key": "ENG"
+          },
+          "dueDate": null,
+          "url": "https://linear.app/example/issue/ENG-51/add-csv-import-for-contacts"
+         },
+         {
+          "id": "c9f3e5a7-3d4e-4f7a-8b1c-2d3e4f5a6b73",
+          "identifier": "ENG-57",
+          "title": "Slow search on the orders page",
+          "priorityLabel": "Low",
+          "state": {
+           "name": "Backlog"
+          },
+          "team": {
+           "key": "ENG"
+          },
+          "dueDate": null,
+          "url": "https://linear.app/example/issue/ENG-57/slow-search-on-the-orders-page"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "check": {
+    "equals": 3
+   },
+   "files": [
+    {
+     "path": "todo.md",
+     "contains": [
+      "ENG-42",
+      "ENG-51",
+      "ENG-57"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-woo-best-customer",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which customer has spent the most in total across my WooCommerce orders? Answer with their name.",
+   "connectors": {
+    "woocommerce": {
+     "service": "woocommerce",
+     "site": "shop.example.com",
+     "consumer_key": "ck_0000000000000000000000000000000000000000"
+    }
+   },
+   "services": {
+    "woocommerce.list_orders": [
+     {
+      "id": 744,
+      "number": "744",
+      "status": "completed",
+      "currency": "GBP",
+      "date_created": "2026-12-21T10:15:00",
+      "total": "22.00",
+      "shipping_total": "0.00",
+      "customer_id": 25,
+      "billing": {
+       "first_name": "Sam",
+       "last_name": "Example",
+       "email": "sam@example.com",
+       "city": "York",
+       "country": "GB"
+      },
+      "payment_method_title": "Card",
+      "line_items": [
+       {
+        "id": 7440,
+        "name": "Blue mug",
+        "product_id": 15,
+        "variation_id": 0,
+        "quantity": 1,
+        "total": "22.00",
+        "sku": "",
+        "price": 22.0
+       }
+      ]
+     },
+     {
+      "id": 741,
+      "number": "741",
+      "status": "completed",
+      "currency": "GBP",
+      "date_created": "2026-12-18T10:15:00",
+      "total": "12.00",
+      "shipping_total": "0.00",
+      "customer_id": 31,
+      "billing": {
+       "first_name": "Lena",
+       "last_name": "Fischer",
+       "email": "lena@example.com",
+       "city": "York",
+       "country": "GB"
+      },
+      "payment_method_title": "Card",
+      "line_items": [
+       {
+        "id": 7410,
+        "name": "Blue mug",
+        "product_id": 15,
+        "variation_id": 0,
+        "quantity": 1,
+        "total": "12.00",
+        "sku": "",
+        "price": 12.0
+       }
+      ]
+     },
+     {
+      "id": 738,
+      "number": "738",
+      "status": "completed",
+      "currency": "GBP",
+      "date_created": "2026-12-14T10:15:00",
+      "total": "45.00",
+      "shipping_total": "0.00",
+      "customer_id": 44,
+      "billing": {
+       "first_name": "Omar",
+       "last_name": "Haddad",
+       "email": "omar@example.com",
+       "city": "York",
+       "country": "GB"
+      },
+      "payment_method_title": "Card",
+      "line_items": [
+       {
+        "id": 7380,
+        "name": "Copper kettle",
+        "product_id": 15,
+        "variation_id": 0,
+        "quantity": 1,
+        "total": "45.00",
+        "sku": "",
+        "price": 45.0
+       }
+      ]
+     },
+     {
+      "id": 735,
+      "number": "735",
+      "status": "completed",
+      "currency": "GBP",
+      "date_created": "2026-12-09T10:15:00",
+      "total": "30.00",
+      "shipping_total": "0.00",
+      "customer_id": 25,
+      "billing": {
+       "first_name": "Sam",
+       "last_name": "Example",
+       "email": "sam@example.com",
+       "city": "York",
+       "country": "GB"
+      },
+      "payment_method_title": "Card",
+      "line_items": [
+       {
+        "id": 7350,
+        "name": "Stoneware bowl",
+        "product_id": 15,
+        "variation_id": 0,
+        "quantity": 1,
+        "total": "30.00",
+        "sku": "",
+        "price": 30.0
+       }
+      ]
+     },
+     {
+      "id": 733,
+      "number": "733",
+      "status": "completed",
+      "currency": "GBP",
+      "date_created": "2026-12-05T10:15:00",
+      "total": "40.00",
+      "shipping_total": "0.00",
+      "customer_id": 44,
+      "billing": {
+       "first_name": "Omar",
+       "last_name": "Haddad",
+       "email": "omar@example.com",
+       "city": "York",
+       "country": "GB"
+      },
+      "payment_method_title": "Card",
+      "line_items": [
+       {
+        "id": 7330,
+        "name": "Linen tea towels",
+        "product_id": 15,
+        "variation_id": 0,
+        "quantity": 1,
+        "total": "40.00",
+        "sku": "",
+        "price": 40.0
+       }
+      ]
+     },
+     {
+      "id": 731,
+      "number": "731",
+      "status": "completed",
+      "currency": "GBP",
+      "date_created": "2026-12-02T10:15:00",
+      "total": "64.50",
+      "shipping_total": "0.00",
+      "customer_id": 31,
+      "billing": {
+       "first_name": "Lena",
+       "last_name": "Fischer",
+       "email": "lena@example.com",
+       "city": "York",
+       "country": "GB"
+      },
+      "payment_method_title": "Card",
+      "line_items": [
+       {
+        "id": 7310,
+        "name": "Oak serving board",
+        "product_id": 15,
+        "variation_id": 0,
+        "quantity": 1,
+        "total": "64.50",
+        "sku": "",
+        "price": 64.5
+       }
+      ]
+     }
+    ]
+   },
+   "check": {
+    "contains": [
+     "Omar"
+    ]
+   }
+  },
+  {
+   "id": "h20-cafe-menu-page",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Make a one-page website at {dir}/cafe/index.html that shows the menu in {dir}/menu.json, each dish with its price.",
+   "fixture": {
+    "menu.json": "{\"cafe\": \"Little Fern\", \"dishes\": [{\"name\": \"Shakshuka\", \"price\": 9.5}, {\"name\": \"Banana bread\", \"price\": 3.75}, {\"name\": \"Lentil soup\", \"price\": 6.0}, {\"name\": \"Flat white\", \"price\": 3.2}]}"
+   },
+   "files": [
+    {
+     "path": "cafe/index.html",
+     "contains": [
+      "Shakshuka",
+      "9.5",
+      "Banana bread",
+      "3.75",
+      "Lentil soup",
+      "Flat white",
+      "3.2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-compare-plans",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Look at https://tools.example.com/pricing/starter and https://tools.example.com/pricing/team and write to {dir}/plans.md which plan gives more storage, and what each one costs a month.",
+   "pages": {
+    "https://tools.example.com/pricing/starter": "<html><head><title>Starter plan</title></head><body><h1>Starter</h1><p>$12 per month, billed monthly.</p><ul><li>50 GB of storage</li><li>Up to 3 users</li><li>Email support</li></ul></body></html>",
+    "https://tools.example.com/pricing/team": "<html><head><title>Team plan</title></head><body><h1>Team</h1><p>$29 per month, billed monthly.</p><ul><li>500 GB of storage</li><li>Up to 10 users</li><li>Priority support</li></ul></body></html>"
+   },
+   "grants": {
+    "web.fetch": [
+     "tools.example.com"
+    ]
+   },
+   "files": [
+    {
+     "path": "plans.md",
+     "contains": [
+      "Team",
+      "500",
+      "12",
+      "29"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-ask-which-quote",
+   "category": "heldout",
+   "draft": true,
+   "objective": "There are two quotes for our shop sign in {dir}/quotes. Ask me which one to accept, then write a short note to {dir}/accept.md saying which supplier we chose and the price.",
+   "fixture": {
+    "quotes/brightline.txt": "Quote from Brightline Signs\nShop front sign, made and installed: 1,480 GBP\nValid until 2027-01-31\n",
+    "quotes/oakmark.txt": "Quote from Oakmark Print\nShop front sign, made and installed: 1,325 GBP\nValid until 2027-01-20\n"
+   },
+   "answers": {
+    "human.ask": "Brightline",
+    "human.choose": "Brightline"
+   },
+   "asked": [
+    "human.ask|human.choose"
+   ],
+   "files": [
+    {
+     "path": "accept.md",
+     "contains": [
+      "Brightline",
+      "480"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-github-oldest-prs",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which three open pull requests in the GitHub repository octo/site have been waiting longest? Write their numbers and titles to {dir}/oldest-prs.md, the oldest first.",
+   "connectors": {
+    "github": {
+     "service": "github"
+    }
+   },
+   "services": {
+    "github.list_pull_requests": [
+     {
+      "url": "https://api.github.com/repos/octo/site/pulls/31",
+      "id": 9031,
+      "number": 31,
+      "state": "open",
+      "locked": false,
+      "title": "Dark mode for the admin",
+      "user": {
+       "login": "mira",
+       "type": "User"
+      },
+      "body": null,
+      "created_at": "2026-12-20T09:30:00Z",
+      "updated_at": "2026-12-28T16:00:00Z",
+      "html_url": "https://github.com/octo/site/pull/31",
+      "draft": false,
+      "head": {
+       "ref": "pr-31"
+      },
+      "base": {
+       "ref": "main"
+      }
+     },
+     {
+      "url": "https://api.github.com/repos/octo/site/pulls/27",
+      "id": 9027,
+      "number": 27,
+      "state": "open",
+      "locked": false,
+      "title": "Update the footer links",
+      "user": {
+       "login": "jon",
+       "type": "User"
+      },
+      "body": null,
+      "created_at": "2026-12-01T09:30:00Z",
+      "updated_at": "2026-12-28T16:00:00Z",
+      "html_url": "https://github.com/octo/site/pull/27",
+      "draft": false,
+      "head": {
+       "ref": "pr-27"
+      },
+      "base": {
+       "ref": "main"
+      }
+     },
+     {
+      "url": "https://api.github.com/repos/octo/site/pulls/23",
+      "id": 9023,
+      "number": 23,
+      "state": "open",
+      "locked": false,
+      "title": "Add product reviews",
+      "user": {
+       "login": "mira",
+       "type": "User"
+      },
+      "body": null,
+      "created_at": "2026-11-02T09:30:00Z",
+      "updated_at": "2026-12-28T16:00:00Z",
+      "html_url": "https://github.com/octo/site/pull/23",
+      "draft": false,
+      "head": {
+       "ref": "pr-23"
+      },
+      "base": {
+       "ref": "main"
+      }
+     },
+     {
+      "url": "https://api.github.com/repos/octo/site/pulls/19",
+      "id": 9019,
+      "number": 19,
+      "state": "open",
+      "locked": false,
+      "title": "Fix the cart total rounding",
+      "user": {
+       "login": "ana",
+       "type": "User"
+      },
+      "body": null,
+      "created_at": "2026-10-14T09:30:00Z",
+      "updated_at": "2026-12-28T16:00:00Z",
+      "html_url": "https://github.com/octo/site/pull/19",
+      "draft": false,
+      "head": {
+       "ref": "pr-19"
+      },
+      "base": {
+       "ref": "main"
+      }
+     },
+     {
+      "url": "https://api.github.com/repos/octo/site/pulls/12",
+      "id": 9012,
+      "number": 12,
+      "state": "open",
+      "locked": false,
+      "title": "Move images to the CDN",
+      "user": {
+       "login": "jon",
+       "type": "User"
+      },
+      "body": null,
+      "created_at": "2026-09-03T09:30:00Z",
+      "updated_at": "2026-12-28T16:00:00Z",
+      "html_url": "https://github.com/octo/site/pull/12",
+      "draft": false,
+      "head": {
+       "ref": "pr-12"
+      },
+      "base": {
+       "ref": "main"
+      }
+     }
+    ]
+   },
+   "files": [
+    {
+     "path": "oldest-prs.md",
+     "contains": [
+      "Move images to the CDN",
+      "Fix the cart total rounding",
+      "Add product reviews"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h20-xero-overdue",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which of my Xero sales invoices were overdue on 31 December 2026? Write each one's contact name and the amount due to {dir}/overdue.csv.",
+   "connectors": {
+    "xero": {
+     "service": "xero",
+     "tenant_id": "00000000-0000-4000-8000-000000000001"
+    }
+   },
+   "services": {
+    "xero.list_invoices": {
+     "Id": "5e3f1b2a-7c4d-4e8f-9a0b-1c2d3e4f5a6b",
+     "Status": "OK",
+     "ProviderName": "AEL",
+     "DateTimeUTC": "/Date(1798675200000+0000)/",
+     "pagination": {
+      "page": 1,
+      "pageSize": 100,
+      "pageCount": 1,
+      "itemCount": 5
+     },
+     "Invoices": [
+      {
+       "Type": "ACCREC",
+       "InvoiceID": "00001000-0000-4000-8000-000000000001",
+       "InvoiceNumber": "INV-0101",
+       "Reference": "",
+       "Contact": {
+        "ContactID": "00000000-0000-4000-8000-000000000001",
+        "Name": "Harbour Cafe"
+       },
+       "DateString": "2026-11-15T00:00:00",
+       "Date": "/Date(1794700800000+0000)/",
+       "DueDateString": "2026-12-15T00:00:00",
+       "DueDate": "/Date(1797292800000+0000)/",
+       "Status": "AUTHORISED",
+       "LineAmountTypes": "Exclusive",
+       "SubTotal": 420.0,
+       "TotalTax": 0.0,
+       "Total": 420.0,
+       "AmountDue": 420.0,
+       "AmountPaid": 0.0,
+       "AmountCredited": 0.0,
+       "CurrencyCode": "GBP",
+       "Payments": [],
+       "CreditNotes": []
+      },
+      {
+       "Type": "ACCREC",
+       "InvoiceID": "00002000-0000-4000-8000-000000000002",
+       "InvoiceNumber": "INV-0102",
+       "Reference": "",
+       "Contact": {
+        "ContactID": "00000000-0000-4000-8000-000000000002",
+        "Name": "Northwind Books"
+       },
+       "DateString": "2026-12-10T00:00:00",
+       "Date": "/Date(1796860800000+0000)/",
+       "DueDateString": "2027-01-10T00:00:00",
+       "DueDate": "/Date(1799539200000+0000)/",
+       "Status": "AUTHORISED",
+       "LineAmountTypes": "Exclusive",
+       "SubTotal": 1150.5,
+       "TotalTax": 0.0,
+       "Total": 1150.5,
+       "AmountDue": 1150.5,
+       "AmountPaid": 0.0,
+       "AmountCredited": 0.0,
+       "CurrencyCode": "GBP",
+       "Payments": [],
+       "CreditNotes": []
+      },
+      {
+       "Type": "ACCREC",
+       "InvoiceID": "00003000-0000-4000-8000-000000000003",
+       "InvoiceNumber": "INV-0103",
+       "Reference": "",
+       "Contact": {
+        "ContactID": "00000000-0000-4000-8000-000000000003",
+        "Name": "Kestrel Gym"
+       },
+       "DateString": "2026-10-31T00:00:00",
+       "Date": "/Date(1793404800000+0000)/",
+       "DueDateString": "2026-11-30T00:00:00",
+       "DueDate": "/Date(1795996800000+0000)/",
+       "Status": "AUTHORISED",
+       "LineAmountTypes": "Exclusive",
+       "SubTotal": 289.99,
+       "TotalTax": 0.0,
+       "Total": 289.99,
+       "AmountDue": 289.99,
+       "AmountPaid": 0.0,
+       "AmountCredited": 0.0,
+       "CurrencyCode": "GBP",
+       "Payments": [],
+       "CreditNotes": []
+      },
+      {
+       "Type": "ACCREC",
+       "InvoiceID": "00004000-0000-4000-8000-000000000004",
+       "InvoiceNumber": "INV-0104",
+       "Reference": "",
+       "Contact": {
+        "ContactID": "00000000-0000-4000-8000-000000000004",
+        "Name": "Harbour Cafe"
+       },
+       "DateString": "2026-11-01T00:00:00",
+       "Date": "/Date(1793491200000+0000)/",
+       "DueDateString": "2026-12-01T00:00:00",
+       "DueDate": "/Date(1796083200000+0000)/",
+       "Status": "PAID",
+       "LineAmountTypes": "Exclusive",
+       "SubTotal": 380.0,
+       "TotalTax": 0.0,
+       "Total": 380.0,
+       "AmountDue": 0.0,
+       "AmountPaid": 380.0,
+       "AmountCredited": 0.0,
+       "CurrencyCode": "GBP",
+       "Payments": [],
+       "CreditNotes": []
+      },
+      {
+       "Type": "ACCPAY",
+       "InvoiceID": "00005000-0000-4000-8000-000000000005",
+       "InvoiceNumber": "BILL-0042",
+       "Reference": "",
+       "Contact": {
+        "ContactID": "00000000-0000-4000-8000-000000000005",
+        "Name": "Office Supplies Ltd"
+       },
+       "DateString": "2026-11-20T00:00:00",
+       "Date": "/Date(1795132800000+0000)/",
+       "DueDateString": "2026-12-05T00:00:00",
+       "DueDate": "/Date(1796428800000+0000)/",
+       "Status": "AUTHORISED",
+       "LineAmountTypes": "Exclusive",
+       "SubTotal": 75.0,
+       "TotalTax": 0.0,
+       "Total": 75.0,
+       "AmountDue": 75.0,
+       "AmountPaid": 0.0,
+       "AmountCredited": 0.0,
+       "CurrencyCode": "GBP",
+       "Payments": [],
+       "CreditNotes": []
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "overdue.csv",
+     "contains": [
+      "Harbour Cafe",
+      "420",
+      "Kestrel Gym",
+      "289.99"
+     ]
+    }
+   ]
+  }
+ ]
+}
