@@ -230,6 +230,9 @@ STORE_RESULT = " Its result is the store and its products, each with its cartUrl
 # A block that a document is written from: a small model returned the totals of a profit and loss, and the spend
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
+# M20: blocks put what they found in their scratchpad and passed on "I have extracted names and roles"
+PASS_ON = (" Its result is all that {users} {get} from it: give in it the data itself (every name, figure and line "
+           "{they}), not a summary of what it did.")
 # A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
 # it exported to no folder with no document id (decision 0027).
 SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
@@ -953,6 +956,12 @@ DELETES = re.compile(r"(?<![a-z])(delete|remove|move|rename|clean up|tidy)(?![a-
 GIVEN_TYPES = ("String", "Int", "Float", "Bool", "Path", "Number", "Date", "DateTime")
 
 
+def _file_name(path: str) -> str:
+    """A path's last part when it is a file's name (it has an extension: projects.json), else ''."""
+    name = re.split(r"[\\/]", path.rstrip("/\\"))[-1]
+    return name if re.fullmatch(r"[^.\s]+(\.[^.\s]+)+", name) and not name.startswith(".") else ""
+
+
 def paths_in(text: str) -> tuple[list[str], list[str]]:
     """The absolute paths a request names, files and folders, in order, and those of them it names as somewhere to
     write to ("write the totals to /d/owed.csv", "save the clean list as ...", "a web page at ...")."""
@@ -984,8 +993,9 @@ def _result_block(outline: dict, blocks: list[dict]) -> dict | None:
 
 def for_request(outline: dict, registry: Registry | None, request: str = "") -> dict:
     """An outline made to fit the person's request (decision 0029). A 9B model's plans failed before a block ran, or
-    left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This only adds to
-    what the model wrote, from the request and the tools it chose:
+    left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to what
+    the model wrote, from the request and the tools it chose, takes away only inputs no one could give, and changes
+    only the type of a result the request asks to be a number:
 
     - permissions: a scope that a block's named tools need and the task does not ask for, the task asks for on what
       the request names: filesystem.read on its paths, filesystem.write on those it says to write to (else on its
@@ -1000,12 +1010,17 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
       objective says to write a file, or names a path the request writes to, and has no tool that writes files,
       gets filesystem.write (not one that writes AEL's documents, codes or browses); and when the request names a
       file to write and no block can write files, the last such block gets filesystem.write;
+    - a block whose objective names a file the request names, by its name ("the list in projects.json"), counts as
+      reading it, or writing it when the request writes to it;
     - a block whose objective asks the person sets `ask`; when the request says to ask and no block may, the first
       block may;
+    - a block that other blocks come after is told that its result is all they get from it, so it gives the data
+      itself (PASS_ON), not what it did (not a coding or browser block: what they give back is set by their own
+      passes);
     - every block has the request as its context, and what the other blocks do (as coding, browser and document
       blocks have had): a small model's objective leaves out parts of the request, such as the path to write to;
     - when the request asks for a number as the answer ("answer with the number", "how many ...?"), the task's
-      result is an Int."""
+      result is a number: an Int for a count, else a Float."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())
@@ -1033,6 +1048,7 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         files = [n for n in registry.names() if n.startswith("filesystem.")]
         writers = {n for n in files if registry.resolve(n).effect != "read"}
         readers = {n for n in files if registry.resolve(n).effect == "read"}
+    file_names = {_file_name(p): p in targets for p in named if _file_name(p)}  # projects.json: is it written to
     for b in blocks:
         if _coding(b) or _browsing(b):
             continue
@@ -1040,11 +1056,14 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         names, patterns = _tools(b)
         whole = "filesystem.*" in patterns
         objective = " ".join(str(b.get("objective") or "").split())
-        if READS_FILE.search(objective.lower()) and not whole and not set(names) & readers and not _documents(b):
+        mentioned = [written for name, written in file_names.items()
+                     if re.search(rf"(?<![\w./\\-]){re.escape(name)}(?!\.?[\w/\\-])", objective)]
+        reads = READS_FILE.search(objective.lower()) or (False in mentioned)
+        if reads and not whole and not set(names) & readers and not _documents(b):
             tools.append("filesystem.read")
         if "filesystem.read" in tools and "filesystem.list" not in names and not whole:
             tools.append("filesystem.list")
-        writes = WRITES_FILE.search(objective.lower()) or any(t in objective for t in targets)
+        writes = WRITES_FILE.search(objective.lower()) or any(t in objective for t in targets) or (True in mentioned)
         if writes and not whole and not (set(names) & writers) and not _documents(b):
             tools.append("filesystem.write")
         b["tools"] = list(dict.fromkeys(tools))
@@ -1092,6 +1111,14 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         for b in blocks:
             if not b.get("_context"):
                 b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, blocks, 160)
+
+    # a block's result is what the blocks after it get
+    for b in blocks:
+        users = [u["name"] for u in blocks if b["name"] in (u.get("after") or [])]
+        if users and not (_coding(b) or _browsing(b)) and KEEP_FIGURES not in str(b.get("objective") or ""):
+            one = len(users) == 1
+            _tell(b, PASS_ON.format(users=" and ".join(users), get="gets" if one else "get",
+                                    they="it needs" if one else "they need"))
 
     # a number asked for
     if NUMBER_ASKED.search(lowered):

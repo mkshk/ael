@@ -201,6 +201,47 @@ def test_a_file_to_write_with_no_block_that_can_goes_to_the_last_block():
     assert for_request(outline, REG, "Summarize /d/notes.txt for me.")["blocks"][1]["tools"] == ["llm.generate"]
 
 
+def test_a_block_that_names_a_file_of_the_request_by_its_name_gets_a_tool_for_it():
+    # M20: the block to ask which project, from "the list in projects.json", had no tool to read it
+    asked = "Ask me which project in /d/projects.json I mean, then write its status and due date to /d/status.md."
+    outline = {"name": "status", "inputs": [], "permissions": [],
+               "blocks": [block("ask_user", "Ask the user to select a project from the list in projects.json.",
+                                ["human.choose"]),
+                          block("write_status", "Put the status and due date of that project in status.md.",
+                                ["llm.generate"], ["ask_user"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [b["tools"] for b in fitted["blocks"]] == [["human.choose", "filesystem.read", "filesystem.list"],
+                                                      ["llm.generate", "filesystem.write"]]
+    assert fitted["blocks"][0]["ask"] is True and codes(fitted) == []
+    # a name inside another (old-projects.json, projects.json.bak) is not the file's
+    late = "Which project in /d/projects.json is late?"
+    for objective, tools in (("Compare old-projects.json with projects.json.bak.", ["human.choose"]),
+                             ("Pick the late one from projects.json, by its due date.",
+                              ["human.choose", "filesystem.read", "filesystem.list"])):
+        one = {**outline, "blocks": [block("a", objective, ["human.choose"])]}
+        assert for_request(one, REG, late)["blocks"][0]["tools"] == tools, objective
+
+
+def test_a_block_that_others_come_after_is_told_its_result_is_what_they_get():
+    # M20: a block put the low-stock products in its scratchpad and passed on "Writing the restock list to the file."
+    outline = {"name": "stock", "inputs": [], "permissions": [],
+               "blocks": [block("low", "Find the products with fewer than 5 in stock.", ["shopify.list_products"],
+                                output="Any"),
+                          block("count", "Count them.", ["data.aggregate"], ["low"], "Any"),
+                          block("write", "Write the list and the count to /d/restock.txt.", ["filesystem.write"],
+                                ["low", "count"])]}
+    fitted = for_request(outline, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
+    first, second, last = (b["objective"] for b in fitted["blocks"])
+    assert first == ("Find the products with fewer than 5 in stock. Its result is all that count and write get from "
+                     "it: give in it the data itself (every name, figure and line they need), not a summary of what "
+                     "it did.")
+    assert second.endswith("all that write gets from it: give in it the data itself (every name, figure and line "
+                           "it needs), not a summary of what it did.")
+    assert last == "Write the list and the count to /d/restock.txt."
+    again = for_request(fitted, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
+    assert [b["objective"] for b in again["blocks"]] == [first, second, last]  # told once
+
+
 def test_a_drafted_plan_with_no_permissions_compiles_with_the_request_s_paths(server):
     import json
 

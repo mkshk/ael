@@ -287,8 +287,9 @@ errors back for up to two repairs. In the rendered source:
 
 **Made to fit the request (M20).** Last, the outline is fitted to the person's request (`for_request`, decision
 0029). In M19's held-out runs 7 of 10 tasks failed in the plan: three before a block ran (no permissions, three
-repairs of three; an input named after a tool), four in blocks that lacked what their part needed. This only adds
-to what the model wrote:
+repairs of three; an input named after a tool), four in blocks that lacked what their part needed. This adds to
+what the model wrote, and takes away only inputs no one could give; the one thing it changes is the type of a
+result the request asks to be a number:
 
 - **permissions.** A scope that a block's named tools need and the task does not ask for, the task asks for on
   what the request names: `filesystem.read` on its paths (files and folders), `filesystem.write` on those it says
@@ -302,11 +303,16 @@ to what the model wrote:
   reads files, and a block with `filesystem.read` gets `filesystem.list`; a block whose objective writes a file,
   or names a path the request writes to, gets `filesystem.write` when it has no tool that writes files (not a
   block of AEL's documents, of code or of the browser); a file to write with no block that can goes to the last
-  block;
+  block. A block whose objective names one of the request's files by its name alone ("the list in
+  `projects.json`") counts as reading it, or as writing it when the request writes to it;
 - **asking.** A block whose objective asks the person sets `ask`; when the request says "ask me" and no block may
   ask, the first may;
 - **the request as context.** Every block has the person's request as its context, and what the other blocks
   do, as coding, browser and document blocks had: a small model's objective left out the path to write to;
+- **what a block passes on.** A block that other blocks come after is told that its result is all they get from
+  it, so it gives the data itself, not a summary of what it did (not a coding or browser block, whose result is
+  set by their own passes). In development, blocks kept what they found in their scratchpad and passed on
+  "I have extracted names and roles";
 - **a number asked for.** When the request asks for a number as the answer ("answer with the number", "how
   many ...?"), the task's result is a number: an `Int` for a count ("how many", "count", "number of"), else a
   `Float` (a net income of 11,839.50 is not 11,839).
