@@ -77,6 +77,16 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   granted". In M20's eval, the local model wrote a task's long path with one of its folders left out, and then
   asked for a permission and a folder, which the eval does not give. The path was already in the error's
   "granted" list, so this shows the model nothing it could not see.
+- **A reply cut off again is told what a result needs** (M21): a reply cut off at the turn's 2048 tokens is not
+  accepted, and the model is told to reply more briefly. From the second in a row, it is also told that a result
+  needs only what the objective asks for, not all that the tools returned: a block that put every invoice a
+  tool gave into its result was cut off 27 times in a row, and used 283,000 tokens. The review is told the same:
+  a result need not repeat all that the tools returned.
+- **A result that is a type's name is sent back once** (M21): a finish whose result is only the word `Any`,
+  `String`, `Int` or another type's name is not accepted the first time in a try, and the model is told to give
+  the value itself. Told only that its result "must be: Any", the local model finished with the word `Any`, in 3
+  of 10 tasks of a development run; a block whose result is of any type is now told that it is what its
+  objective asks for, as any JSON value. A second such finish is accepted, as the word may be the value.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
@@ -317,9 +327,10 @@ result the request asks to be a number:
 - **the request as context.** Every block has the person's request as its context, and what the other blocks
   do, as coding, browser and document blocks had: a small model's objective left out the path to write to;
 - **what a block passes on.** A block that other blocks come after is told that its result is all they get from
-  it, so it gives the data itself, not a summary of what it did (not a coding or browser block, whose result is
-  set by their own passes). In development, blocks kept what they found in their scratchpad and passed on
-  "I have extracted names and roles";
+  it, so it gives the data they need, not an account of what it did (not a coding or browser block, whose result
+  is set by their own passes). In development, blocks kept what they found in their scratchpad and passed on
+  "I have extracted names and roles". M21 took out the "every name, figure and line" and the "not a summary" that
+  M20 wrote: the review took a right list of overdue invoices for a summary, and asked for all the raw data;
 - **a number asked for.** When the request asks for a number as the answer ("answer with the number", "how
   many ...?"), the task's result is a number: an `Int` for a count ("how many", "count", "number of"), else a
   `Float` (a net income of 11,839.50 is not 11,839).
@@ -347,6 +358,21 @@ were. M21 (decision 0030) fits those too, and four other shapes from the same ru
 - **an output that reads a field no result has.** An output `write_csv.result`, where the block's result is not
   a record with a `result` field, is the block's result: the run failed at its output after the right file was
   written.
+
+And three found in M21's development runs, on M20's spent held-out set:
+
+- **the number asked for, of several outputs.** When the request asks for a number and the plan has several
+  outputs, the one whose block's name or objective speaks of it (a count, or a sum when no count is asked for)
+  comes first, as the task's result, and is a number. "Answer with how many" and "say how many" ask for a
+  number too. A Linear task's count came second to the file block's output, which was the task's result;
+- **a sum is not an Int.** An `Int` in the result of a block that adds up (a sum, a total, an average; not "the
+  number of"), or in a record's field for an amount (`total`, `amount`, `price`, `cost` ...), is a `Float`. A
+  block typed the expenses by category `Map<String, Int>`, and 199.80 came out as 199;
+- **a service's list tool for what the request names.** A block with a service's tools gets the service's
+  `list_` tool for a word of the request (`woocommerce.list_orders` for "my WooCommerce orders"), unless one of
+  its tools for the service is already named for it (`linear.my_issues` for "issues") or it has them all. For
+  the customer who spent the most across the orders, the plan had only `get_sales_totals`, which gives no
+  customer.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
@@ -401,6 +427,12 @@ before M20's work on the planner began: a CSV totalled by category, an AEL docum
 web pages compared, and a choice asked of the person. `ael eval --set tasks --tasks
 src/ael/task_eval_heldout_m20.json --repeat 3`. Its failures were read after M20's measurement (decision 0029,
 "Results"), so it is spent too.
+
+**M21's held-out set** (`src/ael/task_eval_heldout_m21.json`, 10 tasks) was written the same way, and committed
+before M21's work on the planner began: hours totalled from a timesheet, an AEL document for a planning meeting,
+five services (HubSpot deals, Jira bugs, Slack messages, Mailchimp campaigns, Plausible pages), a library's
+Saturday from its web pages, a logo the person picks, and two months of sales joined. `ael eval --set tasks
+--tasks src/ael/task_eval_heldout_m21.json --repeat 3`.
 
 ### Results on the dev box
 

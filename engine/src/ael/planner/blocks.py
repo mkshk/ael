@@ -231,8 +231,10 @@ STORE_RESULT = " Its result is the store and its products, each with its cartUrl
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
 # M20: blocks put what they found in their scratchpad and passed on "I have extracted names and roles"
-PASS_ON = (" Its result is all that {users} {get} from it: give in it the data itself (every name, figure and line "
-           "{they}), not a summary of what it did.")
+PASS_ON = (" Its result is all that {users} {get} from it: give in it the data {they} (the names, figures and lines "
+           "themselves), not an account of what it did.")
+# M21: "the data itself (every name, figure and line ...), not a summary" had the review send back a right list of
+# the overdue invoices, as a summary, for all the raw data, which the model then could not write in 2048 tokens
 # A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
 # it exported to no folder with no document id (decision 0027).
 SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
@@ -946,10 +948,17 @@ READS_FILE = re.compile(r"(?<![a-z])(read|reads|parse|parses|load|loads|open|ope
 # the request names a path as somewhere to write to: "... to /d/owed.csv", "save it as ...", "a page at ..."
 TARGET = re.compile(r"(?:^|\s)(?:to|into|as|at)\s+(?:(?:the|a|an|my|new)\s+)?(?:(?:file|folder|page|csv)\s+)?$")
 # the request asks for a number as the answer
-NUMBER_ASKED = re.compile(r"(?<![a-z])((answer|reply|respond) with (just |only )?(the |a )?(number|count)|tell me how many)"
+NUMBER_ASKED = re.compile(r"(?<![a-z])((answer|reply|respond) with (just |only )?(the |a )?(number|count)|(answer|reply|respond) "
+                          r"with how many|(tell me|say) how many)"
                           r"(?![a-z])|(?<![a-z])how many (?:[^.?!]|\.(?=\S))*\?\s*$")  # a dot in a file name
 # of those, a count: a whole number; any other number asked for (a net income, a total) may have a fraction
 COUNT_ASKED = re.compile(r"(?<![a-z])(how many|count|number of)(?![a-z])")
+# a sum, not a count: an Int for it drops the pence (M21: 199.8 of expenses came out as 199)
+SUMMED = re.compile(r"(?<![a-z])(sums?|summ(ed|ing)|add(s|ed|ing)? up|totals?|totall?(ed|ing)|subtotals?|averages?)"
+                    r"(?![a-z])")
+COUNTED = re.compile(r"(?<![a-z])(total )?(number|count) of(?![a-z])")
+SUM_FIELD = re.compile(r"(?<![a-z])(sum|total|subtotal|average|mean|amount|price|cost|balance|revenue|spend|spent)"
+                       r"(?![a-z])")
 # words for taking files away: only then does a plan that deletes get the request's paths to delete in
 DELETES = re.compile(r"(?<![a-z])(delete|remove|move|rename|clean up|tidy)(?![a-z])")
 # input types a person can give on the plan card; an input of another type with no default is data a tool fetches
@@ -1070,6 +1079,25 @@ def _result_block(outline: dict, blocks: list[dict]) -> dict | None:
     return None
 
 
+def _number_output(outline: dict, blocks: list[dict], words: re.Pattern) -> dict | None:
+    """Of several outputs, the one block's whose name or objective speaks of the number asked for (count_issues
+    beside write_todo_file), put first, as the task's result; None when not exactly one does."""
+    outputs = [o for o in outline.get("outputs") or [] if isinstance(o, dict)]
+    by_name = {b["name"]: b for b in blocks}
+    hits = [(o, by_name[v]) for o in outputs if (v := str(o.get("value", "")).strip()) in by_name
+            and words.search(f"{v.replace('_', ' ')} {by_name[v].get('objective') or ''}".lower())]
+    if len(hits) != 1:
+        return None
+    first, block = hits[0]
+    outline["outputs"] = [first] + [o for o in outline.get("outputs") or [] if o is not first]
+    return block
+
+
+def _floats(kind: str) -> str:
+    """A type with each Int made a Float (a Float holds every Int as well)."""
+    return re.sub(r"(?<![\w])Int(?![\w])", "Float", kind)
+
+
 def for_request(outline: dict, registry: Registry | None, request: str = "") -> dict:
     """An outline made to fit the person's request (decisions 0029, 0030). A 9B model's plans failed before a block
     ran, or left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to
@@ -1113,7 +1141,13 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     - a block that only reads from connector services, and that other blocks come after, gets the request without
       the other blocks' parts, and is told to fetch and finish (FETCH_ONLY): given them, the example task's shop
       block tried to make the site, for 10 turns where it took 2;
-    - an output that reads `result` from a block whose result has no such field names the block's result."""
+    - an output that reads `result` from a block whose result has no such field names the block's result;
+    - of several outputs, the one whose block speaks of the number asked for comes first, as the task's result,
+      and "answer with how many" and "say how many" ask for a number too: a count came second to a file's block;
+    - an Int in a block that adds up, or in a record's field for an amount, is a Float: 199.8 came out as 199;
+    - a block with a service's tools gets the service's list tool for what the request names ("my WooCommerce
+      orders": woocommerce.list_orders), when none of its tools for the service is named for it: the plan had
+      only get_sales_totals, which has no orders in it."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())
@@ -1144,6 +1178,8 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         writers = {n for n in files if registry.resolve(n).effect != "read"}
         readers = {n for n in files if registry.resolve(n).effect == "read"}
     file_names = {_file_name(p): p in targets for p in named if _file_name(p)}  # projects.json: is it written to
+    known = set(registry.names()) if registry is not None else set()
+    words = list(dict.fromkeys(re.findall(r"[a-z]+", lowered)))
     for b in blocks:
         if _coding(b) or _browsing(b):
             continue
@@ -1161,6 +1197,10 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         writes = WRITES_FILE.search(objective.lower()) or any(t in objective for t in targets) or (True in mentioned)
         if writes and not whole and not (set(names) & writers) and not _documents(b):
             tools.append("filesystem.write")
+        for svc in sorted(_services([b])):  # "my WooCommerce orders": the service's list tool for them (M21)
+            own = [n.split(".", 1)[1] for n in names if n.startswith(f"{svc}.")]
+            tools += [f"{svc}.list_{w}" for w in words if f"{svc}.list_{w}" in known and f"{svc}.*" not in patterns
+                      and not any(w in n for n in own)]
         b["tools"] = list(dict.fromkeys(tools))
         if ASKS_PERSON.search(objective.lower()):
             b["ask"] = True
@@ -1252,11 +1292,23 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         if m and m.group(1) in kinds and "result" not in fields.get(kinds[m.group(1)], set()):
             o["value"] = m.group(1)
 
+    # a sum typed as an Int: in a block that adds up, and a record's field for an amount (M21)
+    for b in blocks:
+        objective = COUNTED.sub(" ", str(b.get("objective") or "").lower())
+        if SUMMED.search(f"{b['name'].replace('_', ' ')} {objective}") and "Int" in str(b.get("output") or ""):
+            b["output"] = _floats(str(b["output"]))
+    for sc in out.get("schemas") or []:
+        for f in (sc.get("fields") or []) if isinstance(sc, dict) else []:
+            if isinstance(f, dict) and SUM_FIELD.search(str(f.get("name") or "").lower().replace("_", " ")) \
+                    and "Int" in str(f.get("type") or ""):
+                f["type"] = _floats(str(f["type"]))
+
     # a number asked for
     if NUMBER_ASKED.search(lowered):
-        result = _result_block(out, blocks)
+        counted = bool(COUNT_ASKED.search(lowered))
+        result = _result_block(out, blocks) or _number_output(out, blocks, COUNT_ASKED if counted else SUMMED)
         if result is not None and _type(str(result.get("output") or "String")) not in ("Int", "Float"):
-            result["output"] = "Int" if COUNT_ASKED.search(lowered) else "Float"
+            result["output"] = "Int" if counted else "Float"
     out["blocks"] = blocks + [b for b in out.get("blocks") or [] if not (isinstance(b, dict) and b.get("name"))]
     return out
 

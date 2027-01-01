@@ -260,3 +260,9 @@ def test_shopify_products_carry_their_cart_link():
     result = {"nodes": [{"title": "Teapot", "variants": {"nodes": [{"id": "gid://shopify/ProductVariant/1002"}]}}]}
     out = connector_call._links(op, Account("shop", "shopify", (("shop", "ael-test-store"),)), result)
     assert out["nodes"][0]["cartUrl"] == "https://ael-test-store.myshopify.com/cart/1002:1"
+
+
+def test_stripe_s_operations_say_that_amounts_are_in_cents():
+    # M21: a local model wrote Stripe's 4549 cents as $4549 (the selection's `defaults.note`)
+    stripe = spec.services()["stripe"]
+    assert all("smallest unit, such as cents" in op.description for op in stripe.operations)

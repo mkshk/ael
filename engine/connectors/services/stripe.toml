@@ -34,6 +34,8 @@ help = "Stripe Dashboard → Developers → API keys. A restricted key limits wh
 [defaults]
 body = "form"
 drop = ["expand"]
+# Stripe's amounts are integers in the currency's smallest unit: a local model wrote 4549 cents as $4549 (M21)
+note = "Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars."
 
 [ops.get_balance]
 op = "GetBalance"

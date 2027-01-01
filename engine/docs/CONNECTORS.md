@@ -211,7 +211,10 @@ A selection may also give a param's `default` (sent when the call leaves it out,
 Vercel deploy's target is `production`) and an operation's `links`, fields added to each item of its result from
 the item's values and the account's fields that are not secret. Shopify's `list_products` gives each product a
 `cartUrl` (`https://<shop>.myshopify.com/cart/<its first variant's number>:1`), which a store's site links its Buy
-buttons to: a local model given the form wrote it wrong (decision 0027).
+buttons to: a local model given the form wrote it wrong (decision 0027). A selection's `defaults.note` is added to
+the description of each of its operations, for what every caller must know: Stripe's says that amounts are whole
+numbers in the currency's smallest unit, such as cents, after a local model wrote 4549 cents as $4549 (decision
+0030).
 
 ## 8. Recorded answers
 

@@ -233,10 +233,10 @@ def test_a_block_that_others_come_after_is_told_its_result_is_what_they_get():
     fitted = for_request(outline, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
     first, second, last = (b["objective"] for b in fitted["blocks"])
     assert first == ("Find the products with fewer than 5 in stock. Its result is all that count and write get from "
-                     "it: give in it the data itself (every name, figure and line they need), not a summary of what "
-                     "it did.")
-    assert second.endswith("all that write gets from it: give in it the data itself (every name, figure and line "
-                           "it needs), not a summary of what it did.")
+                     "it: give in it the data they need (the names, figures and lines themselves), not an account "
+                     "of what it did.")
+    assert second.endswith("all that write gets from it: give in it the data it needs (the names, figures and lines "
+                           "themselves), not an account of what it did.")
     assert last == "Write the list and the count to /d/restock.txt."
     again = for_request(fitted, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
     assert [b["objective"] for b in again["blocks"]] == [first, second, last]  # told once
@@ -355,3 +355,70 @@ def test_an_output_that_reads_result_from_a_block_without_one_names_the_block():
     outline["schemas"] = [{"name": "Written", "fields": [{"name": "result", "type": "String"}]}]
     outline["blocks"][2]["output"] = "Written"
     assert for_request(outline, REG, REFUNDS)["outputs"] == [{"name": "result", "value": "write_file.result"}]
+
+
+LINEAR = "Which Linear issues assigned to me are not done yet? List them with their identifiers and titles in " \
+         "/d/todo.md, and answer with how many there are."
+
+
+def linear_outline():
+    return {"name": "todo", "inputs": [], "permissions": [{"scope": "connector.linear", "resources": ["*"]}],
+            "blocks": [block("get_pending_issues", "List my open issues.", ["linear.my_issues"], output="Any"),
+                       block("write_todo_file", "Write the list of pending issues to the specified file path.",
+                             ["filesystem.write"], ["get_pending_issues"], "Any"),
+                       block("count_issues", "Count the number of issues in the list.", [], ["get_pending_issues"],
+                             "Any")],
+            "outputs": [{"name": "todo_content", "value": "write_todo_file"},
+                        {"name": "issue_count", "value": "count_issues"}]}
+
+
+def test_of_several_outputs_the_number_asked_for_comes_first():
+    # M21: "answer with how many there are" was not taken for a number, and of two outputs the file block's was
+    # the task's result
+    fitted = for_request(linear_outline(), REG, LINEAR)
+    assert [o["name"] for o in fitted["outputs"]] == ["issue_count", "todo_content"]
+    assert [b["output"] for b in fitted["blocks"]] == ["Any", "Any", "Int"]
+    assert codes(fitted) == []
+    two = linear_outline()
+    two["blocks"][1]["objective"] = "Write the list and count the issues."  # two outputs speak of a count
+    assert [o["name"] for o in for_request(two, REG, LINEAR)["outputs"]] == ["todo_content", "issue_count"]
+    told = "Which Linear issues assigned to me are not done yet? List them in /d/todo.md and say how many."
+    assert for_request(linear_outline(), REG, told)["blocks"][2]["output"] == "Int"
+
+
+def test_a_sum_typed_as_an_int_is_a_float():
+    # M21: a block that summed expenses by category typed its result Map<String, Int>, and 199.8 came out as 199
+    asked = "Add up the expenses in /d/expenses.csv by category and write the totals to /d/by-category.csv."
+    outline = {"name": "expenses", "inputs": [], "permissions": [],
+               "schemas": [{"name": "Line", "fields": [{"name": "category", "type": "String"},
+                                                       {"name": "total_amount", "type": "Int"},
+                                                       {"name": "rows", "type": "Int"}]}],
+               "blocks": [block("parse_and_group", "Read the CSV, group rows by category, and calculate the sum of "
+                                "expenses for each category.", ["filesystem.read", "data.group"],
+                                output="Map<String, Int>"),
+                          block("count_rows", "Count the total number of rows.", ["filesystem.read"], output="Int"),
+                          block("lines", "Make a line for each category.", [], ["parse_and_group"], "List<Line>"),
+                          block("sort_and_write", "Sort the totals and write them to the CSV file.",
+                                ["data.sort", "filesystem.write"], ["lines"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [b["output"] for b in fitted["blocks"]] == ["Map<String, Float>", "Int", "List<Line>", "String"]
+    assert [f["type"] for f in fitted["schemas"][0]["fields"]] == ["String", "Float", "Int"]
+    assert codes(fitted) == []
+
+
+def test_a_service_s_list_tool_for_what_the_request_names():
+    # M21: for "across my WooCommerce orders" the plan had only get_sales_totals, which has no orders
+    asked = "Which customer has spent the most in total across my WooCommerce orders? Answer with their name."
+    outline = {"name": "best", "inputs": [], "permissions": [{"scope": "connector.woocommerce", "resources": ["*"]}],
+               "blocks": [block("get_sales_totals", "Get the sales totals from WooCommerce.",
+                                ["woocommerce.get_sales_totals"], output="Any"),
+                          block("top", "Find the customer who spent the most.", [], ["get_sales_totals"])]}
+    fetch = for_request(outline, REG, asked)["blocks"][0]
+    assert fetch["tools"] == ["woocommerce.get_sales_totals", "woocommerce.list_orders"]  # "customer": none
+    # a tool for them already there, or all the service's tools: nothing added
+    outline["blocks"][0]["tools"] = ["woocommerce.list_orders", "woocommerce.list_customers"]
+    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == outline["blocks"][0]["tools"]
+    outline["blocks"][0]["tools"] = ["woocommerce.*"]
+    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == ["woocommerce.*"]
+    mine = for_request(linear_outline(), REG, LINEAR)["blocks"][0]
+    assert mine["tools"] == ["linear.my_issues"]  # "issues": my_issues lists them

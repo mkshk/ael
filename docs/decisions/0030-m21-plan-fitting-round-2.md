@@ -89,6 +89,34 @@ That held-out set is spent. M21's is new (item 5).
     now answers `quickbooks.get_invoice` with the invoice before the send ("NeedToSend"), and with "EmailSent"
     after it.
 
+Items 13 to 17 come from the first development run of items 6 to 12 on M20's spent held-out set (4 of 10). The
+grants were right there, and the failures moved into the blocks:
+
+13. **A result that is a type's name is sent back once.** Told that its result "must be: Any", the local model
+    finished with the word "Any" in 3 of the 10 tasks, and the next blocks, or the task's result, got that word. A
+    block whose result is of any type is now told that it is what its objective asks for, as any JSON value, not
+    a type's name. A finish whose result is only a type's name is refused once in a try. A second one is
+    accepted, as the word may be the value.
+14. **The number asked for, of several outputs, comes first.** When the request asks for a number and the plan
+    has several outputs, the one whose block's name or objective speaks of it becomes the first output, the
+    task's result, typed as a number. "Answer with how many" and "say how many" now ask for a number too.
+15. **A sum is not an Int.** An `Int` in the result of a block that adds up, or in a record's field for an amount,
+    becomes a `Float`. 199.80 of expenses came out as 199.
+16. **A service's list tool for what the request names.** A block with a service's tools gets the service's
+    `list_` tool for a word of the request, such as `woocommerce.list_orders` for "my WooCommerce orders". This
+    does not happen when one of the block's tools for that service already bears the word (`linear.my_issues`),
+    or when the block has all the service's tools.
+17. **Stripe's operations say that amounts are in cents.** A selection's `defaults.note` is added to each of its
+    operations' descriptions. Stripe's says that amounts are whole numbers in the currency's smallest unit, after
+    a block wrote 4549 cents as $4549.
+18. **What a block passes on, and what a review asks for.** 0029's item 6 told a block to give "the data itself
+    (every name, figure and line it needs), not a summary of what it did". The review read that as a call for
+    all the raw data, and sent back a right list of overdue invoices as a summary. The block then tried to put
+    every invoice in its result, was cut off at 2048 tokens 27 times in a row, and used 283,000 tokens in 40
+    minutes. A block is now told to give "the data it needs (the names, figures and lines themselves), not an
+    account of what it did". The review is told that a result need not repeat all that the tools returned. A
+    reply cut off twice or more in a row is told the same.
+
 ## Results
 
 To come.
