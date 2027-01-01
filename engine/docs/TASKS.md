@@ -359,7 +359,7 @@ were. M21 (decision 0030) fits those too, and four other shapes from the same ru
   a record with a `result` field, is the block's result: the run failed at its output after the right file was
   written.
 
-And three found in M21's development runs, on M20's spent held-out set:
+And four found in M21's development runs, on M20's spent held-out set:
 
 - **the number asked for, of several outputs.** When the request asks for a number and the plan has several
   outputs, the one whose block's name or objective speaks of it (a count, or a sum when no count is asked for)
@@ -372,9 +372,20 @@ And three found in M21's development runs, on M20's spent held-out set:
   `list_` tool for a word of the request (`woocommerce.list_orders` for "my WooCommerce orders"), unless one of
   its tools for the service is already named for it (`linear.my_issues` for "issues") or it has them all. For
   the customer who spent the most across the orders, the plan had only `get_sales_totals`, which gives no
-  customer.
+  customer;
 - **asking which.** An objective that says to "ask which" or "ask whether" asks the person too. "Present the two
   quotes to the user and ask which one they prefer" was not taken for asking, and its block could not ask.
+
+And three from M21's final held-out runs, built after its measurement. Each mends a plan the checker refuses, so a
+plan that checks is rendered as before:
+
+- **an input named in a grant without `input.`** is read through it: `"${scratchpad_path}"` is
+  `"${input.scratchpad_path}"`. The name was unknown (E0205), and three repairs kept it;
+- **a date given for a text input is text.** A `String` or `Path` input's default made only of numbers and
+  operators is quoted: `start_date: String = 2026-12-01` was the number 2013 (E0214);
+- **any field of a result with none.** An output `b.field`, where `b`'s result is a `String`, a number, a `Bool`
+  or a `Path`, or a record without that field, is `b`: `sort_and_format.output` of a `String` did not check
+  (E0207). A field of `Any` or of a `Map` stays.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
@@ -434,9 +445,33 @@ src/ael/task_eval_heldout_m20.json --repeat 3`. Its failures were read after M20
 before M21's work on the planner began: hours totalled from a timesheet, an AEL document for a planning meeting,
 five services (HubSpot deals, Jira bugs, Slack messages, Mailchimp campaigns, Plausible pages), a library's
 Saturday from its web pages, a logo the person picks, and two months of sales joined. `ael eval --set tasks
---tasks src/ael/task_eval_heldout_m21.json --repeat 3`.
+--tasks src/ael/task_eval_heldout_m21.json --repeat 3`. Its failures were read after M21's measurement (decision
+0030, "Results"), so it is spent too.
 
 ### Results on the dev box
+
+Measured 2027-01-01 (M21) with the same model and machine as below, on M21's code before its last three fitting
+rules (decision 0030, "Results"): all 51 tasks, **48 of 51 passed**, 4.1 turns a task on average, 52 minutes in
+all; the example task alone, 8 of 10 runs; M21's held-out set, 15 of 30 in 3 rounds (14 of 30 on M20's code).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 6/8 |
+| data | 8/8 |
+| the person | 7/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 3/4 |
+| connectors | 6/6 |
+| the example task | 1/1 |
+| **all** | **48/51** |
+
+Two failures are the counting tasks below, again. In the third, `draft-replicas`, the block gave the whole file it
+read, not the number of replicas: "return how many" does not ask for a number under the fitting's words. Of the
+held-out set's 15 failed runs, 7 were plans that did not check, which the last three rules mend; 3 read "list each
+problem … in support.md" as the problems in that file; 3 added up a total wrong; and 2 passed on that a library was
+open, without its hours. The review sent back 11 finishes in 10 tasks, all of which passed.
 
 Measured 2026-12-31 (M20) with the same model and machine as below, on M20's code (decision 0029, "Results"):
 all 51 tasks, **46 of 51 passed**, 4.7 turns a task on average, 47 minutes in all; the example task alone, 10 of
