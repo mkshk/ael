@@ -272,14 +272,16 @@ def test_a_write_to_a_path_with_a_folder_left_out_is_told_the_granted_one(server
 
 
 def test_the_granted_path_a_refused_one_may_mean():
-    from ael.permissions import PermissionSet
+    from ael.permissions import PermissionSet, normalize
 
-    granted = PermissionSet({"filesystem.write": ["/w/final/full/task-a", "/w/out/report.md"]})
-    assert granted.near("filesystem.write", "/w/final/task-a/month.txt", "/") == "/w/final/full/task-a/month.txt"
-    assert granted.near("filesystem.write", "/w/report.md", "/") == "/w/out/report.md"
+    # grants as a run has them: normalised, so on Windows with the drive and backslashes
+    granted = PermissionSet.from_values({"filesystem.write": ["/w/final/full/task-a", "/w/out/report.md"]}, "/")
+    assert granted.near("filesystem.write", "/w/final/task-a/month.txt", "/") == \
+        normalize("/w/final/full/task-a/month.txt", "/")
+    assert granted.near("filesystem.write", "/w/report.md", "/") == normalize("/w/out/report.md", "/")
     assert granted.near("filesystem.write", "/w/elsewhere/notes.md", "/") is None
     assert granted.near("web.fetch", "https://example.com/task-a", "/") is None
-    two = PermissionSet({"filesystem.write": ["/a/task-a", "/b/task-a"]})
+    two = PermissionSet.from_values({"filesystem.write": ["/a/task-a", "/b/task-a"]}, "/")
     assert two.near("filesystem.write", "/c/task-a/month.txt", "/") is None  # which one is not clear
 
 

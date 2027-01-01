@@ -33,7 +33,7 @@ test('starts the engine and shows it running', async () => {
   expect(page.url()).toMatch(APP_URL);
   expect(fs.existsSync(path.join(dataDir, 'profiles', 'default', 'ael.toml'))).toBe(true);
   const appLog = fs.readFileSync(path.join(dataDir, 'logs', 'app.log'), 'utf8');
-  expect(appLog).toMatch(/\[engine\] ready: pid \d+, version 0\.8\.0/);
+  expect(appLog).toMatch(/\[engine\] ready: pid \d+, version 0\.9\.0/);
 });
 
 test('the renderer has no Node.js, only the ael bridge', async () => {
