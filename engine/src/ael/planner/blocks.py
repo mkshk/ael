@@ -934,7 +934,8 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
 # the request asks to be asked
 ASKS_ME = re.compile(r"(?<![a-z])(ask (me|us)|check with me|confirm with me|let me (choose|pick|decide|say))(?![a-z])")
 # a block's objective asks the person
-ASKS_PERSON = re.compile(r"(?<![a-z])(ask (the |a )?(user|person|people|me|them|customer|owner)|(user|person) (to )?"
+ASKS_PERSON = re.compile(r"(?<![a-z])(ask (the |a )?(user|person|people|me|them|customer|owner)|ask (which|whether)|"
+                         r"(user|person) (to )?"
                          r"(choose|select|pick|decide)|wait(s|ing)? for (the |their )?((user|person)'?s? )?"
                          r"(answer|reply|response|choice|selection))(?![a-z])")
 # a block's objective writes a file: "write the totals to the specified CSV file", "save it as a file"
@@ -1147,7 +1148,9 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     - an Int in a block that adds up, or in a record's field for an amount, is a Float: 199.8 came out as 199;
     - a block with a service's tools gets the service's list tool for what the request names ("my WooCommerce
       orders": woocommerce.list_orders), when none of its tools for the service is named for it: the plan had
-      only get_sales_totals, which has no orders in it."""
+      only get_sales_totals, which has no orders in it;
+    - an objective that says to "ask which" or "ask whether" asks the person ("present the quotes to the user and
+      ask which one they prefer")."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())

@@ -117,6 +117,12 @@ grants were right there, and the failures moved into the blocks:
     account of what it did". The review is told that a result need not repeat all that the tools returned. A
     reply cut off twice or more in a row is told the same.
 
+Item 19 comes from the second development run (7 of 10 on the same set):
+
+19. **"Ask which" asks the person.** An objective that says to "ask which" or "ask whether" sets the block's `ask`,
+    as 0029's item 7 does for "ask the user". "Present the two quotes to the user and ask which one they prefer"
+    was not taken for asking, and its block could not ask.
+
 ## Results
 
 To come.

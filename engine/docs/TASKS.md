@@ -373,6 +373,8 @@ And three found in M21's development runs, on M20's spent held-out set:
   its tools for the service is already named for it (`linear.my_issues` for "issues") or it has them all. For
   the customer who spent the most across the orders, the plan had only `get_sales_totals`, which gives no
   customer.
+- **asking which.** An objective that says to "ask which" or "ask whether" asks the person too. "Present the two
+  quotes to the user and ask which one they prefer" was not taken for asking, and its block could not ask.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see

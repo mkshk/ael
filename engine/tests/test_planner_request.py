@@ -142,6 +142,11 @@ def test_a_block_that_should_ask_may_and_so_may_one_when_the_request_says_to_ask
                                    block("write", "Write the status.", ["filesystem.write"], ["read"])]}
     assert [b.get("ask") for b in for_request(quiet, REG, asked)["blocks"]] == [True, None]
     assert not any(b.get("ask") for b in for_request(quiet, REG, "Report on Apollo in /d.")["blocks"])
+    # M21: "present the two quotes to the user and ask which one they prefer" was not taken for asking
+    which = {**outline, "blocks": [block("read", "Read the projects.", ["filesystem.read"]),
+                                   block("ask_user", "Present the projects to the user and ask which one they want.",
+                                         [], ["read"])]}
+    assert [b.get("ask") for b in for_request(which, REG, asked)["blocks"]] == [None, True]
 
 
 def test_each_block_has_the_request_and_what_the_others_do():
