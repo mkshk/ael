@@ -258,3 +258,100 @@ def test_a_drafted_plan_with_no_permissions_compiles_with_the_request_s_paths(se
     assert result.ok and result.repairs == 0, result.attempts[-1].errors
     assert 'filesystem.read: ["/d/invoices", "/d/owed.csv"]' in result.source
     assert 'filesystem.write: ["/d/owed.csv"]' in result.source
+
+
+# M21 (decision 0030): the shapes a 9B model wrote in M20's held-out runs
+
+REFUNDS = "Add up all the refunds in my Stripe account and write the total in dollars, and how many refunds there " \
+          "were, to /d/refunds.txt."
+
+
+def refunds_outline():
+    return {"name": "refunds", "inputs": [],
+            "permissions": [{"scope": "connector.stripe", "resources": ["*"]},
+                            {"scope": "filesystem.read", "resources": []}, {"scope": "filesystem.write", "resources": []}],
+            "blocks": [block("list_refunds", "Retrieve the list of all refunds from the Stripe account.",
+                             ["stripe.list_refunds"], output="Any"),
+                       block("totals", "Sum the amounts of the refunds and count them.", ["data.group"],
+                             ["list_refunds"], "Any"),
+                       block("write_file", "Write the total amount in dollars and the count of refunds to the "
+                             "specified file path.", ["filesystem.write"], ["totals"], "Any")],
+            "outputs": [{"name": "result", "value": "write_file.result"}]}
+
+
+def test_an_empty_grant_the_model_wrote_gets_the_request_s_paths():
+    fitted = for_request(refunds_outline(), REG, REFUNDS)
+    perms = {p["scope"]: p["resources"] for p in fitted["permissions"]}
+    assert perms == {"connector.stripe": ["*"], "filesystem.write": ["/d/refunds.txt"]}  # no tool reads a file
+    assert codes(fitted) == []
+
+
+def test_a_grant_on_a_path_of_the_model_s_own_becomes_the_request_s():
+    asked = "Make a one-page website at /d/cafe/index.html that shows the menu in /d/menu.json."
+    outline = {"name": "cafe", "inputs": [],
+               "permissions": [{"scope": "filesystem.read", "resources": ["menu.json"]},
+                               {"scope": "filesystem.write", "resources": ["index.html", "/tmp/site"]}],
+               "blocks": [block("read_menu", "Read the menu file.", ["filesystem.read"], output="Any"),
+                          block("page", "Write the page.", ["filesystem.write"], ["read_menu"])]}
+    perms = {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}
+    assert perms == {"filesystem.read": ["/d/menu.json"], "filesystem.write": ["/d/cafe/index.html"]}
+
+
+def test_a_grant_on_an_input_or_a_folder_of_the_request_stays():
+    asked = "Add up the expenses in /d/expenses.csv by category and write the totals to /d/by-category.csv."
+    outline = {"name": "expenses", "inputs": [{"name": "input_dir", "type": "String", "default": "/d"}],
+               "permissions": [{"scope": "filesystem.read", "resources": ["input_dir/expenses.csv"]},
+                               {"scope": "filesystem.write", "resources": ["output_dir/by-category.csv"]}],
+               "blocks": [block("parse", "Read the expenses file.", ["filesystem.read"], output="Any"),
+                          block("write", "Write the totals to the file.", ["filesystem.write"], ["parse"])]}
+    perms = {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}
+    assert perms == {"filesystem.read": ["input_dir/expenses.csv"], "filesystem.write": ["/d/by-category.csv"]}
+    outline["permissions"] = [{"scope": "filesystem.read", "resources": ["/d"]},
+                              {"scope": "filesystem.write", "resources": ["*"]}]
+    perms = {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}
+    assert perms == {"filesystem.read": ["/d"], "filesystem.write": ["*"]}  # the policy decides, as before
+
+
+def test_an_input_named_after_a_service_a_block_uses_is_left_out():
+    asked = "Which Linear issues assigned to me are not done yet? List them in /d/todo.md."
+    outline = {"name": "todo", "permissions": [{"scope": "connector.linear", "resources": ["*"]}],
+               "inputs": [{"name": "linear_id", "type": "String"}, {"name": "linear_title", "type": "String"},
+                          {"name": "team", "type": "String"}],
+               "blocks": [block("mine", "List my open issues.", ["linear.my_issues"], output="Any"),
+                          block("write", "Write them to the file.", ["filesystem.write"], ["mine"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [i["name"] for i in fitted["inputs"]] == ["team"]  # a person could give a team's name
+    assert codes(fitted) == []
+
+
+STANDUP = "Make an AEL document titled 'Standup summary' from my notes in /d/standup.txt, with what each person " \
+          "did and anything they are blocked on."
+
+
+def test_a_request_for_an_ael_document_gets_a_block_that_writes_one():
+    outline = {"name": "standup", "inputs": [], "permissions": [{"scope": "filesystem.read", "resources": ["*"]}],
+               "blocks": [block("extract", "Read the notes file and extract what each person did and their "
+                                "blockers.", ["filesystem.read"], output="Map<String, Any>")]}
+    (b,) = for_request(outline, REG, STANDUP)["blocks"]
+    assert "document.*" in b["tools"] and "filesystem.read" in b["tools"]
+    assert 'titled "Standup summary"' in b["objective"] and "document.create" in b["objective"]
+    plain = for_request(outline, REG, "Summarise my notes in /d/standup.txt.")["blocks"][0]
+    assert "document.*" not in plain["tools"]
+    writing = {**outline, "blocks": [block("doc", "Write the summary.", ["document.*", "filesystem.read"])]}
+    assert for_request(writing, REG, STANDUP)["blocks"][0]["objective"] == "Write the summary."
+
+
+def test_a_block_that_only_fetches_is_told_to_fetch_and_finish():
+    fitted = for_request(refunds_outline(), REG, REFUNDS)
+    fetch, totals, write = fitted["blocks"]
+    assert fetch["_context"].endswith("finish once you have the data.")
+    assert "write_file:" not in fetch["_context"]  # not the others' parts, which it started on
+    assert "write_file:" in totals["_context"] and "finish once you have" not in write["_context"]
+
+
+def test_an_output_that_reads_result_from_a_block_without_one_names_the_block():
+    assert for_request(refunds_outline(), REG, REFUNDS)["outputs"] == [{"name": "result", "value": "write_file"}]
+    outline = refunds_outline()
+    outline["schemas"] = [{"name": "Written", "fields": [{"name": "result", "type": "String"}]}]
+    outline["blocks"][2]["output"] = "Written"
+    assert for_request(outline, REG, REFUNDS)["outputs"] == [{"name": "result", "value": "write_file.result"}]

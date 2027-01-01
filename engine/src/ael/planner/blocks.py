@@ -954,6 +954,85 @@ COUNT_ASKED = re.compile(r"(?<![a-z])(how many|count|number of)(?![a-z])")
 DELETES = re.compile(r"(?<![a-z])(delete|remove|move|rename|clean up|tidy)(?![a-z])")
 # input types a person can give on the plan card; an input of another type with no default is data a tool fetches
 GIVEN_TYPES = ("String", "Int", "Float", "Bool", "Path", "Number", "Date", "DateTime")
+# M21 (decision 0030)
+# the request asks for one of AEL's documents: "make an AEL document titled ...", "a document in AEL"
+DOCUMENT_ASKED = re.compile(r"(?<![a-z])(ael('s)? documents?|documents? in ael)(?![a-z])")
+# the title the request gives it: "titled 'Standup summary'", "called "Planning meeting""
+TITLED = re.compile(r"(?<![A-Za-z])(?:titled|called|named)\s+['\"\u2018\u201c]([^'\"\u2019\u201d\n]{1,80})['\"\u2019\u201d]")
+DOCUMENT_BLOCK = (" The person asked for one of AEL's documents{title}: this block makes it with document.create and "
+                  "writes in it, with document.insert, what the request asks the document to hold.")
+# a block that only fetches from a service: the whole request led it to start on the blocks after it
+FETCH_ONLY = (" Your part is only what your objective says: fetch it and give it in your result. The blocks after "
+              "you do the rest of the request with it, so do not start on their part; finish once you have the data.")
+
+
+def _norm(path: str) -> str:
+    return str(path).replace("\\", "/").rstrip("/")
+
+
+def _covers(grant: str, path: str) -> bool:
+    """A file grant that covers a path: the path itself, or a folder it is in."""
+    g, p = _norm(grant), _norm(path)
+    return bool(g) and (p == g or p.startswith(g + "/"))
+
+
+def _fit_paths(resources: list, named: list[str], wanted: list[str], defaults: dict[str, str],
+               inputs: set[str]) -> list:
+    """A file grant the model wrote, made to fit the paths the request names. What it grants on one of them (the
+    path, a folder of it, a file in a folder it names, or an input set to one) stays, and so does "*" and what
+    cannot be read before the run (an input the person gives, an expression). A path of its own that is not
+    absolute is the named path with its name ("index.html" for a request's /d/cafe/index.html), or goes: a run's
+    working folder is not the request's. An absolute one that is none of the named goes. Each of `wanted` that is
+    still not covered is then added: an empty list gets them all."""
+    if any(isinstance(r, str) and r.strip() in ("*", "**") for r in resources):
+        return list(resources)
+    keep: list = []
+    covering: list[str] = []
+    for r in resources:
+        if not isinstance(r, str):
+            keep.append(r)
+            continue
+        text = r.strip()
+        while text.endswith(("/**", "/*")) and text not in ("/**", "/*"):
+            text = text.rsplit("/", 1)[0]
+        head, _, rest = text.partition("/")
+        name = head[len("input."):] if head.startswith("input.") else head
+        if name in defaults:
+            keep.append(r)
+            covering.append(f"{defaults[name].rstrip('/')}/{rest}" if rest else defaults[name])
+        elif name in inputs or "(" in text or "${" in text or not text:
+            keep.append(r)
+        elif re.match(r"^(/|~|[A-Za-z]:[\\/]|\\\\)", text):
+            if any(_covers(text, n) or _covers(n, text) for n in named):
+                keep.append(r)
+                covering.append(text)
+        else:
+            same = [n for n in named if _norm(n).rsplit("/", 1)[-1] == _norm(text).rsplit("/", 1)[-1]]
+            if len(same) == 1:
+                keep.append(same[0])
+                covering.append(same[0])
+    for w in wanted:
+        if not any(_covers(c, w) for c in covering) and w not in keep:
+            keep.append(w)
+    return keep
+
+
+def _fetches(block: dict, registry: Registry | None) -> bool:
+    """A block whose tools only read from connector services: it has no paths to write to, nor anything to ask."""
+    names, patterns = _tools(block)
+    if registry is None or patterns or not names or block.get("ask") or not set(n.split(".", 1)[0] for n in names) \
+            <= _services([block]):
+        return False
+    specs = [registry.resolve(n) for n in names]
+    return all(spec is not None and spec.effect == "read" for spec in specs)
+
+
+def _services(blocks: list[dict]) -> set[str]:
+    """The connector services whose tools the blocks name."""
+    from ..connectors.spec import services
+
+    used = {str(t).split(".", 1)[0] for b in blocks for t in b.get("tools") or [] if "." in str(t)}
+    return used & set(services())
 
 
 def _file_name(path: str) -> str:
@@ -992,10 +1071,11 @@ def _result_block(outline: dict, blocks: list[dict]) -> dict | None:
 
 
 def for_request(outline: dict, registry: Registry | None, request: str = "") -> dict:
-    """An outline made to fit the person's request (decision 0029). A 9B model's plans failed before a block ran, or
-    left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to what
-    the model wrote, from the request and the tools it chose, takes away only inputs no one could give, and changes
-    only the type of a result the request asks to be a number:
+    """An outline made to fit the person's request (decisions 0029, 0030). A 9B model's plans failed before a block
+    ran, or left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to
+    what the model wrote, from the request and the tools it chose; it takes away only inputs no one could give and
+    file grants on paths the request does not name, and changes only the type of a result the request asks to be a
+    number and an output that reads a field the result does not have:
 
     - permissions: a scope that a block's named tools need and the task does not ask for, the task asks for on what
       the request names: filesystem.read on its paths, filesystem.write on those it says to write to (else on its
@@ -1020,7 +1100,20 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     - every block has the request as its context, and what the other blocks do (as coding, browser and document
       blocks have had): a small model's objective leaves out parts of the request, such as the path to write to;
     - when the request asks for a number as the answer ("answer with the number", "how many ...?"), the task's
-      result is a number: an Int for a count, else a Float."""
+      result is a number: an Int for a count, else a Float.
+
+    M21 (decision 0030), from M20's held-out runs:
+
+    - a file grant the model wrote is made to fit the request's paths (_fit_paths): `filesystem.write: []` failed
+      every run of a task before a block ran, and `"index.html"` for the request's /d/cafe/index.html had the block
+      write where the grant let it. An empty file grant no tool needs goes;
+    - an input with no default named after a service whose tools a block has (linear_id) goes too;
+    - when the request asks for one of AEL's documents and no block writes one, the block whose result is the
+      task's (else the last) gets the document tools and is told to make it, with the title the request gives;
+    - a block that only reads from connector services, and that other blocks come after, gets the request without
+      the other blocks' parts, and is told to fetch and finish (FETCH_ONLY): given them, the example task's shop
+      block tried to make the site, for 10 turns where it took 2;
+    - an output that reads `result` from a block whose result has no such field names the block's result."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())
@@ -1028,6 +1121,7 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
 
     # inputs no one can give
     tool_names = {n.replace(".", "_") for n in registry.names()} if registry is not None else set()
+    fetched = _services(blocks)  # linear_id, linear_title: what a Linear tool fetches, not what a person types
     inputs, dropped = [], set()
     for i in out.get("inputs") or []:
         if not isinstance(i, dict) or not i.get("name"):
@@ -1035,7 +1129,8 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
             continue
         kind = str(i.get("type") or "Any").strip()
         given = kind.endswith("?") or i.get("default") not in (None, "")
-        if not given and (kind.split("<")[0].strip() not in GIVEN_TYPES or str(i["name"]) in tool_names):
+        if not given and (kind.split("<")[0].strip() not in GIVEN_TYPES or str(i["name"]) in tool_names
+                          or any(str(i["name"]).startswith(f"{svc}_") for svc in fetched)):
             dropped.add(str(i["name"]))
             continue
         inputs.append(i)
@@ -1076,19 +1171,42 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         last = plain[-1]  # a file to write, and no block that can: the last block that is not of another kind
         last["tools"] = list(dict.fromkeys([str(t) for t in last.get("tools") or []] + ["filesystem.write"]))
 
+    # one of AEL's documents asked for, and no block that writes one
+    if DOCUMENT_ASKED.search(lowered) and plain and not any(_documents(b) for b in blocks):
+        result = _result_block(out, blocks)
+        writer = result if result in plain else plain[-1]
+        writer["tools"] = list(dict.fromkeys([str(t) for t in writer.get("tools") or []] + ["document.*"]))
+        title = TITLED.search(str(request or ""))
+        _tell(writer, DOCUMENT_BLOCK.format(title=f', titled "{title.group(1).strip()}"' if title else ""))
+
     # permissions the blocks' named tools need, on what the request names
     perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
     if dropped:  # a grant on an input that went grants nothing
         for p in perms:
             p["resources"] = [r for r in p.get("resources") or []
                               if not (isinstance(r, str) and r.strip().split("/")[0].removeprefix("input.") in dropped)]
-    declared = {p.get("scope") for p in perms}
     needed: set[str] = set()
     if registry is not None:
         for b in blocks:
             for name in _tools(b)[0]:
                 spec = registry.resolve(name)
                 needed |= {q.scope for q in spec.permissions if q.scope} if spec is not None else set()
+    if named:  # a file grant the model wrote on none of the request's paths, or on nothing (M21)
+        defaults = {str(i["name"]): str(i["default"]) for i in out.get("inputs") or []
+                    if isinstance(i, dict) and i.get("name") and isinstance(i.get("default"), str)}
+        given = {str(i["name"]) for i in out.get("inputs") or [] if isinstance(i, dict) and i.get("name")}
+        reading = [p for p in named if p not in targets] or named
+        fitted = []
+        for p in perms:
+            scope = p.get("scope")
+            if scope in ("filesystem.read", "filesystem.write") and scope not in needed and not p.get("resources"):
+                continue  # an empty grant that no tool needs
+            if scope in ("filesystem.read", "filesystem.write") and scope in needed:
+                wanted = reading if scope == "filesystem.read" else (targets or named)
+                p["resources"] = _fit_paths(list(p.get("resources") or []), named, wanted, defaults, given)
+            fitted.append(p)
+        perms = fitted
+    declared = {p.get("scope") for p in perms}
     sites = sites_in(request)
     for scope in sorted(needed - declared):
         if scope == "filesystem.read" and named:
@@ -1105,11 +1223,16 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     if perms or "permissions" in out:
         out["permissions"] = perms + [p for p in out.get("permissions") or [] if not isinstance(p, dict)]
 
-    # the request as each block's context
+    # the request as each block's context; a block that only fetches from a service gets only its part (M21)
     asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
     if asked:
         for b in blocks:
-            if not b.get("_context"):
+            if b.get("_context"):
+                continue
+            users = [u for u in blocks if b["name"] in (u.get("after") or [])]
+            if users and _fetches(b, registry):
+                b["_context"] = f"The person asked for this task, in their words: {asked}{FETCH_ONLY}"
+            else:
                 b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, blocks, 160)
 
     # a block's result is what the blocks after it get
@@ -1119,6 +1242,15 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
             one = len(users) == 1
             _tell(b, PASS_ON.format(users=" and ".join(users), get="gets" if one else "get",
                                     they="it needs" if one else "they need"))
+
+    # an output that reads `result` from a block whose result has no such field (M21)
+    fields = {str(sc.get("name")): {str(f.get("name")) for f in sc.get("fields") or [] if isinstance(f, dict)}
+              for sc in out.get("schemas") or [] if isinstance(sc, dict)}
+    kinds = {b["name"]: _type(str(b.get("output") or "Any")).rstrip("?") for b in blocks}
+    for o in out.get("outputs") or []:
+        m = re.fullmatch(r"\s*([A-Za-z_]\w*)\.result\s*", str(o.get("value", ""))) if isinstance(o, dict) else None
+        if m and m.group(1) in kinds and "result" not in fields.get(kinds[m.group(1)], set()):
+            o["value"] = m.group(1)
 
     # a number asked for
     if NUMBER_ASKED.search(lowered):

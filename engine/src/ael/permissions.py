@@ -221,5 +221,23 @@ class PermissionSet:
         granted = self.grants.get(scope)
         return ", ".join(granted) if granted else "nothing"
 
+    def near(self, scope: str, resource: str | None, base: str) -> str | None:
+        """For a path this set does not allow: the one granted path it may have been meant as, when the two differ
+        only in the folders before it. A granted file with its name, or a granted folder with the name of the one it
+        is in: a local model wrote a task's long path with one of its folders left out (decision 0030)."""
+        if not is_path_scope(scope) or not isinstance(resource, str) or not resource:
+            return None
+        path = normalize(resource, base)
+        name, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
+        found = set()
+        for root in self.grants.get(scope, []):
+            if root == ANY or root == os.sep:
+                continue
+            if os.path.basename(root) == name and root != path:
+                found.add(root)
+            elif folder and os.path.basename(root) == folder and os.path.dirname(path) != root:
+                found.add(os.path.join(root, name))
+        return found.pop() if len(found) == 1 else None
+
     def to_dict(self) -> dict[str, list[str]]:
         return dict(sorted(self.grants.items()))

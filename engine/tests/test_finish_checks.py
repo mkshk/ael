@@ -259,6 +259,30 @@ def test_a_write_with_no_content_is_refused(server, folder):
     assert (folder / "count.txt").read_text() == "2"
 
 
+def test_a_write_to_a_path_with_a_folder_left_out_is_told_the_granted_one(server, folder):
+    # M20's eval: a local model wrote a task's long path with one of its folders left out, was refused, and asked
+    # for a permission and a folder instead, which the eval does not give
+    wrong = folder.parent.parent / folder.name / "count.txt"
+    Model(server, [write(wrong), write(folder / "count.txt"), finish(2)])
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [failed] = events(r, "node_failed")
+    assert failed["error"]["message"].endswith(f": did you mean {folder / 'count.txt'}? That path is granted")
+    assert (folder / "count.txt").read_text() == "2" and not wrong.exists()
+
+
+def test_the_granted_path_a_refused_one_may_mean():
+    from ael.permissions import PermissionSet
+
+    granted = PermissionSet({"filesystem.write": ["/w/final/full/task-a", "/w/out/report.md"]})
+    assert granted.near("filesystem.write", "/w/final/task-a/month.txt", "/") == "/w/final/full/task-a/month.txt"
+    assert granted.near("filesystem.write", "/w/report.md", "/") == "/w/out/report.md"
+    assert granted.near("filesystem.write", "/w/elsewhere/notes.md", "/") is None
+    assert granted.near("web.fetch", "https://example.com/task-a", "/") is None
+    two = PermissionSet({"filesystem.write": ["/a/task-a", "/b/task-a"]})
+    assert two.near("filesystem.write", "/c/task-a/month.txt", "/") is None  # which one is not clear
+
+
 def test_an_empty_file_may_be_written_when_the_objective_asks_for_one(server, folder):
     src = WRITER.replace("Count the files in ${input.dir} and write the number to ${input.dir}/count.txt",
                          "Make an empty file named keep in ${input.dir}, then count the files in it")

@@ -71,6 +71,12 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   `filesystem.read` now says that it is a folder and names the files in it to read (up to 20, by their whole
   paths), not "file not found": an agent told that of its notes folder listed the folder above, which it could
   not read, and told only to list the folder, listed the one above again.
+- **A refused path names the granted one it may mean** (M21): when a call needs a file scope on a path that is
+  not granted, and one granted path differs from it only in the folders before it (a granted file with its
+  name, or a granted folder with the name of the folder it is in), the error ends "did you mean ...? That path is
+  granted". In M20's eval, the local model wrote a task's long path with one of its folders left out, and then
+  asked for a permission and a folder, which the eval does not give. The path was already in the error's
+  "granted" list, so this shows the model nothing it could not see.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
@@ -318,6 +324,30 @@ result the request asks to be a number:
   many ...?"), the task's result is a number: an `Int` for a count ("how many", "count", "number of"), else a
   `Float` (a net income of 11,839.50 is not 11,839).
 
+In M20's held-out runs, 6 of the 16 failures were grants the model wrote, which the fitting then left as they
+were. M21 (decision 0030) fits those too, and four other shapes from the same runs:
+
+- **a file grant the model wrote.** When the request names paths, a `filesystem.read` or `filesystem.write`
+  grant that a block's tools need keeps what it grants on them: the path, a folder it is in, a file in a folder
+  the request names, or an input set to one; `"*"` and what cannot be known before the run (an input the person
+  gives, an expression) stay too. A path of the model's own that is not absolute becomes the named path with
+  its name (`"index.html"` for the request's `/d/cafe/index.html`), or goes, since a run's working folder is not
+  the request's. An absolute path that the request does not name goes. Then each path still not covered is
+  added: the files to write for `filesystem.write`, the others for `filesystem.read`. `filesystem.write: []`
+  failed all three of a task's runs before a block ran. An empty file grant that no tool needs goes;
+- **an input named after a service.** An input with no default whose name starts with the name of a service a
+  block's tools come from (`linear_id`, `linear_title`) goes, as data the tools fetch;
+- **one of AEL's documents asked for.** When the request asks for an AEL document and no block writes one, the
+  block whose result is the task's (else the last) gets `document.*` and is told to make it, with the title the
+  request gives. Two plans for "Make an AEL document titled ..." had one block, which read the notes and
+  returned them;
+- **a block that only fetches.** A block whose tools only read from connector services, and that other blocks
+  come after, gets the request without the other blocks' parts, and is told that its part is to fetch and
+  finish. Given them, the example task's shop block tried to make the site, and took 10 turns where it took 2;
+- **an output that reads a field no result has.** An output `write_csv.result`, where the block's result is not
+  a record with a `result` field, is the block's result: the run failed at its output after the right file was
+  written.
+
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
 [CODE.md](CODE.md), "How a task about code is planned".
@@ -351,7 +381,9 @@ answer a folder request that asked for that. Tools are searched by keyword only,
 tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report, and
 `--repeat N` runs the set N times (each round in its own folder) and reports each task's passes out of N. The
 set is `src/ael/task_eval.json`; `--tasks FILE` runs another; the runner is `ael.taskeval`. When a block asks
-whether to try again after something that cannot be taken back, the eval answers "Try it again". A
+whether to try again after something that cannot be taken back, the eval answers "Try it again". A task's
+`services_after` answers an operation anew once another has been called, as the service's state would change (an
+invoice fetched after it was sent says so; M21). A
 scripted `human.choose` answer picks the one option that holds it, as a person picks "Brightline Signs (1,480
 GBP)" for "Brightline" (M20); with no such option, or more than one, the answer stays as written.
 
