@@ -362,6 +362,59 @@ def test_an_output_that_reads_result_from_a_block_without_one_names_the_block():
     assert for_request(outline, REG, REFUNDS)["outputs"] == [{"name": "result", "value": "write_file.result"}]
 
 
+def test_an_output_that_reads_a_field_of_a_result_with_none_names_the_block():
+    # M21's final held-out runs: `sort_and_format.output` of a String did not check (E0207)
+    asked = "Total the hours in /d/timesheet.csv by client and write them to /d/hours.md."
+    outline = {"name": "hours", "inputs": [], "permissions": [],
+               "schemas": [{"name": "Written", "fields": [{"name": "path", "type": "String"}]}],
+               "blocks": [block("sort_and_format", "Format the hours by client as Markdown.", ["filesystem.read"]),
+                          block("write_output", "Write the Markdown to the file.", ["filesystem.write"],
+                                ["sort_and_format"], "Written"),
+                          block("clients", "List the clients.", [], ["sort_and_format"], "Any")],
+               "outputs": [{"name": "markdown_text", "value": "sort_and_format.output"},
+                           {"name": "written", "value": "write_output.output"},
+                           {"name": "path", "value": "write_output.path"},
+                           {"name": "count", "value": "clients.count"}]}
+    fitted = for_request(outline, REG, asked)
+    assert [o["value"] for o in fitted["outputs"]] == ["sort_and_format", "write_output", "write_output.path",
+                                                       "clients.count"]  # a field of Any may be there
+    assert codes(fitted) == []
+
+
+def test_an_input_named_in_a_grant_without_input_is_read_through_it():
+    # M21's final held-out runs: "${scratchpad_path}" in a grant did not check (E0205), and three repairs kept it
+    asked = "Turn my notes in /d/m/planning.txt into an AEL document called 'Planning meeting'."
+    outline = {"name": "planning", "inputs": [{"name": "notes_path", "type": "String", "default": "/d/m/planning.txt"}],
+               "permissions": [{"scope": "filesystem.read", "resources": ["${notes_path}"]},
+                               {"scope": "document.write", "resources": ["Planning meeting"]}],
+               "blocks": [block("read_notes", "Read the planning notes.", ["filesystem.read"]),
+                          block("create_doc", "Make the document with the decisions.",
+                                ["document.create", "document.insert"], ["read_notes"], "Any")]}
+    fitted = for_request(outline, REG, asked)
+    assert 'filesystem.read: ["${input.notes_path}"' in render(fitted, REG)
+    assert codes(fitted) == []
+    fitted["permissions"][0]["resources"] = ["${read_notes}", "${input.notes_path}"]  # not an input: as it was
+    assert 'filesystem.read: ["${read_notes}", "${input.notes_path}"' in render(fitted, REG)
+
+
+def test_a_date_given_for_a_text_input_is_text():
+    # M21's held-out runs: `start_date: String = 2026-12-01` is 2013, an Int (E0214), in all six Plausible plans
+    asked = "According to Plausible, which three pages of shop.example.com had the most visitors in December 2026?"
+    outline = {"name": "top", "permissions": [{"scope": "connector.plausible", "resources": ["*"]}],
+               "inputs": [{"name": "site", "type": "String", "default": "shop.example.com"},
+                          {"name": "start_date", "type": "String", "default": "2026-12-01"},
+                          {"name": "days", "type": "Int", "default": "31"},
+                          {"name": "span", "type": "String?", "default": "30d"},
+                          {"name": "label", "type": "String", "default": "\"top\""}],
+               "blocks": [block("pages", "Query Plausible for the top pages.", ["plausible.top_pages"], output="Any")]}
+    fitted = for_request(outline, REG, asked)
+    source = render(fitted, REG)
+    assert 'start_date: String = "2026-12-01"' in source and "days: Int = 31" in source
+    assert 'span: String? = "30d"' in source and 'label: String = "top"' in source
+    assert 'site: String = "shop.example.com"' in source
+    assert codes(fitted) == []
+
+
 LINEAR = "Which Linear issues assigned to me are not done yet? List them with their identifiers and titles in " \
          "/d/todo.md, and answer with how many there are."
 

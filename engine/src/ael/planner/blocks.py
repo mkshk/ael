@@ -387,7 +387,8 @@ def render(outline: dict, registry: Registry | None = None) -> str:
     if inputs:
         out.append("  input {")
         for i in inputs:
-            default = f" = {_expr(i['default'], known)}" if i.get("default") not in (None, "") else ""
+            default = f" = {_default(i['default'], i.get('type', 'Any'), known)}" \
+                if i.get("default") not in (None, "") else ""
             out.append(f"    {i['name']}: {_type(i.get('type', 'Any'))}{default}")
         out.append("  }")
     if perms:
@@ -912,11 +913,34 @@ def outline_problems(outline: dict) -> list[dict]:
     return problems
 
 
+def _default(value: Any, kind: Any, known: frozenset) -> str:
+    """An input's default as an expression. A text or path made only of numbers and operators is text: written
+    as it is, `start_date: String = 2026-12-01` is the number 2013, and does not check (E0214)."""
+    from ..diagnostics import CompileError
+    from ..lexer import T, tokenize
+
+    text = value.strip() if isinstance(value, str) else ""
+    if text and _type(str(kind)).rstrip("?") in ("String", "Path"):
+        try:
+            toks = [t for t in tokenize(text) if t.kind is not T.EOF]
+        except CompileError:  # what does not tokenize is quoted by _expr anyway
+            toks = []
+        if toks and all(t.kind in (T.NUMBER, T.DURATION, T.OP, T.DOT) for t in toks):
+            return json.dumps(text, ensure_ascii=False)
+    return _expr(value, known)
+
+
 def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str:
     """A permission's resource as an expression. For files, a resource that starts with an input's name is that
     input (`dir`, `input.dir`, `dir/**` -> `input.dir`; `dir/list.txt` -> `join_path(input.dir, "list.txt")`):
     models write the input's name as a path, and as a literal it would grant a folder that does not exist. A
-    folder covers everything in it, so a trailing `/**` or `/*` is dropped."""
+    folder covers everything in it, so a trailing `/**` or `/*` is dropped. An input named in `${...}` without
+    `input.` is read through it (`${notes}` -> `${input.notes}`): left as it was, the name is unknown (E0205), and
+    in M21's held-out runs three repairs did not mend it."""
+    if isinstance(value, str) and "${" in value:
+        value = re.sub(r"\$\{(\s*)([A-Za-z_]\w*)(?!\w|\s*\()",
+                       lambda m: "${" + m[1] + (f"input.{m[2]}" if m[2] in inputs and m[2] not in known else m[2]),
+                       value)
     if not scope.startswith(("filesystem.", "workspace.", "terminal.", "git.")) or not isinstance(value, str) \
             or "${" in value:
         return _expr(value, known)
@@ -974,6 +998,8 @@ DOCUMENT_BLOCK = (" The person asked for one of AEL's documents{title}: this blo
 # a block that only fetches from a service: the whole request led it to start on the blocks after it
 FETCH_ONLY = (" Your part is only what your objective says: fetch it and give it in your result. The blocks after "
               "you do the rest of the request with it, so do not start on their part; finish once you have the data.")
+# a result of these types has no fields: `b.output` of one does not check (E0207)
+SCALARS = ("String", "Int", "Float", "Bool", "Path", "Duration")
 
 
 def _norm(path: str) -> str:
@@ -1142,7 +1168,9 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     - a block that only reads from connector services, and that other blocks come after, gets the request without
       the other blocks' parts, and is told to fetch and finish (FETCH_ONLY): given them, the example task's shop
       block tried to make the site, for 10 turns where it took 2;
-    - an output that reads `result` from a block whose result has no such field names the block's result;
+    - an output that reads `result` from a block whose result has no such field names the block's result, and so
+      does one that reads any field from a block whose result has none (`sort_and_format.output` of a String) or
+      whose record lacks it;
     - of several outputs, the one whose block speaks of the number asked for comes first, as the task's result,
       and "answer with how many" and "say how many" ask for a number too: a count came second to a file's block;
     - an Int in a block that adds up, or in a record's field for an amount, is a Float: 199.8 came out as 199;
@@ -1286,13 +1314,18 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
             _tell(b, PASS_ON.format(users=" and ".join(users), get="gets" if one else "get",
                                     they="it needs" if one else "they need"))
 
-    # an output that reads `result` from a block whose result has no such field (M21)
+    # an output that reads `result` from a block whose result has no such field, or any field from a block whose
+    # result has none (a String's `.output`) or whose record lacks it (M21)
     fields = {str(sc.get("name")): {str(f.get("name")) for f in sc.get("fields") or [] if isinstance(f, dict)}
               for sc in out.get("schemas") or [] if isinstance(sc, dict)}
     kinds = {b["name"]: _type(str(b.get("output") or "Any")).rstrip("?") for b in blocks}
     for o in out.get("outputs") or []:
-        m = re.fullmatch(r"\s*([A-Za-z_]\w*)\.result\s*", str(o.get("value", ""))) if isinstance(o, dict) else None
-        if m and m.group(1) in kinds and "result" not in fields.get(kinds[m.group(1)], set()):
+        m = re.fullmatch(r"\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*", str(o.get("value", ""))) \
+            if isinstance(o, dict) else None
+        if not m or m.group(1) not in kinds:
+            continue
+        kind, field = kinds[m.group(1)], m.group(2)
+        if field not in fields.get(kind, set()) and (field == "result" or kind in SCALARS or kind in fields):
             o["value"] = m.group(1)
 
     # a sum typed as an Int: in a block that adds up, and a record's field for an amount (M21)
