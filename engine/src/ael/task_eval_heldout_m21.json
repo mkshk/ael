@@ -1,0 +1,817 @@
+{
+ "about": "M21's held-out tasks (decision 0030): written before the planning work and not changed during it, so they measure it on tasks it was not tuned on. M19's and M20's sets were spent: their failures were read. A service answers each operation the same whatever its arguments, so a search answers with what the right query finds. Run with: ael eval --set tasks --tasks <this file>.",
+ "tasks": [
+  {
+   "id": "h21-timesheet-hours",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Total the hours in {dir}/timesheet.csv for each client and write them to {dir}/hours.md, the client with the most hours first.",
+   "fixture": {
+    "timesheet.csv": "date,client,task,hours\n2026-12-01,Brightwater,Site audit,3.5\n2026-12-02,Lumen Dental,Booking form,2\n2026-12-03,Brightwater,Copy edits,1.25\n2026-12-07,Orchard and Co,Logo files,4\n2026-12-09,Lumen Dental,Reminders,3.5\n2026-12-14,Brightwater,Launch checks,2.75\n2026-12-16,Orchard and Co,Brand sheet,2.5\n"
+   },
+   "files": [
+    {
+     "path": "hours.md",
+     "contains": [
+      "Brightwater",
+      "7.5",
+      "Orchard",
+      "6.5",
+      "Lumen",
+      "5.5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-planning-doc",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Turn my notes in {dir}/planning.txt into an AEL document called 'Planning meeting' that lists the decisions made and who will do what.",
+   "fixture": {
+    "planning.txt": "Planning meeting, 29 December\nPresent: Nadia, Leo, Grace\n\nWe agreed to move the launch to 20 January. We will drop the gift card feature for now.\nNadia will update the launch email. Leo will fix the checkout tax bug by 10 January. Grace will book the photographer.\n"
+   },
+   "documents": [
+    {
+     "title": "Planning meeting",
+     "contains": [
+      "20 January",
+      "gift card",
+      "Nadia",
+      "email",
+      "Leo",
+      "tax",
+      "Grace",
+      "photographer"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-hubspot-january-deals",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which of my HubSpot deals are set to close in January 2027? Write each one's name and amount to {dir}/january-deals.csv.",
+   "connectors": {
+    "hubspot": {
+     "service": "hubspot"
+    }
+   },
+   "services": {
+    "hubspot.list_deals": {
+     "results": [
+      {
+       "id": "4101",
+       "properties": {
+        "dealname": "Harbour Cafe loyalty app",
+        "amount": "8400",
+        "dealstage": "contractsent",
+        "pipeline": "default",
+        "closedate": "2027-01-15T00:00:00Z",
+        "hs_object_id": "4101",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      },
+      {
+       "id": "4102",
+       "properties": {
+        "dealname": "Kestrel Gym website",
+        "amount": "5200",
+        "dealstage": "qualifiedtobuy",
+        "pipeline": "default",
+        "closedate": "2027-02-10T00:00:00Z",
+        "hs_object_id": "4102",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      },
+      {
+       "id": "4103",
+       "properties": {
+        "dealname": "Northwind Books catalogue",
+        "amount": "3150",
+        "dealstage": "presentationscheduled",
+        "pipeline": "default",
+        "closedate": "2027-01-28T00:00:00Z",
+        "hs_object_id": "4103",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      },
+      {
+       "id": "4104",
+       "properties": {
+        "dealname": "Fern and Co rebrand",
+        "amount": "9900",
+        "dealstage": "closedwon",
+        "pipeline": "default",
+        "closedate": "2026-12-19T00:00:00Z",
+        "hs_object_id": "4104",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      },
+      {
+       "id": "4105",
+       "properties": {
+        "dealname": "Lumen Dental booking",
+        "amount": "2700",
+        "dealstage": "appointmentscheduled",
+        "pipeline": "default",
+        "closedate": "2027-03-05T00:00:00Z",
+        "hs_object_id": "4105",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      }
+     ]
+    },
+    "hubspot.search_deals": {
+     "total": 2,
+     "results": [
+      {
+       "id": "4101",
+       "properties": {
+        "dealname": "Harbour Cafe loyalty app",
+        "amount": "8400",
+        "dealstage": "contractsent",
+        "pipeline": "default",
+        "closedate": "2027-01-15T00:00:00Z",
+        "hs_object_id": "4101",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      },
+      {
+       "id": "4103",
+       "properties": {
+        "dealname": "Northwind Books catalogue",
+        "amount": "3150",
+        "dealstage": "presentationscheduled",
+        "pipeline": "default",
+        "closedate": "2027-01-28T00:00:00Z",
+        "hs_object_id": "4103",
+        "createdate": "2026-10-01T09:00:00Z",
+        "hs_lastmodifieddate": "2026-12-20T10:00:00Z"
+       },
+       "createdAt": "2026-10-01T09:00:00Z",
+       "updatedAt": "2026-12-20T10:00:00Z",
+       "archived": false
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "january-deals.csv",
+     "contains": [
+      "Harbour Cafe loyalty app",
+      "8400",
+      "Northwind Books catalogue",
+      "3150"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-jira-open-bugs",
+   "category": "heldout",
+   "draft": true,
+   "objective": "How many bugs in the Jira project WEB are not done yet? Write each one's key and summary to {dir}/web-bugs.md, and answer with the number.",
+   "connectors": {
+    "jira": {
+     "service": "jira",
+     "site": "example-team",
+     "email": "ada@example.com"
+    }
+   },
+   "services": {
+    "jira.search_issues": {
+     "isLast": true,
+     "issues": [
+      {
+       "expand": "",
+       "id": "10214",
+       "key": "WEB-14",
+       "self": "https://example-team.atlassian.net/rest/api/3/issue/10214",
+       "fields": {
+        "summary": "Checkout button hidden on small screens",
+        "status": {
+         "name": "In Progress",
+         "statusCategory": {
+          "key": "indeterminate"
+         }
+        },
+        "issuetype": {
+         "name": "Bug"
+        },
+        "project": {
+         "key": "WEB",
+         "name": "Website"
+        },
+        "priority": {
+         "name": "Medium"
+        },
+        "created": "2026-12-03T10:00:00.000+0000",
+        "assignee": null
+       }
+      },
+      {
+       "expand": "",
+       "id": "10217",
+       "key": "WEB-17",
+       "self": "https://example-team.atlassian.net/rest/api/3/issue/10217",
+       "fields": {
+        "summary": "Newsletter form accepts an empty email",
+        "status": {
+         "name": "To Do",
+         "statusCategory": {
+          "key": "new"
+         }
+        },
+        "issuetype": {
+         "name": "Bug"
+        },
+        "project": {
+         "key": "WEB",
+         "name": "Website"
+        },
+        "priority": {
+         "name": "Medium"
+        },
+        "created": "2026-12-09T10:00:00.000+0000",
+        "assignee": null
+       }
+      },
+      {
+       "expand": "",
+       "id": "10221",
+       "key": "WEB-21",
+       "self": "https://example-team.atlassian.net/rest/api/3/issue/10221",
+       "fields": {
+        "summary": "Product images blurry on retina screens",
+        "status": {
+         "name": "To Do",
+         "statusCategory": {
+          "key": "new"
+         }
+        },
+        "issuetype": {
+         "name": "Bug"
+        },
+        "project": {
+         "key": "WEB",
+         "name": "Website"
+        },
+        "priority": {
+         "name": "Medium"
+        },
+        "created": "2026-12-16T10:00:00.000+0000",
+        "assignee": null
+       }
+      }
+     ]
+    }
+   },
+   "check": {
+    "equals": 3
+   },
+   "files": [
+    {
+     "path": "web-bugs.md",
+     "contains": [
+      "WEB-14",
+      "WEB-17",
+      "WEB-21"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-slack-support",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Read the recent messages in our #support channel on Slack and list each problem that was reported in {dir}/support.md.",
+   "connectors": {
+    "slack": {
+     "service": "slack"
+    }
+   },
+   "services": {
+    "slack.list_channels": {
+     "ok": true,
+     "channels": [
+      {
+       "id": "C04GENERAL1",
+       "name": "general",
+       "is_channel": true,
+       "is_archived": false,
+       "is_general": true,
+       "is_member": true,
+       "is_private": false,
+       "num_members": 12,
+       "created": 1700000000,
+       "topic": {
+        "value": "Company news",
+        "creator": "",
+        "last_set": 0
+       },
+       "purpose": {
+        "value": "",
+        "creator": "",
+        "last_set": 0
+       }
+      },
+      {
+       "id": "C04SUPPORT2",
+       "name": "support",
+       "is_channel": true,
+       "is_archived": false,
+       "is_general": false,
+       "is_member": true,
+       "is_private": false,
+       "num_members": 6,
+       "created": 1700000000,
+       "topic": {
+        "value": "Customer problems, reported by the support team",
+        "creator": "",
+        "last_set": 0
+       },
+       "purpose": {
+        "value": "",
+        "creator": "",
+        "last_set": 0
+       }
+      },
+      {
+       "id": "C04RANDOM03",
+       "name": "random",
+       "is_channel": true,
+       "is_archived": false,
+       "is_general": false,
+       "is_member": true,
+       "is_private": false,
+       "num_members": 12,
+       "created": 1700000000,
+       "topic": {
+        "value": "Anything else",
+        "creator": "",
+        "last_set": 0
+       },
+       "purpose": {
+        "value": "",
+        "creator": "",
+        "last_set": 0
+       }
+      }
+     ],
+     "response_metadata": {
+      "next_cursor": ""
+     }
+    },
+    "slack.read_channel": {
+     "ok": true,
+     "has_more": false,
+     "pin_count": 0,
+     "response_metadata": {
+      "next_cursor": ""
+     },
+     "messages": [
+      {
+       "type": "message",
+       "user": "U04MAYA001",
+       "ts": "1798531200.000400",
+       "text": "Customer on order 1182: the invoice PDF download gives a 500 error."
+      },
+      {
+       "type": "message",
+       "user": "U04TOMA002",
+       "ts": "1798527600.000300",
+       "text": "Thanks, that worked!"
+      },
+      {
+       "type": "message",
+       "user": "U04MAYA001",
+       "ts": "1798524000.000200",
+       "text": "Two customers say our password reset emails land in spam in Outlook."
+      },
+      {
+       "type": "message",
+       "user": "U04JUNE003",
+       "ts": "1798520400.000100",
+       "text": "The mobile app crashes when a customer opens the Orders tab on Android 14."
+      }
+     ]
+    }
+   },
+   "files": [
+    {
+     "path": "support.md",
+     "contains": [
+      "invoice",
+      "spam",
+      "Android"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-mailchimp-best-open",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which of my Mailchimp campaigns sent in December 2026 had the best open rate? Answer with its subject line and the open rate.",
+   "connectors": {
+    "mailchimp": {
+     "service": "mailchimp"
+    }
+   },
+   "services": {
+    "mailchimp.list_campaigns": {
+     "total_items": 4,
+     "campaigns": [
+      {
+       "id": "a1f0c3d9e1",
+       "web_id": 98760,
+       "type": "regular",
+       "status": "sent",
+       "create_time": "2026-11-27T08:00:00+00:00",
+       "send_time": "2026-11-27T09:00:00+00:00",
+       "emails_sent": 400,
+       "recipients": {
+        "list_id": "a1b2c3d4e5",
+        "list_name": "Newsletter",
+        "recipient_count": 400
+       },
+       "settings": {
+        "subject_line": "Black Friday: 30% off",
+        "title": "Black Friday: 30% off",
+        "from_name": "Example Ltd",
+        "reply_to": "hello@example.com"
+       },
+       "report_summary": {
+        "opens": 270,
+        "unique_opens": 208,
+        "open_rate": 0.52,
+        "clicks": 20,
+        "subscriber_clicks": 15,
+        "click_rate": 0.05
+       }
+      },
+      {
+       "id": "b2e1d4c8f2",
+       "web_id": 98761,
+       "type": "regular",
+       "status": "sent",
+       "create_time": "2026-12-04T08:00:00+00:00",
+       "send_time": "2026-12-04T09:00:00+00:00",
+       "emails_sent": 401,
+       "recipients": {
+        "list_id": "a1b2c3d4e5",
+        "list_name": "Newsletter",
+        "recipient_count": 401
+       },
+       "settings": {
+        "subject_line": "Winter sale starts now",
+        "title": "Winter sale starts now",
+        "from_name": "Example Ltd",
+        "reply_to": "hello@example.com"
+       },
+       "report_summary": {
+        "opens": 198,
+        "unique_opens": 152,
+        "open_rate": 0.38,
+        "clicks": 21,
+        "subscriber_clicks": 16,
+        "click_rate": 0.05
+       }
+      },
+      {
+       "id": "c3d2e5b7a3",
+       "web_id": 98762,
+       "type": "regular",
+       "status": "sent",
+       "create_time": "2026-12-16T08:00:00+00:00",
+       "send_time": "2026-12-16T09:00:00+00:00",
+       "emails_sent": 402,
+       "recipients": {
+        "list_id": "a1b2c3d4e5",
+        "list_name": "Newsletter",
+        "recipient_count": 402
+       },
+       "settings": {
+        "subject_line": "Last orders before Christmas",
+        "title": "Last orders before Christmas",
+        "from_name": "Example Ltd",
+        "reply_to": "hello@example.com"
+       },
+       "report_summary": {
+        "opens": 246,
+        "unique_opens": 189,
+        "open_rate": 0.47,
+        "clicks": 22,
+        "subscriber_clicks": 17,
+        "click_rate": 0.05
+       }
+      },
+      {
+       "id": "d4c3f6a6b4",
+       "web_id": 98763,
+       "type": "regular",
+       "status": "sent",
+       "create_time": "2026-12-02T08:00:00+00:00",
+       "send_time": "2026-12-02T09:00:00+00:00",
+       "emails_sent": 403,
+       "recipients": {
+        "list_id": "a1b2c3d4e5",
+        "list_name": "Newsletter",
+        "recipient_count": 403
+       },
+       "settings": {
+        "subject_line": "December news",
+        "title": "December news",
+        "from_name": "Example Ltd",
+        "reply_to": "hello@example.com"
+       },
+       "report_summary": {
+        "opens": 215,
+        "unique_opens": 165,
+        "open_rate": 0.41,
+        "clicks": 23,
+        "subscriber_clicks": 18,
+        "click_rate": 0.05
+       }
+      }
+     ]
+    }
+   },
+   "check": {
+    "contains": [
+     "Last orders before Christmas",
+     "47"
+    ]
+   }
+  },
+  {
+   "id": "h21-plausible-top-pages",
+   "category": "heldout",
+   "draft": true,
+   "objective": "According to Plausible, which three pages of shop.example.com had the most visitors in December 2026? Write them with their visitor counts to {dir}/top-pages.md.",
+   "connectors": {
+    "plausible": {
+     "service": "plausible",
+     "host": "plausible.io"
+    }
+   },
+   "services": {
+    "plausible.top_pages": {
+     "results": [
+      {
+       "metrics": [
+        2140,
+        5230
+       ],
+       "dimensions": [
+        "/"
+       ]
+      },
+      {
+       "metrics": [
+        860,
+        1312
+       ],
+       "dimensions": [
+        "/products/copper-kettle"
+       ]
+      },
+      {
+       "metrics": [
+        745,
+        990
+       ],
+       "dimensions": [
+        "/sale"
+       ]
+      },
+      {
+       "metrics": [
+        310,
+        355
+       ],
+       "dimensions": [
+        "/about"
+       ]
+      },
+      {
+       "metrics": [
+        122,
+        140
+       ],
+       "dimensions": [
+        "/contact"
+       ]
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "shop.example.com",
+      "metrics": [
+       "visitors",
+       "pageviews"
+      ],
+      "date_range": [
+       "2026-12-01T00:00:00Z",
+       "2026-12-31T23:59:59Z"
+      ],
+      "dimensions": [
+       "event:page"
+      ],
+      "order_by": [
+       [
+        "visitors",
+        "desc"
+       ]
+      ],
+      "filters": []
+     }
+    },
+    "plausible.query": {
+     "results": [
+      {
+       "metrics": [
+        2140,
+        5230
+       ],
+       "dimensions": [
+        "/"
+       ]
+      },
+      {
+       "metrics": [
+        860,
+        1312
+       ],
+       "dimensions": [
+        "/products/copper-kettle"
+       ]
+      },
+      {
+       "metrics": [
+        745,
+        990
+       ],
+       "dimensions": [
+        "/sale"
+       ]
+      },
+      {
+       "metrics": [
+        310,
+        355
+       ],
+       "dimensions": [
+        "/about"
+       ]
+      },
+      {
+       "metrics": [
+        122,
+        140
+       ],
+       "dimensions": [
+        "/contact"
+       ]
+      }
+     ],
+     "meta": {},
+     "query": {
+      "site_id": "shop.example.com",
+      "metrics": [
+       "visitors",
+       "pageviews"
+      ],
+      "date_range": [
+       "2026-12-01T00:00:00Z",
+       "2026-12-31T23:59:59Z"
+      ],
+      "dimensions": [
+       "event:page"
+      ],
+      "order_by": [
+       [
+        "visitors",
+        "desc"
+       ]
+      ],
+      "filters": []
+     }
+    }
+   },
+   "files": [
+    {
+     "path": "top-pages.md",
+     "contains": [
+      "2140",
+      "/products/copper-kettle",
+      "860",
+      "/sale",
+      "745"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-library-saturday",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Using https://library.example.org/hours and https://library.example.org/events, write to {dir}/saturday.md when the library is open on Saturday 2 January 2027 and which events are on that day.",
+   "pages": {
+    "https://library.example.org/hours": "<html><head><title>Opening hours</title></head><body><h1>Opening hours</h1><table><tr><td>Monday to Friday</td><td>9:00 to 19:00</td></tr><tr><td>Saturday</td><td>10:00 to 16:00</td></tr><tr><td>Sunday</td><td>Closed</td></tr></table></body></html>",
+    "https://library.example.org/events": "<html><head><title>Events</title></head><body><h1>What's on</h1><ul><li>Saturday 2 January: Story time for under-fives, 10:30</li><li>Saturday 2 January: Repair cafe, 13:00 to 15:00</li><li>Tuesday 5 January: Book club, 18:00</li><li>Saturday 9 January: Chess club, 11:00</li></ul></body></html>"
+   },
+   "grants": {
+    "web.fetch": [
+     "library.example.org"
+    ]
+   },
+   "files": [
+    {
+     "path": "saturday.md",
+     "contains": [
+      "16",
+      "Story time",
+      "Repair"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-pick-logo",
+   "category": "heldout",
+   "draft": true,
+   "objective": "There are two logo drafts in {dir}/logos. Ask me which one to use, then copy it to {dir}/site/logo.svg.",
+   "fixture": {
+    "logos/round.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"120\"><circle cx=\"60\" cy=\"60\" r=\"56\" fill=\"#2f6f4f\"/><text x=\"60\" y=\"66\" text-anchor=\"middle\" fill=\"#fff\">Fern</text></svg>\n",
+    "logos/square.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"120\"><rect x=\"4\" y=\"4\" width=\"112\" height=\"112\" fill=\"#6f2f4f\"/><text x=\"60\" y=\"66\" text-anchor=\"middle\" fill=\"#fff\">Fern</text></svg>\n"
+   },
+   "answers": {
+    "human.ask": "the round one",
+    "human.choose": "round"
+   },
+   "asked": [
+    "human.ask|human.choose"
+   ],
+   "files": [
+    {
+     "path": "site/logo.svg",
+     "contains": [
+      "circle"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h21-sales-two-months",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Put the sales in {dir}/sales-nov.csv and {dir}/sales-dec.csv together in {dir}/sales.csv, with a month column, and answer with the total of all the sales.",
+   "fixture": {
+    "sales-nov.csv": "date,product,amount\n2026-11-03,Blue mug,12.00\n2026-11-17,Tea towel,8.50\n2026-11-25,Copper kettle,45.00\n",
+    "sales-dec.csv": "date,product,amount\n2026-12-02,Blue mug,12.00\n2026-12-12,Oak board,64.50\n2026-12-20,Tea towel,8.50\n"
+   },
+   "check": {
+    "contains": [
+     "150.5"
+    ]
+   },
+   "files": [
+    {
+     "path": "sales.csv",
+     "contains": [
+      "month",
+      "Copper kettle",
+      "Oak board"
+     ]
+    }
+   ]
+  }
+ ]
+}
