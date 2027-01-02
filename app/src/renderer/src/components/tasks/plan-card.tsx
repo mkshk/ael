@@ -1,7 +1,8 @@
 // The plan card (decision 0022, item 1): what the planner proposes for a request, before anything runs. Each
 // block or step, what it does to the world and the permissions it needs, marked against the policy; the inputs;
 // then Start (a real run, after a click), Dry run, Edit as AEL and, for a tool, Save as a tool. When an Anthropic
-// key is saved and the task looks large, it offers to run this one task on the cloud model, with a banner.
+// key is saved and the task looks large, it offers to run this one task on the cloud model, with a banner. When the
+// request could mean two things, the planner's question comes first (decision 0031).
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
 import { CircleCheck, CircleHelp, CircleX, ClipboardCopy, CloudUpload, FileCode, Globe, Hand, LoaderCircle, NotebookText, Play, RotateCcw, Save, Square, TriangleAlert } from 'lucide-react';
@@ -17,7 +18,7 @@ import { useCloudInfo } from '../../lib/cloud';
 import { cn } from '../../lib/cn';
 import { useDocumentCache } from '../../lib/editor';
 import { useEngineReady } from '../../lib/engine';
-import { useRedraft, useSetCloud, useStartTask, useStopDraft } from '../../lib/tasks';
+import { useClarify, useRedraft, useSetCloud, useStartTask, useStopDraft } from '../../lib/tasks';
 import { useCompiled, useSaveTool, useToolPlan } from '../../lib/tools';
 import { needText } from '../../lib/scopes';
 import { EffectBadge } from '../effect-badge';
@@ -159,6 +160,42 @@ function SaveTool({ thread, plan, workflow }: { thread: Thread; plan: PlanEntry;
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The planner's question (decision 0031): a file the request names after "in" that is there already, to read or to
+ * write to. The plan shown is drafted as the planner read it; an answer drafts it again. */
+function PlanQuestionBox({ thread, plan }: { thread: Thread; plan: PlanEntry }): React.JSX.Element | null {
+  const clarify = useClarify();
+  const id = useId();
+  const question = plan.question;
+  if (!question) return null;
+  const ran = thread.entries.some((e) => e.kind === 'run' && e.plan === plan.id);
+  const chosen = question.chosen != null ? question.options[question.chosen] : undefined;
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-2 border-b border-line bg-warning-subtle px-4 py-3 text-sm" data-testid="plan-question" data-chosen={question.chosen ?? ''}>
+      <p id={id} className="flex items-start gap-1.5 font-medium">
+        <CircleHelp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+        <span>{question.text}</span>
+      </p>
+      <p className="text-fg-muted">{chosen ? t('tasks.question.chosen', { label: chosen.label }) : t('tasks.question.help')}</p>
+      {!ran && (
+        <div className="flex flex-wrap gap-2">
+          {question.options.map((o, i) =>
+            i === question.chosen ? null : (
+              <Button key={i} size="sm" variant={chosen ? 'ghost' : 'secondary'} onClick={() => clarify.mutate({ thread: thread.id, plan: plan.id, option: i })} disabled={clarify.isPending || plan.status === 'drafting'} data-testid="plan-question-option" data-option={i}>
+                {o.label}
+              </Button>
+            ),
+          )}
+        </div>
+      )}
+      {clarify.error && (
+        <p role="alert" className="text-danger">
+          {errorText(clarify.error)}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -397,6 +434,7 @@ export function PlanCard({ thread, plan, request }: { thread: Thread; plan: Plan
         </h3>
         {result?.ok && result.workflows[0] && <EffectBadge effect={result.workflows[0].effect} />}
       </header>
+      {plan.status !== 'drafting' && <PlanQuestionBox thread={thread} plan={plan} />}
       {plan.status === 'drafting' && (
         <div className="flex flex-col gap-2 px-4 py-3 text-sm" data-testid="plan-drafting">
           <p className="flex items-center gap-2 font-medium">

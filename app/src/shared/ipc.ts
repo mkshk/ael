@@ -81,6 +81,7 @@ import { LinkedInClientIdSchema, LinkedInInfoSchema } from './linkedin';
 import {
   OfferPathsSchema,
   PickFilesSchema,
+  PlanClarifySchema,
   PlanCloudSchema,
   PlanRefSchema,
   RunContinueSchema,
@@ -457,6 +458,7 @@ export const invokeContract = {
   [Invoke.tasksRedraft]: { args: z.tuple([PlanRefSchema]), result: resultOf(ThreadSchema) },
   [Invoke.tasksStopDraft]: { args: z.tuple([PlanRefSchema]), result: resultOf(ThreadSchema) },
   [Invoke.tasksSetCloud]: { args: z.tuple([PlanCloudSchema]), result: resultOf(ThreadSchema) },
+  [Invoke.tasksClarify]: { args: z.tuple([PlanClarifySchema]), result: resultOf(ThreadSchema) },
   [Invoke.tasksStart]: { args: z.tuple([TaskStartSchema]), result: resultOf(ThreadSchema) },
   [Invoke.tasksMessage]: { args: z.tuple([TaskMessageSchema]), result: resultOf(ThreadSchema) },
   [Invoke.tasksAsk]: { args: z.tuple([TaskAskSchema]), result: resultOf(ThreadSchema) },

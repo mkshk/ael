@@ -61,6 +61,19 @@ export const RequestEntrySchema = z
   .strict();
 export type RequestEntry = z.infer<typeof RequestEntrySchema>;
 
+/** The planner's question when a request could mean two things (decision 0031): a file it names after "in" that
+ * is there already, to read or to write the result to. The plan is drafted as the model read it; the person's
+ * choice goes to the planner (its `clarify`) and the plan is drafted again. */
+export const PlanQuestionSchema = z
+  .object({
+    text: z.string().max(500),
+    path: z.string().max(4096),
+    options: z.array(z.object({ label: z.string().max(200), clarify: z.string().max(5000) }).strict()).min(2).max(4),
+    chosen: z.number().int().min(0).max(3).nullable(),
+  })
+  .strict();
+export type PlanQuestion = z.infer<typeof PlanQuestionSchema>;
+
 /** The planner's plan for a request: drafting, ready (a source that checks) or failed. */
 export const PlanEntrySchema = z
   .object({
@@ -78,6 +91,8 @@ export const PlanEntrySchema = z
     cloud: CloudModelSchema.nullable(),
     /** The saved tool this plan became. */
     tool: z.string().nullable(),
+    /** Absent on plans from before M22. */
+    question: PlanQuestionSchema.nullable().optional(),
   })
   .strict();
 export type PlanEntry = z.infer<typeof PlanEntrySchema>;
@@ -148,6 +163,10 @@ export type TaskEdit = z.infer<typeof TaskEditSchema>;
 
 export const PlanCloudSchema = PlanRefSchema.extend({ cloud: CloudModelSchema.nullable() }).strict();
 export type PlanCloud = z.infer<typeof PlanCloudSchema>;
+
+/** The person's answer to the plan's question: the option they chose. */
+export const PlanClarifySchema = PlanRefSchema.extend({ option: z.number().int().min(0).max(3) }).strict();
+export type PlanClarify = z.infer<typeof PlanClarifySchema>;
 
 export const TaskStartSchema = PlanRefSchema.extend({
   workflow: z.string().min(1).max(200),

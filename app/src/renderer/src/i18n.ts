@@ -1717,6 +1717,8 @@ const en = {
   'tasks.plan.stop': 'Stop planning',
   'tasks.plan.failed': 'The planner could not write a plan.',
   'tasks.plan.redraft': 'Plan it again',
+  'tasks.question.help': 'The plan below reads your request as the planner did. Choose what you meant, and it is planned again.',
+  'tasks.question.chosen': 'Planned as you chose: {label}.',
   'tasks.plan.checking': 'Checking the plan…',
   'tasks.plan.doesNotCheck': 'The plan does not compile now. Edit it as AEL, or plan it again.',
   'tasks.plan.none': 'The plan has nothing to run.',

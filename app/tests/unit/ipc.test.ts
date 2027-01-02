@@ -339,6 +339,7 @@ describe('registerInvokeHandlers', () => {
       'tasks:redraft': () => unavailable,
       'tasks:stop-draft': () => unavailable,
       'tasks:set-cloud': () => unavailable,
+      'tasks:clarify': () => unavailable,
       'tasks:start': () => unavailable,
       'tasks:message': () => unavailable,
       'tasks:ask': () => unavailable,

@@ -2,9 +2,12 @@
 // planned in blocks, the plan card, Start pressed with the keyboard, the task's question answered in the thread
 // while a message to it waits for its next turn, the result, a follow-up answered from the run's record and one
 // that becomes a new task, old Assistant links, and a thread deleted; then a tool built and saved with the
-// version it gets, and its versions in Tools with one brought back. Light and dark screenshots, each checked
-// with axe.
+// version it gets, and its versions in Tools with one brought back; and the plan card's question when a file the
+// request names after "in" is there already (decision 0031). Light and dark screenshots, each checked with axe.
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { expect } from '@playwright/test';
 import { engineState, launchDemo, nav, screenshots, test } from './helpers';
 
@@ -71,8 +74,9 @@ function reply(messages: Message[]): unknown {
   return { error: 'unexpected prompt' };
 }
 
-async function scriptedModel(): Promise<{ url: string; prompts: string[]; close(): Promise<void> }> {
+async function scriptedModel(): Promise<{ url: string; prompts: string[]; asked: string[]; close(): Promise<void> }> {
   const prompts: string[] = [];
+  const asked: string[] = []; // what each chat was asked, after its system prompt
   const server = http.createServer((req, res) => {
     let text = '';
     req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
@@ -87,6 +91,7 @@ async function scriptedModel(): Promise<{ url: string; prompts: string[]; close(
       }
       const body = JSON.parse(text) as { model: string; messages: Message[] };
       prompts.push((body.messages[0]?.content ?? '').slice(0, 40));
+      asked.push(body.messages[1]?.content ?? '');
       const answer = reply(body.messages);
       const content = typeof answer === 'string' ? answer : JSON.stringify(answer);
       res.end(JSON.stringify({ model: body.model, message: { role: 'assistant', content }, done: true, done_reason: 'stop', prompt_eval_count: 100, eval_count: 40 }));
@@ -94,7 +99,7 @@ async function scriptedModel(): Promise<{ url: string; prompts: string[]; close(
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, prompts, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+  return { url: `http://127.0.0.1:${port}`, prompts, asked, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
 test('Tasks: a request planned, started with the keyboard, its question answered in the thread, a message, the result, follow-ups', async () => {
@@ -187,6 +192,44 @@ test('Tasks: a request planned, started with the keyboard, its question answered
     expect(model.prompts.filter((p) => p.startsWith('You are an agent')).length).toBeGreaterThanOrEqual(2);
   } finally {
     await model.close();
+  }
+});
+
+test('Tasks: a file named after "in" that is there already: the plan card asks whether to read it or write to it', async () => {
+  // decision 0031: "list each problem reported in notes.md" reads notes.md, or writes the list to it
+  test.setTimeout(180_000);
+  const model = await scriptedModel();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-e2e-notes-'));
+  const notes = path.join(folder, 'notes.md');
+  fs.writeFileSync(notes, '- The checkout is slow on phones.\n');
+  try {
+    const { app, page } = await launchDemo({ policyExtra: `[models]\nurl = "${model.url}"\n\n[models.roles]\ndefault = "scripted:1"\nplanner = "scripted:1"` });
+    await expect(engineState(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    await nav(page).getByRole('link', { name: 'Tasks' }).click();
+    const screen = page.getByTestId('tasks-screen');
+    const input = screen.getByTestId('tasks-composer').getByTestId('tasks-input');
+    await input.fill(`List each problem reported in ${notes}.`);
+    await input.press('Enter');
+    const plan = screen.getByTestId('tasks-thread-view').getByTestId('plan-card');
+    await expect(plan).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+    const question = plan.getByTestId('plan-question');
+    await expect(question).toContainText('notes.md is there already. Should the task read it, or write its result to it');
+    await expect(question).toHaveAttribute('data-chosen', '');
+    await expect(question.getByTestId('plan-question-option')).toHaveText(['Read notes.md', 'Write to notes.md']);
+    await screenshots(app, page, 'tasks-plan-question');
+
+    // ---- The answer: planned again with it, which the planner is told; the choice stays on the card
+    await question.locator('[data-testid="plan-question-option"][data-option="1"]').click();
+    await expect(question).toHaveAttribute('data-chosen', '1', { timeout: 60_000 });
+    await expect(plan).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+    await expect(question).toContainText('Planned as you chose: Write to notes.md.');
+    await expect(question.getByTestId('plan-question-option')).toHaveText(['Read notes.md']);
+    const planned = model.asked.filter((a) => a.startsWith('Task: List each problem'));
+    expect(planned.length).toBe(2);
+    expect(planned[1]).toContain(`${notes} is the file to write the result to`);
+  } finally {
+    await model.close();
+    fs.rmSync(folder, { recursive: true, force: true });
   }
 });
 

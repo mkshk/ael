@@ -2,7 +2,7 @@
 // change; a run's live state is the engine's (runs.get and runs.watch, as on the run page).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskProcess, TaskRequest, TasksInfo, TaskStart, Thread } from '../../../shared/tasks';
+import type { PickFiles, PlanClarify, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskProcess, TaskRequest, TasksInfo, TaskStart, Thread } from '../../../shared/tasks';
 import { keys, unwrap } from './api';
 
 export const tasksKey = ['tasks'] as const;
@@ -52,6 +52,11 @@ export function useStopDraft() {
 export function useSetCloud() {
   const put = usePutThread();
   return useMutation({ mutationFn: (choice: PlanCloud) => unwrap(window.ael.tasks.setCloud(choice)), onSuccess: put });
+}
+
+export function useClarify() {
+  const put = usePutThread();
+  return useMutation({ mutationFn: (choice: PlanClarify) => unwrap(window.ael.tasks.clarify(choice)), onSuccess: put });
 }
 
 export function useStartTask() {

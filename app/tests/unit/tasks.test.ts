@@ -44,7 +44,9 @@ function click(): PresenceGrant {
   return gate.consume(1) as PresenceGrant;
 }
 
-function setup(options: { frames?: { event: string; data: unknown }[]; open?: boolean; streamError?: Error } = {}) {
+type Frames = { event: string; data: unknown }[];
+
+function setup(options: { frames?: Frames | ((body: unknown) => Frames); open?: boolean; streamError?: Error } = {}) {
   const dir = tempDir('ael-tasks-');
   let file: string | null = path.join(dir, 'tasks', 'threads.json');
   let legacy: string | null = path.join(dir, 'assistant', 'history.json');
@@ -60,7 +62,8 @@ function setup(options: { frames?: { event: string; data: unknown }[]; open?: bo
       stream: async (_path, _headers, signal, body, presence) => {
         bodies.push({ body, presence: presence !== undefined });
         if (options.streamError) throw options.streamError;
-        return streamOf(sse(options.frames ?? READY), options.open, signal);
+        const frames = typeof options.frames === 'function' ? options.frames(body) : options.frames;
+        return streamOf(sse(frames ?? READY), options.open, signal);
       },
       request: async (method, p, o) => {
         calls.push({ method, path: p, body: o?.body, presence: o?.presence !== undefined });
@@ -174,6 +177,36 @@ describe('TasksManager: requests and plans', () => {
     expect(bodies.at(-1)).toEqual({ body: { objective: 'Do it better', policy_hint: true, repairs: 2, blocks: true, cloud: { model: 'claude-opus-5-5' } }, presence: true });
     manager.stopDraft(ref);
     expect(() => manager.redraft({ thread: 't000000000000', plan: ref.plan }, null)).toThrow(/no longer in the list/);
+  });
+
+  it('shows the planner’s question, drafts again with the answer, and keeps it with the plan (decision 0031)', async () => {
+    const question = {
+      text: 'notes.md is there already. Should the task read it, or write its result to it, replacing what it holds?',
+      path: '/d/notes.md',
+      options: [
+        { label: 'Read notes.md', clarify: '/d/notes.md is a file to read, not the file to write the result to.' },
+        { label: 'Write to notes.md', clarify: '/d/notes.md is the file to write the result to, replacing what it holds, not a file to read.' },
+      ],
+    };
+    // the engine asks until the answer is in the context
+    const asking = (body: unknown): Frames => {
+      const b = body as { objective: string; context?: string };
+      return b.objective.includes('notes.md') && !b.context ? [READY[0]!, { event: 'result', data: { ok: true, source: SOURCE, model: 'm', question } }] : READY;
+    };
+    const { manager, bodies } = setup({ frames: asking });
+    const thread = await ready(manager, 'List each problem reported in /d/notes.md.');
+    const ref = { thread: thread.id, plan: plan(thread).id };
+    expect(plan(thread).question).toEqual({ ...question, chosen: null });
+    expect(() => manager.clarify({ ...ref, option: 3 }, null)).toThrow(/no such question/);
+    manager.clarify({ ...ref, option: 1 }, null);
+    expect(bodies.at(-1)!.body).toMatchObject({ objective: 'List each problem reported in /d/notes.md.', context: question.options[1]!.clarify });
+    await until(() => plan(latest(manager, thread.id)).status === 'ready');
+    // drafted again with the answer: the planner asks nothing more, and the answer stays with the plan
+    expect(plan(latest(manager, thread.id)).question).toMatchObject({ chosen: 1 });
+    manager.setCloud({ ...ref, cloud: 'claude-opus-5-5' });
+    expect(() => manager.clarify({ ...ref, option: 0 }, null)).toThrow(/click or a key press/);
+    const plain = await ready(manager, 'Sort my downloads');
+    expect(() => manager.clarify({ thread: plain.id, plan: plan(plain).id, option: 0 }, null)).toThrow(/no such question/);
   });
 
   it('keeps each profile’s threads apart, the last hundred, and marks work cut off by closing the app', () => {
