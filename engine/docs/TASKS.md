@@ -483,6 +483,14 @@ Saturday from its web pages, a logo the person picks, and two months of sales jo
 --tasks src/ael/task_eval_heldout_m21.json --repeat 3`. Its failures were read after M21's measurement (decision
 0030, "Results"), so it is spent too.
 
+**M22's held-out set** (`src/ael/task_eval_heldout_m22.json`, 10 tasks) was written the same way, and committed
+before M22's other work began: a mileage claim at a rate, PayPal's December payments added up, Discord's feature
+requests listed in a new file, the deadlines in a folder of emails, a play's time and the last bus there, prices
+that rose, an AEL document of December's sales, Pipedrive's big deals totalled, GitLab's failed pipelines counted,
+and a venue for the number of guests the person gives. `ael eval --set tasks --tasks
+src/ael/task_eval_heldout_m22.json --repeat 3`. In any set, a task's `plan` answer picks the option of the plan
+card's question (decision 0031), as its `human.*` answers answer a block's questions.
+
 ### Results on the dev box
 
 Measured 2027-01-01 (M21) with the same model and machine as below, on M21's code before its last three fitting
