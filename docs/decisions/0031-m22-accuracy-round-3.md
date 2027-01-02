@@ -1,6 +1,6 @@
 # 0031. Accuracy, round 3 (M22)
 
-- Status: items 1–4 decided by the owner on 2027-01-02. Items 5 onward are proposed by the agent in M22, for the
+- Status: items 1–4 decided by the owner on 2027-01-02. Items 5–14 are proposed by the agent in M22, for the
   owner to confirm. They follow decision 0030 (plan fitting, round 2, M21).
 - Date: 2027-01-02
 
@@ -112,8 +112,117 @@ block gave, and the report left out the lines behind them. That held-out set is 
     code before items 9's sentence and 13 (29f1686): M21's set passed 8 of 10 (M21's code: 5, 5 and 5), and the
     planned tasks 5 of 5, the example task in 18 turns. The sales, the support problems and the timesheet passed.
     The two failures: the library, whose events block had no grant on its page (item 13), and Mailchimp, whose
-    first block took November's campaign for one of December's. This round is not an independent measure.
+    first block took November's campaign for one of December's. With item 9's sentence and item 13 (d08f95b),
+    the library and the example task were run once more, and both passed. This round is not an independent
+    measure.
 
 ## Results
 
-To be measured on the dev box on M22's code, after a development round on M21's spent held-out set.
+Measured on the dev box on 2027-01-02 with the dev policy: `qwen3.5:9b-q4_K_M` on Ollama 0.40.25 (`num_ctx` 8192,
+no thinking) on the 8 GB laptop GPU, as in M19 to M21. Main's code with the new held-out set is commit 11cbcfd
+(90a6b0f and the set); M22's is commit d08f95b, with items 6 to 13.
+
+| | Main's code | M22's code | Done when (item 2) |
+|---|---|---|---|
+| The new held-out set, 3 rounds of its 10 tasks | 12/30 (4, 4, 4) | **21/30** (7, 6, 8): met, 9 more | at least 6 more |
+| The example task, 10 runs | 8/10 (M21's PR) | **8/10**: met | at least 8/10 |
+| The 51-task eval | 48/51 (M21's PR) | **48/51**: met | at least 48/51 |
+
+**The held-out set, task by task** (P a pass, . a failure, rounds 1 to 3):
+
+| Task | Main's code | M22's code |
+|---|---|---|
+| a mileage claim at 45p a mile | P P . | P P P |
+| PayPal's December payments added up | . . P | P P P |
+| Discord's feature requests, listed "in" a file | . . . | P . P |
+| the deadlines in a folder of emails | P P P | P P P |
+| a play's start and the last bus there | . P P | P . P |
+| the prices that rose | . . . | . P P |
+| an AEL document of December's sales | . . . | P P P |
+| Pipedrive's open deals over $5,000 | P . . | . . . |
+| GitLab's failed pipelines in a week | P P P | P P P |
+| the guests asked, then the cheapest venue | . . . | . . . |
+
+Five tasks gained 10 runs between them:
+- **the sums** (+6): on main's code, the model added up the figures itself: December's sales came to 248, 227
+  and 227 for 271.5, PayPal's payments to 474.74 and 520.24 for 565.74, and the mileage claim to £60.30 for
+  £61.20. On M22's code, all nine runs called `data.calculate` (items 6 and 7): 1 to 3 calls in the mileage and
+  PayPal runs, and 5, 6 and 25 in the sales document's;
+- **the prices that rose** (+2): on main's code, all three plans granted their workflow `web.fetch` on
+  `"new_prices_url"`, the name of an input, and the policy refused them before a block ran. Item 13 adds the
+  page the request names;
+- **Discord** (+2): on main's code, all three runs failed before a block ran (below), and two of the plans read
+  requests.md, which is not there, with no grant to write it. On M22's code the planner is told that it is the
+  file to write (item 11), and all three plans had the grant.
+
+Pipedrive lost a run, and the play and its bus passed two runs on both (below). The net gain is 9 runs.
+
+**What still fails in the held-out set.** Read after the measurement, so the set is spent. The 9 failed runs:
+
+- **an input no block gives** (4 runs), so no block ran:
+  - the venue, all three runs: in one, the plan gave the workflow an input `guest_count`, which the person is to
+    be asked for, so the run had none to start with. In the other two, types were written as names
+    (`output: result_text`, an input typed `cheapest_venue`), which does not compile, and two repairs did not
+    mend it. Main's code failed all three in the same two ways;
+  - Discord, one run: the workflow's inputs `server_id` and `channel_name` had no value. In the two runs that
+    passed, the model gave them one (`"#feedback"`, "the first Discord server the bot is in"). Main's code
+    failed all three runs on `server_id` before any block ran;
+- **a wrong tool** (3 runs): for Pipedrive, all three plans fetched the deals with
+  `pipedrive.get_deals_summary`, which gives counts and values by currency, not the deals, and which the eval
+  has no answer for. The block's call failed, it finished with no data, and the next block, with no input,
+  failed. Main's code chose that tool in two of its three runs, and `pipedrive.list_deals` in the one that
+  passed;
+- **two blocks that took on each other's part** (1 run): the prices' two reading blocks ran at once. The review
+  read each objective's last sentence, that its result is all the comparing block gets from it, as asking for
+  all the data that block needs ("the result is missing the old prices"), and each block then tried the other's
+  part: the block for the shop's page tried to fetch the CSV with `web.fetch`, which has no grant on it, and
+  finished saying it had no old prices. The replanner took that as true and told the last block to report that
+  the comparison could not be made, which it did;
+- **the bus's other time** (1 run): the play's block chose the right bus and gave 19:02, when it gets to the
+  Theatre Royal, not 18:35, when it leaves Market Square.
+
+The `figures` check (item 8) did not send a block back in any run of the held-out set, the example task or the
+eval. In the nine runs that had sums, the blocks called `data.calculate` without it.
+
+**The example task** passed 8 of 10 runs, in 19 to 27 turns and 6 to 8 minutes each (M21: 26 to 38 turns, 10 to 13
+minutes). The replanner still copied data into 10 of its 31 revisions in the 10 runs (the report's figures in 8,
+the shop's products in 2), and the engine's sentence of item 9 was added to 12. Each copy held every line, and
+every report passed its checks (in M21 one report kept only four totals). The two failures were both at the deploy
+block, which was told to deploy "the folder the block before gives". The site's block did not say which folder it
+made, and the deploy block gave one it made up (`/workspace/static-site`, `/workspace/populated-static-site`),
+which the task may not read:
+- in one run it made the call once, tried it twice more the same way (the loop refuses a repeat), and finished
+  without a deployment. The review sent it back once;
+- in the other it tried other paths for the folder, deployed with no folder, and then deployed a page of its
+  own, "Placeholder", 34 times under 34 names, until its 50 turns ran out. Each of those 35 deployments asked to
+  be approved, and the eval approves every request. In the app the person would have been asked each time.
+
+**The 51-task eval** passed 48 of 51, in 33 minutes at 4.0 turns a task (M21: 52 minutes, 4.1 turns). Two failures
+are the counting tasks, as since M12 (a section count of 5 for 4, a word count of 6 for 7). The third,
+`doc-spend-report`, passed in M21. This time its document gave the right total as "$6,410.50", and the eval's
+check looks for "6410". `draft-replicas`, which failed in M21, passed. The review sent back 11 finishes in 11
+tasks (M21: 11 in 10), and all 11 passed.
+
+The code measured was not changed between the three measurements. None of them was run again, on that code or on
+later code.
+
+**Development.** Items 6 to 13 were built against M21's held-out set, which was spent, and the main eval's five
+planned tasks (item 14). Those runs are not an independent measure.
+
+**What to do next** (proposed, for the owner):
+
+- **an input no block gives:** a workflow input with no value, or one the person is to be asked for, could be
+  dropped by the checker, or taken from the block that asks. A type written as a name could be mended to `Any`;
+- **a block that finishes with nothing:** a block whose result is empty after its tool failed could fail there,
+  with the tool's error, rather than the block after it failing for want of an input. Pipedrive's plans could also
+  be pointed at `pipedrive.list_deals` for "which deals";
+- **the folder to deploy:** the block that makes a site could give its folder in its result, and the deploy block
+  read it from there, as item 9 does for data. A deploy block that deploys a page it wrote itself could be stopped;
+- **what a block passes on, in the review:** the sentence that a block's result is all a later block gets could
+  say "from your part", so that neither the block nor the review takes the later block's other inputs as its
+  own;
+- **the replanner's copies:** it still copies data into a third of its revisions. The copies held every line this
+  time; the engine could also take the data out of a revision itself;
+- **the eval's figure checks:** `doc-spend-report` could accept a figure written with a thousands comma. That is a
+  change to the eval, for the next measurement, not this one;
+- a new held-out set for whatever is changed.
