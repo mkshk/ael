@@ -417,8 +417,10 @@ def test_the_plan_is_revised_between_blocks(server, folder, store):
     [asked] = model.replans
     assert '- a (succeeded): Find the month\n  result: "March"' in asked["messages"][1]["content"]
     assert "Blocks not started yet: b" in asked["messages"][1]["content"]
-    second = model.bodies[1]["messages"][1]["content"]
-    assert second.startswith("Objective: Write the March report\n(The task's plan was revised: a found March)")
+    assert "- b (pending): Write the report\n  reads the results of: a" in asked["messages"][1]["content"]
+    second = model.bodies[1]["messages"][1]["content"]  # added to the objective as planned (decision 0031)
+    assert second.startswith("Objective: Write the report\nRevised after the blocks before it: Write the March "
+                             "report\n(The task's plan was revised: a found March)")
     report = asyncio.run(replay(store, r.run_id))
     assert report.matches, report.differences
     assert len(model.replans) == 1
@@ -434,7 +436,8 @@ def test_a_revised_block_is_reviewed_against_its_planned_objective_and_replanned
     r = go(compile_src(three.replace("REPLAN", "replan: orchestrator")), server, folder)
     assert r.ok, r.error
     later = model.replans[-1]["messages"][1]["content"]
-    assert "- c (pending): Write the report\n  revised: Skip the report: use a placeholder" in later
+    assert "- c (pending): Write the report\n  reads the results of: b\n  revised: Skip the report: use a " \
+           "placeholder" in later
     review = model.reviewed[-1]["messages"][1]["content"]
     assert review.startswith("Objective: Write the report\n(Revised before this block started; a revision may add "
                              "specifics, not drop what the objective above asks: Skip the report: use a placeholder)")

@@ -76,6 +76,8 @@ CHECK_LIMIT = 3  # finishes one check refuses, with no tool call that succeeded 
 FAILED_LIMIT = 2  # failures of one call (a tool and its arguments), with nothing changed since, before it is refused
 EMPTY_ASKED = re.compile(r"\b(?:empty|blank)\b", re.IGNORECASE)  # an objective that asks for an empty file
 WRITTEN_MIN = 40  # a write call's text argument this long is what the block wrote (its links are checked)
+CALCULATE = "data.calculate"  # a block told to work its figures out with it (planner.blocks.ADD_UP, decision 0031)
+CALCULATORS = (CALCULATE, "data.group", "data.describe", "data.pivot", "data.compute")  # tools that work figures out
 REVIEW_TOKENS = 300
 
 SYSTEM = """You are an agent inside an AEL task. Work toward the objective until it is done, then finish.
@@ -239,6 +241,8 @@ class LoopAgent(AgentLoop):
         self.reviewed = False  # the review refused a finish in this try
         self.called = 0  # calls of the block's tools (not its own plan, notes or search) in this try
         self.nudged = False  # a finish with no tool called was sent back in this try
+        self.calculated = False  # a tool worked figures out in this try (CALCULATORS)
+        self.figured = False  # a finish with figures worked out by the block itself was sent back in this try
         self.named_type = False  # a finish whose result was a type's name was sent back in this try
         self.cut_off = 0  # replies cut off at TURN_TOKENS in a row
         self.last_check = ""  # the check that refused the latest finish
@@ -269,8 +273,8 @@ class LoopAgent(AgentLoop):
     # ------------------------------------------------------------ prompt
     def text(self, key: str) -> str | None:
         revised = self.run.revisions.get(self.path) if key == "objective" else None
-        if revised is not None:
-            return revised["objective"]
+        if revised is not None:  # added to the objective as planned, never in its place (decision 0031)
+            return f"{super().text('objective') or ''}\nRevised after the blocks before it: {revised['objective']}"
         return super().text(key)
 
     def all_tools(self) -> dict[str, Any]:
@@ -507,6 +511,16 @@ class LoopAgent(AgentLoop):
             problem = (f"you are finishing without having called any of your tools ({', '.join(own[:6])}): if the "
                        "objective needs what they give, call them first; if it does not, finish again with this result")
             return self.refuse(turn, "tools", problem)
+        if not self.calculated and not self.figured and CALCULATE in self.all_tools() \
+                and CALCULATE in self.planned_objective():  # told to work figures out with it (decision 0031)
+            figures = checks.unworked_figures(checks.texts_of(value) + [text for _, text in self.written],
+                                              [self.task, *self.evidence])
+            if figures:
+                self.figured = True  # once a try: a figure may have been read where the check did not see it
+                problem = (f"your result gives {', '.join(figures[:3])}, which no tool gave: work each figure out "
+                           f"with {CALCULATE} from the figures you read, and give the number it returns; if one was "
+                           "read just as it is, finish again with this result")
+                return self.refuse(turn, "figures", problem)
         if self.review_on and not self.reviewed:
             missing_text = await self.review(turn, value)
             if missing_text:
@@ -739,6 +753,7 @@ class LoopAgent(AgentLoop):
             if error is None:
                 text = dumps(values[node["id"]])
                 self.evidence.append(text)
+                self.calculated = self.calculated or tool.name in CALCULATORS
                 self.check_refusals.clear()
                 self.touched += [v for v in args.values() if isinstance(v, str) and len(v) < 1000 and "\n" not in v
                                  and checks._absolute(v)]

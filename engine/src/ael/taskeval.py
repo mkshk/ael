@@ -30,7 +30,8 @@ A task is one of:
 `{dir}` in an objective, an outline, an answer or a check is the task's folder. The person is scripted:
 `answers` maps a human.* tool to its answer (`{"decline": true}` declines; `human.request_folder+code` and
 `+write` answer a request that asked for that first; a `human.choose` answer picks the option that is it or holds it,
-as the model words the options), and `messages` are written to the task before it starts. The
+as the model words the options; `plan` answers the plan card's question, if the planner asks one, by the option it
+picks, and counts as asked), and `messages` are written to the task before it starts. The
 question whether to try a step again (decision 0028) is answered yes, as every approval is. Tools are searched by keyword only (no embedding model), so the eval needs only the
 chat model. Nothing outside the task's folder is touched: its permissions name only that folder.
 """
@@ -391,9 +392,18 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
             from .connectors.accounts import by_service
 
             planning = time.monotonic()
-            drafted = draft_blocks(_fill(task["objective"], d), registry, policy.models,
-                                   role="orchestrator" if "orchestrator" in policy.models.roles else "default",
+            role = "orchestrator" if "orchestrator" in policy.models.roles else "default"
+            drafted = draft_blocks(_fill(task["objective"], d), registry, policy.models, role=role,
                                    accounts=by_service(accounts))
+            answer = (task.get("answers") or {}).get("plan")
+            if drafted.question and isinstance(answer, str):  # the plan card's question, as the person answers it
+                labels = [o["label"] for o in drafted.question["options"]]
+                picked = _option(answer, labels)
+                if picked in labels:
+                    clarify = drafted.question["options"][labels.index(picked)]["clarify"]
+                    r.asked.append("plan")
+                    drafted = draft_blocks(f"{_fill(task['objective'], d)}\n\nContext:\n{clarify}", registry,
+                                           policy.models, role=role, accounts=by_service(accounts))
             r.plan_seconds, r.plan_repairs = round(time.monotonic() - planning, 1), drafted.repairs
             if not drafted.ok:
                 r.error, r.source = "the planner's blocks did not compile", drafted.source or ""
@@ -456,7 +466,7 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
         r.turns = sum(1 for e in run.events if e["event"] == "agent_turn")
         r.tool_calls = sum(len(e.get("calls") or []) for e in run.events if e["event"] == "agent_turn")
         r.searches = sum(1 for p in run.nodes if "/search" in p)
-        r.asked = [e["capability"] for e in run.events if e["event"] == "question_asked"]
+        r.asked += [e["capability"] for e in run.events if e["event"] == "question_asked"]
         r.replans = sum(1 for p in run.nodes if "replan#" in p)
         r.retries = sum(1 for e in run.events if e["event"] == "agent_retry")
         r.checks = [e["check"] for e in run.events if e["event"] == "agent_check"]

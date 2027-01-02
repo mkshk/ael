@@ -164,6 +164,43 @@ def review_verdict(reply: dict) -> str:
             else "something the objective asks for is missing")
 
 
+# a figure in what a block gives: 136, 61.20, 1,234.5 (not a part of a word, a date, a time or a version)
+FIGURE = re.compile(r"(?<![\w.,/:-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\w/:-]|[.,]\d)")
+# any number in what it was given or read, wherever it stands (a CSV's cells, JSON): 112.00 in "mug,112.00"
+READ = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])|(?<![\d.])\d+(?:\.\d+)?")
+SMALL = 100  # a whole number below this is a count, a day or an item's number, not a figure worked out
+
+
+def texts_of(value: Any) -> list[str]:
+    """The strings and numbers in a value, as they are (not as JSON, whose escapes hide a figure after a line)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, bool) or value is None:
+        return []
+    if isinstance(value, (int, float)):
+        return [json.dumps(value)]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in texts_of(v)]
+    if isinstance(value, (list, tuple)):
+        return [t for v in value for t in texts_of(v)]
+    return [str(value)]
+
+
+def unworked_figures(texts: Iterable[str], evidence: Iterable[str]) -> list[str]:
+    """Figures in what a block gives or writes that none of its inputs or tools gave: ones it worked out itself
+    (decision 0031). Whole numbers below SMALL are left out: a list's numbering, a count or a day."""
+    seen = {float(f.replace(",", "")) for text in evidence for f in READ.findall(text)}
+    out: list[str] = []
+    for text in texts:
+        for f in (m.group() for m in FIGURE.finditer(text)):
+            n = float(f.replace(",", ""))
+            if n in seen or (n.is_integer() and "." not in f and n < SMALL):
+                continue
+            seen.add(n)
+            out.append(f)
+    return out
+
+
 def result_paths(value: Any, t: Any, types: dict) -> list[str]:
     """The values of type Path in a result of type `t`, in order."""
     out: list[str] = []

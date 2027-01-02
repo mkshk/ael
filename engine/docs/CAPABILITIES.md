@@ -670,6 +670,7 @@ The `data.*` table operations work on rows (lists of maps) in memory and touch n
 | `data.describe` | Each column's type, counts, distinct and most common values, and for numbers min, max, sum, mean and median. |
 | `data.dedupe` | Removes duplicate rows, keeping the first or the last. |
 | `data.compute` | Adds a column from a small formula (below). |
+| `data.calculate` | Works out one expression of numbers exactly, as a calculator does (below), and returns a `Float`. |
 | `data.slice`, `data.union` | Some of the rows; lists of rows stacked into one. |
 | `data.flatten`, `data.get` | JSON into flat rows (`address.city`); a value out of JSON by its path (`items[0].name`, `items[*].price`). |
 | `data.convert` | Columns to `number`, `integer`, `text`, `bool` or `date` (with `date_format`, such as `%d/%m/%Y`); what cannot be converted is empty, and the step says how many. |
@@ -686,6 +687,12 @@ runs code. It has column names (bare, or `[in brackets]` when they have spaces),
 `min`, `max`, `sum`, `concat`, `lower`, `upper`, `trim`, `len`, `coalesce`, `if`, `empty`, `number`,
 `text`, `year`, `month`, `day` and `days_between`. A formula may name only columns the rows have, and
 is at most 1,000 characters. A sum with an empty or non-number cell, or a division by zero, is empty.
+
+`data.calculate {expression}` takes the same language with numbers only, and no columns: `12.4 + 7.5 + 38`, or
+`round(136 * 0.45, 2)`. A currency sign is ignored (`£61.20`), and the result is rounded to 10 decimal places, so
+`0.1 + 0.2` is `0.3`. A name in it, or an expression that gives no number (a division by zero, or text), is an
+error that says so. A block that works figures out from ones it read is given it and told to use it, not to work
+them out itself (decision 0031; [TASKS.md](TASKS.md), "Made to fit the request").
 
 ### Text tools (`llm.*`)
 

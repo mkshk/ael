@@ -21,6 +21,7 @@ gains no trust from having been rendered; model output is untrusted input throug
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from typing import Any, Callable
@@ -231,10 +232,11 @@ STORE_RESULT = " Its result is the store and its products, each with its cartUrl
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
 # M20: blocks put what they found in their scratchpad and passed on "I have extracted names and roles"
-PASS_ON = (" Its result is all that {users} {get} from it: give in it the data {they} (the names, figures and lines "
-           "themselves), not an account of what it did.")
+PASS_ON = (" Its result is all that {users} {get} from it: give in it the data {they} as you read it (the names, "
+           "figures, dates and times themselves), not an account of what it did, nor a yes or no in its place.")
 # M21: "the data itself (every name, figure and line ...), not a summary" had the review send back a right list of
-# the overdue invoices, as a summary, for all the raw data, which the model then could not write in 2048 tokens
+# the overdue invoices, as a summary, for all the raw data, which the model then could not write in 2048 tokens.
+# M22: the library's block passed on `library_open: true` for its hours (decision 0031)
 # A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
 # it exported to no folder with no document id (decision 0027).
 SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
@@ -414,13 +416,27 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                  code_folders: list[str] | None = None, accounts: dict[str, list[str]] | None = None) -> DraftResult:
     """A block outline for `task`, rendered and checked, with up to `max_repairs` repairs. `code_folders`: the
     folders the person gave the task for code (decision 0023, item 2), which the planner is told about.
-    `accounts`: the policy's connector account names by service, which the planner may name in its grants."""
+    `accounts`: the policy's connector account names by service, which the planner may name in its grants.
+    A file the request names after "in" that is not there yet is a file to write, and the planner is told so; one
+    that is there could be read or written, and the result's `question` asks which, for the plan card, whose answer
+    comes back in the task's context (readings, decision 0031)."""
     if not task.strip():
         raise ValueError("the task is empty")
     spec = models.role(role)
     system = system_prompt(registry, task, code_folders, accounts)
+    request = task.split("\n\nContext:\n", 1)[0]
+    writes, either = readings(request)
+    writes += [p for p in either if WRITE_IT.format(path=p) in task]  # the person's answer on the plan card
+    either = [p for p in either if p not in writes and READ_IT.format(path=p) not in task]
     user = task_prompt(task, policy_hint)
+    if writes:
+        user += "\n\n" + " ".join(WRITE_NOTE.format(path=p) for p in writes if WRITE_IT.format(path=p) not in task)
     result = DraftResult(task, False, None, model=spec.model)
+    if either:  # the plan card asks which was meant (decision 0031); the plan is drafted as the model reads it
+        path = either[0]
+        result.question = {"text": ASK_WHICH.format(name=os.path.basename(path)), "path": path, "options": [
+            {"label": f"Read {os.path.basename(path)}", "clarify": READ_IT.format(path=path)},
+            {"label": f"Write to {os.path.basename(path)}", "clarify": WRITE_IT.format(path=path)}]}
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     for round_no in range(max_repairs + 1):
         started = time.monotonic()
@@ -444,7 +460,7 @@ def draft_blocks(task: str, registry: Registry, models: ModelConfig, *, role: st
                 outline = for_browser(outline, task.split("\n\nContext:\n", 1)[0])
             if any(_documents(b) for b in outline.get("blocks") or [] if isinstance(b, dict)):
                 outline = for_documents(outline, task.split("\n\nContext:\n", 1)[0])
-            outline = for_request(outline, registry, task.split("\n\nContext:\n", 1)[0])
+            outline = for_request(outline, registry, request, writes)
             source = render(outline, registry)
             errors, warnings, workflows = check(source, registry)
             errors = outline_problems(outline) + errors
@@ -786,9 +802,10 @@ def for_hosting(outline: dict) -> dict:
 
 
 def _tell(block: dict, sentence: str) -> None:
-    """Add a sentence to a block's objective, once."""
-    if sentence not in str(block.get("objective", "")):
-        block["objective"] = str(block.get("objective", "")).rstrip() + sentence
+    """Add a sentence to a block's objective, once (after a full stop, when the model wrote none)."""
+    objective = str(block.get("objective", "")).rstrip()
+    if sentence not in objective:
+        block["objective"] = objective + ("." if objective and objective[-1] not in ".!?:;" else "") + sentence
 
 
 def for_connectors(outline: dict, accounts: dict[str, list[str]] | None = None, request: str = "") -> dict:
@@ -1000,6 +1017,25 @@ FETCH_ONLY = (" Your part is only what your objective says: fetch it and give it
               "you do the rest of the request with it, so do not start on their part; finish once you have the data.")
 # a result of these types has no fields: `b.output` of one does not check (E0207)
 SCALARS = ("String", "Int", "Float", "Bool", "Path", "Duration")
+# M22 (decision 0031)
+# "list each problem that was reported in /d/support.md": a file after "in", in a sentence that lists or writes
+IN_PATH = re.compile(r"(?:^|\s)in\s+(?:(?:the|a|an|my|new)\s+)?(?:(?:file|document|note|notes)\s+)?$")
+LISTS = re.compile(r"(?<![a-z])(list|note|jot|record|collect|gather|write|put|set out)(?![a-z])")
+WRITE_NOTE = "{path} does not exist yet: it is the file to write the result to, not a file to read."
+# the plan card's question when the file is there, and what each answer tells the planner
+READ_IT = "{path} is a file to read, not the file to write the result to."
+WRITE_IT = "{path} is the file to write the result to, replacing what it holds, not a file to read."
+ASK_WHICH = ("{name} is there already. Should the task read it, or write its result to it, replacing what it "
+             "holds?")
+# a block that works a figure out from others: a sum, a total, a share, a difference, a rate
+# (not in a name: "all that sum_sales gets from it")
+ARITHMETIC = re.compile(r"(?<![a-z_])(sums?|summ(ed|ing)|add(s|ed|ing)?( (them|these|it|all))? up|totals?|"
+                        r"totall?(ed|ing)|subtotals?|averages?|work(s|ed|ing)? out|calculat[a-z]*|how much|"
+                        r"percentages?|per ?cent|differences?|multipl[a-z]*)(?![a-z_])")
+CALCULATE = "data.calculate"
+# its figures are worked out by a tool: a 9B model added up wrong (M21: the sales task's total, three runs of six)
+ADD_UP = (f" Work out each sum, total or other figure with {CALCULATE} (an expression of the figures as you read "
+          "them), not in your head, and give the number it returns.")
 
 
 def _norm(path: str) -> str:
@@ -1096,6 +1132,28 @@ def paths_in(text: str) -> tuple[list[str], list[str]]:
     return named, targets
 
 
+def readings(text: str, exists: Callable[[str], bool] = os.path.exists) -> tuple[list[str], list[str]]:
+    """The files a request names after "in" in a sentence that lists or writes something ("list each problem that
+    was reported in /d/support.md"), where the path ends a sentence or a clause: those not there yet, which only a
+    write can mean, and those that are, which it could mean either way (decision 0031). M21's plans read the file
+    that was not there in three runs of six, and wrote nothing."""
+    from ..runtime.checks import PATH
+
+    writes: list[str] = []
+    either: list[str] = []
+    for m in PATH.finditer(text or ""):
+        path = m.group(1)
+        if path in writes or path in either or not IN_PATH.search(text[max(0, m.start() - 40):m.start()].lower()):
+            continue
+        if not re.match(r"(?:[.!?,;]+(?:\s|$)|\s*$|\s*\n)", text[m.end():]):
+            continue
+        start = max(text.rfind(". ", 0, m.start()), text.rfind("? ", 0, m.start()), text.rfind("\n", 0, m.start()))
+        if not LISTS.search(text[start + 1:m.start()].lower()):
+            continue
+        (either if exists(path) else writes).append(path)
+    return writes, either
+
+
 def _result_block(outline: dict, blocks: list[dict]) -> dict | None:
     """The block whose result is the task's: the one its only output names, else the last."""
     outputs = [o for o in outline.get("outputs") or [] if isinstance(o, dict)]
@@ -1125,7 +1183,7 @@ def _floats(kind: str) -> str:
     return re.sub(r"(?<![\w])Int(?![\w])", "Float", kind)
 
 
-def for_request(outline: dict, registry: Registry | None, request: str = "") -> dict:
+def for_request(outline: dict, registry: Registry | None, request: str = "", writes: list[str] | None = None) -> dict:
     """An outline made to fit the person's request (decisions 0029, 0030). A 9B model's plans failed before a block
     ran, or left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to
     what the model wrote, from the request and the tools it chose; it takes away only inputs no one could give and
@@ -1178,11 +1236,20 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
       orders": woocommerce.list_orders), when none of its tools for the service is named for it: the plan had
       only get_sales_totals, which has no orders in it;
     - an objective that says to "ask which" or "ask whether" asks the person ("present the quotes to the user and
-      ask which one they prefer")."""
+      ask which one they prefer").
+
+    M22 (decision 0031), from M21's held-out runs:
+
+    - a block that works a figure out (a sum, a total, a share: ARITHMETIC in its name or objective, else the block
+      whose result is the task's when the request asks for one) gets data.calculate and is told to work each
+      figure out with it (ADD_UP): three of the sales task's six runs added up wrong;
+    - `writes`: files the request names after "in" that are to be written (readings), which are then written to as
+      the ones after "to" are."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())
     named, targets = paths_in(request)
+    targets += [p for p in writes or [] if p in named and p not in targets]  # "in" a file to write (M22)
 
     # inputs no one can give
     tool_names = {n.replace(".", "_") for n in registry.names()} if registry is not None else set()
@@ -1339,6 +1406,19 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
                     and "Int" in str(f.get("type") or ""):
                 f["type"] = _floats(str(f["type"]))
 
+    # a figure worked out by a tool (M22): the blocks that speak of one, else the one whose result is the task's
+    if registry is None or registry.resolve(CALCULATE) is not None:
+        figuring = [b for b in blocks if not (_coding(b) or _browsing(b))]
+        adding = [b for b in figuring if ARITHMETIC.search(
+            COUNTED.sub(" ", f"{b['name'].replace('_', ' ')} {b.get('objective') or ''}".lower()))]
+        if not adding and figuring and ARITHMETIC.search(COUNTED.sub(" ", lowered)):
+            result = _result_block(out, blocks)
+            adding = [result if result in figuring else figuring[-1]]
+        for b in adding:
+            if not any(str(t) in (CALCULATE, "data.*") for t in b.get("tools") or []):
+                b["tools"] = list(dict.fromkeys([str(t) for t in b.get("tools") or []] + [CALCULATE]))
+            _tell(b, ADD_UP)
+
     # a number asked for
     if NUMBER_ASKED.search(lowered):
         counted = bool(COUNT_ASKED.search(lowered))
@@ -1350,4 +1430,4 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
 
 
 __all__ = ["SCHEMA", "draft_blocks", "for_code", "for_connectors", "for_documents", "for_hosting", "for_request",
-           "outline_problems", "paths_in", "plain_references", "render", "system_prompt"]
+           "outline_problems", "paths_in", "plain_references", "readings", "render", "system_prompt"]

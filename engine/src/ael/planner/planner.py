@@ -51,6 +51,9 @@ class DraftResult:
     attempts: list[Attempt] = field(default_factory=list)
     model: str = ""
     workflows: list[str] = field(default_factory=list)
+    # for the plan card, when the request could mean two things (planner.blocks.readings, decision 0031):
+    # {"text", "path", "options": [{"label", "clarify"}]}; the answer's `clarify` goes in the request's context
+    question: dict | None = None
 
     @property
     def used_fallback(self) -> bool:
@@ -67,7 +70,8 @@ class DraftResult:
     def to_dict(self) -> dict:
         return {"task": self.task, "ok": self.ok, "model": self.model, "workflows": self.workflows,
                 "used_fallback": self.used_fallback, "repairs": self.repairs, "source": self.source,
-                "errors": self.errors, "attempts": [a.to_dict() for a in self.attempts]}
+                "errors": self.errors, "attempts": [a.to_dict() for a in self.attempts],
+                **({"question": self.question} if self.question else {})}
 
 
 def check(source: str, registry: Registry) -> tuple[list[dict], list[dict], list[str]]:

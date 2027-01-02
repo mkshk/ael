@@ -238,10 +238,11 @@ def test_a_block_that_others_come_after_is_told_its_result_is_what_they_get():
     fitted = for_request(outline, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
     first, second, last = (b["objective"] for b in fitted["blocks"])
     assert first == ("Find the products with fewer than 5 in stock. Its result is all that count and write get from "
-                     "it: give in it the data they need (the names, figures and lines themselves), not an account "
-                     "of what it did.")
-    assert second.endswith("all that write gets from it: give in it the data it needs (the names, figures and lines "
-                           "themselves), not an account of what it did.")
+                     "it: give in it the data they need as you read it (the names, figures, dates and times "
+                     "themselves), not an account of what it did, nor a yes or no in its place.")
+    assert second.endswith("all that write gets from it: give in it the data it needs as you read it (the names, "
+                           "figures, dates and times themselves), not an account of what it did, nor a yes or no in "
+                           "its place.")
     assert last == "Write the list and the count to /d/restock.txt."
     again = for_request(fitted, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
     assert [b["objective"] for b in again["blocks"]] == [first, second, last]  # told once
@@ -472,11 +473,99 @@ def test_a_service_s_list_tool_for_what_the_request_names():
                                 ["woocommerce.get_sales_totals"], output="Any"),
                           block("top", "Find the customer who spent the most.", [], ["get_sales_totals"])]}
     fetch = for_request(outline, REG, asked)["blocks"][0]
-    assert fetch["tools"] == ["woocommerce.get_sales_totals", "woocommerce.list_orders"]  # "customer": none
+    assert fetch["tools"] == ["woocommerce.get_sales_totals", "woocommerce.list_orders",  # "customer": none
+                              "data.calculate"]  # "sales totals": it adds up (M22)
     # a tool for them already there, or all the service's tools: nothing added
     outline["blocks"][0]["tools"] = ["woocommerce.list_orders", "woocommerce.list_customers"]
-    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == outline["blocks"][0]["tools"]
+    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == outline["blocks"][0]["tools"] + ["data.calculate"]
     outline["blocks"][0]["tools"] = ["woocommerce.*"]
-    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == ["woocommerce.*"]
+    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == ["woocommerce.*", "data.calculate"]
     mine = for_request(linear_outline(), REG, LINEAR)["blocks"][0]
     assert mine["tools"] == ["linear.my_issues"]  # "issues": my_issues lists them
+
+
+# M22 (decision 0031): what M21's held-out runs showed
+
+def test_a_block_that_adds_up_works_its_figures_out_with_a_tool():
+    # M21: three of the sales task's six runs gave a wrong total, added up by the model
+    from ael.planner.blocks import ADD_UP
+
+    asked = "Put the sales in /d/nov.csv and /d/dec.csv together in /d/sales.csv, and answer with the total."
+    outline = {"name": "sales", "inputs": [], "permissions": [],
+               "blocks": [block("join", "Read both files and put their rows together in /d/sales.csv.",
+                                ["filesystem.read", "filesystem.write"], output="Any"),
+                          block("sum_sales", "Add up the amount of every sale.", ["data.group"], ["join"], "Float")]}
+    fitted = for_request(outline, REG, asked)
+    first, second = fitted["blocks"]
+    assert "data.calculate" not in first["tools"] and ADD_UP not in first["objective"]
+    assert second["tools"] == ["data.group", "data.calculate"] and second["objective"].endswith(ADD_UP)
+    assert for_request(fitted, REG, asked)["blocks"][1]["objective"].count(ADD_UP) == 1  # told once
+    # no block speaks of it: the one whose result is the task's
+    outline["blocks"][1]["objective"] = "Answer with the figure the request asks for."
+    again = for_request(outline, REG, asked)["blocks"]
+    assert ADD_UP not in again[0]["objective"] and again[1]["tools"] == ["data.group", "data.calculate"]
+    # a count is not a sum
+    counted = for_request({**outline, "blocks": [block("n", "Count the number of rows.", ["filesystem.read"])]}, REG,
+                          "Count the number of rows in /d/sales.csv.")
+    assert "data.calculate" not in counted["blocks"][0]["tools"]
+    assert codes(fitted) == []
+
+
+def test_a_file_after_in_that_is_not_there_yet_is_the_one_to_write():
+    # M21: "list each problem that was reported in support.md": three plans of six read the file that was not there
+    from ael.planner.blocks import readings
+
+    there = {"/d/notes.md", "/d/inbox"}.__contains__
+    slack = "Read the recent messages in #support on Slack and list each problem that was reported in /d/support.md."
+    assert readings(slack, there) == (["/d/support.md"], [])
+    assert readings("Find the deadlines in the emails in /d/inbox and list them in /d/deadlines.md, the soonest "
+                    "first.", there) == (["/d/deadlines.md"], [])
+    assert readings("List the problems in /d/notes.md.", there) == ([], ["/d/notes.md"])  # it could be either
+    for plain in ("Summarise the notes in /d/notes.md and write the summary to /d/summary.md.",
+                  "Total the hours in /d/hours.csv for each client.", "Count the files in /d/inbox.",
+                  "Turn my notes in /d/planning.txt into an AEL document."):
+        assert readings(plain, there) == ([], []), plain
+    outline = {"name": "support", "inputs": [], "permissions": [],
+               "blocks": [block("read", "Read the messages.", ["slack.read_channel"], output="Any"),
+                          block("write", "List each problem reported.", [], ["read"])]}
+    fitted = for_request(outline, REG, slack, ["/d/support.md"])
+    assert fitted["blocks"][1]["tools"] == ["filesystem.write"]
+    assert {"scope": "filesystem.write", "resources": ["/d/support.md"]} in fitted["permissions"]
+
+
+def test_the_planner_is_told_of_a_file_to_write_and_the_plan_card_asks_of_one_that_is_there(server, tmp_path):
+    import json
+
+    from ael.planner import draft_blocks
+    from ael.planner.blocks import READ_IT, WRITE_IT, WRITE_NOTE
+    from ael.policy import Policy
+
+    asked = []
+
+    def route(body):
+        asked.append(body["messages"][1]["content"])
+        outline = {"name": "t", "inputs": [], "permissions": [{"scope": "filesystem.read", "resources": [str(tmp_path)]}],
+                   "blocks": [block("a", "List the problems.", ["filesystem.read"])]}
+        return 200, {"model": body["model"], "message": {"role": "assistant", "content": json.dumps(outline)},
+                     "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+
+    server.routes["/api/chat"] = route
+    pol = Policy.from_dict({"models": {"url": server.url, "roles": {"default": "chat:1"}}}, base="/", source="t")
+    new, old = tmp_path / "support.md", tmp_path / "notes.md"
+    old.write_text("- The checkout is slow.\n")
+    result = draft_blocks(f"List each problem reported in {new}.", REG, pol.models)
+    assert WRITE_NOTE.format(path=new) in asked[-1] and result.question is None
+    result = draft_blocks(f"List each problem reported in {old}.", REG, pol.models)
+    assert "does not exist yet" not in asked[-1]
+    question = result.to_dict()["question"]
+    assert question["text"] == ("notes.md is there already. Should the task read it, or write its result to it, "
+                                "replacing what it holds?")
+    assert [o["label"] for o in question["options"]] == ["Read notes.md", "Write to notes.md"]
+    assert [o["clarify"] for o in question["options"]] == [READ_IT.format(path=old), WRITE_IT.format(path=old)]
+    # the answer comes back in the context: no question then, and a write is a file to write
+    answered = draft_blocks(f"List each problem reported in {old}.\n\nContext:\n{WRITE_IT.format(path=old)}", REG,
+                            pol.models)
+    assert answered.question is None and "filesystem.write" in answered.source
+    read = draft_blocks(f"List each problem reported in {old}.\n\nContext:\n{READ_IT.format(path=old)}", REG,
+                        pol.models)
+    assert read.question is None and "filesystem.write" not in read.source

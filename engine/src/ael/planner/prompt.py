@@ -253,6 +253,8 @@ CAPABILITY_WORDS.update({
     "data.dedupe": ("dedup", "duplicate", "repeated", "unique"),
     "data.compute": ("compute", "calculat", "formula", "new column", "add a column", "profit", "margin", "ratio",
                      "percent"),
+    "data.calculate": ("total", "sums", "sum of", "the sum", "add up", "adds up", "added up", "calculat", "work out",
+                       "how much", "percent", "difference", "multipl", "average"),
     "data.slice": ("first few", "the first", "the last", "top ", "sample", "a few rows"),
     "data.union": ("union", "stack", "append the", "combine the lists", "concatenat"),
     "data.flatten": ("flatten", "nested", "api response"),

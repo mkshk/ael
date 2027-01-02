@@ -1,5 +1,6 @@
 """Rows of data (decision 0025): data.filter, sort, select, join, group, pivot, unpivot, describe, dedupe, compute,
-slice, union, flatten, get, convert, to_csv and chart. Pure functions: no context is needed beyond a log."""
+slice, union, flatten, get, convert, to_csv and chart; and data.calculate (decision 0031). Pure functions: no
+context is needed beyond a log."""
 from __future__ import annotations
 
 import pytest
@@ -113,6 +114,20 @@ def test_describe():
         ("number", 3, 2, 80.5, 120, 295.5, 95)
     assert cols["region"]["type"] == "text" and cols["region"]["top"][0] == {"value": "North", "count": 2}
     assert cols["day"]["type"] == "date" and cols["day"]["min"] == "2026-01-02"
+
+
+def test_calculate_works_figures_out_exactly_and_takes_numbers_only():
+    # M22 (decision 0031): a 9B model added up wrong, so a block that adds up is given data.calculate
+    calc = lambda expr: d.calculate({"expression": expr}, C)  # noqa: E731
+    assert calc("12.4 + 7.5 + 38 + 56.2 + 21.9") == 136
+    assert calc("round(136 * 0.45, 2)") == 61.2
+    assert calc("$120.00 + 45.50 + 310.25 + 89.99") == 565.74  # a currency sign is left out
+    assert calc("0.1 + 0.2") == 0.3 and calc("sum(6500, 12000, 5100)") == 23600
+    assert calc("(2.35 - 2.10) / 2.10 * 100") == pytest.approx(11.9047619)
+    for bad, said in (("miles * 0.45", "miles is not a number"), ("1 / 0", "no number"), ('"a" & "b"', "no number"),
+                      ("1,234.50 + 2", "unexpected"), ("__import__('os')", "no function")):
+        with pytest.raises(CapabilityError, match=said):
+            calc(bad)
 
 
 def test_compute_is_a_small_safe_formula_language():

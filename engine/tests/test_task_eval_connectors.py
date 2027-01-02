@@ -223,3 +223,33 @@ def test_an_operation_is_answered_anew_once_another_was_called(server, tmp_path)
     told = [json.dumps(b) for b in sent]
     assert "NeedToSend" in told[1] and "accounts@example.com" in told[1]  # before the send
     assert "EmailSent" in told[3].rsplit("EmailStatus", 1)[-1][:40]  # the latest fetch, after it
+
+
+def test_the_plan_card_s_question_is_answered_as_the_task_says(server, tmp_path, monkeypatch):
+    # decision 0031: a file after "in" that is there already: the plan card asks whether to read it or write to it
+    from ael.planner import blocks
+    from ael.planner.planner import DraftResult
+
+    drafted = []
+    source = taskeval.agent_source({"objective": "Say done.", "tools": [], "output": "String"})
+
+    def draft(task, registry, models, **kw):
+        drafted.append(task)
+        result = DraftResult(task, True, source)
+        if "\n\nContext:\n" not in task:
+            result.question = {"text": "notes.md is there already.", "path": "/p/notes.md", "options": [
+                {"label": "Read notes.md", "clarify": "READ IT"}, {"label": "Write to notes.md", "clarify": "WRITE IT"}]}
+        return result
+
+    monkeypatch.setattr(blocks, "draft_blocks", draft)
+    task = {"id": "which", "category": "heldout", "draft": True, "objective": "List the problems in {dir}/notes.md.",
+            "answers": {"plan": "Write"}, "check": {"contains": ["done"]}}
+    model(server, [finish("done")])
+    (r,) = taskeval.run_eval([task], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
+    assert r["passed"] and r["asked"] == ["plan"], r
+    assert drafted[1].endswith("notes.md.\n\nContext:\nWRITE IT")
+    drafted.clear()  # no answer for it: the plan as drafted
+    model(server, [finish("done")])
+    (r,) = taskeval.run_eval([{**task, "id": "which-2", "answers": {}}], REG, policy(server),
+                             keep=str(tmp_path / "eval2"))["results"]
+    assert r["passed"] and r["asked"] == [] and len(drafted) == 1
