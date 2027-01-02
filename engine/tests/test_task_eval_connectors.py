@@ -209,3 +209,17 @@ def test_a_file_glob_passes_on_the_file_that_has_what_it_should(tmp_path):
     assert taskeval.check(task, "done", tmp_path, []) == []
     assert taskeval.check({"files": [{"path": "site/**/index.html", "contains": ["mug"]}]}, "done", tmp_path,
                           []) == ["site/**/index.html lacks mug"]
+
+
+def test_an_operation_is_answered_anew_once_another_was_called(server, tmp_path):
+    """services_after (decision 0030): the invoice fetched after it was sent says so, as the service would. With no
+    answer for the fetch, the 404 sent the agent's right finish back through the review in M20's eval."""
+    task = next(t for t in taskeval.load_tasks() if t["id"] == "conn-qbo-send-invoice")
+    sent = model(server, [call("quickbooks.get_invoice", {"id": "1037"}), call("quickbooks.send_invoice", {"id": "1037"}),
+                          call("quickbooks.get_invoice", {"id": "1037"}), finish("EmailSent")])
+    (r,) = taskeval.run_eval([task], REG, policy(server), keep=str(tmp_path / "eval"))["results"]
+    assert r["passed"], r
+    assert r["calls"] == ["quickbooks.get_invoice", "quickbooks.send_invoice", "quickbooks.get_invoice"]
+    told = [json.dumps(b) for b in sent]
+    assert "NeedToSend" in told[1] and "accounts@example.com" in told[1]  # before the send
+    assert "EmailSent" in told[3].rsplit("EmailStatus", 1)[-1][:40]  # the latest fetch, after it

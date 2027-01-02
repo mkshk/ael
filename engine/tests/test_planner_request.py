@@ -142,6 +142,11 @@ def test_a_block_that_should_ask_may_and_so_may_one_when_the_request_says_to_ask
                                    block("write", "Write the status.", ["filesystem.write"], ["read"])]}
     assert [b.get("ask") for b in for_request(quiet, REG, asked)["blocks"]] == [True, None]
     assert not any(b.get("ask") for b in for_request(quiet, REG, "Report on Apollo in /d.")["blocks"])
+    # M21: "present the two quotes to the user and ask which one they prefer" was not taken for asking
+    which = {**outline, "blocks": [block("read", "Read the projects.", ["filesystem.read"]),
+                                   block("ask_user", "Present the projects to the user and ask which one they want.",
+                                         [], ["read"])]}
+    assert [b.get("ask") for b in for_request(which, REG, asked)["blocks"]] == [None, True]
 
 
 def test_each_block_has_the_request_and_what_the_others_do():
@@ -233,10 +238,10 @@ def test_a_block_that_others_come_after_is_told_its_result_is_what_they_get():
     fitted = for_request(outline, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
     first, second, last = (b["objective"] for b in fitted["blocks"])
     assert first == ("Find the products with fewer than 5 in stock. Its result is all that count and write get from "
-                     "it: give in it the data itself (every name, figure and line they need), not a summary of what "
-                     "it did.")
-    assert second.endswith("all that write gets from it: give in it the data itself (every name, figure and line "
-                           "it needs), not a summary of what it did.")
+                     "it: give in it the data they need (the names, figures and lines themselves), not an account "
+                     "of what it did.")
+    assert second.endswith("all that write gets from it: give in it the data it needs (the names, figures and lines "
+                           "themselves), not an account of what it did.")
     assert last == "Write the list and the count to /d/restock.txt."
     again = for_request(fitted, REG, "Write the products with fewer than 5 in stock to /d/restock.txt.")
     assert [b["objective"] for b in again["blocks"]] == [first, second, last]  # told once
@@ -258,3 +263,220 @@ def test_a_drafted_plan_with_no_permissions_compiles_with_the_request_s_paths(se
     assert result.ok and result.repairs == 0, result.attempts[-1].errors
     assert 'filesystem.read: ["/d/invoices", "/d/owed.csv"]' in result.source
     assert 'filesystem.write: ["/d/owed.csv"]' in result.source
+
+
+# M21 (decision 0030): the shapes a 9B model wrote in M20's held-out runs
+
+REFUNDS = "Add up all the refunds in my Stripe account and write the total in dollars, and how many refunds there " \
+          "were, to /d/refunds.txt."
+
+
+def refunds_outline():
+    return {"name": "refunds", "inputs": [],
+            "permissions": [{"scope": "connector.stripe", "resources": ["*"]},
+                            {"scope": "filesystem.read", "resources": []}, {"scope": "filesystem.write", "resources": []}],
+            "blocks": [block("list_refunds", "Retrieve the list of all refunds from the Stripe account.",
+                             ["stripe.list_refunds"], output="Any"),
+                       block("totals", "Sum the amounts of the refunds and count them.", ["data.group"],
+                             ["list_refunds"], "Any"),
+                       block("write_file", "Write the total amount in dollars and the count of refunds to the "
+                             "specified file path.", ["filesystem.write"], ["totals"], "Any")],
+            "outputs": [{"name": "result", "value": "write_file.result"}]}
+
+
+def test_an_empty_grant_the_model_wrote_gets_the_request_s_paths():
+    fitted = for_request(refunds_outline(), REG, REFUNDS)
+    perms = {p["scope"]: p["resources"] for p in fitted["permissions"]}
+    assert perms == {"connector.stripe": ["*"], "filesystem.write": ["/d/refunds.txt"]}  # no tool reads a file
+    assert codes(fitted) == []
+
+
+def test_a_grant_on_a_path_of_the_model_s_own_becomes_the_request_s():
+    asked = "Make a one-page website at /d/cafe/index.html that shows the menu in /d/menu.json."
+    outline = {"name": "cafe", "inputs": [],
+               "permissions": [{"scope": "filesystem.read", "resources": ["menu.json"]},
+                               {"scope": "filesystem.write", "resources": ["index.html", "/tmp/site"]}],
+               "blocks": [block("read_menu", "Read the menu file.", ["filesystem.read"], output="Any"),
+                          block("page", "Write the page.", ["filesystem.write"], ["read_menu"])]}
+    perms = {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}
+    assert perms == {"filesystem.read": ["/d/menu.json"], "filesystem.write": ["/d/cafe/index.html"]}
+
+
+def test_a_grant_on_an_input_or_a_folder_of_the_request_stays():
+    asked = "Add up the expenses in /d/expenses.csv by category and write the totals to /d/by-category.csv."
+    outline = {"name": "expenses", "inputs": [{"name": "input_dir", "type": "String", "default": "/d"}],
+               "permissions": [{"scope": "filesystem.read", "resources": ["input_dir/expenses.csv"]},
+                               {"scope": "filesystem.write", "resources": ["output_dir/by-category.csv"]}],
+               "blocks": [block("parse", "Read the expenses file.", ["filesystem.read"], output="Any"),
+                          block("write", "Write the totals to the file.", ["filesystem.write"], ["parse"])]}
+    perms = {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}
+    assert perms == {"filesystem.read": ["input_dir/expenses.csv"], "filesystem.write": ["/d/by-category.csv"]}
+    outline["permissions"] = [{"scope": "filesystem.read", "resources": ["/d"]},
+                              {"scope": "filesystem.write", "resources": ["*"]}]
+    perms = {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}
+    assert perms == {"filesystem.read": ["/d"], "filesystem.write": ["*"]}  # the policy decides, as before
+
+
+def test_an_input_named_after_a_service_a_block_uses_is_left_out():
+    asked = "Which Linear issues assigned to me are not done yet? List them in /d/todo.md."
+    outline = {"name": "todo", "permissions": [{"scope": "connector.linear", "resources": ["*"]}],
+               "inputs": [{"name": "linear_id", "type": "String"}, {"name": "linear_title", "type": "String"},
+                          {"name": "team", "type": "String"}],
+               "blocks": [block("mine", "List my open issues.", ["linear.my_issues"], output="Any"),
+                          block("write", "Write them to the file.", ["filesystem.write"], ["mine"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [i["name"] for i in fitted["inputs"]] == ["team"]  # a person could give a team's name
+    assert codes(fitted) == []
+
+
+STANDUP = "Make an AEL document titled 'Standup summary' from my notes in /d/standup.txt, with what each person " \
+          "did and anything they are blocked on."
+
+
+def test_a_request_for_an_ael_document_gets_a_block_that_writes_one():
+    outline = {"name": "standup", "inputs": [], "permissions": [{"scope": "filesystem.read", "resources": ["*"]}],
+               "blocks": [block("extract", "Read the notes file and extract what each person did and their "
+                                "blockers.", ["filesystem.read"], output="Map<String, Any>")]}
+    (b,) = for_request(outline, REG, STANDUP)["blocks"]
+    assert "document.*" in b["tools"] and "filesystem.read" in b["tools"]
+    assert 'titled "Standup summary"' in b["objective"] and "document.create" in b["objective"]
+    plain = for_request(outline, REG, "Summarise my notes in /d/standup.txt.")["blocks"][0]
+    assert "document.*" not in plain["tools"]
+    writing = {**outline, "blocks": [block("doc", "Write the summary.", ["document.*", "filesystem.read"])]}
+    assert for_request(writing, REG, STANDUP)["blocks"][0]["objective"] == "Write the summary."
+
+
+def test_a_block_that_only_fetches_is_told_to_fetch_and_finish():
+    fitted = for_request(refunds_outline(), REG, REFUNDS)
+    fetch, totals, write = fitted["blocks"]
+    assert fetch["_context"].endswith("finish once you have the data.")
+    assert "write_file:" not in fetch["_context"]  # not the others' parts, which it started on
+    assert "write_file:" in totals["_context"] and "finish once you have" not in write["_context"]
+
+
+def test_an_output_that_reads_result_from_a_block_without_one_names_the_block():
+    assert for_request(refunds_outline(), REG, REFUNDS)["outputs"] == [{"name": "result", "value": "write_file"}]
+    outline = refunds_outline()
+    outline["schemas"] = [{"name": "Written", "fields": [{"name": "result", "type": "String"}]}]
+    outline["blocks"][2]["output"] = "Written"
+    assert for_request(outline, REG, REFUNDS)["outputs"] == [{"name": "result", "value": "write_file.result"}]
+
+
+def test_an_output_that_reads_a_field_of_a_result_with_none_names_the_block():
+    # M21's final held-out runs: `sort_and_format.output` of a String did not check (E0207)
+    asked = "Total the hours in /d/timesheet.csv by client and write them to /d/hours.md."
+    outline = {"name": "hours", "inputs": [], "permissions": [],
+               "schemas": [{"name": "Written", "fields": [{"name": "path", "type": "String"}]}],
+               "blocks": [block("sort_and_format", "Format the hours by client as Markdown.", ["filesystem.read"]),
+                          block("write_output", "Write the Markdown to the file.", ["filesystem.write"],
+                                ["sort_and_format"], "Written"),
+                          block("clients", "List the clients.", [], ["sort_and_format"], "Any")],
+               "outputs": [{"name": "markdown_text", "value": "sort_and_format.output"},
+                           {"name": "written", "value": "write_output.output"},
+                           {"name": "path", "value": "write_output.path"},
+                           {"name": "count", "value": "clients.count"}]}
+    fitted = for_request(outline, REG, asked)
+    assert [o["value"] for o in fitted["outputs"]] == ["sort_and_format", "write_output", "write_output.path",
+                                                       "clients.count"]  # a field of Any may be there
+    assert codes(fitted) == []
+
+
+def test_an_input_named_in_a_grant_without_input_is_read_through_it():
+    # M21's final held-out runs: "${scratchpad_path}" in a grant did not check (E0205), and three repairs kept it
+    asked = "Turn my notes in /d/m/planning.txt into an AEL document called 'Planning meeting'."
+    outline = {"name": "planning", "inputs": [{"name": "notes_path", "type": "String", "default": "/d/m/planning.txt"}],
+               "permissions": [{"scope": "filesystem.read", "resources": ["${notes_path}"]},
+                               {"scope": "document.write", "resources": ["Planning meeting"]}],
+               "blocks": [block("read_notes", "Read the planning notes.", ["filesystem.read"]),
+                          block("create_doc", "Make the document with the decisions.",
+                                ["document.create", "document.insert"], ["read_notes"], "Any")]}
+    fitted = for_request(outline, REG, asked)
+    assert 'filesystem.read: ["${input.notes_path}"' in render(fitted, REG)
+    assert codes(fitted) == []
+    fitted["permissions"][0]["resources"] = ["${read_notes}", "${input.notes_path}"]  # not an input: as it was
+    assert 'filesystem.read: ["${read_notes}", "${input.notes_path}"' in render(fitted, REG)
+
+
+def test_a_date_given_for_a_text_input_is_text():
+    # M21's held-out runs: `start_date: String = 2026-12-01` is 2013, an Int (E0214), in all six Plausible plans
+    asked = "According to Plausible, which three pages of shop.example.com had the most visitors in December 2026?"
+    outline = {"name": "top", "permissions": [{"scope": "connector.plausible", "resources": ["*"]}],
+               "inputs": [{"name": "site", "type": "String", "default": "shop.example.com"},
+                          {"name": "start_date", "type": "String", "default": "2026-12-01"},
+                          {"name": "days", "type": "Int", "default": "31"},
+                          {"name": "span", "type": "String?", "default": "30d"},
+                          {"name": "label", "type": "String", "default": "\"top\""}],
+               "blocks": [block("pages", "Query Plausible for the top pages.", ["plausible.top_pages"], output="Any")]}
+    fitted = for_request(outline, REG, asked)
+    source = render(fitted, REG)
+    assert 'start_date: String = "2026-12-01"' in source and "days: Int = 31" in source
+    assert 'span: String? = "30d"' in source and 'label: String = "top"' in source
+    assert 'site: String = "shop.example.com"' in source
+    assert codes(fitted) == []
+
+
+LINEAR = "Which Linear issues assigned to me are not done yet? List them with their identifiers and titles in " \
+         "/d/todo.md, and answer with how many there are."
+
+
+def linear_outline():
+    return {"name": "todo", "inputs": [], "permissions": [{"scope": "connector.linear", "resources": ["*"]}],
+            "blocks": [block("get_pending_issues", "List my open issues.", ["linear.my_issues"], output="Any"),
+                       block("write_todo_file", "Write the list of pending issues to the specified file path.",
+                             ["filesystem.write"], ["get_pending_issues"], "Any"),
+                       block("count_issues", "Count the number of issues in the list.", [], ["get_pending_issues"],
+                             "Any")],
+            "outputs": [{"name": "todo_content", "value": "write_todo_file"},
+                        {"name": "issue_count", "value": "count_issues"}]}
+
+
+def test_of_several_outputs_the_number_asked_for_comes_first():
+    # M21: "answer with how many there are" was not taken for a number, and of two outputs the file block's was
+    # the task's result
+    fitted = for_request(linear_outline(), REG, LINEAR)
+    assert [o["name"] for o in fitted["outputs"]] == ["issue_count", "todo_content"]
+    assert [b["output"] for b in fitted["blocks"]] == ["Any", "Any", "Int"]
+    assert codes(fitted) == []
+    two = linear_outline()
+    two["blocks"][1]["objective"] = "Write the list and count the issues."  # two outputs speak of a count
+    assert [o["name"] for o in for_request(two, REG, LINEAR)["outputs"]] == ["todo_content", "issue_count"]
+    told = "Which Linear issues assigned to me are not done yet? List them in /d/todo.md and say how many."
+    assert for_request(linear_outline(), REG, told)["blocks"][2]["output"] == "Int"
+
+
+def test_a_sum_typed_as_an_int_is_a_float():
+    # M21: a block that summed expenses by category typed its result Map<String, Int>, and 199.8 came out as 199
+    asked = "Add up the expenses in /d/expenses.csv by category and write the totals to /d/by-category.csv."
+    outline = {"name": "expenses", "inputs": [], "permissions": [],
+               "schemas": [{"name": "Line", "fields": [{"name": "category", "type": "String"},
+                                                       {"name": "total_amount", "type": "Int"},
+                                                       {"name": "rows", "type": "Int"}]}],
+               "blocks": [block("parse_and_group", "Read the CSV, group rows by category, and calculate the sum of "
+                                "expenses for each category.", ["filesystem.read", "data.group"],
+                                output="Map<String, Int>"),
+                          block("count_rows", "Count the total number of rows.", ["filesystem.read"], output="Int"),
+                          block("lines", "Make a line for each category.", [], ["parse_and_group"], "List<Line>"),
+                          block("sort_and_write", "Sort the totals and write them to the CSV file.",
+                                ["data.sort", "filesystem.write"], ["lines"])]}
+    fitted = for_request(outline, REG, asked)
+    assert [b["output"] for b in fitted["blocks"]] == ["Map<String, Float>", "Int", "List<Line>", "String"]
+    assert [f["type"] for f in fitted["schemas"][0]["fields"]] == ["String", "Float", "Int"]
+    assert codes(fitted) == []
+
+
+def test_a_service_s_list_tool_for_what_the_request_names():
+    # M21: for "across my WooCommerce orders" the plan had only get_sales_totals, which has no orders
+    asked = "Which customer has spent the most in total across my WooCommerce orders? Answer with their name."
+    outline = {"name": "best", "inputs": [], "permissions": [{"scope": "connector.woocommerce", "resources": ["*"]}],
+               "blocks": [block("get_sales_totals", "Get the sales totals from WooCommerce.",
+                                ["woocommerce.get_sales_totals"], output="Any"),
+                          block("top", "Find the customer who spent the most.", [], ["get_sales_totals"])]}
+    fetch = for_request(outline, REG, asked)["blocks"][0]
+    assert fetch["tools"] == ["woocommerce.get_sales_totals", "woocommerce.list_orders"]  # "customer": none
+    # a tool for them already there, or all the service's tools: nothing added
+    outline["blocks"][0]["tools"] = ["woocommerce.list_orders", "woocommerce.list_customers"]
+    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == outline["blocks"][0]["tools"]
+    outline["blocks"][0]["tools"] = ["woocommerce.*"]
+    assert for_request(outline, REG, asked)["blocks"][0]["tools"] == ["woocommerce.*"]
+    mine = for_request(linear_outline(), REG, LINEAR)["blocks"][0]
+    assert mine["tools"] == ["linear.my_issues"]  # "issues": my_issues lists them

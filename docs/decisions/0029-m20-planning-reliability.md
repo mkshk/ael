@@ -1,7 +1,7 @@
 # 0029. Planning reliability (M20)
 
-- Status: items 1–4 decided by the owner on 2026-12-31. Items 5 onward are proposed by the agent in M20, for the
-  owner to confirm. They follow decisions 0021 (loop agents and blocks), 0027 and 0028.
+- Status: items 1–4 decided by the owner on 2026-12-31. Items 5–9, proposed by the agent in M20, confirmed by the
+  owner on 2027-01-01. They follow decisions 0021 (loop agents and blocks), 0027 and 0028.
 - Date: 2026-12-31
 
 ## Context
@@ -34,7 +34,7 @@ That set is spent: its failures were read. M20's is new (item 3).
 4. **The review is a policy setting, on by default** (`[tasks] review`), to turn off on a machine where each review
    takes too long. On the local model in M19 it sent back 16 finishes, 14 of which came back unchanged.
 
-## The agent's proposals (for the owner to confirm)
+## The agent's proposals (confirmed by the owner on 2027-01-01)
 
 5. **The held-out set** (`engine/src/ael/task_eval_heldout_m20.json`, 10 planned tasks: a CSV totalled by
    category, an AEL document from notes, five services (Stripe refunds, Linear issues, WooCommerce orders, GitHub

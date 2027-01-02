@@ -1149,9 +1149,11 @@ class _Run:
                 if not perms.allows(req["scope"], target, self.opts.workdir) and \
                         not self.person_grants.allows(req["scope"], target, self.opts.workdir):
                     on = f" on {target}" if target is not None else ""
+                    near = perms.near(req["scope"], target, self.opts.workdir)
                     raise PermissionDenied(f"{call['ref']} needs {req['scope']}{on}, which is not granted "
                                            f"(granted: {perms.describe(req['scope'])})"
-                                           f"{self.no_account(req, target)}")
+                                           + (f": did you mean {near}? That path is granted" if near else "")
+                                           + self.no_account(req, target))
 
     def no_account(self, req: dict, target: object) -> str:
         """For a connector call that names an account the policy does not have: which ones it has. A local model

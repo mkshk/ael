@@ -259,6 +259,32 @@ def test_a_write_with_no_content_is_refused(server, folder):
     assert (folder / "count.txt").read_text() == "2"
 
 
+def test_a_write_to_a_path_with_a_folder_left_out_is_told_the_granted_one(server, folder):
+    # M20's eval: a local model wrote a task's long path with one of its folders left out, was refused, and asked
+    # for a permission and a folder instead, which the eval does not give
+    wrong = folder.parent.parent / folder.name / "count.txt"
+    Model(server, [write(wrong), write(folder / "count.txt"), finish(2)])
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    [failed] = events(r, "node_failed")
+    assert failed["error"]["message"].endswith(f": did you mean {folder / 'count.txt'}? That path is granted")
+    assert (folder / "count.txt").read_text() == "2" and not wrong.exists()
+
+
+def test_the_granted_path_a_refused_one_may_mean():
+    from ael.permissions import PermissionSet, normalize
+
+    # grants as a run has them: normalised, so on Windows with the drive and backslashes
+    granted = PermissionSet.from_values({"filesystem.write": ["/w/final/full/task-a", "/w/out/report.md"]}, "/")
+    assert granted.near("filesystem.write", "/w/final/task-a/month.txt", "/") == \
+        normalize("/w/final/full/task-a/month.txt", "/")
+    assert granted.near("filesystem.write", "/w/report.md", "/") == normalize("/w/out/report.md", "/")
+    assert granted.near("filesystem.write", "/w/elsewhere/notes.md", "/") is None
+    assert granted.near("web.fetch", "https://example.com/task-a", "/") is None
+    two = PermissionSet.from_values({"filesystem.write": ["/a/task-a", "/b/task-a"]}, "/")
+    assert two.near("filesystem.write", "/c/task-a/month.txt", "/") is None  # which one is not clear
+
+
 def test_an_empty_file_may_be_written_when_the_objective_asks_for_one(server, folder):
     src = WRITER.replace("Count the files in ${input.dir} and write the number to ${input.dir}/count.txt",
                          "Make an empty file named keep in ${input.dir}, then count the files in it")
@@ -420,3 +446,38 @@ def test_the_eval_runs_its_set_again_and_reports_each_tasks_passes(server, tmp_p
     assert report["by_task"] == {"three": "1/2"} and report["by_category"] == {"files": "1/2"}
     assert [r["round"] for r in report["results"]] == [1, 2]
     assert (tmp_path / "e" / "round1" / "three").is_dir() and (tmp_path / "e" / "round2" / "three").is_dir()
+
+
+def test_a_result_that_is_a_type_s_name_is_sent_back_once(server, folder):
+    # M21: told only that its result "must be: Any", a local model finished with the word "Any" (3 of 10 tasks)
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [write(folder / "count.txt"), finish("Any"), finish("2 files")])
+    r = go(writer(out="Any"), server, folder)
+    assert r.ok and r.outputs == {"n": "2 files"}, r.error
+    assert 'your result is "Any", the name of a type' in model.last(2)
+    assert 'not the name of a type such as "Any"' in model.bodies[0]["messages"][1]["content"]
+    Model(server, [write(folder / "count.txt"), finish("Any"), finish("Any")])
+    r = go(writer(out="Any"), server, folder)
+    assert r.ok and r.outputs == {"n": "Any"}, r.error  # once a try: the word may be the value
+    model = Model(server, [write(folder / "count.txt"), finish(2)])
+    assert go(writer(), server, folder).ok
+    assert '"result" must be: Int' in model.bodies[0]["messages"][1]["content"]
+
+
+def test_a_reply_cut_off_again_is_told_what_a_result_needs(server, folder):
+    # M21: a block wrote all the invoices a tool gave into its result, and was cut off 27 times in a row
+    (folder / "count.txt").write_text("2")
+    model = Model(server, [write(folder / "count.txt")] + [finish(2)] * 4)
+    route, cut = model.route, [2, 3]
+
+    def cutting(body):
+        status, reply = route(body)
+        if model.calls in cut:
+            reply["done_reason"] = "length"
+        return status, reply
+
+    server.routes["/api/chat"] = cutting
+    r = go(writer(), server, folder)
+    assert r.ok and r.outputs == {"n": 2}, r.error
+    assert "cut off at 2048 tokens; reply more briefly" in model.last(2)
+    assert "again, 2 times in a row" in model.last(3) and "not all that the tools returned" in model.last(3)

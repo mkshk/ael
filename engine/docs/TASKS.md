@@ -71,6 +71,22 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
   `filesystem.read` now says that it is a folder and names the files in it to read (up to 20, by their whole
   paths), not "file not found": an agent told that of its notes folder listed the folder above, which it could
   not read, and told only to list the folder, listed the one above again.
+- **A refused path names the granted one it may mean** (M21): when a call needs a file scope on a path that is
+  not granted, and one granted path differs from it only in the folders before it (a granted file with its
+  name, or a granted folder with the name of the folder it is in), the error ends "did you mean ...? That path is
+  granted". In M20's eval, the local model wrote a task's long path with one of its folders left out, and then
+  asked for a permission and a folder, which the eval does not give. The path was already in the error's
+  "granted" list, so this shows the model nothing it could not see.
+- **A reply cut off again is told what a result needs** (M21): a reply cut off at the turn's 2048 tokens is not
+  accepted, and the model is told to reply more briefly. From the second in a row, it is also told that a result
+  needs only what the objective asks for, not all that the tools returned: a block that put every invoice a
+  tool gave into its result was cut off 27 times in a row, and used 283,000 tokens. The review is told the same:
+  a result need not repeat all that the tools returned.
+- **A result that is a type's name is sent back once** (M21): a finish whose result is only the word `Any`,
+  `String`, `Int` or another type's name is not accepted the first time in a try, and the model is told to give
+  the value itself. Told only that its result "must be: Any", the local model finished with the word `Any`, in 3
+  of 10 tasks of a development run; a block whose result is of any type is now told that it is what its
+  objective asks for, as any JSON value. A second such finish is accepted, as the word may be the value.
 - The last turn, or a spent `tool_calls` budget, offers only `finish`.
 
 ### Before a finish is accepted (M19)
@@ -311,12 +327,65 @@ result the request asks to be a number:
 - **the request as context.** Every block has the person's request as its context, and what the other blocks
   do, as coding, browser and document blocks had: a small model's objective left out the path to write to;
 - **what a block passes on.** A block that other blocks come after is told that its result is all they get from
-  it, so it gives the data itself, not a summary of what it did (not a coding or browser block, whose result is
-  set by their own passes). In development, blocks kept what they found in their scratchpad and passed on
-  "I have extracted names and roles";
+  it, so it gives the data they need, not an account of what it did (not a coding or browser block, whose result
+  is set by their own passes). In development, blocks kept what they found in their scratchpad and passed on
+  "I have extracted names and roles". M21 took out the "every name, figure and line" and the "not a summary" that
+  M20 wrote: the review took a right list of overdue invoices for a summary, and asked for all the raw data;
 - **a number asked for.** When the request asks for a number as the answer ("answer with the number", "how
   many ...?"), the task's result is a number: an `Int` for a count ("how many", "count", "number of"), else a
   `Float` (a net income of 11,839.50 is not 11,839).
+
+In M20's held-out runs, 6 of the 16 failures were grants the model wrote, which the fitting then left as they
+were. M21 (decision 0030) fits those too, and four other shapes from the same runs:
+
+- **a file grant the model wrote.** When the request names paths, a `filesystem.read` or `filesystem.write`
+  grant that a block's tools need keeps what it grants on them: the path, a folder it is in, a file in a folder
+  the request names, or an input set to one; `"*"` and what cannot be known before the run (an input the person
+  gives, an expression) stay too. A path of the model's own that is not absolute becomes the named path with
+  its name (`"index.html"` for the request's `/d/cafe/index.html`), or goes, since a run's working folder is not
+  the request's. An absolute path that the request does not name goes. Then each path still not covered is
+  added: the files to write for `filesystem.write`, the others for `filesystem.read`. `filesystem.write: []`
+  failed all three of a task's runs before a block ran. An empty file grant that no tool needs goes;
+- **an input named after a service.** An input with no default whose name starts with the name of a service a
+  block's tools come from (`linear_id`, `linear_title`) goes, as data the tools fetch;
+- **one of AEL's documents asked for.** When the request asks for an AEL document and no block writes one, the
+  block whose result is the task's (else the last) gets `document.*` and is told to make it, with the title the
+  request gives. Two plans for "Make an AEL document titled ..." had one block, which read the notes and
+  returned them;
+- **a block that only fetches.** A block whose tools only read from connector services, and that other blocks
+  come after, gets the request without the other blocks' parts, and is told that its part is to fetch and
+  finish. Given them, the example task's shop block tried to make the site, and took 10 turns where it took 2;
+- **an output that reads a field no result has.** An output `write_csv.result`, where the block's result is not
+  a record with a `result` field, is the block's result: the run failed at its output after the right file was
+  written.
+
+And four found in M21's development runs, on M20's spent held-out set:
+
+- **the number asked for, of several outputs.** When the request asks for a number and the plan has several
+  outputs, the one whose block's name or objective speaks of it (a count, or a sum when no count is asked for)
+  comes first, as the task's result, and is a number. "Answer with how many" and "say how many" ask for a
+  number too. A Linear task's count came second to the file block's output, which was the task's result;
+- **a sum is not an Int.** An `Int` in the result of a block that adds up (a sum, a total, an average; not "the
+  number of"), or in a record's field for an amount (`total`, `amount`, `price`, `cost` ...), is a `Float`. A
+  block typed the expenses by category `Map<String, Int>`, and 199.80 came out as 199;
+- **a service's list tool for what the request names.** A block with a service's tools gets the service's
+  `list_` tool for a word of the request (`woocommerce.list_orders` for "my WooCommerce orders"), unless one of
+  its tools for the service is already named for it (`linear.my_issues` for "issues") or it has them all. For
+  the customer who spent the most across the orders, the plan had only `get_sales_totals`, which gives no
+  customer;
+- **asking which.** An objective that says to "ask which" or "ask whether" asks the person too. "Present the two
+  quotes to the user and ask which one they prefer" was not taken for asking, and its block could not ask.
+
+And three from M21's final held-out runs, built after its measurement. Each mends a plan the checker refuses, so a
+plan that checks is rendered as before:
+
+- **an input named in a grant without `input.`** is read through it: `"${scratchpad_path}"` is
+  `"${input.scratchpad_path}"`. The name was unknown (E0205), and three repairs kept it;
+- **a date given for a text input is text.** A `String` or `Path` input's default made only of numbers and
+  operators is quoted: `start_date: String = 2026-12-01` was the number 2013 (E0214);
+- **any field of a result with none.** An output `b.field`, where `b`'s result is a `String`, a number, a `Bool`
+  or a `Path`, or a record without that field, is `b`: `sort_and_format.output` of a `String` did not check
+  (E0207). A field of `Any` or of a `Map` stays.
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
@@ -351,7 +420,9 @@ answer a folder request that asked for that. Tools are searched by keyword only,
 tasks or categories, `--keep DIR` keeps the folders and run stores, `-o FILE` writes the report, and
 `--repeat N` runs the set N times (each round in its own folder) and reports each task's passes out of N. The
 set is `src/ael/task_eval.json`; `--tasks FILE` runs another; the runner is `ael.taskeval`. When a block asks
-whether to try again after something that cannot be taken back, the eval answers "Try it again". A
+whether to try again after something that cannot be taken back, the eval answers "Try it again". A task's
+`services_after` answers an operation anew once another has been called, as the service's state would change (an
+invoice fetched after it was sent says so; M21). A
 scripted `human.choose` answer picks the one option that holds it, as a person picks "Brightline Signs (1,480
 GBP)" for "Brightline" (M20); with no such option, or more than one, the answer stays as written.
 
@@ -370,7 +441,37 @@ web pages compared, and a choice asked of the person. `ael eval --set tasks --ta
 src/ael/task_eval_heldout_m20.json --repeat 3`. Its failures were read after M20's measurement (decision 0029,
 "Results"), so it is spent too.
 
+**M21's held-out set** (`src/ael/task_eval_heldout_m21.json`, 10 tasks) was written the same way, and committed
+before M21's work on the planner began: hours totalled from a timesheet, an AEL document for a planning meeting,
+five services (HubSpot deals, Jira bugs, Slack messages, Mailchimp campaigns, Plausible pages), a library's
+Saturday from its web pages, a logo the person picks, and two months of sales joined. `ael eval --set tasks
+--tasks src/ael/task_eval_heldout_m21.json --repeat 3`. Its failures were read after M21's measurement (decision
+0030, "Results"), so it is spent too.
+
 ### Results on the dev box
+
+Measured 2027-01-01 (M21) with the same model and machine as below, on M21's code before its last three fitting
+rules (decision 0030, "Results"): all 51 tasks, **48 of 51 passed**, 4.1 turns a task on average, 52 minutes in
+all; the example task alone, 8 of 10 runs; M21's held-out set, 15 of 30 in 3 rounds (14 of 30 on M20's code).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 6/8 |
+| data | 8/8 |
+| the person | 7/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 3/4 |
+| connectors | 6/6 |
+| the example task | 1/1 |
+| **all** | **48/51** |
+
+Two failures are the counting tasks below, again. In the third, `draft-replicas`, the block gave the whole file it
+read, not the number of replicas: "return how many" does not ask for a number under the fitting's words. Of the
+held-out set's 15 failed runs, 7 were plans that did not check, which the last three rules mend; 3 read "list each
+problem … in support.md" as the problems in that file; 3 added up a total wrong; and 2 passed on that a library was
+open, without its hours. The review sent back 11 finishes in 10 tasks, all of which passed.
 
 Measured 2026-12-31 (M20) with the same model and machine as below, on M20's code (decision 0029, "Results"):
 all 51 tasks, **46 of 51 passed**, 4.7 turns a task on average, 47 minutes in all; the example task alone, 10 of

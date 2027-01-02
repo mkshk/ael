@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ael"
-version = "0.8.0"
+version = "0.9.0"
 description = "AEL: a local-first language and runtime for agent workflows"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -61,7 +61,8 @@ where = ["src"]
 "ael.connectors" = ["manifests/*.json"]
 "ael.planner" = ["eval_tasks.json"]
 "ael" = ["tool_search_eval.json", "connector_search_eval.json", "task_eval.json", "task_eval_heldout.json",
-         "task_eval_heldout_m20.json", "coding_eval.json"]
+         "task_eval_heldout_m20.json", "task_eval_heldout_m21.json",
+         "coding_eval.json"]
 "ael.code" = ["templates/*/*", "templates/*/*/*", "templates/*/*/*/*"]
 
 [tool.pytest.ini_options]

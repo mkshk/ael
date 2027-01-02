@@ -41,7 +41,7 @@
   {
    "name": "get_balance",
    "title": "Get the balance",
-   "description": "Retrieves the current account balance, based on the authentication that was used to make the request. For a sample request, see Accounting for negative balances.",
+   "description": "Retrieves the current account balance, based on the authentication that was used to make the request. For a sample request, see Accounting for negative balances. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/balance",
    "effect": "read",
@@ -57,7 +57,7 @@
   {
    "name": "list_balance_transactions",
    "title": "List balance transactions",
-   "description": "Returns a list of transactions that have contributed to the Stripe account balance (for example, charges, transfers, and so on). The transactions return in sorted order, with the most recent transactions appearing first. The previous name of this endpoint was “Balance history,” and it used the path /v1/balance/history.",
+   "description": "Returns a list of transactions that have contributed to the Stripe account balance (for example, charges, transfers, and so on). The transactions return in sorted order, with the most recent transactions appearing first. The previous name of this endpoint was “Balance history,” and it used the path /v1/balance/history. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/balance_transactions",
    "effect": "read",
@@ -107,7 +107,7 @@
   {
    "name": "get_balance_transaction",
    "title": "Get a balance transaction",
-   "description": "Retrieves the balance transaction with the given ID. Note that this endpoint previously used the path /v1/balance/history/:id.",
+   "description": "Retrieves the balance transaction with the given ID. Note that this endpoint previously used the path /v1/balance/history/:id. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/balance_transactions/{id}",
    "effect": "read",
@@ -126,7 +126,7 @@
   {
    "name": "list_charges",
    "title": "List charges",
-   "description": "Returns a list of charges you’ve previously created. The charges are returned in sorted order, with the most recent charges appearing first.",
+   "description": "Returns a list of charges you’ve previously created. The charges are returned in sorted order, with the most recent charges appearing first. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/charges",
    "effect": "read",
@@ -165,7 +165,7 @@
   {
    "name": "get_charge",
    "title": "Get a charge",
-   "description": "Retrieves the details of a charge that has previously been created. Supply the unique charge ID that was returned from your previous request, and Stripe will return the corresponding charge information. The same information is returned when creating or refunding the charge.",
+   "description": "Retrieves the details of a charge that has previously been created. Supply the unique charge ID that was returned from your previous request, and Stripe will return the corresponding charge information. The same information is returned when creating or refunding the charge. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/charges/{charge}",
    "effect": "read",
@@ -185,7 +185,7 @@
   {
    "name": "search_charges",
    "title": "Search charges",
-   "description": "Search for charges you’ve previously created using Stripe’s Search Query Language. Don’t use search in read-after-write flows where strict consistency is necessary. Under normal operating conditions, data is searchable in less than a minute. Occasionally, propagation of new or updated data can be up to an hour behind during outages. Search functionality is not available to merchants in India.",
+   "description": "Search for charges you’ve previously created using Stripe’s Search Query Language. Don’t use search in read-after-write flows where strict consistency is necessary. Under normal operating conditions, data is searchable in less than a minute. Occasionally, propagation of new or updated data can be up to an hour behind during outages. Search functionality is not available to merchants in India. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/charges/search",
    "effect": "read",
@@ -218,7 +218,7 @@
   {
    "name": "list_customers",
    "title": "List customers",
-   "description": "Returns a list of your customers. The customers are returned sorted by creation date, with the most recent customers appearing first.",
+   "description": "Returns a list of your customers. The customers are returned sorted by creation date, with the most recent customers appearing first. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/customers",
    "effect": "read",
@@ -254,7 +254,7 @@
   {
    "name": "get_customer",
    "title": "Get a customer",
-   "description": "Retrieves a Customer object.",
+   "description": "Retrieves a Customer object. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/customers/{customer}",
    "effect": "read",
@@ -273,7 +273,7 @@
   {
    "name": "search_customers",
    "title": "Search customers",
-   "description": "Search for customers you’ve previously created using Stripe’s Search Query Language. Don’t use search in read-after-write flows where strict consistency is necessary. Under normal operating conditions, data is searchable in less than a minute. Occasionally, propagation of new or updated data can be up to an hour behind during outages. Search functionality is not available to merchants in India.",
+   "description": "Search for customers you’ve previously created using Stripe’s Search Query Language. Don’t use search in read-after-write flows where strict consistency is necessary. Under normal operating conditions, data is searchable in less than a minute. Occasionally, propagation of new or updated data can be up to an hour behind during outages. Search functionality is not available to merchants in India. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/customers/search",
    "effect": "read",
@@ -305,7 +305,7 @@
   {
    "name": "create_customer",
    "title": "Create a customer",
-   "description": "Creates a new customer object.",
+   "description": "Creates a new customer object. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/customers",
    "effect": "write",
@@ -357,7 +357,7 @@
   {
    "name": "update_customer",
    "title": "Update a customer",
-   "description": "Updates the specified customer by setting the values of the parameters passed. Any parameters not provided are left unchanged. For example, if you pass the source parameter, that becomes the customer’s active source (such as a card) to be used for all charges in the future.",
+   "description": "Updates the specified customer by setting the values of the parameters passed. Any parameters not provided are left unchanged. For example, if you pass the source parameter, that becomes the customer’s active source (such as a card) to be used for all charges in the future. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/customers/{customer}",
    "effect": "write",
@@ -414,7 +414,7 @@
   {
    "name": "delete_customer",
    "title": "Delete a customer",
-   "description": "Permanently deletes a customer. It cannot be undone. Also immediately cancels any active subscriptions on the customer.",
+   "description": "Permanently deletes a customer. It cannot be undone. Also immediately cancels any active subscriptions on the customer. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "DELETE",
    "path": "/v1/customers/{customer}",
    "effect": "irreversible",
@@ -441,7 +441,7 @@
   {
    "name": "list_payment_intents",
    "title": "List payment intents",
-   "description": "Returns a list of PaymentIntents.",
+   "description": "Returns a list of PaymentIntents. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/payment_intents",
    "effect": "read",
@@ -473,7 +473,7 @@
   {
    "name": "get_payment_intent",
    "title": "Get a payment intent",
-   "description": "Retrieves the details of a PaymentIntent that has previously been created. You can retrieve a PaymentIntent client-side using a publishable key when the client_secret is in the query string. If you retrieve a PaymentIntent with a publishable key, it only returns a subset of properties. Refer to the payment intent object reference for more details.",
+   "description": "Retrieves the details of a PaymentIntent that has previously been created. You can retrieve a PaymentIntent client-side using a publishable key when the client_secret is in the query string. If you retrieve a PaymentIntent with a publishable key, it only returns a subset of properties. Refer to the payment intent object reference for more details. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/payment_intents/{intent}",
    "effect": "read",
@@ -492,7 +492,7 @@
   {
    "name": "list_refunds",
    "title": "List refunds",
-   "description": "Returns a list of all refunds you created. We return the refunds in sorted order, with the most recent refunds appearing first. The 10 most recent refunds are always available by default on the Charge object.",
+   "description": "Returns a list of all refunds you created. We return the refunds in sorted order, with the most recent refunds appearing first. The 10 most recent refunds are always available by default on the Charge object. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/refunds",
    "effect": "read",
@@ -530,7 +530,7 @@
   {
    "name": "create_refund",
    "title": "Refund a payment",
-   "description": "When you create a new refund, you must specify a Charge or a PaymentIntent object on which to create it. Creating a new refund will refund a charge that has previously been created but not yet refunded. Funds will be refunded to the credit or debit card that was originally charged. You can optionally refund only part of a charge.",
+   "description": "When you create a new refund, you must specify a Charge or a PaymentIntent object on which to create it. Creating a new refund will refund a charge that has previously been created but not yet refunded. Funds will be refunded to the credit or debit card that was originally charged. You can optionally refund only part of a charge. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/refunds",
    "effect": "external",
@@ -575,7 +575,7 @@
   {
    "name": "list_invoices",
    "title": "List invoices",
-   "description": "You can list all invoices, or list the invoices for a specific customer. The invoices are returned sorted by creation date, with the most recently created invoices appearing first.",
+   "description": "You can list all invoices, or list the invoices for a specific customer. The invoices are returned sorted by creation date, with the most recently created invoices appearing first. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/invoices",
    "effect": "read",
@@ -619,7 +619,7 @@
   {
    "name": "get_invoice",
    "title": "Get an invoice",
-   "description": "Retrieves the invoice with the given ID.",
+   "description": "Retrieves the invoice with the given ID. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/invoices/{invoice}",
    "effect": "read",
@@ -638,7 +638,7 @@
   {
    "name": "create_invoice",
    "title": "Create a draft invoice",
-   "description": "This endpoint creates a draft invoice for a given customer. The invoice remains a draft until you finalize the invoice, which allows you to pay or send the invoice to your customers.",
+   "description": "This endpoint creates a draft invoice for a given customer. The invoice remains a draft until you finalize the invoice, which allows you to pay or send the invoice to your customers. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/invoices",
    "effect": "write",
@@ -696,7 +696,7 @@
   {
    "name": "add_invoice_item",
    "title": "Add an item to an invoice",
-   "description": "Creates an item to be added to a draft invoice (up to 250 items per invoice). If no invoice is specified, the item will be on the next invoice created for the customer specified.",
+   "description": "Creates an item to be added to a draft invoice (up to 250 items per invoice). If no invoice is specified, the item will be on the next invoice created for the customer specified. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/invoiceitems",
    "effect": "write",
@@ -761,7 +761,7 @@
   {
    "name": "finalize_invoice",
    "title": "Finalize an invoice",
-   "description": "Stripe automatically finalizes drafts before sending and attempting payment on invoices. However, if you’d like to finalize a draft invoice manually, you can do so using this method.",
+   "description": "Stripe automatically finalizes drafts before sending and attempting payment on invoices. However, if you’d like to finalize a draft invoice manually, you can do so using this method. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/invoices/{invoice}/finalize",
    "effect": "external",
@@ -787,7 +787,7 @@
   {
    "name": "send_invoice",
    "title": "Email an invoice to the customer",
-   "description": "Stripe will automatically send invoices to customers according to your subscriptions settings. However, if you’d like to manually send an invoice to your customer out of the normal schedule, you can do so. When sending invoices that have already been paid, there will be no reference to the payment in the email.",
+   "description": "Stripe will automatically send invoices to customers according to your subscriptions settings. However, if you’d like to manually send an invoice to your customer out of the normal schedule, you can do so. When sending invoices that have already been paid, there will be no reference to the payment in the email. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/invoices/{invoice}/send",
    "effect": "external",
@@ -807,7 +807,7 @@
   {
    "name": "void_invoice",
    "title": "Void an invoice",
-   "description": "Mark a finalized invoice as void. This cannot be undone. Voiding an invoice is similar to deletion, however it only applies to finalized invoices and maintains a papertrail where the invoice can still be found. Consult with local regulations to determine whether and how an invoice might be amended, canceled, or voided in the jurisdiction you’re doing business in.",
+   "description": "Mark a finalized invoice as void. This cannot be undone. Voiding an invoice is similar to deletion, however it only applies to finalized invoices and maintains a papertrail where the invoice can still be found. Consult with local regulations to determine whether and how an invoice might be amended, canceled, or voided in the jurisdiction you’re doing business in. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/invoices/{invoice}/void",
    "effect": "irreversible",
@@ -827,7 +827,7 @@
   {
    "name": "list_products",
    "title": "List products",
-   "description": "Returns a list of your products. The products are returned sorted by creation date, with the most recently created products appearing first.",
+   "description": "Returns a list of your products. The products are returned sorted by creation date, with the most recently created products appearing first. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/products",
    "effect": "read",
@@ -859,7 +859,7 @@
   {
    "name": "get_product",
    "title": "Get a product",
-   "description": "Retrieves the details of an existing product. Supply the unique product ID from either a product creation request or the product list, and Stripe will return the corresponding product information.",
+   "description": "Retrieves the details of an existing product. Supply the unique product ID from either a product creation request or the product list, and Stripe will return the corresponding product information. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/products/{id}",
    "effect": "read",
@@ -878,7 +878,7 @@
   {
    "name": "create_product",
    "title": "Create a product",
-   "description": "Creates a new product object.",
+   "description": "Creates a new product object. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/products",
    "effect": "write",
@@ -936,7 +936,7 @@
   {
    "name": "update_product",
    "title": "Update a product",
-   "description": "Updates the specific product by setting the values of the parameters passed. Any parameters not provided will be left unchanged.",
+   "description": "Updates the specific product by setting the values of the parameters passed. Any parameters not provided will be left unchanged. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/products/{id}",
    "effect": "write",
@@ -999,7 +999,7 @@
   {
    "name": "list_prices",
    "title": "List prices",
-   "description": "Returns a list of your active prices, excluding inline prices. For the list of inactive prices, set active to false.",
+   "description": "Returns a list of your active prices, excluding inline prices. For the list of inactive prices, set active to false. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/prices",
    "effect": "read",
@@ -1050,7 +1050,7 @@
   {
    "name": "create_price",
    "title": "Create a price",
-   "description": "Creates a new Price for an existing Product. The Price can be recurring or one-time.",
+   "description": "Creates a new Price for an existing Product. The Price can be recurring or one-time. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/prices",
    "effect": "write",
@@ -1108,7 +1108,7 @@
   {
    "name": "list_subscriptions",
    "title": "List subscriptions",
-   "description": "By default, returns a list of subscriptions that have not been canceled. In order to list canceled subscriptions, specify status=canceled.",
+   "description": "By default, returns a list of subscriptions that have not been canceled. In order to list canceled subscriptions, specify status=canceled. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/subscriptions",
    "effect": "read",
@@ -1152,7 +1152,7 @@
   {
    "name": "get_subscription",
    "title": "Get a subscription",
-   "description": "Retrieves the subscription with the given ID.",
+   "description": "Retrieves the subscription with the given ID. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/subscriptions/{subscription_exposed_id}",
    "effect": "read",
@@ -1171,7 +1171,7 @@
   {
    "name": "cancel_subscription",
    "title": "Cancel a subscription",
-   "description": "Cancels a customer’s subscription immediately. The customer won’t be charged again for the subscription. After it’s canceled, the subscription is largely immutable. You can still update its metadata and cancellation_details. Any pending invoice items that you’ve created are still charged at the end of the period, unless manually deleted.",
+   "description": "Cancels a customer’s subscription immediately. The customer won’t be charged again for the subscription. After it’s canceled, the subscription is largely immutable. You can still update its metadata and cancellation_details. Any pending invoice items that you’ve created are still charged at the end of the period, unless manually deleted. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "DELETE",
    "path": "/v1/subscriptions/{subscription_exposed_id}",
    "effect": "irreversible",
@@ -1203,7 +1203,7 @@
   {
    "name": "list_payouts",
    "title": "List payouts",
-   "description": "Returns a list of existing payouts sent to third-party bank accounts or payouts that Stripe sent to you. The payouts return in sorted order, with the most recently created payouts appearing first.",
+   "description": "Returns a list of existing payouts sent to third-party bank accounts or payouts that Stripe sent to you. The payouts return in sorted order, with the most recently created payouts appearing first. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/payouts",
    "effect": "read",
@@ -1238,7 +1238,7 @@
   {
    "name": "get_payout",
    "title": "Get a payout",
-   "description": "Retrieves the details of an existing payout. Supply the unique payout ID from either a payout creation request or the payout list. Stripe returns the corresponding payout information.",
+   "description": "Retrieves the details of an existing payout. Supply the unique payout ID from either a payout creation request or the payout list. Stripe returns the corresponding payout information. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/payouts/{payout}",
    "effect": "read",
@@ -1257,7 +1257,7 @@
   {
    "name": "list_disputes",
    "title": "List disputes",
-   "description": "Returns a list of your disputes.",
+   "description": "Returns a list of your disputes. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/disputes",
    "effect": "read",
@@ -1296,7 +1296,7 @@
   {
    "name": "list_payment_links",
    "title": "List payment links",
-   "description": "Returns a list of your payment links.",
+   "description": "Returns a list of your payment links. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/payment_links",
    "effect": "read",
@@ -1328,7 +1328,7 @@
   {
    "name": "create_payment_link",
    "title": "Create a payment link",
-   "description": "Creates a payment link.",
+   "description": "Creates a payment link. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "POST",
    "path": "/v1/payment_links",
    "effect": "write",
@@ -1367,7 +1367,7 @@
   {
    "name": "list_checkout_sessions",
    "title": "List checkout sessions",
-   "description": "Returns a list of Checkout Sessions.",
+   "description": "Returns a list of Checkout Sessions. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/checkout/sessions",
    "effect": "read",
@@ -1411,7 +1411,7 @@
   {
    "name": "list_events",
    "title": "List events",
-   "description": "List events, going back up to 30 days. Each event data is rendered according to Stripe API version at its creation time, specified in event object api_version attribute (not according to your current Stripe API version or Stripe-Version header).",
+   "description": "List events, going back up to 30 days. Each event data is rendered according to Stripe API version at its creation time, specified in event object api_version attribute (not according to your current Stripe API version or Stripe-Version header). Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/events",
    "effect": "read",
@@ -1449,7 +1449,7 @@
   {
    "name": "get_account",
    "title": "Get the account's details",
-   "description": "Retrieves the details of an account.",
+   "description": "Retrieves the details of an account. Amounts are whole numbers in the currency's smallest unit, such as cents: an amount of 4549 in usd is 45.49 dollars.",
    "method": "GET",
    "path": "/v1/account",
    "effect": "read",

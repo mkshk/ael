@@ -231,8 +231,10 @@ STORE_RESULT = " Its result is the store and its products, each with its cartUrl
 # report then had no categories (decision 0027).
 KEEP_FIGURES = " Its result keeps every figure it read, line by line, for the next block to write up."
 # M20: blocks put what they found in their scratchpad and passed on "I have extracted names and roles"
-PASS_ON = (" Its result is all that {users} {get} from it: give in it the data itself (every name, figure and line "
-           "{they}), not a summary of what it did.")
+PASS_ON = (" Its result is all that {users} {get} from it: give in it the data {they} (the names, figures and lines "
+           "themselves), not an account of what it did.")
+# M21: "the data itself (every name, figure and line ...), not a summary" had the review send back a right list of
+# the overdue invoices, as a summary, for all the raw data, which the model then could not write in 2048 tokens
 # A report the person will send: the block set `ask`, but a small model's objective did not say to ask where, and
 # it exported to no folder with no document id (decision 0027).
 SAVE_FILE = (" The person will send it to someone, so then ask where to save it (human.request_folder with write "
@@ -385,7 +387,8 @@ def render(outline: dict, registry: Registry | None = None) -> str:
     if inputs:
         out.append("  input {")
         for i in inputs:
-            default = f" = {_expr(i['default'], known)}" if i.get("default") not in (None, "") else ""
+            default = f" = {_default(i['default'], i.get('type', 'Any'), known)}" \
+                if i.get("default") not in (None, "") else ""
             out.append(f"    {i['name']}: {_type(i.get('type', 'Any'))}{default}")
         out.append("  }")
     if perms:
@@ -910,11 +913,34 @@ def outline_problems(outline: dict) -> list[dict]:
     return problems
 
 
+def _default(value: Any, kind: Any, known: frozenset) -> str:
+    """An input's default as an expression. A text or path made only of numbers and operators is text: written
+    as it is, `start_date: String = 2026-12-01` is the number 2013, and does not check (E0214)."""
+    from ..diagnostics import CompileError
+    from ..lexer import T, tokenize
+
+    text = value.strip() if isinstance(value, str) else ""
+    if text and _type(str(kind)).rstrip("?") in ("String", "Path"):
+        try:
+            toks = [t for t in tokenize(text) if t.kind is not T.EOF]
+        except CompileError:  # what does not tokenize is quoted by _expr anyway
+            toks = []
+        if toks and all(t.kind in (T.NUMBER, T.DURATION, T.OP, T.DOT) for t in toks):
+            return json.dumps(text, ensure_ascii=False)
+    return _expr(value, known)
+
+
 def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str:
     """A permission's resource as an expression. For files, a resource that starts with an input's name is that
     input (`dir`, `input.dir`, `dir/**` -> `input.dir`; `dir/list.txt` -> `join_path(input.dir, "list.txt")`):
     models write the input's name as a path, and as a literal it would grant a folder that does not exist. A
-    folder covers everything in it, so a trailing `/**` or `/*` is dropped."""
+    folder covers everything in it, so a trailing `/**` or `/*` is dropped. An input named in `${...}` without
+    `input.` is read through it (`${notes}` -> `${input.notes}`): left as it was, the name is unknown (E0205), and
+    in M21's held-out runs three repairs did not mend it."""
+    if isinstance(value, str) and "${" in value:
+        value = re.sub(r"\$\{(\s*)([A-Za-z_]\w*)(?!\w|\s*\()",
+                       lambda m: "${" + m[1] + (f"input.{m[2]}" if m[2] in inputs and m[2] not in known else m[2]),
+                       value)
     if not scope.startswith(("filesystem.", "workspace.", "terminal.", "git.")) or not isinstance(value, str) \
             or "${" in value:
         return _expr(value, known)
@@ -932,7 +958,8 @@ def _resource(scope: str, value: Any, inputs: set[str], known: frozenset) -> str
 # the request asks to be asked
 ASKS_ME = re.compile(r"(?<![a-z])(ask (me|us)|check with me|confirm with me|let me (choose|pick|decide|say))(?![a-z])")
 # a block's objective asks the person
-ASKS_PERSON = re.compile(r"(?<![a-z])(ask (the |a )?(user|person|people|me|them|customer|owner)|(user|person) (to )?"
+ASKS_PERSON = re.compile(r"(?<![a-z])(ask (the |a )?(user|person|people|me|them|customer|owner)|ask (which|whether)|"
+                         r"(user|person) (to )?"
                          r"(choose|select|pick|decide)|wait(s|ing)? for (the |their )?((user|person)'?s? )?"
                          r"(answer|reply|response|choice|selection))(?![a-z])")
 # a block's objective writes a file: "write the totals to the specified CSV file", "save it as a file"
@@ -946,14 +973,102 @@ READS_FILE = re.compile(r"(?<![a-z])(read|reads|parse|parses|load|loads|open|ope
 # the request names a path as somewhere to write to: "... to /d/owed.csv", "save it as ...", "a page at ..."
 TARGET = re.compile(r"(?:^|\s)(?:to|into|as|at)\s+(?:(?:the|a|an|my|new)\s+)?(?:(?:file|folder|page|csv)\s+)?$")
 # the request asks for a number as the answer
-NUMBER_ASKED = re.compile(r"(?<![a-z])((answer|reply|respond) with (just |only )?(the |a )?(number|count)|tell me how many)"
+NUMBER_ASKED = re.compile(r"(?<![a-z])((answer|reply|respond) with (just |only )?(the |a )?(number|count)|(answer|reply|respond) "
+                          r"with how many|(tell me|say) how many)"
                           r"(?![a-z])|(?<![a-z])how many (?:[^.?!]|\.(?=\S))*\?\s*$")  # a dot in a file name
 # of those, a count: a whole number; any other number asked for (a net income, a total) may have a fraction
 COUNT_ASKED = re.compile(r"(?<![a-z])(how many|count|number of)(?![a-z])")
+# a sum, not a count: an Int for it drops the pence (M21: 199.8 of expenses came out as 199)
+SUMMED = re.compile(r"(?<![a-z])(sums?|summ(ed|ing)|add(s|ed|ing)? up|totals?|totall?(ed|ing)|subtotals?|averages?)"
+                    r"(?![a-z])")
+COUNTED = re.compile(r"(?<![a-z])(total )?(number|count) of(?![a-z])")
+SUM_FIELD = re.compile(r"(?<![a-z])(sum|total|subtotal|average|mean|amount|price|cost|balance|revenue|spend|spent)"
+                       r"(?![a-z])")
 # words for taking files away: only then does a plan that deletes get the request's paths to delete in
 DELETES = re.compile(r"(?<![a-z])(delete|remove|move|rename|clean up|tidy)(?![a-z])")
 # input types a person can give on the plan card; an input of another type with no default is data a tool fetches
 GIVEN_TYPES = ("String", "Int", "Float", "Bool", "Path", "Number", "Date", "DateTime")
+# M21 (decision 0030)
+# the request asks for one of AEL's documents: "make an AEL document titled ...", "a document in AEL"
+DOCUMENT_ASKED = re.compile(r"(?<![a-z])(ael('s)? documents?|documents? in ael)(?![a-z])")
+# the title the request gives it: "titled 'Standup summary'", "called "Planning meeting""
+TITLED = re.compile(r"(?<![A-Za-z])(?:titled|called|named)\s+['\"\u2018\u201c]([^'\"\u2019\u201d\n]{1,80})['\"\u2019\u201d]")
+DOCUMENT_BLOCK = (" The person asked for one of AEL's documents{title}: this block makes it with document.create and "
+                  "writes in it, with document.insert, what the request asks the document to hold.")
+# a block that only fetches from a service: the whole request led it to start on the blocks after it
+FETCH_ONLY = (" Your part is only what your objective says: fetch it and give it in your result. The blocks after "
+              "you do the rest of the request with it, so do not start on their part; finish once you have the data.")
+# a result of these types has no fields: `b.output` of one does not check (E0207)
+SCALARS = ("String", "Int", "Float", "Bool", "Path", "Duration")
+
+
+def _norm(path: str) -> str:
+    return str(path).replace("\\", "/").rstrip("/")
+
+
+def _covers(grant: str, path: str) -> bool:
+    """A file grant that covers a path: the path itself, or a folder it is in."""
+    g, p = _norm(grant), _norm(path)
+    return bool(g) and (p == g or p.startswith(g + "/"))
+
+
+def _fit_paths(resources: list, named: list[str], wanted: list[str], defaults: dict[str, str],
+               inputs: set[str]) -> list:
+    """A file grant the model wrote, made to fit the paths the request names. What it grants on one of them (the
+    path, a folder of it, a file in a folder it names, or an input set to one) stays, and so does "*" and what
+    cannot be read before the run (an input the person gives, an expression). A path of its own that is not
+    absolute is the named path with its name ("index.html" for a request's /d/cafe/index.html), or goes: a run's
+    working folder is not the request's. An absolute one that is none of the named goes. Each of `wanted` that is
+    still not covered is then added: an empty list gets them all."""
+    if any(isinstance(r, str) and r.strip() in ("*", "**") for r in resources):
+        return list(resources)
+    keep: list = []
+    covering: list[str] = []
+    for r in resources:
+        if not isinstance(r, str):
+            keep.append(r)
+            continue
+        text = r.strip()
+        while text.endswith(("/**", "/*")) and text not in ("/**", "/*"):
+            text = text.rsplit("/", 1)[0]
+        head, _, rest = text.partition("/")
+        name = head[len("input."):] if head.startswith("input.") else head
+        if name in defaults:
+            keep.append(r)
+            covering.append(f"{defaults[name].rstrip('/')}/{rest}" if rest else defaults[name])
+        elif name in inputs or "(" in text or "${" in text or not text:
+            keep.append(r)
+        elif re.match(r"^(/|~|[A-Za-z]:[\\/]|\\\\)", text):
+            if any(_covers(text, n) or _covers(n, text) for n in named):
+                keep.append(r)
+                covering.append(text)
+        else:
+            same = [n for n in named if _norm(n).rsplit("/", 1)[-1] == _norm(text).rsplit("/", 1)[-1]]
+            if len(same) == 1:
+                keep.append(same[0])
+                covering.append(same[0])
+    for w in wanted:
+        if not any(_covers(c, w) for c in covering) and w not in keep:
+            keep.append(w)
+    return keep
+
+
+def _fetches(block: dict, registry: Registry | None) -> bool:
+    """A block whose tools only read from connector services: it has no paths to write to, nor anything to ask."""
+    names, patterns = _tools(block)
+    if registry is None or patterns or not names or block.get("ask") or not set(n.split(".", 1)[0] for n in names) \
+            <= _services([block]):
+        return False
+    specs = [registry.resolve(n) for n in names]
+    return all(spec is not None and spec.effect == "read" for spec in specs)
+
+
+def _services(blocks: list[dict]) -> set[str]:
+    """The connector services whose tools the blocks name."""
+    from ..connectors.spec import services
+
+    used = {str(t).split(".", 1)[0] for b in blocks for t in b.get("tools") or [] if "." in str(t)}
+    return used & set(services())
 
 
 def _file_name(path: str) -> str:
@@ -991,11 +1106,31 @@ def _result_block(outline: dict, blocks: list[dict]) -> dict | None:
     return None
 
 
+def _number_output(outline: dict, blocks: list[dict], words: re.Pattern) -> dict | None:
+    """Of several outputs, the one block's whose name or objective speaks of the number asked for (count_issues
+    beside write_todo_file), put first, as the task's result; None when not exactly one does."""
+    outputs = [o for o in outline.get("outputs") or [] if isinstance(o, dict)]
+    by_name = {b["name"]: b for b in blocks}
+    hits = [(o, by_name[v]) for o in outputs if (v := str(o.get("value", "")).strip()) in by_name
+            and words.search(f"{v.replace('_', ' ')} {by_name[v].get('objective') or ''}".lower())]
+    if len(hits) != 1:
+        return None
+    first, block = hits[0]
+    outline["outputs"] = [first] + [o for o in outline.get("outputs") or [] if o is not first]
+    return block
+
+
+def _floats(kind: str) -> str:
+    """A type with each Int made a Float (a Float holds every Int as well)."""
+    return re.sub(r"(?<![\w])Int(?![\w])", "Float", kind)
+
+
 def for_request(outline: dict, registry: Registry | None, request: str = "") -> dict:
-    """An outline made to fit the person's request (decision 0029). A 9B model's plans failed before a block ran, or
-    left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to what
-    the model wrote, from the request and the tools it chose, takes away only inputs no one could give, and changes
-    only the type of a result the request asks to be a number:
+    """An outline made to fit the person's request (decisions 0029, 0030). A 9B model's plans failed before a block
+    ran, or left a block without what its part needs (M19's held-out set: 7 of its 10 tasks failed so). This adds to
+    what the model wrote, from the request and the tools it chose; it takes away only inputs no one could give and
+    file grants on paths the request does not name, and changes only the type of a result the request asks to be a
+    number and an output that reads a field the result does not have:
 
     - permissions: a scope that a block's named tools need and the task does not ask for, the task asks for on what
       the request names: filesystem.read on its paths, filesystem.write on those it says to write to (else on its
@@ -1020,7 +1155,30 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     - every block has the request as its context, and what the other blocks do (as coding, browser and document
       blocks have had): a small model's objective leaves out parts of the request, such as the path to write to;
     - when the request asks for a number as the answer ("answer with the number", "how many ...?"), the task's
-      result is a number: an Int for a count, else a Float."""
+      result is a number: an Int for a count, else a Float.
+
+    M21 (decision 0030), from M20's held-out runs:
+
+    - a file grant the model wrote is made to fit the request's paths (_fit_paths): `filesystem.write: []` failed
+      every run of a task before a block ran, and `"index.html"` for the request's /d/cafe/index.html had the block
+      write where the grant let it. An empty file grant no tool needs goes;
+    - an input with no default named after a service whose tools a block has (linear_id) goes too;
+    - when the request asks for one of AEL's documents and no block writes one, the block whose result is the
+      task's (else the last) gets the document tools and is told to make it, with the title the request gives;
+    - a block that only reads from connector services, and that other blocks come after, gets the request without
+      the other blocks' parts, and is told to fetch and finish (FETCH_ONLY): given them, the example task's shop
+      block tried to make the site, for 10 turns where it took 2;
+    - an output that reads `result` from a block whose result has no such field names the block's result, and so
+      does one that reads any field from a block whose result has none (`sort_and_format.output` of a String) or
+      whose record lacks it;
+    - of several outputs, the one whose block speaks of the number asked for comes first, as the task's result,
+      and "answer with how many" and "say how many" ask for a number too: a count came second to a file's block;
+    - an Int in a block that adds up, or in a record's field for an amount, is a Float: 199.8 came out as 199;
+    - a block with a service's tools gets the service's list tool for what the request names ("my WooCommerce
+      orders": woocommerce.list_orders), when none of its tools for the service is named for it: the plan had
+      only get_sales_totals, which has no orders in it;
+    - an objective that says to "ask which" or "ask whether" asks the person ("present the quotes to the user and
+      ask which one they prefer")."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())
@@ -1028,6 +1186,7 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
 
     # inputs no one can give
     tool_names = {n.replace(".", "_") for n in registry.names()} if registry is not None else set()
+    fetched = _services(blocks)  # linear_id, linear_title: what a Linear tool fetches, not what a person types
     inputs, dropped = [], set()
     for i in out.get("inputs") or []:
         if not isinstance(i, dict) or not i.get("name"):
@@ -1035,7 +1194,8 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
             continue
         kind = str(i.get("type") or "Any").strip()
         given = kind.endswith("?") or i.get("default") not in (None, "")
-        if not given and (kind.split("<")[0].strip() not in GIVEN_TYPES or str(i["name"]) in tool_names):
+        if not given and (kind.split("<")[0].strip() not in GIVEN_TYPES or str(i["name"]) in tool_names
+                          or any(str(i["name"]).startswith(f"{svc}_") for svc in fetched)):
             dropped.add(str(i["name"]))
             continue
         inputs.append(i)
@@ -1049,6 +1209,8 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         writers = {n for n in files if registry.resolve(n).effect != "read"}
         readers = {n for n in files if registry.resolve(n).effect == "read"}
     file_names = {_file_name(p): p in targets for p in named if _file_name(p)}  # projects.json: is it written to
+    known = set(registry.names()) if registry is not None else set()
+    words = list(dict.fromkeys(re.findall(r"[a-z]+", lowered)))
     for b in blocks:
         if _coding(b) or _browsing(b):
             continue
@@ -1066,6 +1228,10 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         writes = WRITES_FILE.search(objective.lower()) or any(t in objective for t in targets) or (True in mentioned)
         if writes and not whole and not (set(names) & writers) and not _documents(b):
             tools.append("filesystem.write")
+        for svc in sorted(_services([b])):  # "my WooCommerce orders": the service's list tool for them (M21)
+            own = [n.split(".", 1)[1] for n in names if n.startswith(f"{svc}.")]
+            tools += [f"{svc}.list_{w}" for w in words if f"{svc}.list_{w}" in known and f"{svc}.*" not in patterns
+                      and not any(w in n for n in own)]
         b["tools"] = list(dict.fromkeys(tools))
         if ASKS_PERSON.search(objective.lower()):
             b["ask"] = True
@@ -1076,19 +1242,42 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
         last = plain[-1]  # a file to write, and no block that can: the last block that is not of another kind
         last["tools"] = list(dict.fromkeys([str(t) for t in last.get("tools") or []] + ["filesystem.write"]))
 
+    # one of AEL's documents asked for, and no block that writes one
+    if DOCUMENT_ASKED.search(lowered) and plain and not any(_documents(b) for b in blocks):
+        result = _result_block(out, blocks)
+        writer = result if result in plain else plain[-1]
+        writer["tools"] = list(dict.fromkeys([str(t) for t in writer.get("tools") or []] + ["document.*"]))
+        title = TITLED.search(str(request or ""))
+        _tell(writer, DOCUMENT_BLOCK.format(title=f', titled "{title.group(1).strip()}"' if title else ""))
+
     # permissions the blocks' named tools need, on what the request names
     perms = [p for p in out.get("permissions") or [] if isinstance(p, dict)]
     if dropped:  # a grant on an input that went grants nothing
         for p in perms:
             p["resources"] = [r for r in p.get("resources") or []
                               if not (isinstance(r, str) and r.strip().split("/")[0].removeprefix("input.") in dropped)]
-    declared = {p.get("scope") for p in perms}
     needed: set[str] = set()
     if registry is not None:
         for b in blocks:
             for name in _tools(b)[0]:
                 spec = registry.resolve(name)
                 needed |= {q.scope for q in spec.permissions if q.scope} if spec is not None else set()
+    if named:  # a file grant the model wrote on none of the request's paths, or on nothing (M21)
+        defaults = {str(i["name"]): str(i["default"]) for i in out.get("inputs") or []
+                    if isinstance(i, dict) and i.get("name") and isinstance(i.get("default"), str)}
+        given = {str(i["name"]) for i in out.get("inputs") or [] if isinstance(i, dict) and i.get("name")}
+        reading = [p for p in named if p not in targets] or named
+        fitted = []
+        for p in perms:
+            scope = p.get("scope")
+            if scope in ("filesystem.read", "filesystem.write") and scope not in needed and not p.get("resources"):
+                continue  # an empty grant that no tool needs
+            if scope in ("filesystem.read", "filesystem.write") and scope in needed:
+                wanted = reading if scope == "filesystem.read" else (targets or named)
+                p["resources"] = _fit_paths(list(p.get("resources") or []), named, wanted, defaults, given)
+            fitted.append(p)
+        perms = fitted
+    declared = {p.get("scope") for p in perms}
     sites = sites_in(request)
     for scope in sorted(needed - declared):
         if scope == "filesystem.read" and named:
@@ -1105,11 +1294,16 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
     if perms or "permissions" in out:
         out["permissions"] = perms + [p for p in out.get("permissions") or [] if not isinstance(p, dict)]
 
-    # the request as each block's context
+    # the request as each block's context; a block that only fetches from a service gets only its part (M21)
     asked = " ".join(str(request or "").split())[:REQUEST_CHARS]
     if asked:
         for b in blocks:
-            if not b.get("_context"):
+            if b.get("_context"):
+                continue
+            users = [u for u in blocks if b["name"] in (u.get("after") or [])]
+            if users and _fetches(b, registry):
+                b["_context"] = f"The person asked for this task, in their words: {asked}{FETCH_ONLY}"
+            else:
                 b["_context"] = f"The person asked for this task, in their words: {asked}" + _theirs(b, blocks, 160)
 
     # a block's result is what the blocks after it get
@@ -1120,11 +1314,37 @@ def for_request(outline: dict, registry: Registry | None, request: str = "") -> 
             _tell(b, PASS_ON.format(users=" and ".join(users), get="gets" if one else "get",
                                     they="it needs" if one else "they need"))
 
+    # an output that reads `result` from a block whose result has no such field, or any field from a block whose
+    # result has none (a String's `.output`) or whose record lacks it (M21)
+    fields = {str(sc.get("name")): {str(f.get("name")) for f in sc.get("fields") or [] if isinstance(f, dict)}
+              for sc in out.get("schemas") or [] if isinstance(sc, dict)}
+    kinds = {b["name"]: _type(str(b.get("output") or "Any")).rstrip("?") for b in blocks}
+    for o in out.get("outputs") or []:
+        m = re.fullmatch(r"\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)\s*", str(o.get("value", ""))) \
+            if isinstance(o, dict) else None
+        if not m or m.group(1) not in kinds:
+            continue
+        kind, field = kinds[m.group(1)], m.group(2)
+        if field not in fields.get(kind, set()) and (field == "result" or kind in SCALARS or kind in fields):
+            o["value"] = m.group(1)
+
+    # a sum typed as an Int: in a block that adds up, and a record's field for an amount (M21)
+    for b in blocks:
+        objective = COUNTED.sub(" ", str(b.get("objective") or "").lower())
+        if SUMMED.search(f"{b['name'].replace('_', ' ')} {objective}") and "Int" in str(b.get("output") or ""):
+            b["output"] = _floats(str(b["output"]))
+    for sc in out.get("schemas") or []:
+        for f in (sc.get("fields") or []) if isinstance(sc, dict) else []:
+            if isinstance(f, dict) and SUM_FIELD.search(str(f.get("name") or "").lower().replace("_", " ")) \
+                    and "Int" in str(f.get("type") or ""):
+                f["type"] = _floats(str(f["type"]))
+
     # a number asked for
     if NUMBER_ASKED.search(lowered):
-        result = _result_block(out, blocks)
+        counted = bool(COUNT_ASKED.search(lowered))
+        result = _result_block(out, blocks) or _number_output(out, blocks, COUNT_ASKED if counted else SUMMED)
         if result is not None and _type(str(result.get("output") or "String")) not in ("Int", "Float"):
-            result["output"] = "Int" if COUNT_ASKED.search(lowered) else "Float"
+            result["output"] = "Int" if counted else "Float"
     out["blocks"] = blocks + [b for b in out.get("blocks") or [] if not (isinstance(b, dict) and b.get("name"))]
     return out
 

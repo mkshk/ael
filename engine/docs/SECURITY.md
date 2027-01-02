@@ -118,7 +118,7 @@ untrusted input:
 - It is written out as text. The planner never runs it.
 - Running it is a separate, explicit `ael run`, under the policy, with approvals. `ael run --dry-run` first runs it on synthesized results that touch nothing.
 - Permissions a draft declares can only narrow the policy, like those of any other workflow.
-- When a planned task's tools need a scope its draft does not ask for, the draft asks for it on the paths and sites the person's request names, never on more: `filesystem.delete` only when the request says to take files away (M20, decision 0029; [TASKS.md](TASKS.md), "Made to fit the request"). They come from the request's text, not from the model's output, and like any other they only narrow the policy and show on the plan card before the task starts.
+- When a planned task's tools need a scope its draft does not ask for, the draft asks for it on the paths and sites the person's request names, never on more: `filesystem.delete` only when the request says to take files away (M20, decision 0029; [TASKS.md](TASKS.md), "Made to fit the request"). They come from the request's text, not from the model's output, and like any other they only narrow the policy and show on the plan card before the task starts. When the request names paths, a path of the model's own that the request does not name is taken out of a file grant the draft writes, and the request's paths are put in where the grant has none (M21, decision 0030).
 - The model sees the language reference and the capability catalog, plus the policy's grants only with `--policy-hint`.
 
 A dry run binds every capability to a synthesized implementation and refuses

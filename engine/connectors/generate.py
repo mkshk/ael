@@ -563,6 +563,10 @@ def build(service: str) -> dict:
             operations.append(from_spec(name, choice, ops, sel))
         else:
             operations.append(curated(name, choice, sel))
+    note = sel.get("defaults", {}).get("note")
+    if note:  # what every operation's caller must know, such as Stripe's amounts in cents (M21)
+        for op in operations:
+            op["description"] = f"{op['description'].rstrip()} {note.strip()}"
     source = dict(sel["source"])
     source.pop("spec", None)
     if "specs" in source:

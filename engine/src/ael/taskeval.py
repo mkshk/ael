@@ -18,7 +18,9 @@ A task with `pages` ({url: html}) has web.fetch answer from them, under its gran
 
 A task with `connectors` (accounts, as the policy's `[connectors]` tables) has them in its policy, granted, and its
 calls answered by `services` ({"github.list_issues": <the service's answer>}): each call is built and checked as a
-real one is, nothing leaves the machine, and a call the task has no answer for gets a 404.
+real one is, nothing leaves the machine, and a call the task has no answer for gets a 404. `services_after`
+({"quickbooks.send_invoice": {"quickbooks.get_invoice": <its answer>}}) answers an operation anew once another has
+been called, as a service's state changes: an invoice fetched after it was sent says so.
 
 A task is one of:
 - an agent (`objective`, `tools`, `search`, `ask`, `output`, `turns`), rendered to a one-block workflow;
@@ -269,14 +271,16 @@ def _pages(pages: dict[str, str]) -> Callable[..., dict]:
 class ServiceAnswers:
     """A task's connector services, on this machine: each call is built and checked as a real one is (its account,
     hosts and permissions), then answered with the task's answer for its operation, or a 404 when the task has none.
-    A client-credentials token request gets a test token. `calls` keeps the operations that reached a service."""
+    A client-credentials token request gets a test token. `calls` keeps the operations that reached a service.
+    `after` ({called: {operation: answer}}) answers an operation so once `called` has been called before it."""
 
     TOKEN = "test-access-token-0000"
 
-    def __init__(self, accounts: dict, answers: dict):
+    def __init__(self, accounts: dict, answers: dict, after: dict | None = None):
         from .connectors.call import fill
 
         self.answers = answers
+        self.after = after or {}
         self.calls: list[str] = []
         self.sent: dict[str, list[str]] = {}  # each operation's request bodies, as sent
         self.tokens = {fill(a.spec.auth["token_url"], a) for a in accounts.values()
@@ -295,10 +299,13 @@ class ServiceAnswers:
             answer = {"access_token": self.TOKEN, "token_type": "Bearer", "expires_in": 3600}
             return 200, {"content-type": "application/json"}, json.dumps(answer).encode(), False
         name = getattr(self.current, "name", None) or f"{method} {url}"
+        earlier = list(self.calls)
         self.calls.append(name)
         self.sent.setdefault(name, []).append(body.decode("utf-8", "replace") if isinstance(body, bytes) else "")
-        if name in self.answers:
-            return 200, {"content-type": "application/json"}, json.dumps(self.answers[name]).encode(), False
+        later = [self.after[c][name] for c in reversed(earlier) if name in (self.after.get(c) or {})]
+        if later or name in self.answers:
+            answer = later[0] if later else self.answers[name]
+            return 200, {"content-type": "application/json"}, json.dumps(answer).encode(), False
         missing = {"message": f"the eval has no answer for {name}"}
         return 404, {"content-type": "application/json"}, json.dumps(missing).encode(), False
 
@@ -369,7 +376,8 @@ def run_task(task: dict, registry: Registry, policy: Policy, root: Path, *, find
             from .connectors import call as connector_call
             from .connectors.replay import Playing
 
-            answers = ServiceAnswers(accounts, _fill(task.get("services") or {}, d))
+            answers = ServiceAnswers(accounts, _fill(task.get("services") or {}, d),
+                                     _fill(task.get("services_after") or {}, d))
             stack.callback(setattr, connector_call, "call", connector_call.call)
             connector_call.call = answers.call(connector_call.call)
             for acct in accounts.values():

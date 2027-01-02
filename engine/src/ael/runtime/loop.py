@@ -44,7 +44,8 @@ from .. import types as ty
 from ..documents.grants import SCOPES as DOCUMENT_SCOPES
 from ..models.schema import fit, json_schema
 from . import checks
-from .agent import (DOCUMENTS_LINE, TURN_TOKENS, AgentLoop, Tool, brief, dumps, model_turn, type_text)
+from .agent import (DOCUMENTS_LINE, TURN_TOKENS, TYPE_NAMES, AgentLoop, Tool, brief, dumps, model_turn,
+                    result_line)
 from .errors import AELRuntimeError, CapabilityError, LimitExceeded, StepFailed
 from .evaluator import OUTCOME
 from .values import conforms
@@ -238,6 +239,8 @@ class LoopAgent(AgentLoop):
         self.reviewed = False  # the review refused a finish in this try
         self.called = 0  # calls of the block's tools (not its own plan, notes or search) in this try
         self.nudged = False  # a finish with no tool called was sent back in this try
+        self.named_type = False  # a finish whose result was a type's name was sent back in this try
+        self.cut_off = 0  # replies cut off at TURN_TOKENS in a row
         self.last_check = ""  # the check that refused the latest finish
         self.failed_calls: dict[str, int] = {}  # failures of each call (tool and arguments) since the last change
         self.check_refusals: dict[str, int] = {}  # refusals by check since the last tool call that succeeded
@@ -308,7 +311,7 @@ class LoopAgent(AgentLoop):
             user += [f"- {dumps(truncate(m['text'], MEMORY_CHARS))}" for m in self.memories] or ["- (none yet)"]
         if self.lesson:
             user.append(self.lesson)
-        user.append(f"When you finish, \"result\" must be: {type_text(self.output, self.types)}")
+        user.append(result_line(self.output, self.types))
         return "\n".join(user)
 
     def state_block(self, turn: int) -> str:
@@ -630,6 +633,11 @@ class LoopAgent(AgentLoop):
 
     def interpret_loop(self, reply: dict, can_call: bool) -> tuple[str, str, str, Any]:
         """(action, problem, say, value): the result for finish, [(tool, args)] for calls; problem '' if accepted."""
+        self.cut_off = 0 if reply["finished"] else self.cut_off + 1
+        if self.cut_off > 1:  # M21: 27 replies in a row cut off, each told only to reply more briefly
+            return "invalid", (f"it was cut off at {TURN_TOKENS} tokens again, {self.cut_off} times in a row, so it "
+                               "could not be read: reply much more briefly. A result needs only what the objective "
+                               "asks for, not all that the tools returned"), "", None
         if not reply["finished"]:
             return "invalid", f"it was cut off at {TURN_TOKENS} tokens; reply more briefly", "", None
         try:
@@ -645,6 +653,10 @@ class LoopAgent(AgentLoop):
                 return "finish", 'finish needs a "result"', say, None
             result = fit(data["result"], self.output, self.types)
             wrong = conforms(result, self.output, self.types, "result")
+            if not wrong and isinstance(result, str) and result.strip() in TYPE_NAMES and not self.named_type:
+                self.named_type = True  # once a try: the value may really be that word
+                wrong = (f'your result is "{result.strip()}", the name of a type: give the value itself, what your '
+                         "objective asks for (the text, number, list or object)")
             return "finish", wrong or "", say, result
         if not can_call:
             return "call", "no more tool calls are allowed: finish now", say, None
