@@ -20,6 +20,18 @@ const OUTLINE = {
   outputs: [{ name: 'report', value: 'totals' }],
 };
 
+/** The plan for "list each problem reported in <file>" (decision 0031), which reads the file or writes to it. */
+function problemsOutline(file: string): unknown {
+  return {
+    name: 'reported_problems',
+    description: 'List each problem reported',
+    inputs: [],
+    permissions: [],
+    blocks: [{ name: 'problems', objective: `List each problem reported in ${file}`, tools: ['filesystem.read'], ask: false, after: [], output: 'String', turns: 6 }],
+    outputs: [{ name: 'problems', value: 'problems' }],
+  };
+}
+
 const TOOL = `workflow notes_digest {
   description: "Copy a notes file into out/digest.txt"
 
@@ -58,7 +70,10 @@ function reply(messages: Message[]): unknown {
   const system = messages[0]?.content ?? '';
   // A message sent while the task waits is delivered at the first turn of the resumed run: in the task's text.
   const later = messages.slice(1).map((m) => m.content).join('\n');
-  if (system.startsWith('You plan tasks for AEL')) return OUTLINE;
+  if (system.startsWith('You plan tasks for AEL')) {
+    const file = /^Task: List each problem reported in (\S+\.md)/.exec(messages[1]?.content ?? '')?.[1];
+    return file ? problemsOutline(file) : OUTLINE;
+  }
   if (system.startsWith('You write AEL workflows')) return `Here is the tool.\n\n\`\`\`ael\n${TOOL}\`\`\`\n`;
   if (system.startsWith('You are an agent inside an AEL task')) {
     if (!messages.some((m) => m.role === 'assistant')) return { say: 'Asking you which month', action: 'call', calls: [{ tool: 'human.ask', args: { question: 'Which month should I total?' } }] };
@@ -216,6 +231,8 @@ test('Tasks: a file named after "in" that is there already: the plan card asks w
     await expect(question).toContainText('notes.md is there already. Should the task read it, or write its result to it');
     await expect(question).toHaveAttribute('data-chosen', '');
     await expect(question.getByTestId('plan-question-option')).toHaveText(['Read notes.md', 'Write to notes.md']);
+    const needs = plan.getByTestId('plan-need');
+    await expect(needs.and(page.locator('[data-scope="filesystem.write"]'))).toHaveCount(0); // read, as drafted
     await screenshots(app, page, 'tasks-plan-question');
 
     // ---- The answer: planned again with it, which the planner is told; the choice stays on the card
@@ -224,6 +241,8 @@ test('Tasks: a file named after "in" that is there already: the plan card asks w
     await expect(plan).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
     await expect(question).toContainText('Planned as you chose: Write to notes.md.');
     await expect(question.getByTestId('plan-question-option')).toHaveText(['Read notes.md']);
+    await expect(needs.and(page.locator('[data-scope="filesystem.write"]'))).toHaveCount(1); // now it writes the list
+    await screenshots(app, page, 'tasks-plan-question-chosen');
     const planned = model.asked.filter((a) => a.startsWith('Task: List each problem'));
     expect(planned.length).toBe(2);
     expect(planned[1]).toContain(`${notes} is the file to write the result to`);
