@@ -418,9 +418,9 @@ def test_the_plan_is_revised_between_blocks(server, folder, store):
     assert '- a (succeeded): Find the month\n  result: "March"' in asked["messages"][1]["content"]
     assert "Blocks not started yet: b" in asked["messages"][1]["content"]
     assert "- b (pending): Write the report\n  reads the results of: a" in asked["messages"][1]["content"]
-    second = model.bodies[1]["messages"][1]["content"]  # added to the objective as planned (decision 0031)
-    assert second.startswith("Objective: Write the report\nRevised after the blocks before it: Write the March "
-                             "report\n(The task's plan was revised: a found March)")
+    assert "never copy data" in asked["messages"][0]["content"]  # it names the block instead (decision 0031)
+    second = model.bodies[1]["messages"][1]["content"]
+    assert second.startswith("Objective: Write the March report\n(The task's plan was revised: a found March)")
     report = asyncio.run(replay(store, r.run_id))
     assert report.matches, report.differences
     assert len(model.replans) == 1

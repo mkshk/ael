@@ -273,8 +273,8 @@ class LoopAgent(AgentLoop):
     # ------------------------------------------------------------ prompt
     def text(self, key: str) -> str | None:
         revised = self.run.revisions.get(self.path) if key == "objective" else None
-        if revised is not None:  # added to the objective as planned, never in its place (decision 0031)
-            return f"{super().text('objective') or ''}\nRevised after the blocks before it: {revised['objective']}"
+        if revised is not None:
+            return revised["objective"]
         return super().text(key)
 
     def all_tools(self) -> dict[str, Any]:

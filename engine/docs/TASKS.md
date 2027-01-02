@@ -243,16 +243,16 @@ workflow monthly_books {
 At each quiet point of the workflow's own graph (no step running, a block finished since the last look,
 blocks still to start), the role is shown each block's objective as planned (with its latest revision, if any)
 and state, the blocks whose results each block not started yet reads, the finished blocks' results
-(cut to 1,500 characters, as data) and the blocks not started yet. It may **revise the objectives of blocks
+(cut to 1,500 characters, as data) and the blocks not started yet. It may **rewrite the objectives of blocks
 not started yet**, and nothing else: not their tools, permissions, inputs or order, and not finished or running
 blocks. So a revision never needs the person's approval. It shows as a `plan_revised` event and in the block's
 prompt ("the task's plan was revised: ..."). A block that needs more than it was given asks for it with
-`human.request_permission`. Since M22 (decision 0031), a revision is added to the block's objective as planned
-("Revised after the blocks before it: ..."), never put in its place, and the role is told to say only what the
-block should now do differently. It is told too that a block already has the whole results of the blocks it
-reads, so a revision names the block whose result holds the data and never copies the data: in M21, a revision
-of the example task's report block gave the four totals alone, and the report left out two of the lines the
-financials block had given. A revision keeps what the block is for: it never tells a
+`human.request_permission`. The role is told to start from the block's objective as planned and keep all of it,
+every step and what its result must give. Since M22 (decision 0031) it is shown which blocks each block not
+started yet reads, and told that a block already has the whole results of those blocks, so an objective it
+rewrites names the block whose result holds the data and never copies the data: in M21, a rewrite of the example
+task's report block gave the four totals alone, and the report left out two of the lines the financials block had
+given. A revision keeps what the block is for: it never tells a
 block to skip its work, leave out its tools, or use placeholder or made-up values (M19: a local model, after an
 unrelated declined permission, revised the financials block of the example task to "skip querying QuickBooks"
 and the report block to use the placeholders). The checks of a block's finish hold it to its objective as
