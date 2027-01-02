@@ -488,10 +488,36 @@ before M22's other work began: a mileage claim at a rate, PayPal's December paym
 requests listed in a new file, the deadlines in a folder of emails, a play's time and the last bus there, prices
 that rose, an AEL document of December's sales, Pipedrive's big deals totalled, GitLab's failed pipelines counted,
 and a venue for the number of guests the person gives. `ael eval --set tasks --tasks
-src/ael/task_eval_heldout_m22.json --repeat 3`. In any set, a task's `plan` answer picks the option of the plan
-card's question (decision 0031), as its `human.*` answers answer a block's questions.
+src/ael/task_eval_heldout_m22.json --repeat 3`. Its failures were read after M22's measurement (decision 0031,
+"Results"), so it is spent too. In any set, a task's `plan` answer picks the option of the plan card's question
+(decision 0031), as its `human.*` answers answer a block's questions.
 
 ### Results on the dev box
+
+Measured 2027-01-02 (M22) with the same model and machine as below, on M22's code (decision 0031, "Results"): all
+51 tasks, **48 of 51 passed**, 4.0 turns a task on average, 33 minutes in all; the example task alone, 8 of 10
+runs; M22's held-out set, 21 of 30 in 3 rounds (12 of 30 on main's code).
+
+| Category | Passed |
+|---|---|
+| files | 11/11 |
+| documents | 5/8 |
+| data | 8/8 |
+| the person | 7/7 |
+| messages | 2/2 |
+| block outlines | 4/4 |
+| planner-drafted blocks | 4/4 |
+| connectors | 6/6 |
+| the example task | 1/1 |
+| **all** | **48/51** |
+
+Two failures are the counting tasks below, again. The third, `doc-spend-report`, wrote the right total as
+"$6,410.50", and its check looks for "6410". `draft-replicas` passed. In the held-out set, the sums that had come
+out wrong on main's code (the sales, PayPal, the mileage) passed in all nine runs, each with `data.calculate`. Of
+its 9 failed runs, 4 were plans with an input no block gives, 3 fetched Pipedrive's deals with a tool that gives
+only their summary, 1 had two blocks that each took on the other's part, and 1 gave a bus's arrival for its
+departure. In the example task's two failures the deploy block was not told which folder the site was in. The
+review sent back 11 finishes in 11 tasks, all of which passed.
 
 Measured 2027-01-01 (M21) with the same model and machine as below, on M21's code before its last three fitting
 rules (decision 0030, "Results"): all 51 tasks, **48 of 51 passed**, 4.1 turns a task on average, 52 minutes in
