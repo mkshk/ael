@@ -252,7 +252,9 @@ every step and what its result must give. Since M22 (decision 0031) it is shown 
 started yet reads, and told that a block already has the whole results of those blocks, so an objective it
 rewrites names the block whose result holds the data and never copies the data: in M21, a rewrite of the example
 task's report block gave the four totals alone, and the report left out two of the lines the financials block had
-given. A revision keeps what the block is for: it never tells a
+given. The local model copies all the same, so a rewritten objective of a block that reads finished blocks ends
+with "Your inputs hold the whole results of financials: take the data from them, not only what this objective
+says of it." A revision keeps what the block is for: it never tells a
 block to skip its work, leave out its tools, or use placeholder or made-up values (M19: a local model, after an
 unrelated declined permission, revised the financials block of the example task to "skip querying QuickBooks"
 and the report block to use the placeholders). The checks of a block's finish hold it to its objective as
@@ -398,7 +400,7 @@ plan that checks is rendered as before:
   or a `Path`, or a record without that field, is `b`: `sort_and_format.output` of a `String` did not check
   (E0207). A field of `Any` or of a `Map` stays.
 
-M22 (decision 0031) adds three, from M21's held-out runs:
+M22 (decision 0031) adds three from M21's held-out runs, and one from its own development round:
 
 - **a figure worked out by a tool.** A block whose name or objective speaks of working a figure out (a sum, a
   total, an average, a difference, a percentage, "how much", "work out"; not "the number of"), else the block
@@ -415,7 +417,10 @@ M22 (decision 0031) adds three, from M21's held-out runs:
   is told so. When it is, the plan is drafted as the model reads it, and the plan card asks whether to read it or
   write the result to it, replacing what it holds; the answer is added to the task's context and the plan is
   drafted again (`question` in the draft's result, and the app's `tasks:clarify`). Every plan of M21's for that
-  request read the file, which was not there, and wrote nothing.
+  request read the file, which was not there, and wrote nothing;
+- **a site grant the model wrote** gets each page the request names that it does not cover: a library's plan
+  granted `web.fetch` on its hours page alone, and the block for its events page could not fetch it (found in
+  M22's development round).
 
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see

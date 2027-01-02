@@ -1038,6 +1038,20 @@ ADD_UP = (f" Work out each sum, total or other figure with {CALCULATE} (an expre
           "them), not in your head, and give the number it returns.")
 
 
+# a page the request names, which a block that fetches needs a grant on
+PAGE = re.compile(r"https?://[^\s\"'<>()\[\]]+")
+
+
+def _page_in(resource: str, url: str) -> bool:
+    """Whether a web grant's resource (a host, or a URL pattern) covers the page `url`."""
+    from ..permissions import URLPattern
+
+    try:
+        return URLPattern.parse(resource).matches(url)
+    except ValueError:
+        return False
+
+
 def _norm(path: str) -> str:
     return str(path).replace("\\", "/").rstrip("/")
 
@@ -1244,7 +1258,9 @@ def for_request(outline: dict, registry: Registry | None, request: str = "", wri
       whose result is the task's when the request asks for one) gets data.calculate and is told to work each
       figure out with it (ADD_UP): three of the sales task's six runs added up wrong;
     - `writes`: files the request names after "in" that are to be written (readings), which are then written to as
-      the ones after "to" are."""
+      the ones after "to" are;
+    - a web.fetch grant the model wrote gets each page the request names that it does not cover: a library's plan
+      granted its hours page alone, and the block for its events page could not fetch it."""
     out = json.loads(json.dumps(outline))
     blocks = [b for b in out.get("blocks") or [] if isinstance(b, dict) and b.get("name")]
     lowered = " ".join(str(request or "").lower().split())
@@ -1344,6 +1360,13 @@ def for_request(outline: dict, registry: Registry | None, request: str = "", wri
                 p["resources"] = _fit_paths(list(p.get("resources") or []), named, wanted, defaults, given)
             fitted.append(p)
         perms = fitted
+    if "web.fetch" in needed:  # a site grant the model wrote that leaves out a page the request names (M22)
+        pages = list(dict.fromkeys(u.rstrip(".,;:!?") for u in PAGE.findall(str(request or ""))))
+        for p in perms:
+            have = [r for r in p.get("resources") or [] if isinstance(r, str)]
+            if p.get("scope") == "web.fetch" and "*" not in have:
+                p["resources"] = list(p.get("resources") or []) + [u for u in pages if not any(
+                    _page_in(r, u) for r in have)]
     declared = {p.get("scope") for p in perms}
     sites = sites_in(request)
     for scope in sorted(needed - declared):

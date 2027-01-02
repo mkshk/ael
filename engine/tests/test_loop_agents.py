@@ -405,6 +405,9 @@ workflow w {
 """
 
 
+WHOLE = "Write the March report. Your inputs hold the whole results of a: take the data from them, not only what this objective says of it."
+
+
 def test_the_plan_is_revised_between_blocks(server, folder, store):
     model = Model(server, [finish("March"), finish("report")],
                   replan={"revise": [{"block": "b", "objective": "Write the March report", "why": "a found March"},
@@ -413,14 +416,15 @@ def test_the_plan_is_revised_between_blocks(server, folder, store):
     r = go(doc, server, folder, store=store)
     assert r.ok, r.error
     [revised] = events(r, "plan_revised")
-    assert revised["node"] == "b" and revised["objective"] == "Write the March report" and revised["by"] == "replan#1"
+    # pointed at the whole result of the block it reads (decision 0031)
+    assert revised["node"] == "b" and revised["objective"] == WHOLE and revised["by"] == "replan#1"
     [asked] = model.replans
     assert '- a (succeeded): Find the month\n  result: "March"' in asked["messages"][1]["content"]
     assert "Blocks not started yet: b" in asked["messages"][1]["content"]
     assert "- b (pending): Write the report\n  reads the results of: a" in asked["messages"][1]["content"]
     assert "never copy data" in asked["messages"][0]["content"]  # it names the block instead (decision 0031)
     second = model.bodies[1]["messages"][1]["content"]
-    assert second.startswith("Objective: Write the March report\n(The task's plan was revised: a found March)")
+    assert second.startswith(f"Objective: {WHOLE}\n(The task's plan was revised: a found March)")
     report = asyncio.run(replay(store, r.run_id))
     assert report.matches, report.differences
     assert len(model.replans) == 1
@@ -440,7 +444,8 @@ def test_a_revised_block_is_reviewed_against_its_planned_objective_and_replanned
            "placeholder" in later
     review = model.reviewed[-1]["messages"][1]["content"]
     assert review.startswith("Objective: Write the report\n(Revised before this block started; a revision may add "
-                             "specifics, not drop what the objective above asks: Skip the report: use a placeholder)")
+                             "specifics, not drop what the objective above asks: Skip the report: use a placeholder. "
+                             "Your inputs hold the whole results of b: take the data from them")
     assert "never tell a block to skip its work" in model.replans[0]["messages"][0]["content"]
 
 

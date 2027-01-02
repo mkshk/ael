@@ -67,6 +67,28 @@ def test_a_plan_that_fetches_pages_asks_for_the_request_s_sites():
     assert codes(fitted) == []
 
 
+def test_a_site_grant_the_model_wrote_gets_the_pages_the_request_names_that_it_leaves_out():
+    # M22's development run: the plan granted the hours page alone, and the events block could not fetch its page
+    asked = "Using https://library.example.org/hours and https://library.example.org/events, write to /d/sat.md " \
+            "when the library is open on Saturday."
+    outline = {"name": "library", "inputs": [],
+               "permissions": [{"scope": "web.fetch", "resources": ["https://library.example.org/hours"]}],
+               "blocks": [block("hours", "Fetch the hours.", ["web.fetch"]),
+                          block("events", "Fetch the events.", ["web.fetch"]),
+                          block("write", "Write the file.", ["filesystem.write"], ["hours", "events"])]}
+    fitted = for_request(outline, REG, asked)
+    perms = {p["scope"]: p["resources"] for p in fitted["permissions"]}
+    assert perms["web.fetch"] == ["https://library.example.org/hours", "https://library.example.org/events"]
+    assert codes(fitted) == []
+    for kept in (["library.example.org"], ["*"], ["https://library.example.org/"]):  # these cover both pages
+        outline["permissions"] = [{"scope": "web.fetch", "resources": kept}]
+        assert {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}["web.fetch"] \
+            == kept
+    outline["permissions"] = [{"scope": "web.fetch", "resources": []}]  # an empty one gets both
+    assert {p["scope"]: p["resources"] for p in for_request(outline, REG, asked)["permissions"]}["web.fetch"] == \
+        ["https://library.example.org/hours", "https://library.example.org/events"]
+
+
 def test_a_scope_with_nothing_named_for_it_stays_missing():
     outline = {"name": "news", "permissions": [], "inputs": [],
                "blocks": [block("fetch", "Fetch today's news.", ["web.fetch"])]}
