@@ -481,3 +481,55 @@ def test_a_reply_cut_off_again_is_told_what_a_result_needs(server, folder):
     assert r.ok and r.outputs == {"n": 2}, r.error
     assert "cut off at 2048 tokens; reply more briefly" in model.last(2)
     assert "again, 2 times in a row" in model.last(3) and "not all that the tools returned" in model.last(3)
+
+
+# M22 (decision 0031): a block told to work its figures out with data.calculate
+
+ADDER = """
+agent adder {
+  model: agent
+  objective: "Add up the amounts in ${input.dir}/sales.csv. ADD_UP"
+  tools: [filesystem.read, data.calculate]
+  plan: true
+  input { dir: Path }
+  output: Float
+}
+workflow w {
+  input { dir: Path }
+  permissions { filesystem.read: [input.dir] }
+  step n { use agent.adder dir: input.dir }
+  output { n = n }
+}
+"""
+
+
+def adder():
+    from ael.planner.blocks import ADD_UP
+
+    return compile_src(ADDER.replace(" ADD_UP", ADD_UP.replace('"', '\\"')))
+
+
+def test_a_figure_the_block_worked_out_itself_is_sent_back_once(server, folder):
+    # M21: three of the sales task's six runs added up wrong; told to use data.calculate, a block may still not
+    (folder / "sales.csv").write_text("product,amount\nBlue mug,112.00\nOak board,64.50\n")
+    read = call(("filesystem.read", {"path": str(folder / "sales.csv")}))
+    model = Model(server, [read, finish(177.5), finish(177.5)])
+    r = go(adder(), server, folder)
+    assert r.ok and r.outputs == {"n": 177.5}, r.error
+    [check] = [e for e in events(r, "agent_check") if e["check"] == "figures"]
+    assert "177.5, which no tool gave: work each figure out with data.calculate" in check["message"]
+    assert "finish again with this result" in model.last(2)
+    # worked out by the tool: accepted at once; a figure read as it is: accepted at once
+    Model(server, [read, call(("data.calculate", {"expression": "112.00 + 64.50"})), finish(176.5)])
+    r = go(adder(), server, folder)
+    assert r.ok and r.outputs == {"n": 176.5} and not [e for e in events(r, "agent_check") if e["check"] == "figures"]
+    Model(server, [read, finish(112.0)])
+    r = go(adder(), server, folder)
+    assert r.ok and not [e for e in events(r, "agent_check") if e["check"] == "figures"]
+
+
+def test_the_figures_a_block_worked_out_itself():
+    assert checks.unworked_figures(["Total: 136.0 miles, a claim of £61.20", "1. Brightwater 7.5"],
+                                   ["date,miles\n2026-12-01,12.4\n7.5"]) == ["136.0", "61.20"]
+    assert checks.unworked_figures(['{"total": "23,600", "again": 23600, "deals": 3}'], [""]) == ["23,600"]
+    assert checks.unworked_figures(["2026-12-12, at 10:30, order 3AB12345, v1.2.3"], ["2026-12-12"]) == []

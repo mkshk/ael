@@ -1031,6 +1031,67 @@
       "implementation": "ael.capabilities.impl.dataops:compute"
     },
     {
+      "name": "data.calculate",
+      "version": "1.0.0",
+      "description": "Work out arithmetic on numbers exactly, as a calculator does: + - * / %, brackets, and the functions round, abs, min, max and sum, such as 12.4 + 7.5 + 38 or round(136 * 0.45, 2). Numbers are plain digits (1234.5, not 1,234.50); a currency sign is ignored. Use it for every sum, difference, share or other figure worked out from figures you have read, rather than working it out yourself.",
+      "input": {
+        "expression": {
+          "type": "String",
+          "description": "numbers and + - * / % ( ), such as 120.00 + 45.50 + 310.25 or (2.35 - 2.10) / 2.10 * 100"
+        }
+      },
+      "output": "Float",
+      "effect": "read",
+      "idempotent": true,
+      "timeout": "5s",
+      "ui": {
+        "display_name": "Calculate",
+        "category": "data",
+        "icon": "sigma",
+        "summary": "Add up, subtract, multiply and divide figures exactly"
+      },
+      "catalog": {
+        "domain": "data",
+        "verb": "transform",
+        "objects": [
+          "numbers",
+          "sum"
+        ],
+        "tags": [
+          "calculate",
+          "calculator",
+          "arithmetic",
+          "add up",
+          "subtract",
+          "multiply",
+          "divide",
+          "percentage",
+          "work out"
+        ],
+        "phrases": [
+          "add up these amounts",
+          "work out the sum of the figures",
+          "what is 136 miles at 45p a mile",
+          "the difference between the prices",
+          "what percentage of the amounts is rent"
+        ],
+        "use_when": "To add up, subtract, multiply or divide figures you already have, exactly: the sum of amounts, a claim at a rate, a difference or a percentage.",
+        "examples": [
+          {
+            "args": {
+              "expression": "12.4 + 7.5 + 38 + 56.2 + 21.9"
+            }
+          },
+          {
+            "args": {
+              "expression": "round(136 * 0.45, 2)"
+            }
+          }
+        ]
+      },
+      "implementation": "ael.capabilities.impl.dataops:calculate"
+    },
+    {
       "name": "data.slice",
       "version": "1.0.0",
       "description": "Take some of the rows: count rows from start (negative start counts from the end, so start -5 is the last five).",

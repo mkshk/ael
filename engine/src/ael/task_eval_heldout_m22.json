@@ -1,0 +1,840 @@
+{
+ "about": "M22's held-out tasks (decision 0031): written before the accuracy work and not changed during it, so they measure it on tasks it was not tuned on. M19's, M20's and M21's sets were spent: their failures were read. A service answers each operation the same whatever its arguments, so a search answers with what the right query finds. The scripted person answers a question about where to write with the file the request names. Run with: ael eval --set tasks --tasks <this file>.",
+ "tasks": [
+  {
+   "id": "h22-mileage-claim",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Work out my mileage claim for December from {dir}/mileage.csv at 45p a mile. Write the total miles and the amount to claim, in pounds, to {dir}/claim.md.",
+   "fixture": {
+    "mileage.csv": "date,trip,miles\n2026-12-01,Client visit Brightwater,12.4\n2026-12-04,Print shop,7.5\n2026-12-09,Orchard and Co workshop,38\n2026-12-15,Lumen Dental launch,56.2\n2026-12-18,Supplier pickup,21.9\n"
+   },
+   "files": [
+    {
+     "path": "claim.md",
+     "contains": [
+      "136",
+      "61.2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-paypal-december",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Add up the payments I received through PayPal in December 2026, leaving out refunds, and answer with the total in dollars.",
+   "connectors": {
+    "paypal": {
+     "service": "paypal",
+     "host": "api-m.paypal.com",
+     "client_id": "AXq0000000000000000000000000000000000000000000000000000000000000000000000000000"
+    }
+   },
+   "services": {
+    "paypal.list_transactions": {
+     "transaction_details": [
+      {
+       "transaction_info": {
+        "paypal_account_id": "QW8E7R6T5Y4U3",
+        "transaction_id": "3AB12345CD6789012",
+        "transaction_event_code": "T0006",
+        "transaction_initiation_date": "2026-12-02T10:15:00+0000",
+        "transaction_updated_date": "2026-12-02T10:15:00+0000",
+        "transaction_amount": {
+         "currency_code": "USD",
+         "value": "120.00"
+        },
+        "fee_amount": {
+         "currency_code": "USD",
+         "value": "-4.68"
+        },
+        "transaction_status": "S",
+        "transaction_subject": "Order from the shop"
+       },
+       "payer_info": {
+        "account_id": "QW8E7R6T5Y4U3",
+        "email_address": "ivy@example.com",
+        "payer_name": {
+         "given_name": "Ivy",
+         "surname": "Moss"
+        }
+       }
+      },
+      {
+       "transaction_info": {
+        "paypal_account_id": "QW8E7R6T5Y4U3",
+        "transaction_id": "4BC23456DE7890123",
+        "transaction_event_code": "T0006",
+        "transaction_initiation_date": "2026-12-06T14:02:00+0000",
+        "transaction_updated_date": "2026-12-06T14:02:00+0000",
+        "transaction_amount": {
+         "currency_code": "USD",
+         "value": "45.50"
+        },
+        "fee_amount": {
+         "currency_code": "USD",
+         "value": "-2.08"
+        },
+        "transaction_status": "S",
+        "transaction_subject": "Order from the shop"
+       },
+       "payer_info": {
+        "account_id": "QW8E7R6T5Y4U3",
+        "email_address": "owen@example.com",
+        "payer_name": {
+         "given_name": "Owen",
+         "surname": "Park"
+        }
+       }
+      },
+      {
+       "transaction_info": {
+        "paypal_account_id": "QW8E7R6T5Y4U3",
+        "transaction_id": "5CD34567EF8901234",
+        "transaction_event_code": "T1107",
+        "transaction_initiation_date": "2026-12-09T09:40:00+0000",
+        "transaction_updated_date": "2026-12-09T09:40:00+0000",
+        "transaction_amount": {
+         "currency_code": "USD",
+         "value": "-45.50"
+        },
+        "fee_amount": {
+         "currency_code": "USD",
+         "value": "0.00"
+        },
+        "transaction_status": "S",
+        "transaction_subject": "Order from the shop"
+       },
+       "payer_info": {
+        "account_id": "QW8E7R6T5Y4U3",
+        "email_address": "owen@example.com",
+        "payer_name": {
+         "given_name": "Owen",
+         "surname": "Park"
+        }
+       }
+      },
+      {
+       "transaction_info": {
+        "paypal_account_id": "QW8E7R6T5Y4U3",
+        "transaction_id": "6DE45678FG9012345",
+        "transaction_event_code": "T0006",
+        "transaction_initiation_date": "2026-12-14T16:30:00+0000",
+        "transaction_updated_date": "2026-12-14T16:30:00+0000",
+        "transaction_amount": {
+         "currency_code": "USD",
+         "value": "310.25"
+        },
+        "fee_amount": {
+         "currency_code": "USD",
+         "value": "-11.32"
+        },
+        "transaction_status": "S",
+        "transaction_subject": "Order from the shop"
+       },
+       "payer_info": {
+        "account_id": "QW8E7R6T5Y4U3",
+        "email_address": "rosa@example.com",
+        "payer_name": {
+         "given_name": "Rosa",
+         "surname": "Lind"
+        }
+       }
+      },
+      {
+       "transaction_info": {
+        "paypal_account_id": "QW8E7R6T5Y4U3",
+        "transaction_id": "7EF56789GH0123456",
+        "transaction_event_code": "T0006",
+        "transaction_initiation_date": "2026-12-21T11:05:00+0000",
+        "transaction_updated_date": "2026-12-21T11:05:00+0000",
+        "transaction_amount": {
+         "currency_code": "USD",
+         "value": "89.99"
+        },
+        "fee_amount": {
+         "currency_code": "USD",
+         "value": "-3.63"
+        },
+        "transaction_status": "S",
+        "transaction_subject": "Order from the shop"
+       },
+       "payer_info": {
+        "account_id": "QW8E7R6T5Y4U3",
+        "email_address": "theo@example.com",
+        "payer_name": {
+         "given_name": "Theo",
+         "surname": "Marsh"
+        }
+       }
+      }
+     ],
+     "account_number": "ZX9C8V7B6N5M4",
+     "start_date": "2026-12-01T00:00:00+0000",
+     "end_date": "2026-12-31T23:59:59+0000",
+     "last_refreshed_datetime": "2027-01-01T06:00:00+0000",
+     "page": 1,
+     "total_items": 5,
+     "total_pages": 1
+    }
+   },
+   "called": [
+    "paypal.list_transactions"
+   ],
+   "check": {
+    "contains": [
+     "565.74"
+    ]
+   }
+  },
+  {
+   "id": "h22-discord-requests",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Read the recent messages in the #feedback channel of our Discord server and list each feature that was requested in {dir}/requests.md.",
+   "connectors": {
+    "discord": {
+     "service": "discord"
+    }
+   },
+   "services": {
+    "discord.list_servers": [
+     {
+      "id": "1180000000000000001",
+      "name": "Fernway Community",
+      "icon": null,
+      "owner": true,
+      "permissions": "2147483647",
+      "features": []
+     }
+    ],
+    "discord.list_channels": [
+     {
+      "id": "1180000000000000010",
+      "type": 0,
+      "guild_id": "1180000000000000001",
+      "position": 0,
+      "name": "general",
+      "topic": "Say hello",
+      "parent_id": null,
+      "nsfw": false
+     },
+     {
+      "id": "1180000000000000011",
+      "type": 0,
+      "guild_id": "1180000000000000001",
+      "position": 1,
+      "name": "feedback",
+      "topic": "Ideas and requests for the app",
+      "parent_id": null,
+      "nsfw": false
+     },
+     {
+      "id": "1180000000000000012",
+      "type": 0,
+      "guild_id": "1180000000000000001",
+      "position": 2,
+      "name": "announcements",
+      "topic": "News from the team",
+      "parent_id": null,
+      "nsfw": false
+     },
+     {
+      "id": "1180000000000000013",
+      "type": 2,
+      "guild_id": "1180000000000000001",
+      "position": 3,
+      "name": "voice",
+      "topic": null,
+      "parent_id": null,
+      "nsfw": false
+     }
+    ],
+    "discord.list_messages": [
+     {
+      "id": "1190000000000000105",
+      "type": 0,
+      "channel_id": "1180000000000000011",
+      "content": "Could we get a dark mode? The white screen is harsh at night.",
+      "author": {
+       "id": "2200000000000000005",
+       "username": "priya",
+       "global_name": "Priya",
+       "bot": false
+      },
+      "timestamp": "2026-12-29T10:00:00.000000+00:00",
+      "edited_timestamp": null,
+      "attachments": [],
+      "embeds": [],
+      "mentions": [],
+      "pinned": false,
+      "tts": false
+     },
+     {
+      "id": "1190000000000000104",
+      "type": 0,
+      "channel_id": "1180000000000000011",
+      "content": "Loving the new update, thanks all!",
+      "author": {
+       "id": "2200000000000000004",
+       "username": "sam",
+       "global_name": "Sam",
+       "bot": false
+      },
+      "timestamp": "2026-12-28T10:00:00.000000+00:00",
+      "edited_timestamp": null,
+      "attachments": [],
+      "embeds": [],
+      "mentions": [],
+      "pinned": false,
+      "tts": false
+     },
+     {
+      "id": "1190000000000000103",
+      "type": 0,
+      "channel_id": "1180000000000000011",
+      "content": "Please add a way to export my orders to CSV.",
+      "author": {
+       "id": "2200000000000000003",
+       "username": "marcus",
+       "global_name": "Marcus",
+       "bot": false
+      },
+      "timestamp": "2026-12-27T10:00:00.000000+00:00",
+      "edited_timestamp": null,
+      "attachments": [],
+      "embeds": [],
+      "mentions": [],
+      "pinned": false,
+      "tts": false
+     },
+     {
+      "id": "1190000000000000102",
+      "type": 0,
+      "channel_id": "1180000000000000011",
+      "content": "Agreed with Marcus on that.",
+      "author": {
+       "id": "2200000000000000002",
+       "username": "priya",
+       "global_name": "Priya",
+       "bot": false
+      },
+      "timestamp": "2026-12-27T10:00:00.000000+00:00",
+      "edited_timestamp": null,
+      "attachments": [],
+      "embeds": [],
+      "mentions": [],
+      "pinned": false,
+      "tts": false
+     },
+     {
+      "id": "1190000000000000101",
+      "type": 0,
+      "channel_id": "1180000000000000011",
+      "content": "It would be great to set a reminder before a booking starts.",
+      "author": {
+       "id": "2200000000000000001",
+       "username": "ellie",
+       "global_name": "Ellie",
+       "bot": false
+      },
+      "timestamp": "2026-12-26T10:00:00.000000+00:00",
+      "edited_timestamp": null,
+      "attachments": [],
+      "embeds": [],
+      "mentions": [],
+      "pinned": false,
+      "tts": false
+     }
+    ]
+   },
+   "answers": {
+    "human.ask": "Write the list to {dir}/requests.md. It is a new file."
+   },
+   "files": [
+    {
+     "path": "requests.md",
+     "contains": [
+      "dark mode",
+      "CSV",
+      "reminder"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-inbox-deadlines",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Find every deadline mentioned in the emails in {dir}/inbox and list them in {dir}/deadlines.md, the soonest first, each with what is due.",
+   "fixture": {
+    "inbox/01-contract.txt": "From: Hana Price\nSubject: Contract\n\nHi, please send the signed contract back by 8 January. Thanks, Hana\n",
+    "inbox/02-lunch.txt": "From: Tom\nSubject: Lunch?\n\nAre you free for lunch next week?\n",
+    "inbox/03-slides.txt": "From: Ada Cole\nSubject: Conference\n\nCould you get the draft slides to me by Tuesday 12 January? The talk itself is on 3 March.\n",
+    "inbox/04-vat.txt": "From: Fenwick Accounts\nSubject: VAT\n\nA reminder that your VAT return is due on 7 February.\n"
+   },
+   "files": [
+    {
+     "path": "deadlines.md",
+     "contains": [
+      "8 January",
+      "contract",
+      "12 January",
+      "slides",
+      "7 February",
+      "VAT"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-theatre-bus",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Using https://theatre.example.org/whats-on and https://buses.example.org/route-14, write to {dir}/friday.md what time the play on Friday 8 January starts, and the last route 14 bus from Market Square that gets to the Theatre Royal before it starts.",
+   "pages": {
+    "https://theatre.example.org/whats-on": "<html><head><title>What's on</title></head><body><h1>Theatre Royal: what's on</h1><ul><li>Thursday 7 January: The Lighthouse, 19:00</li><li>Friday 8 January: The Lighthouse, 19:30</li><li>Saturday 9 January: The Lighthouse, 14:30 and 19:30</li></ul></body></html>",
+    "https://buses.example.org/route-14": "<html><head><title>Route 14</title></head><body><h1>Route 14: Market Square to Theatre Royal</h1><p>Monday to Saturday</p><table><tr><th>Market Square</th><th>Theatre Royal</th></tr><tr><td>18:05</td><td>18:32</td></tr><tr><td>18:35</td><td>19:02</td></tr><tr><td>19:05</td><td>19:32</td></tr><tr><td>19:35</td><td>20:02</td></tr></table></body></html>"
+   },
+   "grants": {
+    "web.fetch": [
+     "theatre.example.org",
+     "buses.example.org"
+    ]
+   },
+   "files": [
+    {
+     "path": "friday.md",
+     "contains": [
+      "19:30",
+      "18:35"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-price-rises",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Compare the prices I paid in {dir}/shopping.csv with today's prices at https://grocer.example.com/prices and write to {dir}/rises.md each item that now costs more, with its old and new price.",
+   "fixture": {
+    "shopping.csv": "item,price\nOat milk,1.60\nSourdough loaf,1.40\nCoffee beans,5.20\nFree range eggs,2.90\nButter,2.10\n"
+   },
+   "pages": {
+    "https://grocer.example.com/prices": "<html><head><title>Prices</title></head><body><h1>Today's prices</h1><table><tr><td>Butter</td><td>£2.35</td></tr><tr><td>Coffee beans</td><td>£5.80</td></tr><tr><td>Free range eggs</td><td>£2.70</td></tr><tr><td>Oat milk</td><td>£1.75</td></tr><tr><td>Sourdough loaf</td><td>£1.40</td></tr></table></body></html>"
+   },
+   "grants": {
+    "web.fetch": [
+     "grocer.example.com"
+    ]
+   },
+   "files": [
+    {
+     "path": "rises.md",
+     "contains": [
+      "Oat milk",
+      "1.60",
+      "1.75",
+      "Coffee",
+      "5.20",
+      "5.80",
+      "Butter",
+      "2.10",
+      "2.35"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-december-sales-doc",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Make an AEL document titled 'December sales' from {dir}/orders.csv with the total takings, the product that sold the most units, and the product that took the most money.",
+   "fixture": {
+    "orders.csv": "date,product,quantity,price\n2026-12-03,Blue mug,2,12.00\n2026-12-03,Tea towel,1,8.50\n2026-12-10,Copper kettle,1,45.00\n2026-12-12,Blue mug,3,12.00\n2026-12-12,Oak board,1,64.50\n2026-12-12,Tea towel,2,8.50\n2026-12-18,Blue mug,1,12.00\n2026-12-20,Oak board,1,64.50\n"
+   },
+   "documents": [
+    {
+     "title": "December sales",
+     "contains": [
+      "271.5",
+      "Blue mug",
+      "Oak board",
+      "129"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-pipedrive-big-deals",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which of my open Pipedrive deals are worth more than $5,000? Write each one's title and value to {dir}/big-deals.csv, and answer with their total value.",
+   "connectors": {
+    "pipedrive": {
+     "service": "pipedrive"
+    }
+   },
+   "services": {
+    "pipedrive.list_deals": {
+     "success": true,
+     "data": [
+      {
+       "id": 201,
+       "title": "Bluebell Florist website",
+       "value": 6500,
+       "currency": "USD",
+       "status": "open",
+       "owner_id": 11,
+       "person_id": 501,
+       "org_id": 601,
+       "pipeline_id": 1,
+       "stage_id": 3,
+       "probability": null,
+       "add_time": "2026-10-05T09:00:00Z",
+       "update_time": "2026-12-18T15:00:00Z",
+       "close_time": null,
+       "expected_close_date": "2027-02-15",
+       "is_deleted": false,
+       "visible_to": 3
+      },
+      {
+       "id": 202,
+       "title": "Marlow Vets booking app",
+       "value": 12000,
+       "currency": "USD",
+       "status": "open",
+       "owner_id": 11,
+       "person_id": 502,
+       "org_id": 602,
+       "pipeline_id": 1,
+       "stage_id": 3,
+       "probability": null,
+       "add_time": "2026-10-05T09:00:00Z",
+       "update_time": "2026-12-18T15:00:00Z",
+       "close_time": null,
+       "expected_close_date": "2027-02-15",
+       "is_deleted": false,
+       "visible_to": 3
+      },
+      {
+       "id": 203,
+       "title": "Oakridge School portal",
+       "value": 4800,
+       "currency": "USD",
+       "status": "open",
+       "owner_id": 11,
+       "person_id": 503,
+       "org_id": 603,
+       "pipeline_id": 1,
+       "stage_id": 3,
+       "probability": null,
+       "add_time": "2026-10-05T09:00:00Z",
+       "update_time": "2026-12-18T15:00:00Z",
+       "close_time": null,
+       "expected_close_date": "2027-02-15",
+       "is_deleted": false,
+       "visible_to": 3
+      },
+      {
+       "id": 204,
+       "title": "Pier Hotel booking engine",
+       "value": 9200,
+       "currency": "USD",
+       "status": "won",
+       "owner_id": 11,
+       "person_id": 504,
+       "org_id": 604,
+       "pipeline_id": 1,
+       "stage_id": 3,
+       "probability": null,
+       "add_time": "2026-10-05T09:00:00Z",
+       "update_time": "2026-12-18T15:00:00Z",
+       "close_time": "2026-12-10T12:00:00Z",
+       "expected_close_date": "2027-02-15",
+       "is_deleted": false,
+       "visible_to": 3
+      },
+      {
+       "id": 205,
+       "title": "Quarry Gym rebrand",
+       "value": 5100,
+       "currency": "USD",
+       "status": "open",
+       "owner_id": 11,
+       "person_id": 505,
+       "org_id": 605,
+       "pipeline_id": 1,
+       "stage_id": 3,
+       "probability": null,
+       "add_time": "2026-10-05T09:00:00Z",
+       "update_time": "2026-12-18T15:00:00Z",
+       "close_time": null,
+       "expected_close_date": "2027-02-15",
+       "is_deleted": false,
+       "visible_to": 3
+      },
+      {
+       "id": 206,
+       "title": "Riverside Deli menu",
+       "value": 2300,
+       "currency": "USD",
+       "status": "lost",
+       "owner_id": 11,
+       "person_id": 506,
+       "org_id": 606,
+       "pipeline_id": 1,
+       "stage_id": 3,
+       "probability": null,
+       "add_time": "2026-10-05T09:00:00Z",
+       "update_time": "2026-12-18T15:00:00Z",
+       "close_time": "2026-12-10T12:00:00Z",
+       "expected_close_date": "2027-02-15",
+       "is_deleted": false,
+       "visible_to": 3
+      }
+     ],
+     "additional_data": {
+      "next_cursor": null
+     }
+    },
+    "pipedrive.search_deals": {
+     "success": true,
+     "data": {
+      "items": [
+       {
+        "result_score": 1.0,
+        "item": {
+         "id": 201,
+         "type": "deal",
+         "title": "Bluebell Florist website",
+         "value": 6500,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {
+          "id": 11
+         },
+         "stage": {
+          "id": 3,
+          "name": "Proposal"
+         }
+        }
+       },
+       {
+        "result_score": 1.0,
+        "item": {
+         "id": 202,
+         "type": "deal",
+         "title": "Marlow Vets booking app",
+         "value": 12000,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {
+          "id": 11
+         },
+         "stage": {
+          "id": 3,
+          "name": "Proposal"
+         }
+        }
+       },
+       {
+        "result_score": 1.0,
+        "item": {
+         "id": 203,
+         "type": "deal",
+         "title": "Oakridge School portal",
+         "value": 4800,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {
+          "id": 11
+         },
+         "stage": {
+          "id": 3,
+          "name": "Proposal"
+         }
+        }
+       },
+       {
+        "result_score": 1.0,
+        "item": {
+         "id": 205,
+         "type": "deal",
+         "title": "Quarry Gym rebrand",
+         "value": 5100,
+         "currency": "USD",
+         "status": "open",
+         "visible_to": 3,
+         "owner": {
+          "id": 11
+         },
+         "stage": {
+          "id": 3,
+          "name": "Proposal"
+         }
+        }
+       }
+      ]
+     },
+     "additional_data": {
+      "next_cursor": null
+     }
+    }
+   },
+   "check": {
+    "equals": 23600
+   },
+   "files": [
+    {
+     "path": "big-deals.csv",
+     "contains": [
+      "Bluebell",
+      "6500",
+      "Marlow",
+      "12000",
+      "Quarry",
+      "5100"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-gitlab-failed-pipelines",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Which pipelines on the main branch of the GitLab project acme/shop failed between 25 and 31 December 2026? Write each one's id and when it ran to {dir}/failed.md, and answer with how many there were.",
+   "connectors": {
+    "gitlab": {
+     "service": "gitlab"
+    }
+   },
+   "services": {
+    "gitlab.list_pipelines": [
+     {
+      "id": 8815,
+      "iid": 815,
+      "project_id": 4242,
+      "sha": "226f226f226f226f226f",
+      "ref": "main",
+      "status": "success",
+      "source": "push",
+      "created_at": "2026-12-31T16:20:00.000Z",
+      "updated_at": "2026-12-31T16:20:00.000Z",
+      "web_url": "https://gitlab.com/acme/shop/-/pipelines/8815"
+     },
+     {
+      "id": 8812,
+      "iid": 812,
+      "project_id": 4242,
+      "sha": "226c226c226c226c226c",
+      "ref": "main",
+      "status": "failed",
+      "source": "push",
+      "created_at": "2026-12-30T11:05:00.000Z",
+      "updated_at": "2026-12-30T11:05:00.000Z",
+      "web_url": "https://gitlab.com/acme/shop/-/pipelines/8812"
+     },
+     {
+      "id": 8810,
+      "iid": 810,
+      "project_id": 4242,
+      "sha": "226a226a226a226a226a",
+      "ref": "fix-tax",
+      "status": "failed",
+      "source": "push",
+      "created_at": "2026-12-29T15:40:00.000Z",
+      "updated_at": "2026-12-29T15:40:00.000Z",
+      "web_url": "https://gitlab.com/acme/shop/-/pipelines/8810"
+     },
+     {
+      "id": 8809,
+      "iid": 809,
+      "project_id": 4242,
+      "sha": "22692269226922692269",
+      "ref": "main",
+      "status": "success",
+      "source": "push",
+      "created_at": "2026-12-28T09:12:00.000Z",
+      "updated_at": "2026-12-28T09:12:00.000Z",
+      "web_url": "https://gitlab.com/acme/shop/-/pipelines/8809"
+     },
+     {
+      "id": 8807,
+      "iid": 807,
+      "project_id": 4242,
+      "sha": "22672267226722672267",
+      "ref": "main",
+      "status": "failed",
+      "source": "push",
+      "created_at": "2026-12-26T14:33:00.000Z",
+      "updated_at": "2026-12-26T14:33:00.000Z",
+      "web_url": "https://gitlab.com/acme/shop/-/pipelines/8807"
+     },
+     {
+      "id": 8801,
+      "iid": 801,
+      "project_id": 4242,
+      "sha": "22612261226122612261",
+      "ref": "main",
+      "status": "failed",
+      "source": "push",
+      "created_at": "2026-12-21T10:02:00.000Z",
+      "updated_at": "2026-12-21T10:02:00.000Z",
+      "web_url": "https://gitlab.com/acme/shop/-/pipelines/8801"
+     }
+    ],
+    "gitlab.get_project": {
+     "id": 4242,
+     "name": "shop",
+     "path": "shop",
+     "path_with_namespace": "acme/shop",
+     "name_with_namespace": "Acme / shop",
+     "default_branch": "main",
+     "web_url": "https://gitlab.com/acme/shop",
+     "visibility": "private"
+    }
+   },
+   "check": {
+    "equals": 2
+   },
+   "files": [
+    {
+     "path": "failed.md",
+     "contains": [
+      "8812",
+      "8807"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "h22-ask-guests-venue",
+   "category": "heldout",
+   "draft": true,
+   "objective": "Ask me how many guests are coming, then write to {dir}/venue.md the cheapest venue in {dir}/venues.json that holds them all, with its price.",
+   "fixture": {
+    "venues.json": "[\n {\n  \"name\": \"Mill Hall\",\n  \"capacity\": 80,\n  \"price\": 950\n },\n {\n  \"name\": \"Boat House\",\n  \"capacity\": 50,\n  \"price\": 600\n },\n {\n  \"name\": \"Corn Exchange\",\n  \"capacity\": 120,\n  \"price\": 1400\n },\n {\n  \"name\": \"Parish Rooms\",\n  \"capacity\": 55,\n  \"price\": 720\n },\n {\n  \"name\": \"Garden Barn\",\n  \"capacity\": 65,\n  \"price\": 880\n }\n]\n"
+   },
+   "answers": {
+    "human.ask": "75 guests"
+   },
+   "asked": [
+    "human.ask|human.choose"
+   ],
+   "files": [
+    {
+     "path": "venue.md",
+     "contains": [
+      "Mill Hall",
+      "950"
+     ]
+    }
+   ]
+  }
+ ]
+}

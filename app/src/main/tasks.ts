@@ -30,6 +30,7 @@ import {
   type Entry,
   type FollowupEntry,
   type PickFiles,
+  type PlanClarify,
   type PlanCloud,
   type PlanEntry,
   type PlanRef,
@@ -133,7 +134,15 @@ function toProcess(raw: z.infer<typeof RawProcess>): TaskProcess {
 const FileSchema = z.object({ threads: z.array(z.unknown()) }).loose();
 const LegacySchema = z.object({ items: z.array(z.unknown()) }).loose();
 const RawAttempt = z.looseObject({ mode: z.string().default('source'), round: z.number().default(0), errors: z.array(z.unknown()).default([]), warnings: z.array(z.unknown()).default([]), seconds: z.number().default(0) });
-const RawResult = z.looseObject({ ok: z.boolean(), source: z.string().nullish(), model: z.string().nullish(), errors: z.array(z.looseObject({ message: z.string().optional() })).default([]) });
+const RawQuestionOption = z.looseObject({ label: z.string().min(1), clarify: z.string().min(1) });
+const RawPlanQuestion = z.looseObject({ text: z.string().min(1), path: z.string(), options: z.array(RawQuestionOption).min(2).max(4) });
+const RawResult = z.looseObject({
+  ok: z.boolean(),
+  source: z.string().nullish(),
+  model: z.string().nullish(),
+  errors: z.array(z.looseObject({ message: z.string().optional() })).default([]),
+  question: RawPlanQuestion.nullish().catch(null),
+});
 const RawQuestion = z.looseObject({ path: z.string(), capability: z.string(), request: z.record(z.string(), z.unknown()).nullish(), status: z.string() });
 const RawRun = z.looseObject({ run: z.looseObject({ status: z.string(), outputs: z.unknown().optional() }), questions: z.array(RawQuestion).default([]) });
 const RawAsk = z.looseObject({ route: z.enum(['answer', 'new_task']), answer: z.string(), model: z.string().nullish() });
@@ -403,6 +412,19 @@ export class TasksManager {
     return next;
   }
 
+  /** The person's answer to the plan's question: the plan is drafted again with it (decision 0031). */
+  clarify(choice: PlanClarify, grant: PresenceGrant | null): Thread {
+    const thread = this.thread(choice.thread);
+    const plan = this.entry(thread, choice.plan, 'plan');
+    const question = plan.question;
+    if (!question || !question.options[choice.option]) throw new TasksError('bad_request', 'This plan has no such question.');
+    if (this.drafting.has(plan.id)) throw new TasksError('busy', 'The planner is already on it.');
+    if (thread.entries.some((e) => e.kind === 'run' && e.plan === plan.id)) throw new TasksError('busy', 'This task has run: ask for the change as a new request.');
+    if (plan.cloud && !grant) throw new TasksError('presence_required', 'Draft it with a click or a key press: the plan will be drafted on the cloud model.');
+    this.put(thread.id, { ...plan, question: { ...question, chosen: choice.option } });
+    return this.redraft(choice, grant);
+  }
+
   private follow(threadId: string, planId: string, grant: PresenceGrant | null): void {
     const thread = this.thread(threadId);
     const plan = this.entry(thread, planId, 'plan');
@@ -414,7 +436,8 @@ export class TasksManager {
     // folders given for code: the block planner is shown the coding tools and told where they may work
     const codeFolders = request.attachments.folders.filter((f) => f.code).map((f) => f.path);
     if (plan.blocks && codeFolders.length) body.code_folders = codeFolders;
-    const context = draftContext(request);
+    const answer = plan.question?.chosen != null ? plan.question.options[plan.question.chosen]?.clarify : undefined;
+    const context = [draftContext(request), answer].filter(Boolean).join('\n\n');
     if (context) body.context = context;
     if (plan.cloud) body.cloud = { model: plan.cloud };
     this.deps.log.info('tasks', `drafting a ${request.mode === 'tool' ? 'tool' : 'task'} with the planner${plan.cloud ? ` on ${plan.cloud}` : ''}`);
@@ -482,9 +505,16 @@ export class TasksManager {
               continue;
             }
             const source = r.data.source ? r.data.source.slice(0, 1_000_000) : null;
+            const q = r.data.question;
             update({
               status: r.data.ok && source ? 'ready' : 'failed',
               source,
+              // the planner's question (decision 0031); once answered, the answer stays with the plan drafted from it
+              question: q
+                ? { text: q.text.slice(0, 500), path: q.path.slice(0, 4096), options: q.options.map((o) => ({ label: o.label.slice(0, 200), clarify: o.clarify.slice(0, 5000) })), chosen: null }
+                : plan.question?.chosen != null
+                  ? plan.question
+                  : null,
               ...(r.data.model ? { model: r.data.model.slice(0, 200) } : {}),
               error: r.data.ok ? null : (r.data.errors[0]?.message ?? 'The planner could not write a plan that checks. Change the request and try again.').slice(0, 1000),
             });
@@ -765,6 +795,7 @@ export function tasksHandlers(tasks: TasksManager, presence: PresenceGate) {
     tasksRedraft: (ctx: InvokeContext, ref: PlanRef) => guard(() => tasks.redraft(ref, grantOf(ctx))),
     tasksStopDraft: (_: InvokeContext, ref: PlanRef) => guard(() => tasks.stopDraft(ref)),
     tasksSetCloud: (_: InvokeContext, choice: PlanCloud) => guard(() => tasks.setCloud(choice)),
+    tasksClarify: (ctx: InvokeContext, choice: PlanClarify) => guard(() => tasks.clarify(choice, grantOf(ctx))),
     tasksStart: (ctx: InvokeContext, start: TaskStart) => guard(() => tasks.start(start, start.mode === 'run' ? grantOf(ctx) : null)),
     tasksMessage: (ctx: InvokeContext, request: TaskMessage) => guard(() => tasks.message(request, grantOf(ctx))),
     tasksAsk: (ctx: InvokeContext, request: TaskAsk) => guard(() => tasks.ask(request, grantOf(ctx))),

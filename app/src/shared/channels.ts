@@ -191,6 +191,7 @@ export const Invoke = {
   tasksRedraft: 'tasks:redraft',
   tasksStopDraft: 'tasks:stop-draft',
   tasksSetCloud: 'tasks:set-cloud',
+  tasksClarify: 'tasks:clarify',
   tasksStart: 'tasks:start',
   tasksMessage: 'tasks:message',
   tasksAsk: 'tasks:ask',

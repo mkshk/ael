@@ -1,7 +1,7 @@
 # 0030. Plan fitting, round 2 (M21)
 
-- Status: items 1–4 decided by the owner on 2027-01-01. Items 5 onward are proposed by the agent in M21, for the
-  owner to confirm. They follow decision 0029 (planning reliability, M20).
+- Status: items 1–4 decided by the owner on 2027-01-01. Items 5–22, proposed by the agent in M21, confirmed by the
+  owner on 2027-01-02. They follow decision 0029 (planning reliability, M20).
 - Date: 2027-01-01
 
 ## Context

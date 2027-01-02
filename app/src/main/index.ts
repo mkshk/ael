@@ -1565,6 +1565,7 @@ async function main(): Promise<void> {
       [Invoke.tasksRedraft]: tasksIpc.tasksRedraft,
       [Invoke.tasksStopDraft]: tasksIpc.tasksStopDraft,
       [Invoke.tasksSetCloud]: tasksIpc.tasksSetCloud,
+      [Invoke.tasksClarify]: tasksIpc.tasksClarify,
       [Invoke.tasksStart]: tasksIpc.tasksStart,
       [Invoke.tasksMessage]: tasksIpc.tasksMessage,
       [Invoke.tasksAsk]: tasksIpc.tasksAsk,

@@ -9,7 +9,7 @@ import type { ConnectorPage, ConnectorSave, ConnectorsInfo, ConnectorTest } from
 import type { AutomationsInfo, TriggerSave, TriggerSaved, WorkflowFile } from './automations';
 import type { PackChoose, PackGrant, PackInspection, PackRun, PacksInfo, PackTestResults, RowSave, TablePage, TableSummary, TrustKey } from './packs';
 import type { ToolPlan, ToolSave, ToolVersion, ToolVersions } from './assistant';
-import type { PickFiles, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskProcess, TaskRequest, TasksInfo, TaskStart, Thread } from './tasks';
+import type { PickFiles, PlanClarify, PlanCloud, PlanRef, TaskAnswer, TaskAsk, TaskCreate, TaskCredential, TaskEdit, TaskMessage, TaskProcess, TaskRequest, TasksInfo, TaskStart, Thread } from './tasks';
 import type { Diagnostic } from './editor';
 import type { LinkedInInfo } from './linkedin';
 import type { ModuleInstall, ModuleLicence, ModulesInfo } from './modules';
@@ -108,6 +108,8 @@ export interface AelApi {
     redraft(ref: PlanRef): Promise<IpcResult<Thread>>;
     stopDraft(ref: PlanRef): Promise<IpcResult<Thread>>;
     setCloud(choice: PlanCloud): Promise<IpcResult<Thread>>;
+    /** Answers the plan's question and drafts it again; a click or key press just before for the cloud model. */
+    clarify(choice: PlanClarify): Promise<IpcResult<Thread>>;
     /** A real run needs a click or key press just before. */
     start(start: TaskStart): Promise<IpcResult<Thread>>;
     /** These four need a click or key press just before. */

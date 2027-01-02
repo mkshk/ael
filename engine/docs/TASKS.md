@@ -93,8 +93,8 @@ Each turn the model replies with one JSON object under a JSON Schema the model s
 
 A finish whose result fits the output type is checked before it is accepted. A check that fails goes back to the
 model as the reason the finish was not accepted, in the same conversation, so the agent fixes it with everything
-it has read; the refused turn counts (`agent_check` event: `files`, `paths`, `links`, `tools` or `review`,
-and the message). In order:
+it has read; the refused turn counts (`agent_check` event: `files`, `paths`, `links`, `tools`, `figures` or
+`review`, and the message). In order:
 
 1. **The files its objective names.** A path in the objective (`/home/me/report.md`, `C:\out\totals.csv`) that
    did not exist when the agent's first try started, and that the agent or the person's grants may write, must
@@ -112,7 +112,14 @@ and the message). In order:
    `human.*` tools and its own plan, notes and search) is sent back once: call them if the objective needs what
    they give, or finish again with the same result. A block told to make figures up finished on its first turn
    with none of its QuickBooks tools called.
-5. **A review, once a try.** The `review` role (which falls back to `agent`) reads the objective, the result, a
+5. **Its figures, once a try** (M22, decision 0031). A block told to work its figures out with `data.calculate`
+   (see "Made to fit the request") whose finish gives a figure that none of its inputs or tools gave, with no
+   call to a tool that works figures out (`data.calculate`, `data.group`, `data.describe`, `data.pivot`,
+   `data.compute`), is sent back once: work each figure out with `data.calculate`, or finish again with the same
+   result if it was read just as it is. The figures are those in its result and in what it wrote with a tool;
+   whole numbers below 100 (a count, a day, a list's numbering), dates, times and versions are left out. In M21's
+   held-out runs, a block that read two months of sales added up the total itself, wrong in three runs of six.
+6. **A review, once a try.** The `review` role (which falls back to `agent`) reads the objective, the result, a
    line for each call and what the agent wrote, and replies `{ok, missing}`. When it finds something missing, the
    agent is told what and to fix it if that is right, or to finish again with the same result if it already meets
    the objective. Its next finish is not reviewed again, so the review alone never keeps a block from finishing.
@@ -235,13 +242,19 @@ workflow monthly_books {
 
 At each quiet point of the workflow's own graph (no step running, a block finished since the last look,
 blocks still to start), the role is shown each block's objective as planned (with its latest revision, if any)
-and state, the finished blocks' results
+and state, the blocks whose results each block not started yet reads, the finished blocks' results
 (cut to 1,500 characters, as data) and the blocks not started yet. It may **rewrite the objectives of blocks
 not started yet**, and nothing else: not their tools, permissions, inputs or order, and not finished or running
 blocks. So a revision never needs the person's approval. It shows as a `plan_revised` event and in the block's
 prompt ("the task's plan was revised: ..."). A block that needs more than it was given asks for it with
 `human.request_permission`. The role is told to start from the block's objective as planned and keep all of it,
-every step and what its result must give, and that a revision keeps what the block is for: it never tells a
+every step and what its result must give. Since M22 (decision 0031) it is shown which blocks each block not
+started yet reads, and told that a block already has the whole results of those blocks, so an objective it
+rewrites names the block whose result holds the data and never copies the data: in M21, a rewrite of the example
+task's report block gave the four totals alone, and the report left out two of the lines the financials block had
+given. The local model copies all the same, so a rewritten objective of a block that reads finished blocks ends
+with "Your inputs hold the whole results of financials: take the data from them, not only what this objective
+says of it." A revision keeps what the block is for: it never tells a
 block to skip its work, leave out its tools, or use placeholder or made-up values (M19: a local model, after an
 unrelated declined permission, revised the financials block of the example task to "skip querying QuickBooks"
 and the report block to use the placeholders). The checks of a block's finish hold it to its objective as
@@ -387,6 +400,28 @@ plan that checks is rendered as before:
   or a `Path`, or a record without that field, is `b`: `sort_and_format.output` of a `String` did not check
   (E0207). A field of `Any` or of a `Map` stays.
 
+M22 (decision 0031) adds three from M21's held-out runs, and one from its own development round:
+
+- **a figure worked out by a tool.** A block whose name or objective speaks of working a figure out (a sum, a
+  total, an average, a difference, a percentage, "how much", "work out"; not "the number of"), else the block
+  whose result is the task's when the request does, gets `data.calculate` and is told to work each figure out
+  with it, not in its head (not a coding or browser block). `data.calculate` works out an expression of numbers
+  exactly (`round(136 * 0.45, 2)`), with no column and no code. Its finish is then checked for figures no tool
+  gave (see "Before a finish is accepted"). The sales task's block added up two months itself: 169.5, 154.5 and
+  148.5 for 150.5;
+- **what a block passes on** names the dates and times too, and says that a yes or no is not the data: the
+  library's block passed on `library_open: true` for its Saturday hours, which the next block needed;
+- **a file after "in".** In a sentence that lists or writes something, a file named after "in" at the end of the
+  sentence or of a clause ("list each problem that was reported in /d/support.md") can be the file to read or the
+  file to write. The planner looks whether it is there: when it is not, it is the file to write, and the planner
+  is told so. When it is, the plan is drafted as the model reads it, and the plan card asks whether to read it or
+  write the result to it, replacing what it holds; the answer is added to the task's context and the plan is
+  drafted again (`question` in the draft's result, and the app's `tasks:clarify`). Every plan of M21's for that
+  request read the file, which was not there, and wrote nothing;
+- **a site grant the model wrote** gets each page the request names that it does not cover: a library's plan
+  granted `web.fetch` on its hours page alone, and the block for its events page could not fetch it (found in
+  M22's development round).
+
 A task about code, or one given folders for code, is planned with the coding tools and put the way they work
 (one block for the project, its core tools, the person's request as its context): see
 [CODE.md](CODE.md), "How a task about code is planned".
@@ -447,6 +482,14 @@ five services (HubSpot deals, Jira bugs, Slack messages, Mailchimp campaigns, Pl
 Saturday from its web pages, a logo the person picks, and two months of sales joined. `ael eval --set tasks
 --tasks src/ael/task_eval_heldout_m21.json --repeat 3`. Its failures were read after M21's measurement (decision
 0030, "Results"), so it is spent too.
+
+**M22's held-out set** (`src/ael/task_eval_heldout_m22.json`, 10 tasks) was written the same way, and committed
+before M22's other work began: a mileage claim at a rate, PayPal's December payments added up, Discord's feature
+requests listed in a new file, the deadlines in a folder of emails, a play's time and the last bus there, prices
+that rose, an AEL document of December's sales, Pipedrive's big deals totalled, GitLab's failed pipelines counted,
+and a venue for the number of guests the person gives. `ael eval --set tasks --tasks
+src/ael/task_eval_heldout_m22.json --repeat 3`. In any set, a task's `plan` answer picks the option of the plan
+card's question (decision 0031), as its `human.*` answers answer a block's questions.
 
 ### Results on the dev box
 

@@ -1,6 +1,7 @@
 """Rows of data (decision 0025): filter, sort, select, join, group, pivot, unpivot, describe, dedupe, compute,
-slice, union, flatten, get, convert, to_csv and chart. Pure and deterministic: the same rows give the same result,
-so a step is safe to retry and its result is recorded like any other.
+slice, union, flatten, get, convert, to_csv and chart; and figures worked out with calculate (decision 0031). Pure
+and deterministic: the same rows give the same result, so a step is safe to retry and its result is recorded like
+any other.
 
 A row is a map from column to value; rows come from sheet.read, data.parse_csv, data.parse_json, table.query or a
 step's output. Numbers written as text ("12.5", as CSV files hold them) count as numbers where a number is asked
@@ -785,6 +786,31 @@ def compute(args: dict, ctx) -> list[dict]:
     return [{**r, column: expr.run(r)} for r in rows]
 
 
+# ---------------------------------------------------------------- calculate: arithmetic on figures (M22)
+
+CURRENCY = re.compile(r"[£$€¥\u00a0]")
+
+
+def calculate(args: dict, ctx):
+    """data.calculate: an expression of numbers worked out as a calculator does, in data.compute's language with no
+    columns. A 9B model added up wrong (M21: three of the sales task's six runs), so a block that adds up is given
+    this tool (decision 0031)."""
+    text = args.get("expression")
+    if not isinstance(text, str):
+        raise _bad("expression: arithmetic on numbers, such as 12.4 + 7.5 + 38")
+    expr = _Expr(CURRENCY.sub("", text))
+    names = sorted(expr.columns())
+    if names:
+        raise _bad(f"expression: numbers only, with + - * / % ( ) and round, abs, min, max and sum; "
+                   f"{', '.join(names[:5])} {'is' if len(names) == 1 else 'are'} not a number: put in the figures "
+                   "themselves")
+    value = expr.run({})
+    n = None if isinstance(value, (bool, str)) else number(value)
+    if n is None:
+        raise _bad("the expression gives no number (a division by zero, or text?)")
+    return _clean(n)
+
+
 # ---------------------------------------------------------------- JSON: flatten and get
 
 def flatten(args: dict, ctx) -> list[dict]:
@@ -949,4 +975,4 @@ def chart(args: dict, ctx) -> dict:
 
 
 __all__ = ["filter_rows", "sort_rows", "select", "slice_rows", "dedupe", "union", "join", "group", "pivot",
-           "unpivot", "describe", "compute", "flatten", "get", "convert", "to_csv", "chart", "number"]
+           "unpivot", "describe", "compute", "calculate", "flatten", "get", "convert", "to_csv", "chart", "number"]

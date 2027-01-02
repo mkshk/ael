@@ -73,6 +73,7 @@ const api: AelApi = {
     redraft: (ref) => ipcRenderer.invoke(Invoke.tasksRedraft, ref),
     stopDraft: (ref) => ipcRenderer.invoke(Invoke.tasksStopDraft, ref),
     setCloud: (choice) => ipcRenderer.invoke(Invoke.tasksSetCloud, choice),
+    clarify: (choice) => ipcRenderer.invoke(Invoke.tasksClarify, choice),
     start: (start) => ipcRenderer.invoke(Invoke.tasksStart, start),
     message: (request) => ipcRenderer.invoke(Invoke.tasksMessage, request),
     ask: (request) => ipcRenderer.invoke(Invoke.tasksAsk, request),
